@@ -1,7 +1,7 @@
-/* Miroir — interface (V1 : accueil, relations, fiche personne, données, imports) */
+/* Miroir — interface (V2 : accueil, relations, activité et messages, données collectées, imports souples) */
 (() => {
   'use strict';
-  const APP_VERSION = '1.0.0';
+  const APP_VERSION = '2.0.0';
   const E = engineMain();
 
   /* ================= Outils ================= */
@@ -11,8 +11,11 @@
   const NF = new Intl.NumberFormat('fr-FR');
   const n = x => NF.format(x || 0);
   const DF = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' });
+  const DTF = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  const DAYF = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
   const MF = new Intl.DateTimeFormat('fr-FR', { month: 'long', year: 'numeric' });
   const fd = ts => (ts ? DF.format(new Date(ts * 1000)) : 'date inconnue');
+  const fdt = ts => (ts ? DTF.format(new Date(ts * 1000)) : 'date inconnue');
   const fday = s => (s ? DF.format(new Date(s + 'T12:00:00')) : '—');
   const pl = (k, one, many) => n(k) + ' ' + (k > 1 ? many : one);
   function size(b) {
@@ -22,8 +25,8 @@
     return (i ? b.toLocaleString('fr-FR', { maximumFractionDigits: b < 10 ? 1 : 0 }) : Math.round(b)) + ' ' + u[i];
   }
   function hue(s) { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return Math.abs(h) % 12; }
-  const initials = u => (u.replace(/[^a-z0-9]/gi, '').slice(0, 2) || '?').toUpperCase();
-  const avatar = (u, lg) => `<span class="av h${hue(u)}${lg ? ' lg' : ''}" aria-hidden="true">${esc(initials(u))}</span>`;
+  const initials = u => (String(u).replace(/[^a-z0-9]/gi, '').slice(0, 2) || '?').toUpperCase();
+  const avatar = (u, lg) => `<span class="av h${hue(String(u))}${lg ? ' lg' : ''}" aria-hidden="true">${esc(initials(u))}</span>`;
   const igUrl = u => 'https://www.instagram.com/' + encodeURIComponent(u) + '/';
   const lg2 = x => Math.log2(1 + (x || 0));
   function bigrams(s) { const b = new Map(); for (let i = 0; i < s.length - 1; i++) { const g = s.slice(i, i + 2); b.set(g, (b.get(g) || 0) + 1); } return b; }
@@ -38,74 +41,81 @@
   }
   const applyWidths = root => $$('[data-w]', root).forEach(e => { e.style.width = Math.max(0, Math.min(100, +e.dataset.w)) + '%'; });
   const vibrate = ms => { try { navigator.vibrate && navigator.vibrate(ms); } catch (_) { /* ignoré */ } };
+  const inPreview = window.top !== window;
+  // Un emoji d'un seul caractère s'affiche parfois en noir et blanc : on force la version couleur
+  const emoShow = e => ([...e].length === 1 ? e + '\uFE0F' : e);
   const ICON = {
     close: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>',
     search: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>',
     trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>',
-    ext: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>',
     copy: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg>',
     sort: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4v16M3 16l4 4 4-4M17 20V4M13 8l4-4 4 4"/></svg>',
     upload: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3m0 0L7.5 7.5M12 3l4.5 4.5"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>',
+    save: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0-4.5-4.5M12 15l4.5-4.5"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>',
   };
 
   /* ================= État ================= */
   const S = {
     db: null, accounts: [], A: {}, sel: null, view: 'accueil',
     rel: { cat: 'notBack', sort: 'recent', q: '', tag: 'all' },
-    links: new Map(), tags: new Map(), inv: {}, importing: null, lastImport: null,
+    act: { tab: 'inter', kind: 'all', words: 'mine', emo: 'mine', q: '' },
+    links: new Map(), tags: new Map(), inv: {}, corpus: {}, busy: null, lastImport: null, lastBackup: null,
     installEvt: null, waiting: null, updating: false, scoreCache: null,
   };
   const main = $('#main');
+  const byDate = (a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : b.at - a.at);
 
   async function loadAll() {
     const db = S.db;
     S.accounts = (await E.getAll(db, 'accounts')).sort((a, b) => (a.priv === b.priv ? a.u.localeCompare(b.u) : a.priv ? 1 : -1));
-    const snaps = (await E.getAll(db, 'snaps')).filter(s => s.complete);
+    const snaps = await E.getAll(db, 'snaps');
+    const imports = (await E.getAll(db, 'imports')).filter(i => i.complete);
     S.links = new Map((await E.getAll(db, 'links')).map(l => [l.k, l.u]));
     S.tags = new Map((await E.getAll(db, 'tags')).map(t => [t.k, t.tag]));
+    S.lastBackup = await E.kvGet(db, 'lastBackup');
     S.A = {};
-    const byDate = (a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : b.at - a.at);
+    S.corpus = {};
     for (const a of S.accounts) {
-      const list = snaps.filter(s => s.acc === a.u).sort(byDate);
-      const relSnaps = list.filter(s => s.stats && s.stats.hasRels);
-      const relSnap = relSnaps[0] || null, prevRel = relSnaps[1] || null;
-      const fullSnap = list.find(s => s.full) || null;
+      const sn = snaps.filter(s => s.acc === a.u).sort(byDate);
+      const relSnap = sn[0] || null, prevSnap = sn[1] || null;
       const rels = {};
       if (relSnap) for (const r of await E.getAll(db, 'rels', E.snapRange(relSnap.id))) (rels[r.c] || (rels[r.c] = new Map())).set(r.u, r.ts);
       let prevF = null;
-      if (prevRel) {
+      if (prevSnap) {
         prevF = new Map();
-        for (const r of await E.getAll(db, 'rels', IDBKeyRange.bound([prevRel.id, 'followers'], [prevRel.id, 'followers', []]))) prevF.set(r.u, r.ts);
+        for (const r of await E.getAll(db, 'rels', IDBKeyRange.bound([prevSnap.id, 'followers'], [prevSnap.id, 'followers', []]))) prevF.set(r.u, r.ts);
       }
-      const threads = fullSnap ? await E.getAll(db, 'threads', E.snapRange(fullSnap.id)) : [];
-      S.A[a.u] = { a, snaps: list, relSnap, prevRel, prevF, fullSnap, rels, threads, people: (fullSnap && fullSnap.people) || {} };
+      const convs = await E.getAll(db, 'convs', E.prefix(a.u));
+      const agg = (await E.kvGet(db, 'agg|' + a.u)) || null;
+      S.A[a.u] = { a, snaps: sn, relSnap, prevSnap, prevF, rels, convs, agg, people: (agg && agg.people) || {}, imports: imports.filter(i => i.acc === a.u).sort(byDate) };
       derive(S.A[a.u]);
     }
     if (!S.accounts.length) S.sel = null;
     else if (S.sel !== 'all' && !S.A[S.sel]) S.sel = S.accounts.length > 1 ? 'all' : S.accounts[0].u;
     S.scoreCache = null;
   }
-
-  function linkOf(acc, th) {
-    const k = acc + '|' + th.t;
+  function linkOf(acc, c) {
+    const k = acc + '|' + c.c;
     if (S.links.has(k)) { const u = S.links.get(k); return { u: u || null, conf: u ? 'manuel' : 'aucun' }; }
-    return th.au ? { u: th.au, conf: th.conf } : { u: null, conf: null };
+    return c.au ? { u: c.au, conf: c.conf } : { u: null, conf: null };
   }
   function derive(x) {
     x.F = x.rels.followers || new Map();
     x.G = x.rels.following || new Map();
+    x.self = new Set(x.a.selfNames || []);
     x.byUser = new Map();
-    for (const th of x.threads) {
-      const l = linkOf(x.a.u, th);
-      th._u = l.u; th._conf = l.conf;
-      if (l.u && !th.group) { if (!x.byUser.has(l.u)) x.byUser.set(l.u, []); x.byUser.get(l.u).push(th); }
+    for (const c of x.convs) {
+      const l = linkOf(x.a.u, c);
+      c._u = l.u; c._conf = l.conf;
+      if (l.u && !c.group) { if (!x.byUser.has(l.u)) x.byUser.set(l.u, []); x.byUser.get(l.u).push(c); }
     }
   }
   const scope = () => (S.sel === 'all' ? S.accounts.map(a => S.A[a.u]) : S.sel ? [S.A[S.sel]] : []);
   const accLabel = acc => { const a = S.A[acc] && S.A[acc].a; return a ? (a.label || '@' + a.u) : '@' + acc; };
   const ownNames = () => new Set(S.accounts.map(a => a.u));
+  const multi = () => S.accounts.length > 1 && S.sel === 'all';
 
-  /* ================= Catégories de relations ================= */
+  /* ================= Relations ================= */
   const CATS = [
     ['notBack', 'Pas en retour', 'Tu le suis depuis'],
     ['fans', 'Tu ne les suis pas', 'Te suit depuis'],
@@ -113,7 +123,7 @@
     ['followers', 'Abonnés', 'Te suit depuis'],
     ['following', 'Abonnements', 'Suivi depuis'],
     ['nouveaux', 'Nouveaux', 'Abonné depuis'],
-    ['partis', 'Partis', 'Te suivait depuis'],
+    ['partis', 'Partis', ''],
     ['req_sent', 'Demandes envoyées', 'Demande envoyée le'],
     ['req_received', 'Demandes reçues', 'Demande reçue le'],
     ['close', 'Amis proches', 'Ami proche depuis'],
@@ -148,38 +158,37 @@
   const catAvailable = cat => scope().some(x => (cat === 'nouveaux' || cat === 'partis') ? !!x.prevF : ['notBack', 'fans', 'mutual', 'followers', 'following'].includes(cat) || (x.rels[cat] && x.rels[cat].size));
 
   /* ================= Score de proximité ================= */
-  function scores() {
-    const key = S.sel + '|' + S.links.size;
-    if (S.scoreCache && S.scoreCache.key === key) return S.scoreCache.list;
+  function scores(forAll) {
+    const sc = forAll ? S.accounts.map(a => S.A[a.u]) : scope();
+    const key = (forAll ? 'ALL' : S.sel) + '|' + S.links.size + '|' + [...S.links.values()].join(',').length;
+    if (!forAll && S.scoreCache && S.scoreCache.key === key) return S.scoreCache.list;
     const M = new Map(), own = ownNames();
     const get = u => { let s = M.get(u); if (!s) { s = { u, like: 0, comment: 0, story: 0, saved: 0, view: 0, msgs: 0, last: 0, mutual: false }; M.set(u, s); } return s; };
-    for (const x of scope()) {
+    for (const x of sc) {
       for (const [u, p] of Object.entries(x.people)) {
         if (own.has(u)) continue;
         const s = get(u);
         s.like += p.like + p.like_c; s.comment += p.comment; s.story += p.story + p.story_like; s.saved += p.saved; s.view += p.view;
         if (p.last > s.last) s.last = p.last;
       }
-      for (const [u, ths] of x.byUser) {
+      for (const [u, cs] of x.byUser) {
         if (own.has(u)) continue;
         const s = get(u);
-        for (const th of ths) { s.msgs += th.n; if (th.last > s.last) s.last = th.last; }
+        for (const c of cs) { s.msgs += c.n || 0; if (c.last > s.last) s.last = c.last; }
       }
       for (const s of M.values()) if (x.F.has(s.u) && x.G.has(s.u)) s.mutual = true;
     }
-    const now = Date.now() / 1000;
-    const list = [];
+    const now = Date.now() / 1000, list = [];
     for (const s of M.values()) {
       const raw = 10 * lg2(s.like) + 16 * lg2(s.comment) + 12 * lg2(s.story) + 5 * lg2(s.saved) + 3 * lg2(s.view) + 18 * lg2(s.msgs) + (s.mutual ? 4 : 0);
       const age = s.last ? (now - s.last) / 86400 : null;
-      const f = age == null ? 0.6 : age <= 183 ? 1 : age <= 365 ? 0.85 : age <= 730 ? 0.65 : 0.45;
-      s.raw = raw * f;
+      s.raw = raw * (age == null ? 0.6 : age <= 183 ? 1 : age <= 365 ? 0.85 : age <= 730 ? 0.65 : 0.45);
       if (s.raw > 0) list.push(s);
     }
     const max = Math.max(1, ...list.map(s => s.raw));
     for (const s of list) s.score = Math.round((100 * s.raw) / max);
     list.sort((a, b) => b.raw - a.raw);
-    S.scoreCache = { key, list };
+    if (!forAll) S.scoreCache = { key, list };
     return list;
   }
   function scoreLine(s) {
@@ -196,7 +205,7 @@
   /* ================= Navigation ================= */
   function renderSwitch() {
     const sw = $('#switch');
-    if (S.accounts.length < 1) { sw.classList.add('hidden'); return; }
+    if (!S.accounts.length) { sw.classList.add('hidden'); return; }
     sw.classList.remove('hidden');
     const opts = S.accounts.map(a => [a.u, a.label || '@' + a.u]);
     if (S.accounts.length > 1) opts.push(['all', 'Les deux']);
@@ -211,7 +220,7 @@
   function render() {
     renderSwitch();
     if (S.view !== 'relations') S.vl = null;
-    ({ accueil: viewHome, relations: viewRelations, donnees: viewData, imports: viewImports })[S.view]();
+    ({ accueil: viewHome, relations: viewRelations, activite: viewActivity, donnees: viewData, imports: viewImports })[S.view]();
   }
 
   /* ================= Accueil ================= */
@@ -222,7 +231,12 @@
     <g fill="#a77bff"><circle cx="170" cy="128" r="9"/><circle cx="130" cy="92" r="6"/><circle cx="214" cy="104" r="7"/><circle cx="150" cy="176" r="5"/><circle cx="196" cy="170" r="6"/><circle cx="120" cy="140" r="4"/><circle cx="222" cy="146" r="4"/></g>
     <path d="M110 150c2-34 16-62 40-78" stroke="#c7a8ff" stroke-width="5" stroke-linecap="round" fill="none" opacity=".5"/>
   </svg>`;
-
+  function backupReminder() {
+    if (!S.accounts.length) return '';
+    const lb = S.lastBackup, days = lb ? (Date.now() - lb.at) / 864e5 : null;
+    if (days !== null && days < 90) return '';
+    return `<button class="change" data-act="goto-backup"><span>${lb ? `Dernière sauvegarde il y a ${n(Math.floor(days))} jours.` : 'Aucune sauvegarde pour l\'instant.'} Ta base garde l'historique fusionné de tous tes exports : <b>sauvegarde-la</b> pour ne pas le perdre si Chrome vide ses données.</span></button>`;
+  }
   function viewHome() {
     if (!S.accounts.length) {
       main.innerHTML = `<div class="view welcome">
@@ -232,14 +246,14 @@
         <ol class="steps">
           <li>Télécharge les archives ZIP reçues d'Instagram (format JSON).</li>
           <li>Appuie sur « Importer » et sélectionne toutes les parties d'un coup.</li>
-          <li>Explore tes relations, la fiche de chaque personne et ce que l'export contient.</li>
+          <li>Réimporte quand tu veux : un export complet, abonnés seuls ou une période partielle. Seules les nouveautés sont ajoutées.</li>
         </ol>
         <button class="btn pri full" data-act="pick">${ICON.upload}Importer mes archives</button>
       </div>`;
       return;
     }
     const sc = scope();
-    let h = '<div class="view">';
+    let h = '<div class="view">' + backupReminder();
     if (S.sel === 'all') {
       for (const x of sc) h += accSummary(x);
       if (sc.length === 2) {
@@ -252,23 +266,18 @@
       }
     } else {
       const x = sc[0], st = x.relSnap ? x.relSnap.stats : null;
-      h += `<div class="hero"><div class="who"><span>@${esc(x.a.u)}</span>${x.a.label ? `<span class="badge acc">${esc(x.a.label)}</span>` : ''}<span class="faint">Export du ${fday(x.relSnap && x.relSnap.date)}</span></div>`;
+      h += `<div class="hero"><div class="who"><span>@${esc(x.a.u)}</span>${x.a.label ? `<span class="badge acc">${esc(x.a.label)}</span>` : ''}<span class="faint">${x.relSnap ? 'Instantané du ' + fday(x.relSnap.date) : 'Pas encore d\'instantané d\'abonnés'}</span></div>`;
       if (st) {
         h += `<div class="big">${n(x.F.size)}</div><div class="sub">abonnés · ${pl(x.G.size, 'abonnement', 'abonnements')}</div></div>`;
         if (x.prevF) {
           const nw = catItems(x, 'nouveaux').length, gone = catItems(x, 'partis').length;
-          h += `<button class="change" data-cat="partis"><span>Depuis l'export du ${fday(x.prevRel.date)} : <b class="plus">+${n(nw)}</b> ${nw > 1 ? 'nouveaux' : 'nouveau'}, <b class="minus">−${n(gone)}</b> ${gone > 1 ? 'partis' : 'parti'}</span></button>`;
+          h += `<button class="change" data-cat="partis"><span>Entre le ${fday(x.prevSnap.date)} et le ${fday(x.relSnap.date)} : <b class="plus">+${n(nw)}</b> ${nw > 1 ? 'nouveaux' : 'nouveau'}, <b class="minus">−${n(gone)}</b> ${gone > 1 ? 'partis' : 'parti'}</span></button>`;
         }
         const req = x.rels.req_sent ? x.rels.req_sent.size : 0;
-        h += `<div class="row2">
-          ${tile('mutual', 'Mutuels', st.mutual, 'vous vous suivez')}
-          ${tile('notBack', 'Ne te suivent pas en retour', st.notBack, 'tu les suis')}
-          ${tile('fans', 'Tu ne les suis pas', st.fans, 'ils te suivent')}
-          ${tile('req_sent', 'Demandes en attente', req, 'envoyées, sans réponse')}
-        </div>`;
-        h += `<div class="card"><h2>Tes abonnés actuels, par date d'abonnement</h2><p class="faint">Seuls les abonnés actuels figurent dans l'export : ceux qui sont partis n'y apparaissent pas.</p><div class="chart" id="growth"></div></div>`;
+        h += `<div class="row2">${tile('mutual', 'Mutuels', st.mutual, 'vous vous suivez')}${tile('notBack', 'Ne te suivent pas en retour', st.notBack, 'tu les suis')}${tile('fans', 'Tu ne les suis pas', st.fans, 'ils te suivent')}${tile('req_sent', 'Demandes en attente', req, 'envoyées, sans réponse')}</div>`;
+        h += `<div class="card"><h2>Tes abonnés actuels, par date d'abonnement</h2><p class="faint">Seuls les abonnés présents dans le dernier instantané figurent ici : ceux qui sont partis n'y apparaissent pas.</p><div class="chart" id="growth"></div></div>`;
       } else {
-        h += `<p class="muted">Cet export ne contient pas la liste des abonnés.</p></div>`;
+        h += `<p class="muted">Importe un export « Depuis le début » contenant tes abonnés pour créer le premier instantané.</p></div>`;
       }
     }
     h += circleCard();
@@ -277,15 +286,13 @@
     main.innerHTML = h;
     applyWidths(main);
     const g = $('#growth');
-    if (g && sc.length === 1) drawGrowth(g, sc[0].relSnap.stats.growth);
+    if (g && sc.length === 1) drawLine(g, sc[0].relSnap.stats.growth);
   }
-  function tile(cat, label, v, d) {
-    return `<button class="tile" data-cat="${cat}"><span class="l">${esc(label)}</span><span class="v">${n(v)}</span><span class="d">${esc(d)}</span></button>`;
-  }
+  const tile = (cat, label, v, d) => `<button class="tile" data-cat="${cat}"><span class="l">${esc(label)}</span><span class="v">${n(v)}</span><span class="d">${esc(d)}</span></button>`;
   function accSummary(x) {
     const st = x.relSnap && x.relSnap.stats;
     return `<button class="card tile" data-acc="${esc(x.a.u)}">
-      <span class="l">${esc(x.a.label || 'Compte')} · @${esc(x.a.u)} · export du ${fday(x.relSnap && x.relSnap.date)}</span>
+      <span class="l">${esc(x.a.label || 'Compte')} · @${esc(x.a.u)}${x.relSnap ? ' · instantané du ' + fday(x.relSnap.date) : ''}</span>
       <span class="v">${n(x.F.size)} <span class="faint">abonnés · ${n(x.G.size)} abonnements</span></span>
       ${st ? `<span class="d">${n(st.mutual)} mutuels · ${n(st.notBack)} ne te suivent pas en retour · ${n(st.fans)} que tu ne suis pas</span>` : ''}
     </button>`;
@@ -298,22 +305,26 @@
       <details class="fold"><summary class="faint">Comment le score est calculé</summary><p class="faint">Chaque type d'interaction compte selon une échelle logarithmique (passer de 0 à 10 messages pèse autant que de 10 à 100), avec des poids : messages 18, commentaires 16, réactions aux stories 12, likes 10, enregistrements 5, publications vues 3, +4 si vous vous suivez. Le total est réduit si la dernière interaction date de plus de 6 mois, puis ramené sur 100 par rapport à la personne la plus proche.</p></details>
     </div>`;
   }
-  function activityCard(sc) {
-    const full = sc.filter(x => x.fullSnap);
-    if (!full.length) return `<div class="card"><h2>Activité</h2><p class="faint">Cet export ne contient que les relations. Importe un export complet pour voir likes, commentaires et messages.</p></div>`;
-    const t = { like: 0, comment: 0, story: 0, threads: 0, msgs: 0, saved: 0 };
-    for (const x of full) {
-      const a = x.fullSnap.stats.acts || {};
-      t.like += (a.like || 0) + (a.like_c || 0); t.comment += a.comment || 0; t.story += (a.story || 0) + (a.story_like || 0); t.saved += a.saved || 0;
-      t.threads += x.fullSnap.stats.threads || 0; t.msgs += x.fullSnap.stats.msgs || 0;
+  function sumTotals(sc) {
+    const t = { like: 0, comment: 0, story: 0, saved: 0, view: 0, threads: 0, msgs: 0, mine: 0 };
+    for (const x of sc) {
+      const a = (x.agg && x.agg.totals) || {};
+      t.like += (a.like || 0) + (a.like_c || 0); t.comment += a.comment || 0; t.story += (a.story || 0) + (a.story_like || 0); t.saved += a.saved || 0; t.view += a.view || 0;
+      if (x.agg) { t.threads += x.agg.msg.convs; t.msgs += x.agg.msg.total; t.mine += x.agg.msg.mine; }
     }
-    return `<div class="card"><h2>Ton activité dans l'export</h2><p class="faint">Les analyses détaillées (horaires, mots, emojis) arrivent en V2.</p>
+    return t;
+  }
+  function activityCard(sc) {
+    const t = sumTotals(sc);
+    if (!t.like && !t.comment && !t.msgs && !t.story) return `<div class="card"><h2>Activité</h2><p class="faint">Aucune activité importée pour l'instant. Un export complet ou partiel ajoutera likes, commentaires et messages.</p></div>`;
+    return `<button class="card tile" data-goto="activite"><span class="l">Ton activité, tous exports fusionnés</span>
       <div class="kv"><div><b>${n(t.like)}</b><span>likes donnés</span></div><div><b>${n(t.comment)}</b><span>commentaires</span></div><div><b>${n(t.story)}</b><span>réactions aux stories</span></div>
-      <div><b>${n(t.threads)}</b><span>conversations</span></div><div><b>${n(t.msgs)}</b><span>messages</span></div><div><b>${n(t.saved)}</b><span>enregistrements</span></div></div></div>`;
+      <div><b>${n(t.threads)}</b><span>conversations</span></div><div><b>${n(t.msgs)}</b><span>messages</span></div><div><b>${n(t.saved)}</b><span>enregistrements</span></div></div></button>`;
   }
 
-  /* ================= Graphique d'évolution ================= */
-  function drawGrowth(box, growth) {
+  /* ================= Graphiques ================= */
+  // Courbe d'une seule série, avec curseur et info-bulle au doigt
+  function drawLine(box, growth) {
     if (!growth || growth.length < 2) { box.innerHTML = '<p class="faint">Pas assez de dates pour tracer une courbe.</p>'; return; }
     const pts = growth.map(([m, v, add]) => { const [y, mo] = m.split('-').map(Number); return { t: new Date(y, mo - 1, 15).getTime(), v, add, label: MF.format(new Date(y, mo - 1, 15)) }; });
     box.innerHTML = '<svg role="img" aria-label="Courbe du nombre d\'abonnés actuels selon leur date d\'abonnement"></svg><div class="tip"></div>';
@@ -321,8 +332,7 @@
     let geo = null;
     const draw = () => {
       const W = box.clientWidth || 320, H = 190, pl_ = 4, pr = 46, pt = 16, pb = 24;
-      const t0 = pts[0].t, t1 = pts[pts.length - 1].t;
-      const vmax = pts[pts.length - 1].v;
+      const t0 = pts[0].t, t1 = pts[pts.length - 1].t, vmax = pts[pts.length - 1].v;
       const step = Math.pow(10, Math.floor(Math.log10(Math.max(1, vmax))));
       const top = Math.ceil(vmax / step) * step || 1;
       const X = t => pl_ + ((t - t0) / Math.max(1, t1 - t0)) * (W - pl_ - pr);
@@ -332,9 +342,7 @@
       const area = d + `L${X(t1).toFixed(1)} ${Y(0)}L${X(t0).toFixed(1)} ${Y(0)}Z`;
       let grid = '';
       for (const v of [0, top / 2, top]) grid += `<line x1="${pl_}" x2="${W - pr}" y1="${Y(v)}" y2="${Y(v)}" stroke="#221f2c" stroke-width="1"/><text x="${W - pr + 8}" y="${Y(v) + 4}">${n(v)}</text>`;
-      const y0 = new Date(t0).getFullYear(), y1 = new Date(t1).getFullYear();
-      const every = Math.max(1, Math.ceil((y1 - y0 + 1) / Math.max(2, Math.floor((W - pr) / 64))));
-      for (let y = y0 + 1; y <= y1; y += every) { const x = X(new Date(y, 0, 1).getTime()); if (x > 20 && x < W - pr - 10) grid += `<text x="${x}" y="${H - 6}" text-anchor="middle">${y}</text>`; }
+      grid += yearTicks(t0, t1, X, W - pr, H);
       const last = pts[pts.length - 1];
       svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
       svg.setAttribute('height', H);
@@ -357,21 +365,99 @@
       tip.style.top = '-30px';
       tip.classList.add('on');
     };
-    const hide = () => { tip.classList.remove('on'); const g = svg.querySelector('.cross'); if (g) g.setAttribute('visibility', 'hidden'); };
-    box.addEventListener('pointerdown', show);
-    box.addEventListener('pointermove', show);
-    box.addEventListener('pointerleave', hide);
-    box.addEventListener('pointercancel', hide);
-    const ro = new ResizeObserver(draw);
-    ro.observe(box);
+    bindTip(box, show, () => { const g = svg.querySelector('.cross'); if (g) g.setAttribute('visibility', 'hidden'); });
+    new ResizeObserver(draw).observe(box);
     draw();
   }
+  function yearTicks(t0, t1, X, right, H) {
+    let s = '';
+    const y0 = new Date(t0).getFullYear(), y1 = new Date(t1).getFullYear();
+    const every = Math.max(1, Math.ceil((y1 - y0 + 1) / Math.max(2, Math.floor(right / 64))));
+    for (let y = y0 + 1; y <= y1; y += every) { const x = X(new Date(y, 0, 1).getTime()); if (x > 20 && x < right - 10) s += `<text x="${x}" y="${H - 6}" text-anchor="middle">${y}</text>`; }
+    return s;
+  }
+  function bindTip(box, show, hide) {
+    const tip = box.querySelector('.tip');
+    box.addEventListener('pointerdown', show);
+    box.addEventListener('pointermove', show);
+    const off = () => { tip.classList.remove('on'); hide && hide(); };
+    box.addEventListener('pointerleave', off);
+    box.addEventListener('pointercancel', off);
+  }
+  // Colonnes mensuelles d'une seule série (mois sans activité compris)
+  function drawBars(box, months, unit) {
+    const keys = Object.keys(months).sort();
+    if (!keys.length) { box.innerHTML = '<p class="faint">Rien à afficher.</p>'; return; }
+    const [y0, m0] = keys[0].split('-').map(Number), [y1, m1] = keys[keys.length - 1].split('-').map(Number);
+    const pts = [];
+    for (let y = y0, m = m0; y < y1 || (y === y1 && m <= m1); m === 12 ? (y++, m = 1) : m++) {
+      const k = y + '-' + String(m).padStart(2, '0');
+      pts.push({ t: new Date(y, m - 1, 15).getTime(), v: months[k] || 0, label: MF.format(new Date(y, m - 1, 15)) });
+    }
+    box.innerHTML = `<svg role="img" aria-label="Nombre de ${esc(unit)} par mois"></svg><div class="tip"></div>`;
+    const svg = box.firstChild, tip = box.lastChild;
+    let geo = null;
+    const draw = () => {
+      const W = box.clientWidth || 320, H = 170, pr = 46, pt = 12, pb = 24;
+      const vmax = Math.max(1, ...pts.map(p => p.v));
+      const step = Math.pow(10, Math.floor(Math.log10(vmax)));
+      const top = Math.ceil(vmax / step) * step;
+      const slot = (W - pr) / pts.length, bw = Math.max(1, Math.min(24, slot - 2));
+      const X = i => i * slot + (slot - bw) / 2;
+      const Y = v => pt + (1 - v / top) * (H - pt - pb);
+      let g = '';
+      for (const v of [0, top / 2, top]) g += `<line x1="0" x2="${W - pr}" y1="${Y(v)}" y2="${Y(v)}" stroke="#221f2c" stroke-width="1"/><text x="${W - pr + 8}" y="${Y(v) + 4}">${n(v)}</text>`;
+      g += yearTicks(pts[0].t, pts[pts.length - 1].t, t => X(pts.findIndex(p => p.t >= t)) + bw / 2, W - pr, H);
+      let bars = '';
+      pts.forEach((p, i) => {
+        if (!p.v) return;
+        const y = Y(p.v), h = Y(0) - y, r = Math.min(4, bw / 2, h);
+        bars += `<path d="M${X(i)} ${Y(0)}V${y + r}q0 -${r} ${r} -${r}h${bw - 2 * r}q${r} 0 ${r} ${r}V${Y(0)}Z" fill="#a77bff"/>`;
+      });
+      svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+      svg.setAttribute('height', H);
+      svg.innerHTML = g + bars + `<rect class="hl" y="${pt}" height="${H - pt - pb}" fill="#ffffff" fill-opacity=".06" visibility="hidden"/>`;
+      geo = { slot, X, bw };
+    };
+    const show = e => {
+      if (!geo) return;
+      const r = box.getBoundingClientRect(), i = Math.max(0, Math.min(pts.length - 1, Math.floor((e.clientX - r.left) / geo.slot)));
+      const hl = svg.querySelector('.hl');
+      hl.setAttribute('x', i * geo.slot); hl.setAttribute('width', geo.slot); hl.setAttribute('visibility', 'visible');
+      tip.textContent = `${pts[i].label} : ${n(pts[i].v)} ${unit}`;
+      tip.style.left = Math.max(70, Math.min(r.width - 70, i * geo.slot + geo.slot / 2)) + 'px';
+      tip.style.top = '-30px';
+      tip.classList.add('on');
+    };
+    bindTip(box, show, () => { const hl = svg.querySelector('.hl'); if (hl) hl.setAttribute('visibility', 'hidden'); });
+    new ResizeObserver(draw).observe(box);
+    draw();
+  }
+  // Carte jour × heure : une seule teinte, du sombre (peu) au clair (beaucoup)
+  const DAYS = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi', 'Dimanche'];
+  function heatHTML(arr, id, unit) {
+    const max = Math.max(1, ...arr);
+    let cells = '';
+    for (let d = 0; d < 7; d++) {
+      cells += `<span class="hd">${DAYS[d][0]}</span>`;
+      for (let h = 0; h < 24; h++) {
+        const v = arr[d * 24 + h], q = v ? Math.min(4, 1 + Math.floor((3.999 * v) / max)) : 0;
+        cells += `<i class="q${q}" data-hi="${d * 24 + h}" data-v="${v}" aria-label="${DAYS[d]} ${h} h : ${v} ${esc(unit)}"></i>`;
+      }
+    }
+    const tot = arr.reduce((a, b) => a + b, 0);
+    let bi = 0;
+    arr.forEach((v, i) => { if (v > arr[bi]) bi = i; });
+    return `<div class="heat" id="${id}" data-unit="${esc(unit)}">${cells}<span></span>${[0, 6, 12, 18].map(h => `<b class="hh" data-h="${h}">${h} h</b>`).join('')}</div>
+      <div class="heat-legend"><span>moins</span><i class="q1"></i><i class="q2"></i><i class="q3"></i><i class="q4"></i><span>plus</span></div>
+      <p class="faint heat-cap">${tot ? `Pic : le ${DAYS[Math.floor(bi / 24)].toLowerCase()} vers ${bi % 24} h (${n(arr[bi])} ${esc(unit)}). Appuie sur une case pour le détail.` : 'Aucune donnée.'}</p>`;
+  }
+  function placeHourLabels(root) { $$('.heat .hh', root).forEach(b => { b.style.gridColumn = String(2 + +b.dataset.h) + ' / span 4'; b.style.gridRow = '8'; }); }
 
-  /* ================= Relations ================= */
+  /* ================= Relations (liste) ================= */
   const SORTS = { recent: "Récents d'abord", old: "Anciens d'abord", az: 'A → Z' };
   const TAGS = [['all', 'Tous'], ['drop', 'À désabonner'], ['keep', 'À garder'], ['none', 'Sans étiquette']];
   const tagOf = it => { for (const a of it.accs) { const t = S.tags.get(a + '|' + it.u); if (t) return t; } return null; };
-
   function relItems() {
     const R = S.rel;
     let items = unionItems(R.cat);
@@ -384,6 +470,7 @@
   }
   function viewRelations() {
     if (!S.accounts.length) return emptyView('Importe une archive pour voir tes relations.');
+    if (!scope().some(x => x.relSnap)) return emptyView("Aucun instantané d'abonnés pour l'instant : importe un export « Depuis le début » ou « Abonnés/suivis ».");
     if (!catAvailable(S.rel.cat)) S.rel.cat = 'notBack';
     const R = S.rel;
     const chips = CATS.filter(([c]) => catAvailable(c)).map(([c, l]) => `<button class="chip${R.cat === c ? ' on' : ''}" data-rcat="${c}">${esc(l)} <b>${n(unionItems(c).length)}</b></button>`).join('');
@@ -403,17 +490,21 @@
   }
   function refreshList() {
     const items = relItems();
-    const label = (CATS.find(c => c[0] === S.rel.cat) || CATS[0])[2];
+    let label = (CATS.find(c => c[0] === S.rel.cat) || CATS[0])[2];
+    if (S.rel.cat === 'partis') {
+      const x = scope().find(y => y.prevSnap);
+      label = x ? `Parti entre le ${fday(x.prevSnap.date)} et le ${fday(x.relSnap.date)}` : 'Parti';
+    }
     $('#rcount').textContent = pl(items.length, 'compte', 'comptes');
-    S.vl = { items, label, host: $('#vl'), pool: [] };
-    S.vl.host.style.height = items.length * 64 + 'px';
+    S.vl = { items, label, cat: S.rel.cat, host: $('#vl'), pool: [] };
+    S.vl.host.style.height = items.length ? items.length * 64 + 'px' : 'auto';
     S.vl.host.innerHTML = items.length ? '' : '<p class="empty">Personne ici.</p>';
-    if (!items.length) S.vl.host.style.height = 'auto';
     drawRows(true);
   }
   function rowHTML(it) {
-    const t = tagOf(it), multi = S.accounts.length > 1 && S.sel === 'all';
-    const sub = (it.ts ? S.vl.label + ' ' + fd(it.ts) : 'date inconnue') + (multi ? ' · ' + it.accs.map(accLabel).join(', ') : '');
+    const t = tagOf(it);
+    const base = S.vl.cat === 'partis' ? S.vl.label : it.ts ? S.vl.label + ' ' + fd(it.ts) : 'date inconnue';
+    const sub = base + (multi() ? ' · ' + it.accs.map(accLabel).join(', ') : '');
     return `<div class="bgk">À garder</div><div class="bgd">À désabonner</div><div class="in">${avatar(it.u)}<div class="main"><div class="t">@${esc(it.u)}</div><div class="s">${esc(sub)}</div></div>${t ? `<span class="badge ${t}">${t === 'drop' ? 'À désabonner' : 'À garder'}</span>` : ''}</div>`;
   }
   function drawRows(force) {
@@ -422,8 +513,7 @@
     const hostTop = vl.host.getBoundingClientRect().top - main.getBoundingClientRect().top + main.scrollTop;
     const first = Math.max(0, Math.floor((main.scrollTop - hostTop) / 64) - 6);
     const last = Math.min(vl.items.length, first + Math.ceil(main.clientHeight / 64) + 14);
-    const need = last - first;
-    while (vl.pool.length < need) { const el = document.createElement('div'); el.className = 'vrow'; vl.host.appendChild(el); vl.pool.push(el); }
+    while (vl.pool.length < last - first) { const el = document.createElement('div'); el.className = 'vrow'; vl.host.appendChild(el); vl.pool.push(el); }
     for (let k = 0; k < vl.pool.length; k++) {
       const el = vl.pool[k], i = first + k;
       if (i >= last) { el.classList.add('hidden'); el._i = -1; continue; }
@@ -437,7 +527,6 @@
     rowsQueued = true;
     requestAnimationFrame(() => { rowsQueued = false; drawRows(false); });
   }, { passive: true });
-
   async function setTag(accs, u, tag) {
     const cur = S.tags.get(accs[0] + '|' + u);
     const next = cur === tag ? null : tag;
@@ -453,12 +542,10 @@
     const out = [];
     for (const a of S.accounts) {
       const x = S.A[a.u];
-      if (x.F.has(u) || x.G.has(u) || Object.values(x.rels).some(m => m.has(u)) || x.people[u] || x.byUser.has(u)) out.push(a.u);
+      if (x.F.has(u) || x.G.has(u) || Object.values(x.rels).some(m => m.has(u)) || x.people[u] || x.byUser.has(u) || (x.prevF && x.prevF.has(u))) out.push(a.u);
     }
     return out;
   }
-
-  // Balayage des lignes (étiquettes) + appui (fiche)
   let sw = null, swallowClick = 0;
   main.addEventListener('pointerdown', e => {
     const row = e.target.closest('.vrow');
@@ -533,15 +620,14 @@
     grab.addEventListener('pointermove', e => { if (gy !== null) sh.style.transform = `translateY(${Math.max(0, e.clientY - gy)}px)`; });
     grab.addEventListener('pointerup', e => { if (gy === null) return; const d = e.clientY - gy; gy = null; sh.style.transition = ''; sh.style.transform = ''; if (d > 110) api.close(); });
     sheets.push(api);
-    if (window.top === window) { try { history.pushState({ miroirSheet: sheets.length }, ''); api.pushed = true; } catch (_) { /* ignoré */ } }
+    if (!inPreview) { try { history.pushState({ miroirSheet: sheets.length }, ''); api.pushed = true; } catch (_) { /* ignoré */ } }
     return api;
   }
   window.addEventListener('popstate', () => { if (ignorePop > 0) { ignorePop--; return; } const top = sheets[sheets.length - 1]; if (top) top.close(true); });
-
-  function dialog({ title, text, buttons, input }) {
+  function dialog({ title, text, buttons, input, password }) {
     return new Promise(res => {
       const w = document.createElement('div'); w.className = 'modal-wrap';
-      w.innerHTML = `<div class="modal" role="alertdialog" aria-modal="true"><h2>${esc(title)}</h2>${text ? `<p>${esc(text)}</p>` : ''}${input ? `<input id="dlg-in" placeholder="${esc(input)}" autocapitalize="off" autocomplete="off" spellcheck="false">` : ''}<div class="btns">${buttons.map((b, i) => `<button class="btn ${b.cls || ''}" data-i="${i}">${esc(b.label)}</button>`).join('')}</div></div>`;
+      w.innerHTML = `<div class="modal" role="alertdialog" aria-modal="true"><h2>${esc(title)}</h2>${text ? `<p>${esc(text)}</p>` : ''}${input ? `<input id="dlg-in" type="${password ? 'password' : 'text'}" placeholder="${esc(input)}" autocapitalize="off" autocomplete="${password ? 'new-password' : 'off'}" spellcheck="false">` : ''}<div class="btns">${buttons.map((b, i) => `<button class="btn ${b.cls || ''}" data-i="${i}">${esc(b.label)}</button>`).join('')}</div></div>`;
       document.body.appendChild(w);
       w.addEventListener('click', e => {
         const b = e.target.closest('[data-i]');
@@ -561,15 +647,15 @@
     toastT = setTimeout(() => { t.innerHTML = ''; }, 2800);
   }
   async function copyText(text, what) {
-    try { await navigator.clipboard.writeText(text); toast(what + ' copiée'); } catch (_) { toast("Copie refusée par le navigateur ici."); }
+    try { await navigator.clipboard.writeText(text); toast(what + ' copiée'); } catch (_) { toast('Copie refusée par le navigateur ici.'); }
   }
 
   /* ================= Fiche personne ================= */
-  function lastMsgs(sid, t, k) {
+  function cursorList(store, range, dir, k) {
     return new Promise((res, rej) => {
       const out = [];
-      const r = S.db.transaction('msgs').objectStore('msgs').openCursor(IDBKeyRange.bound([sid, t], [sid, t, []]), 'prev');
-      r.onsuccess = () => { const c = r.result; if (c && out.length < k) { out.push(c.value); c.continue(); } else res(out.reverse()); };
+      const r = S.db.transaction(store).objectStore(store).openCursor(range, dir);
+      r.onsuccess = () => { const c = r.result; if (c && out.length < k) { out.push(c.value); c.continue(); } else res(out); };
       r.onerror = () => rej(r.error);
     });
   }
@@ -579,7 +665,6 @@
   ];
   const CONF = { dossier: ['Relié automatiquement', 'acc'], nom: ['Lien probable', 'warn'], manuel: ['Relié à la main', 'keep'] };
   const ACT_TXT = { like: 'Tu as aimé une publication', like_c: 'Tu as aimé un commentaire', comment: 'Tu as commenté', story_like: 'Tu as aimé une story', story: 'Tu as répondu à une story', saved: 'Tu as enregistré une publication' };
-
   async function openPerson(u) {
     const sh = sheet('@' + u);
     sh.body.innerHTML = '<p class="hint">Chargement…</p>';
@@ -587,38 +672,32 @@
     await renderPerson(sh, u);
   }
   async function renderPerson(sh, u) {
-    const accs = [...S.accounts.map(a => a.u)].sort((a, b) => (a === S.sel ? -1 : b === S.sel ? 1 : 0));
+    const accs = S.accounts.map(a => a.u).sort((a, b) => (a === S.sel ? -1 : b === S.sel ? 1 : 0));
     const rel = relevantAccs(u);
-    const all = scoresFor(u);
-    const ev = [];
-    const multi = S.accounts.length > 1;
+    const all = scores(true).find(x => x.u === u) || null;
+    const ev = [], many = S.accounts.length > 1;
     let cards = '';
     for (const acc of accs) {
-      const x = S.A[acc];
-      const L = multi ? ' · ' + accLabel(acc) : '';
+      const x = S.A[acc], L = many ? ' · ' + accLabel(acc) : '';
       const badges = [];
       if (x.F.has(u) && x.G.has(u)) badges.push(['Mutuel', 'acc']);
       if (x.F.has(u)) { badges.push([`Te suit depuis ${fd(x.F.get(u))}`, '']); ev.push([x.F.get(u), 'A commencé à te suivre' + L]); }
       if (x.G.has(u)) { badges.push([`Tu le suis depuis ${fd(x.G.get(u))}`, '']); ev.push([x.G.get(u), 'Tu as commencé à le suivre' + L]); }
-      if (x.prevF && x.prevF.has(u) && !x.F.has(u)) badges.push([`Ne te suit plus (depuis l'export du ${fday(x.prevRel.date)})`, 'drop']);
+      if (x.prevF && x.prevF.has(u) && !x.F.has(u)) badges.push([`Ne te suit plus (parti entre le ${fday(x.prevSnap.date)} et le ${fday(x.relSnap.date)})`, 'drop']);
       for (const [c, label, cls] of STATUS) if (x.rels[c] && x.rels[c].has(u)) { badges.push([label, cls]); if (x.rels[c].get(u)) ev.push([x.rels[c].get(u), label + L]); }
-      const acts = x.fullSnap ? await E.getAll(S.db, 'acts', IDBKeyRange.only([x.fullSnap.id, u]), 'su') : [];
+      const acts = await E.getAll(S.db, 'act', IDBKeyRange.only([acc, u]), 'au');
       const cnt = {};
-      for (const a of acts) {
-        cnt[a.k] = (cnt[a.k] || 0) + 1;
-        if (a.k !== 'view') ev.push([a.ts, ACT_TXT[a.k] + (a.x ? ' : « ' + a.x + ' »' : '') + L, a.h]);
-      }
-      const ths = (x.byUser.get(u) || []).slice().sort((a, b) => b.last - a.last);
+      for (const a of acts) { cnt[a.k] = (cnt[a.k] || 0) + 1; if (a.k !== 'view') ev.push([a.ts, ACT_TXT[a.k] + (a.x ? ' : « ' + a.x + ' »' : '') + L, a.h]); }
+      const cs = (x.byUser.get(u) || []).slice().sort((a, b) => b.last - a.last);
       let thHtml = '';
-      for (const th of ths) {
-        const mine = th.byS[x.fullSnap.stats.self] || 0, theirs = th.n - mine;
-        const last = await lastMsgs(x.fullSnap.id, th.t, 3);
-        ev.push([th.first, 'Premier message' + L], [th.last, 'Dernier message' + L]);
-        const [cl, cc] = CONF[th._conf] || ['', ''];
-        thHtml += `<div class="thread"><div class="tt"><b>${esc(th.title || th.other)}</b>${cl ? `<span class="badge ${cc}">${cl}</span>` : ''}</div>
-          <div class="faint">${pl(th.n, 'message', 'messages')} · toi ${n(mine)}, ${esc(th.other)} ${n(theirs)} · du ${fd(th.first)} au ${fd(th.last)}</div>
-          ${last.map(m => `<div class="msg${m.f === x.fullSnap.stats.self ? ' me' : ''}"><small>${esc(m.f)} · ${fd(m.ts)}</small>${esc(m.x || '[' + m.k + ']')}</div>`).join('')}
-          <div class="actions">${th._conf === 'nom' ? `<button class="btn sm" data-act="confirm" data-acc="${esc(acc)}" data-t="${esc(th.t)}" data-u="${esc(u)}">Confirmer le lien</button>` : ''}<button class="btn sm" data-act="unlink" data-acc="${esc(acc)}" data-t="${esc(th.t)}">Ce n'est pas cette personne</button></div></div>`;
+      for (const c of cs) {
+        const last = (await cursorList('msg', E.prefix(acc, c.c), 'prev', 3)).reverse();
+        ev.push([c.first, 'Premier message' + L], [c.last, 'Dernier message' + L]);
+        const [cl, cc] = CONF[c._conf] || ['', ''];
+        thHtml += `<div class="thread"><div class="tt"><b>${esc(c.title || c.other)}</b>${cl ? `<span class="badge ${cc}">${cl}</span>` : ''}</div>
+          <div class="faint">${pl(c.n, 'message', 'messages')} · toi ${n(c.mine)}, ${esc(c.other)} ${n(c.n - c.mine)} · du ${fd(c.first)} au ${fd(c.last)}</div>
+          ${last.map(m => msgBubble(m, x.self, false, null, c.other)).join('')}
+          <div class="actions"><button class="btn sm" data-act="openconv" data-acc="${esc(acc)}" data-c="${esc(c.c)}">Lire la conversation</button>${c._conf === 'nom' ? `<button class="btn sm" data-act="confirm" data-acc="${esc(acc)}" data-c="${esc(c.c)}" data-u="${esc(u)}">Confirmer le lien</button>` : ''}<button class="btn sm" data-act="unlink" data-acc="${esc(acc)}" data-c="${esc(c.c)}">Ce n'est pas cette personne</button></div></div>`;
       }
       const has = rel.includes(acc);
       const kv = [['like', 'likes donnés'], ['comment', 'commentaires'], ['story', 'réactions stories']].map(([k, l]) => {
@@ -626,10 +705,9 @@
         return `<div><b>${n(v)}</b><span>${l}</span></div>`;
       }).join('');
       cards += `<div class="card"><h2>${esc(x.a.label || 'Compte')} <span class="faint">@${esc(acc)}</span></h2>
-        ${has ? `<div class="status">${badges.map(([t, c]) => `<span class="badge ${c}">${esc(t)}</span>`).join('') || '<span class="faint">Aucune relation enregistrée</span>'}</div>` : `<p class="faint">Aucune trace de @${esc(u)} dans cet export.</p>`}
-        ${x.fullSnap && has ? `<div class="kv">${kv}</div>` : ''}
-        ${x.fullSnap ? `<h3 class="sec">Messages</h3>${thHtml || '<p class="faint">Aucune conversation reliée à ce pseudo.</p>'}
-        <div class="actions"><button class="btn sm" data-act="linkthread" data-acc="${esc(acc)}" data-u="${esc(u)}">Relier une conversation</button></div>` : ''}
+        ${has ? `<div class="status">${badges.map(([t, c]) => `<span class="badge ${c}">${esc(t)}</span>`).join('') || '<span class="faint">Aucune relation dans le dernier instantané</span>'}</div>` : `<p class="faint">Aucune trace de @${esc(u)} sur ce compte.</p>`}
+        ${has && acts.length ? `<div class="kv">${kv}</div>` : ''}
+        ${x.convs.length ? `<h3 class="sec">Messages</h3>${thHtml || '<p class="faint">Aucune conversation reliée à ce pseudo.</p>'}<div class="actions"><button class="btn sm" data-act="linkthread" data-acc="${esc(acc)}" data-u="${esc(u)}">Relier une conversation</button></div>` : ''}
       </div>`;
     }
     ev.sort((a, b) => b[0] - a[0]);
@@ -645,22 +723,33 @@
     applyWidths(sh.body);
   }
   const tlItem = ([ts, what, h]) => `<li><span class="when">${fd(ts)}</span><span class="what">${esc(what)}${h ? ` · <a href="${esc(h)}" target="_blank" rel="noopener noreferrer">voir</a>` : ''}</span></li>`;
-  function scoresFor(u) {
-    const saveSel = S.sel, saveCache = S.scoreCache;
-    S.sel = S.accounts.length > 1 ? 'all' : S.sel;
-    S.scoreCache = null;
-    const s = scores().find(x => x.u === u) || null;
-    S.sel = saveSel; S.scoreCache = saveCache;
-    return s;
+  const KIND_TXT = { photo: '[photo]', video: '[vidéo]', audio: '[message vocal]', partage: '[publication partagée]', sticker: '[autocollant]', gif: '[GIF]', appel: '[appel]', autre: '[élément]' };
+  function msgBubble(m, self, showName, hl, alias) {
+    if (m.k === 'systeme') return `<div class="msg sys">${esc(m.x || '')} · ${fdt(m.ts)}</div>`;
+    const me = self.has(m.f);
+    let body = m.x ? esc(m.x) : esc(KIND_TXT[m.k] || '');
+    if (hl && m.x) {
+      const nx = E.normText(m.x);
+      if (nx.length === m.x.length) {
+        const ranges = [];
+        for (const t of hl) { let i = 0; while (t && (i = nx.indexOf(t, i)) !== -1) { ranges.push([i, i + t.length]); i += t.length; } }
+        ranges.sort((a, b) => a[0] - b[0]);
+        let out = '', p = 0;
+        for (const [a, b] of ranges) { if (a < p) continue; out += esc(m.x.slice(p, a)) + '<mark>' + esc(m.x.slice(a, b)) + '</mark>'; p = b; }
+        body = out + esc(m.x.slice(p));
+      }
+    }
+    const react = m.r && m.r.length ? `<span class="react">${esc(m.r.map(r => r[0]).join(''))}</span>` : '';
+    const who = !me && alias ? alias : m.f;
+    return `<div class="msg${me ? ' me' : ''}"><small>${showName || !me ? esc(who) + ' · ' : ''}${fdt(m.ts)}${m.u ? ' · retiré' : ''}</small>${body}${react}</div>`;
   }
 
-  async function saveLink(acc, t, u) {
-    const k = acc + '|' + t;
-    if (u === undefined) { S.links.delete(k); await deleteKey('links', k); } else { S.links.set(k, u); await E.putOne(S.db, 'links', { k, u }); }
+  async function saveLink(acc, c, u) {
+    const k = acc + '|' + c;
+    if (u === undefined) { S.links.delete(k); await E.delKeys(S.db, 'links', [k]); } else { S.links.set(k, u); await E.putOne(S.db, 'links', { k, u }); }
     derive(S.A[acc]);
     S.scoreCache = null;
   }
-  async function deleteKey(store, k) { const t = S.db.transaction(store, 'readwrite'); t.objectStore(store).delete(k); await E.txDone(t); }
   const knownUsers = acc => {
     const x = S.A[acc], set = new Set(Object.keys(x.people));
     for (const [c, m] of Object.entries(x.rels)) if (c !== 'hashtags') for (const u of m.keys()) set.add(u);
@@ -668,55 +757,49 @@
     for (const a of S.accounts) set.delete(a.u);
     return [...set];
   };
-
-  // Conversation → pseudo (depuis une fiche personne)
   function pickThread(acc, u, done) {
-    const x = S.A[acc];
-    const nu = E.norm(u);
-    const sim = th => Math.max(dice(E.norm(th.other), nu), dice(E.norm(th.slug), nu));
-    const list = x.threads.filter(t => !t.group).map(t => ({ t, s: sim(t) })).sort((a, b) => (a.t._u ? 1 : 0) - (b.t._u ? 1 : 0) || b.s - a.s || b.t.n - a.t.n);
+    const x = S.A[acc], nu = E.norm(u);
+    const sim = c => Math.max(dice(E.norm(c.other), nu), dice(E.norm(c.slug), nu));
+    const list = x.convs.filter(c => !c.group).map(c => ({ c, s: sim(c) })).sort((a, b) => (a.c._u ? 1 : 0) - (b.c._u ? 1 : 0) || b.s - a.s || b.c.n - a.c.n);
     const sh = sheet('Relier à @' + u);
     sh.body.innerHTML = `<p class="faint">Choisis la conversation qui correspond à @${esc(u)} (${esc(accLabel(acc))}). Les plus ressemblantes sont en haut.</p>
       <label class="search">${ICON.search}<input type="search" placeholder="Nom affiché ou dossier" autocomplete="off"></label><div class="plist" data-pick></div>`;
     const box = $('.plist', sh.body), inp = $('input', sh.body);
     const draw = () => {
       const q = E.norm(inp.value);
-      const rows = list.filter(({ t }) => !q || E.norm(t.other).includes(q) || E.norm(t.title).includes(q) || E.norm(t.t).includes(q)).slice(0, 80);
-      box.innerHTML = rows.map(({ t }) => `<button class="prow" data-t="${esc(t.t)}">${avatar(t.other || t.t)}<div class="main"><div class="t">${esc(t.title || t.other)}</div><div class="s">${pl(t.n, 'message', 'messages')} · dernier le ${fd(t.last)} · dossier ${esc(t.t)}</div></div>${t._u ? `<span class="badge">@${esc(t._u)}</span>` : ''}</button>`).join('') || '<p class="empty">Aucune conversation.</p>';
+      const rows = list.filter(({ c }) => !q || E.norm(c.other).includes(q) || E.norm(c.title).includes(q) || (c.folders || []).some(f => E.norm(f).includes(q))).slice(0, 80);
+      box.innerHTML = rows.map(({ c }) => `<button class="prow" data-c="${esc(c.c)}">${avatar(c.other || c.c)}<div class="main"><div class="t">${esc(c.title || c.other)}</div><div class="s">${pl(c.n, 'message', 'messages')} · dernier le ${fd(c.last)} · dossier ${esc(c.lastFolder || c.c)}</div></div>${c._u ? `<span class="badge">@${esc(c._u)}</span>` : ''}</button>`).join('') || '<p class="empty">Aucune conversation.</p>';
     };
     inp.addEventListener('input', draw);
     box.addEventListener('click', async e => {
-      const b = e.target.closest('[data-t]');
+      const b = e.target.closest('[data-c]');
       if (!b) return;
-      const th = x.threads.find(t => t.t === b.dataset.t);
-      if (th._u && th._u !== u) {
-        const ok = await dialog({ title: 'Déjà reliée', text: `Cette conversation est reliée à @${th._u}. La relier plutôt à @${u} ?`, buttons: [{ label: 'Relier à @' + u, value: true, cls: 'pri' }, { label: 'Annuler', value: false }] });
+      const c = x.convs.find(z => z.c === b.dataset.c);
+      if (c._u && c._u !== u) {
+        const ok = await dialog({ title: 'Déjà reliée', text: `Cette conversation est reliée à @${c._u}. La relier plutôt à @${u} ?`, buttons: [{ label: 'Relier à @' + u, value: true, cls: 'pri' }, { label: 'Annuler', value: false }] });
         if (!ok) return;
       }
-      await saveLink(acc, th.t, u);
+      await saveLink(acc, c.c, u);
       sh.close();
       toast('Conversation reliée à @' + u);
       done && done();
     });
     draw();
   }
-
-  // Pseudo → conversation (depuis la liste des conversations)
-  function pickUser(acc, th, done) {
+  function pickUser(acc, c, done) {
     const cands = knownUsers(acc);
-    const a = E.norm(th.other), b = E.norm(th.slug);
+    const a = E.norm(c.other), b = E.norm(c.slug);
     const ranked = cands.map(u => { const nu = E.norm(u); return { u, s: Math.max(dice(a, nu), dice(b, nu), nu === b ? 1.5 : 0) }; }).sort((p, q) => q.s - p.s);
-    const sh = sheet(th.title || th.other);
-    const cur = linkOf(acc, th);
-    sh.body.innerHTML = `<p class="faint">Dossier « ${esc(th.t)} » · ${pl(th.n, 'message', 'messages')} · ${esc(accLabel(acc))}${cur.u ? ` · actuellement : @${esc(cur.u)} (${esc((CONF[cur.conf] || ['?'])[0])})` : ''}</p>
+    const sh = sheet(c.title || c.other);
+    const cur = linkOf(acc, c);
+    sh.body.innerHTML = `<p class="faint">Dossier « ${esc(c.lastFolder || c.c)} » · ${pl(c.n, 'message', 'messages')} · ${esc(accLabel(acc))}${cur.u ? ` · actuellement : @${esc(cur.u)} (${esc((CONF[cur.conf] || ['?'])[0])})` : ''}</p>
       <label class="search">${ICON.search}<input type="search" placeholder="Pseudo" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
       <div class="plist" data-pick></div>
-      <div class="actions"><button class="btn sm" data-none>Ce n'est personne de mes listes</button>${S.links.has(acc + '|' + th.t) ? '<button class="btn sm" data-reset>Revenir au lien automatique</button>' : ''}</div>`;
+      <div class="actions"><button class="btn sm" data-none>Ce n'est personne de mes listes</button>${S.links.has(acc + '|' + c.c) ? '<button class="btn sm" data-reset>Revenir au lien automatique</button>' : ''}</div>`;
     const box = $('.plist', sh.body), inp = $('input', sh.body);
     const draw = () => {
       const q = inp.value.trim().replace(/^@/, '').toLowerCase();
-      let rows = q ? ranked.filter(r => r.u.toLowerCase().includes(q)) : ranked;
-      rows = rows.slice(0, 40);
+      const rows = (q ? ranked.filter(r => r.u.toLowerCase().includes(q)) : ranked).slice(0, 40);
       let html = rows.map(r => `<button class="prow" data-u="${esc(r.u)}">${avatar(r.u)}<div class="main"><div class="t">@${esc(r.u)}</div><div class="s">${esc(statusSummary(r.u))}</div></div></button>`).join('');
       if (q && E.looksUser(q) && !cands.includes(q)) html = `<button class="prow" data-u="${esc(q)}">${avatar(q)}<div class="main"><div class="t">Utiliser @${esc(q)}</div><div class="s">Pseudo absent de tes listes</div></div></button>` + html;
       box.innerHTML = html || '<p class="empty">Aucun pseudo.</p>';
@@ -725,71 +808,330 @@
     box.addEventListener('click', async e => {
       const r = e.target.closest('[data-u]');
       if (!r) return;
-      await saveLink(acc, th.t, r.dataset.u);
+      await saveLink(acc, c.c, r.dataset.u);
       sh.close(); toast('Reliée à @' + r.dataset.u); done && done();
     });
-    $('[data-none]', sh.body).addEventListener('click', async () => { await saveLink(acc, th.t, ''); sh.close(); toast('Lien retiré'); done && done(); });
+    $('[data-none]', sh.body).addEventListener('click', async () => { await saveLink(acc, c.c, ''); sh.close(); toast('Lien retiré'); done && done(); });
     const rs = $('[data-reset]', sh.body);
-    if (rs) rs.addEventListener('click', async () => { await saveLink(acc, th.t, undefined); sh.close(); toast('Lien automatique rétabli'); done && done(); });
+    if (rs) rs.addEventListener('click', async () => { await saveLink(acc, c.c, undefined); sh.close(); toast('Lien automatique rétabli'); done && done(); });
     draw();
   }
   function statusSummary(u) {
     const parts = [];
     for (const a of S.accounts) {
       const x = S.A[a.u];
-      let s = x.F.has(u) && x.G.has(u) ? 'Mutuel' : x.F.has(u) ? 'Te suit' : x.G.has(u) ? 'Tu le suis' : x.people[u] || x.byUser.has(u) ? 'Interactions' : null;
+      const s = x.F.has(u) && x.G.has(u) ? 'Mutuel' : x.F.has(u) ? 'Te suit' : x.G.has(u) ? 'Tu le suis' : x.people[u] || x.byUser.has(u) ? 'Interactions' : null;
       if (s) parts.push(S.accounts.length > 1 ? s + ' (' + accLabel(a.u) + ')' : s);
     }
     return parts.join(' · ') || 'Aucune relation';
   }
 
-  /* ================= Données (inventaire) ================= */
-  const TR = { string_list_data: 'données', string_map_data: 'champs', media_list_data: 'médias', media_map_data: 'médias', label_values: 'valeurs', timestamp: 'date', timestamp_ms: 'date', creation_timestamp: 'date de création', value: 'valeur', href: 'lien', title: 'titre', label: 'libellé', dict: 'détail', uri: 'fichier', name: 'nom' };
-  const snapForData = x => x.fullSnap || x.relSnap || x.snaps[0];
+  /* ================= Activité et messages ================= */
+  function sumHeat(sc, pick) { const out = new Array(168).fill(0); for (const x of sc) { const h = x.agg && pick(x.agg); if (h) h.forEach((v, i) => { out[i] += v; }); } return out; }
+  function mergeTop(sc, pick, nTop) {
+    const m = new Map();
+    for (const x of sc) { const arr = x.agg && pick(x.agg); if (arr) for (const [k, v] of arr) m.set(k, (m.get(k) || 0) + v); }
+    return [...m.entries()].sort((a, b) => b[1] - a[1]).slice(0, nTop);
+  }
+  const KINDS = [['all', 'Tout'], ['like', 'Likes'], ['comment', 'Commentaires'], ['story', 'Stories'], ['saved', 'Enregistrements']];
+  function viewActivity() {
+    if (!S.accounts.length) return emptyView("Importe une archive pour voir ton activité.");
+    const sc = scope();
+    if (!sc.some(x => x.agg)) return emptyView("Aucune activité importée : importe un export complet ou partiel.");
+    const A = S.act;
+    let h = `<div class="view"><div class="seg2" role="tablist"><button class="${A.tab === 'inter' ? 'on' : ''}" data-atab="inter">Interactions</button><button class="${A.tab === 'msg' ? 'on' : ''}" data-atab="msg">Messages</button></div>`;
+    const t = sumTotals(sc);
+    if (A.tab === 'inter') {
+      h += `<div class="kv big3"><div><b>${n(t.like)}</b><span>likes donnés</span></div><div><b>${n(t.comment)}</b><span>commentaires</span></div><div><b>${n(t.story)}</b><span>réactions aux stories</span></div></div>`;
+      h += `<div class="card"><h2>Quand tu es actif</h2><p class="faint">Likes, commentaires, réactions et enregistrements, à l'heure de ton téléphone.</p>${heatHTML(sumHeat(sc, g => g.heat), 'heat-a', 'interactions')}</div>`;
+      h += `<div class="card"><h2>Mois par mois</h2><div class="chips small">${KINDS.map(([k, l]) => `<button class="chip${A.kind === k ? ' on' : ''}" data-akind="${k}">${l}</button>`).join('')}</div><div class="chart" id="bars-a"></div></div>`;
+      for (const [key, title, unit] of [['topLike', 'Les comptes que tu likes le plus', 'likes'], ['topComment', 'Ceux que tu commentes le plus', 'commentaires'], ['topStory', 'Tes réactions aux stories', 'réactions']]) {
+        const top = mergeTop(sc, g => g[key], 10);
+        if (!top.length) continue;
+        const max = top[0][1];
+        h += `<div class="card"><h2>${title}</h2><div class="plist">${top.map(([u, v]) => `<button class="prow" data-u="${esc(u)}">${avatar(u)}<div class="main"><div class="t">@${esc(u)}</div><div class="bar-track"><i data-w="${(100 * v) / max}"></i></div></div><span class="end num">${n(v)} ${unit}</span></button>`).join('')}</div></div>`;
+      }
+      if (t.view) h += `<p class="hint">${pl(t.view, 'publication vue', 'publications vues')} enregistrées par Instagram, comptées à part (Instagram ne garde que les plus récentes).</p>`;
+    } else {
+      h += `<div class="kv big3"><div><b>${n(t.msgs)}</b><span>messages</span></div><div><b>${n(t.mine)}</b><span>envoyés par toi</span></div><div><b>${n(t.threads)}</b><span>conversations</span></div></div>`;
+      h += `<div class="card"><h2>Chercher dans tes messages</h2><label class="search">${ICON.search}<input id="mq" type="search" placeholder="Un mot, une phrase (accents facultatifs)" autocomplete="off" spellcheck="false" value="${esc(A.q)}"></label><div id="mres"></div></div>`;
+      const words = mergeTop(sc, g => (A.words === 'mine' ? g.msg.wordsMine : g.msg.wordsAll), 40);
+      h += `<div class="card"><h2>Mots les plus fréquents</h2><div class="chips small"><button class="chip${A.words === 'mine' ? ' on' : ''}" data-aw="mine">Les miens</button><button class="chip${A.words === 'all' ? ' on' : ''}" data-aw="all">Tous</button></div>
+        <div class="words">${words.map(([w, v]) => `<button class="word" data-word="${esc(w)}">${esc(w)} <b>${n(v)}</b></button>`).join('') || '<p class="faint">Aucun mot.</p>'}</div><p class="faint">Les mots courts et les mots vides du français (« le », « pour », « avec »…) sont exclus. Appuie sur un mot pour le chercher.</p></div>`;
+      const emo = mergeTop(sc, g => (A.emo === 'mine' ? g.msg.emoMine : g.msg.emoAll), 24);
+      h += `<div class="card"><h2>Emojis les plus utilisés</h2><div class="chips small"><button class="chip${A.emo === 'mine' ? ' on' : ''}" data-ae="mine">Les miens</button><button class="chip${A.emo === 'all' ? ' on' : ''}" data-ae="all">Tous</button></div>
+        <div class="emos">${emo.map(([e, v]) => `<div><span class="e">${esc(emoShow(e))}</span><b>${n(v)}</b></div>`).join('') || '<p class="faint">Aucun emoji.</p>'}</div></div>`;
+      h += `<div class="card"><h2>Quand tu écris</h2><p class="faint">Tes messages envoyés, à l'heure de ton téléphone.</p>${heatHTML(sumHeat(sc, g => g.msg.heat), 'heat-m', 'messages')}</div>`;
+      h += `<div class="card"><h2>Messages par mois</h2><div class="chart" id="bars-m"></div></div>`;
+      const convs = sc.flatMap(x => x.convs.map(c => ({ x, c }))).sort((a, b) => (b.c.n || 0) - (a.c.n || 0));
+      h += `<div class="card"><h2>Conversations</h2><label class="search">${ICON.search}<input id="cq" type="search" placeholder="Filtrer par nom" autocomplete="off"></label><div class="plist" id="clist"></div></div>`;
+      S.convList = convs;
+    }
+    h += '</div>';
+    main.innerHTML = h;
+    applyWidths(main);
+    placeHourLabels(main);
+    if (A.tab === 'inter') {
+      const months = {};
+      for (const x of sc) if (x.agg) for (const [k, mo] of Object.entries(x.agg.monthly)) {
+        const v = A.kind === 'all' ? Object.entries(mo).reduce((s, [kk, vv]) => s + (kk === 'view' ? 0 : vv), 0)
+          : A.kind === 'like' ? (mo.like || 0) + (mo.like_c || 0) : A.kind === 'story' ? (mo.story || 0) + (mo.story_like || 0) : mo[A.kind] || 0;
+        months[k] = (months[k] || 0) + v;
+      }
+      drawBars($('#bars-a'), months, 'interactions');
+    } else {
+      const months = {};
+      for (const x of sc) if (x.agg) for (const [k, v] of Object.entries(x.agg.msg.months)) months[k] = (months[k] || 0) + v[0] + v[1];
+      drawBars($('#bars-m'), months, 'messages');
+      drawConvList('');
+      if (A.q) runSearch(A.q);
+    }
+  }
+  function drawConvList(q) {
+    const box = $('#clist');
+    if (!box) return;
+    const nq = E.norm(q);
+    const rows = S.convList.filter(({ c }) => !nq || E.norm(c.title).includes(nq) || E.norm(c.other).includes(nq)).slice(0, q ? 60 : 15);
+    box.innerHTML = rows.map(({ x, c }) => `<button class="prow" data-oc="${esc(x.a.u)}" data-c="${esc(c.c)}">${avatar(c.other || c.c)}<div class="main"><div class="t">${esc(c.title || c.other)}</div><div class="s">${pl(c.n || 0, 'message', 'messages')} · ${c.group ? 'groupe' : c._u ? '@' + esc(c._u) : 'non reliée'}${multi() ? ' · ' + esc(accLabel(x.a.u)) : ''} · dernier le ${fd(c.last)}</div></div></button>`).join('')
+      + (!q && S.convList.length > 15 ? `<p class="hint">${pl(S.convList.length - 15, 'autre conversation', 'autres conversations')} : filtre par nom pour les trouver.</p>` : '') || '<p class="empty">Aucune conversation.</p>';
+  }
 
+  // Recherche : texte normalisé de tous les messages, écrit d'un bloc à l'import, parcouru en entier
+  async function loadCorpus(accs) {
+    for (const a of accs) if (!S.corpus[a]) S.corpus[a] = (await E.kvGet(S.db, 'corpus|' + a)) || { text: '', off: new Uint32Array(0), ci: new Uint32Array(0), ts: new Uint32Array(0), o: new Uint16Array(0), convs: [] };
+  }
+  function searchCorpus(q, accs, convFilter, limit) {
+    const terms = E.normText(q).trim().split(' ').filter(Boolean);
+    if (!terms.length) return { total: 0, hits: [], terms };
+    const primary = terms.reduce((a, b) => (b.length > a.length ? b : a));
+    const hits = [];
+    let total = 0;
+    for (const a of accs) {
+      const C = S.corpus[a], text = C.text, off = C.off;
+      if (!off.length) continue;
+      let from = 0, p;
+      while ((p = text.indexOf(primary, from)) !== -1) {
+        let lo = 0, hi = off.length - 1;
+        while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (off[mid] <= p) lo = mid; else hi = mid - 1; }
+        const end = lo + 1 < off.length ? off[lo + 1] - 1 : text.length;
+        const ok = terms.length === 1 || terms.every(t => text.slice(off[lo], end).includes(t));
+        if (ok && (!convFilter || C.convs[C.ci[lo]] === convFilter)) { total++; hits.push({ a, i: lo, ts: C.ts[lo] }); }
+        from = end + 1;
+      }
+    }
+    hits.sort((x, y) => y.ts - x.ts);
+    return { total, hits: hits.slice(0, limit || 80), terms };
+  }
+  let searchT = 0;
+  async function runSearch(q) {
+    const box = $('#mres');
+    if (!box) return;
+    S.act.q = q;
+    if (!q.trim()) { box.innerHTML = ''; return; }
+    const accs = scope().map(x => x.a.u);
+    const t0 = performance.now();
+    if (accs.some(a => !S.corpus[a])) { box.innerHTML = '<p class="hint">Préparation de la recherche…</p>'; await loadCorpus(accs); }
+    const r = searchCorpus(q, accs, null, 80);
+    const ms = Math.round(performance.now() - t0);
+    const recs = await Promise.all(r.hits.map(hh => { const C = S.corpus[hh.a]; return E.getOne(S.db, 'msg', [hh.a, C.convs[C.ci[hh.i]], C.ts[hh.i], C.o[hh.i]]).then(m => ({ hh, m, c: C.convs[C.ci[hh.i]] })); }));
+    if ($('#mq') && $('#mq').value !== q) return;
+    box.dataset.q = q;
+    box.innerHTML = `<p class="faint">${pl(r.total, 'message trouvé', 'messages trouvés')}${r.total > r.hits.length ? `, ${n(r.hits.length)} plus récents affichés` : ''} · ${ms} ms</p>` +
+      recs.filter(z => z.m).map(({ hh, m, c }) => {
+        const x = S.A[hh.a], conv = x.convs.find(z => z.c === c) || { title: c };
+        return `<button class="hit" data-oc="${esc(hh.a)}" data-c="${esc(c)}" data-ts="${m.ts}" data-o="${m.o}"><span class="faint">${esc(conv.title || conv.other || c)}${multi() ? ' · ' + esc(accLabel(hh.a)) : ''}</span>${msgBubble(m, x.self, true, r.terms, conv.group ? null : conv.other)}</button>`;
+      }).join('');
+  }
+
+  // Lecteur de conversation : une fenêtre de messages, chargée par tranches
+  async function openConv(acc, c, focus) {
+    const x = S.A[acc], conv = x.convs.find(z => z.c === c);
+    if (!conv) return toast('Conversation introuvable.');
+    const sh = sheet(conv.title || conv.other);
+    const months = {};
+    for (const [k, v] of Object.entries(conv.months || {})) months[k] = v[0] + v[1];
+    const [cl, cc] = CONF[conv._conf] || [conv.group ? 'Groupe' : 'Non reliée', conv.group ? '' : 'drop'];
+    sh.body.innerHTML = `<div class="status"><span class="badge ${cc}">${esc(cl)}</span>${conv._u ? `<button class="badge acc" data-u="${esc(conv._u)}">@${esc(conv._u)}</button>` : ''}<span class="badge">${esc(conv.box === 'message_requests' ? 'demandes de message' : 'boîte de réception')}</span></div>
+      <div class="kv"><div><b>${n(conv.n)}</b><span>messages</span></div><div><b>${n(conv.mine)}</b><span>envoyés par toi</span></div><div><b>${n(conv.n - conv.mine)}</b><span>reçus</span></div></div>
+      <p class="faint">Du ${fd(conv.first)} au ${fd(conv.last)}${conv.folders && conv.folders.length > 1 ? ` · retrouvée sous ${conv.folders.length} noms de dossier` : ''}</p>
+      <div class="chart" id="cbars"></div>
+      ${conv.words && conv.words.length ? `<div class="words">${conv.words.map(([w, v]) => `<span class="word">${esc(w)} <b>${n(v)}</b></span>`).join('')}</div>` : ''}
+      ${conv.emo && conv.emo.length ? `<div class="emos">${conv.emo.map(([e, v]) => `<div><span class="e">${esc(emoShow(e))}</span><b>${n(v)}</b></div>`).join('')}</div>` : ''}
+      <div class="actions">${!conv.group ? `<button class="btn sm" data-pu>${conv._u ? 'Changer le pseudo relié' : 'Relier à un pseudo'}</button>` : ''}</div>
+      <h3 class="sec">Messages</h3><div class="reader"><button class="btn sm full" data-older>Messages plus anciens</button><div class="msgs"></div><button class="btn sm full" data-newer>Messages plus récents</button></div>`;
+    drawBars($('#cbars', sh.body), months, 'messages');
+    const pu = $('[data-pu]', sh.body);
+    if (pu) pu.addEventListener('click', () => pickUser(acc, conv, refreshBehind));
+    const box = $('.msgs', sh.body), lo = IDBKeyRange.bound([acc, c], [acc, c, []]);
+    let list = [];
+    const render2 = (focusKey) => {
+      let html = '', day = '';
+      for (const m of list) {
+        const d = m.ts ? DAYF.format(new Date(m.ts * 1000)) : '';
+        if (d !== day) { html += `<div class="day">${esc(d)}</div>`; day = d; }
+        const isF = focusKey && m.ts === focusKey[0] && m.o === focusKey[1];
+        html += `<div class="mwrap${isF ? ' focus' : ''}">${msgBubble(m, x.self, conv.group, null, conv.group ? null : conv.other)}</div>`;
+      }
+      box.innerHTML = html || '<p class="faint">Aucun message.</p>';
+      $('[data-older]', sh.body).classList.toggle('hidden', !list.length);
+      $('[data-newer]', sh.body).classList.toggle('hidden', !list.length);
+    };
+    if (focus) {
+      const key = [acc, c, focus[0], focus[1]];
+      const before = await cursorList('msg', IDBKeyRange.bound([acc, c], key, false, true), 'prev', 40);
+      const after = await cursorList('msg', IDBKeyRange.bound(key, [acc, c, []]), 'next', 41);
+      list = before.reverse().concat(after);
+      render2(focus);
+      const f = $('.focus', box);
+      if (f) setTimeout(() => f.scrollIntoView({ block: 'center' }), 350);
+    } else {
+      list = (await cursorList('msg', lo, 'prev', 80)).reverse();
+      render2();
+      setTimeout(() => { sh.body.scrollTop = sh.body.scrollHeight; }, 350);
+    }
+    $('[data-older]', sh.body).addEventListener('click', async () => {
+      if (!list.length) return;
+      const k = [acc, c, list[0].ts, list[0].o];
+      const more = await cursorList('msg', IDBKeyRange.bound([acc, c], k, false, true), 'prev', 100);
+      if (!more.length) return toast('Début de la conversation');
+      const h0 = box.scrollHeight;
+      list = more.reverse().concat(list);
+      render2();
+      sh.body.scrollTop += box.scrollHeight - h0;
+    });
+    $('[data-newer]', sh.body).addEventListener('click', async () => {
+      if (!list.length) return;
+      const l = list[list.length - 1], k = [acc, c, l.ts, l.o];
+      const more = await cursorList('msg', IDBKeyRange.bound(k, [acc, c, []], true, false), 'next', 100);
+      if (!more.length) return toast('Fin de la conversation');
+      list = list.concat(more);
+      render2();
+    });
+  }
+
+  /* ================= Données : ce qu'Instagram sait ================= */
+  const TR = { string_list_data: 'données', string_map_data: 'champs', media_list_data: 'médias', media_map_data: 'médias', label_values: 'valeurs', timestamp: 'date', timestamp_ms: 'date', creation_timestamp: 'date de création', value: 'valeur', href: 'lien', title: 'titre', label: 'libellé', dict: 'détail', uri: 'fichier', name: 'nom' };
+  function flatPairs(r) {
+    const out = [];
+    (function walk(o, k) {
+      if (o == null) return;
+      if (Array.isArray(o)) { o.forEach(v => walk(v, k)); return; }
+      if (typeof o === 'object') {
+        if (o.string_map_data) for (const kk in o.string_map_data) { const v = o.string_map_data[kk]; out.push([kk, v && (v.value != null && v.value !== '' ? v.value : v.timestamp ? fdt(v.timestamp) : v.href)]); }
+        if (o.label_values) for (const lv of o.label_values) { if (lv.value !== undefined) out.push([lv.label, lv.value]); else if (lv.dict) walk(lv.dict, lv.label); }
+        for (const kk in o) if (!['string_map_data', 'label_values', 'media_map_data', 'media_list_data'].includes(kk)) walk(o[kk], kk);
+        return;
+      }
+      if (k && k !== 'label') out.push([k, o]);
+    })(r, '');
+    return out.filter(([, v]) => v !== undefined && v !== null && v !== '');
+  }
+  async function rawFile(a, re) {
+    const recs = await E.getAll(S.db, 'rawx', E.prefix(a));
+    return recs.filter(r => re.test(r.p.split('/').pop().replace(/\.json$/i, '')));
+  }
+  async function knowsCards(x) {
+    const a = x.a.u, ev = (x.agg && x.agg.ev) || {};
+    let h = '';
+    // Centres d'intérêt
+    const topics = new Set();
+    for (const r of await rawFile(a, /^(your_topics|recommended_topics)$/)) {
+      for (const it of (Array.isArray(r.j) ? r.j : Object.values(r.j).find(Array.isArray) || [])) for (const [k, v] of flatPairs(it)) if (typeof v === 'string' && /name|nom|value|valeur/i.test(k)) topics.add(v);
+    }
+    if (topics.size) h += `<div class="card"><h2>Centres d'intérêt attribués</h2><p class="faint">Les sujets qu'Instagram pense que tu aimes, d'après ton activité.</p><div class="words">${[...topics].slice(0, 80).map(t => `<span class="word">${esc(t)}</span>`).join('')}</div></div>`;
+    // Annonceurs
+    const adv = [];
+    for (const r of await rawFile(a, /^advertisers_using_your_activity_or_information$/)) {
+      for (const it of (Array.isArray(r.j) ? r.j : Object.values(r.j).find(Array.isArray) || [])) {
+        const name = it.advertiser_name || (flatPairs(it).find(([k]) => /name|nom/i.test(k)) || [])[1];
+        if (name) adv.push({ name, list: !!it.has_data_file_custom_audience, re: !!it.has_remarketing_custom_audience, shop: !!it.has_in_person_store_visit });
+      }
+    }
+    if (adv.length) {
+      const nl = adv.filter(v => v.list).length;
+      h += `<div class="card"><h2>${pl(adv.length, 'annonceur te cible', 'annonceurs te ciblent')}</h2><p class="faint">${n(nl)} avec une liste de clients contenant tes coordonnées (fichier envoyé à Meta), les autres d'après ton activité sur leur site ou leur appli (reciblage).</p>
+        <div class="plist">${adv.slice(0, 60).map(v => `<div class="prow">${avatar(v.name)}<div class="main"><div class="t">${esc(v.name)}</div><div class="status">${v.list ? '<span class="badge warn">liste de clients</span>' : ''}${v.re ? '<span class="badge">reciblage</span>' : ''}${v.shop ? '<span class="badge">visite en magasin</span>' : ''}</div></div></div>`).join('')}</div>${adv.length > 60 ? `<p class="hint">… et ${n(adv.length - 60)} autres.</p>` : ''}</div>`;
+    }
+    // Publicités vues
+    if (ev.ads_viewed) {
+      const recs = await E.getAll(S.db, 'ev', E.prefix(a, 'ads_viewed'));
+      const by = new Map();
+      for (const r of recs) { const au = (flatPairs(r.j).find(([k]) => /author|auteur|annonceur/i.test(k)) || [])[1]; if (au) by.set(au, (by.get(au) || 0) + 1); }
+      const top = [...by.entries()].sort((p, q) => q[1] - p[1]).slice(0, 10);
+      h += `<div class="card"><h2>${pl(ev.ads_viewed.n, 'publicité vue', 'publicités vues')}</h2><p class="faint">Du ${fd(ev.ads_viewed.tmin)} au ${fd(ev.ads_viewed.tmax)}, tous exports fusionnés. Annonceurs les plus présents :</p>
+        <div class="plist">${top.map(([au, v]) => `<div class="prow">${avatar(au)}<div class="main"><div class="t">${esc(au)}</div></div><span class="end num">${n(v)}</span></div>`).join('')}</div></div>`;
+    }
+    // Connexions et appareils
+    if (ev.login_activity) {
+      const recs = (await E.getAll(S.db, 'ev', E.prefix(a, 'login_activity'))).sort((p, q) => q.ts - p.ts);
+      const dev = new Map(), ips = new Set();
+      const rows = recs.map(r => {
+        const p = flatPairs(r.j);
+        const ua = (p.find(([k]) => /agent|appareil|device/i.test(k)) || [])[1] || 'Appareil inconnu';
+        const ip = (p.find(([k]) => /\bip\b|adresse ip|ip address/i.test(k)) || [])[1] || '';
+        const d = dev.get(ua) || { n: 0, last: 0 };
+        d.n++; d.last = Math.max(d.last, r.ts); dev.set(ua, d);
+        if (ip) ips.add(ip);
+        return { ts: r.ts, ua, ip };
+      });
+      h += `<div class="card"><h2>${pl(ev.login_activity.n, 'connexion enregistrée', 'connexions enregistrées')}</h2><p class="faint">Du ${fd(ev.login_activity.tmin)} au ${fd(ev.login_activity.tmax)} · ${pl(dev.size, 'appareil ou navigateur', 'appareils ou navigateurs')} · ${pl(ips.size, 'adresse IP différente', 'adresses IP différentes')} (sans localisation : il faudrait une base externe).</p>
+        <div class="plist">${[...dev.entries()].sort((p, q) => q[1].last - p[1].last).slice(0, 8).map(([ua, d]) => `<div class="frow"><div class="main"><div class="mono">${esc(ua)}</div></div><div class="end">${pl(d.n, 'fois', 'fois')}<br>dernière : ${fd(d.last)}</div></div>`).join('')}</div>
+        <details class="fold"><summary class="faint">Les 15 dernières connexions</summary><ul class="tl">${rows.slice(0, 15).map(r => `<li><span class="when">${fd(r.ts)}</span><span class="what"><span class="mono">${esc(r.ip)}</span> · ${esc(r.ua)}</span></li>`).join('')}</ul></details></div>`;
+    }
+    // Autres historiques horodatés
+    const others = Object.entries(ev).filter(([f]) => !['ads_viewed', 'login_activity'].includes(f)).sort((p, q) => q[1].n - p[1].n);
+    if (others.length) {
+      h += `<div class="card"><h2>Autres historiques</h2><p class="faint">Journaux horodatés de l'export, fusionnés d'un export à l'autre sans doublon.</p>${others.map(([f, e]) => {
+        const d = E.describe(f + '.json');
+        return `<button class="frow" data-evf="${esc(f)}" data-acc="${esc(a)}"><div class="main"><div class="t">${esc(d.title || f.replace(/_/g, ' '))}</div><div class="faint">${esc(d.text || '')}</div><div class="mono">${esc(f)}.json</div></div><div class="end">${pl(e.n, 'entrée', 'entrées')}<br>${fd(e.tmin)}<br>→ ${fd(e.tmax)}</div></button>`;
+      }).join('')}</div>`;
+    }
+    return h || '<p class="faint">Aucune donnée de ce type dans les exports importés.</p>';
+  }
+  async function evSheet(a, f) {
+    const d = E.describe(f + '.json');
+    const sh = sheet(d.title || f);
+    const recs = (await E.getAll(S.db, 'ev', E.prefix(a, f))).sort((p, q) => q.ts - p.ts);
+    sh.body.innerHTML = `<p class="faint">${esc(d.text || '')} ${pl(recs.length, 'entrée', 'entrées')}, les 200 plus récentes affichées.</p>
+      <ul class="tl">${recs.slice(0, 200).map(r => `<li><span class="when">${fd(r.ts)}</span><span class="what">${flatPairs(r.j).filter(([k]) => !/time|heure|timestamp/i.test(k)).slice(0, 6).map(([k, v]) => `<span class="k">${esc(TR[k] || k)} :</span> ${esc(String(v))}`).join('<br>')}</span></li>`).join('')}</ul>`;
+  }
+  const latestImport = x => x.imports.find(i => i.jsonCount) || x.imports[0];
   async function viewData() {
     if (!S.accounts.length) return emptyView("Importe une archive pour voir ce qu'elle contient.");
     const sc = scope();
-    main.innerHTML = '<div class="view" id="dv"><p class="hint">Lecture de l\'inventaire…</p></div>';
+    main.innerHTML = '<div class="view" id="dv"><p class="hint">Lecture…</p></div>';
     let h = '';
     for (const x of sc) {
-      const s = snapForData(x);
-      if (!s) continue;
-      if (!S.inv[s.id]) S.inv[s.id] = await E.getAll(S.db, 'inv', E.snapRange(s.id));
-      const inv = S.inv[s.id];
-      const tot = s.jsonSize + s.mediaSize || 1;
-      const conv = x.threads.filter(t => !t.group), linked = conv.filter(t => t._u).length;
-      h += `<div class="sec">${esc(x.a.label || 'Compte')} · @${esc(x.a.u)} · export du ${fday(s.date)}</div>
-        <div class="card"><h2>${size(s.size)} d'archive${s.parts.length > 1 ? ` en ${s.parts.length} parties` : ''}</h2>
-          <div class="sizebar"><i class="j" data-w="${Math.max(1.5, (100 * s.jsonSize) / tot)}"></i><i class="m"></i></div>
-          <div class="legend"><span class="j">Données utiles : ${size(s.jsonSize)} (${pl(s.jsonCount, 'fichier', 'fichiers')})</span><span>Photos et vidéos : ${size(s.mediaSize)} (${pl(s.mediaCount, 'fichier', 'fichiers')})</span></div>
-          <p class="faint">Les photos et vidéos ne sont ni lues ni copiées : seules les données sont gardées dans l'appli.${s.dup ? ` ${pl(s.dup, 'fichier présent', 'fichiers présents')} dans plusieurs parties, fusionnés.` : ''}</p>
-          ${s.errors && s.errors.length ? `<p class="faint">${pl(s.errors.length, 'fichier illisible', 'fichiers illisibles')} ignoré${s.errors.length > 1 ? 's' : ''}.</p>` : ''}
-        </div>`;
-      if (x.fullSnap) {
-        h += `<div class="card"><h2>Conversations</h2><p class="faint">${pl(x.threads.length, 'conversation', 'conversations')}, dont ${pl(x.threads.length - conv.length, 'de groupe', 'de groupe')}. Dans l'export, les participants sont nommés par leur nom affiché : ${n(linked)} sur ${n(conv.length)} sont reliées à un pseudo.</p>
-          <button class="btn sm" data-act="threads" data-acc="${esc(x.a.u)}">Relier les conversations (${n(conv.length - linked)} à faire)</button></div>`;
+      h += `<div class="sec">${esc(x.a.label || 'Compte')} · @${esc(x.a.u)}</div><h2 class="ttl">Ce qu'Instagram sait de toi</h2>`;
+      h += await knowsCards(x);
+      const conv = x.convs.filter(c => !c.group), linked = conv.filter(c => c._u).length;
+      if (x.convs.length) h += `<div class="card"><h2>Conversations et pseudos</h2><p class="faint">${pl(x.convs.length, 'conversation', 'conversations')}, dont ${pl(x.convs.length - conv.length, 'de groupe', 'de groupe')}. Les participants sont nommés par leur nom affiché : ${n(linked)} sur ${n(conv.length)} sont reliées à un pseudo.</p><button class="btn sm" data-act="threads" data-acc="${esc(x.a.u)}">Relier les conversations (${n(conv.length - linked)} à faire)</button></div>`;
+      const imp = latestImport(x);
+      if (imp) {
+        if (!S.inv[imp.id]) S.inv[imp.id] = await E.getAll(S.db, 'inv', E.snapRange(imp.id));
+        const inv = S.inv[imp.id], tot = imp.jsonSize + imp.mediaSize || 1;
+        h += `<div class="card"><h2>Dernière archive : ${size(imp.size)}${imp.parts.length > 1 ? ` en ${imp.parts.length} parties` : ''}</h2><p class="faint">Export du ${fday(imp.date)}${imp.mode === 'partial' ? ' (période partielle)' : ''}</p>
+          <div class="sizebar"><i class="j" data-w="${Math.max(1.5, (100 * imp.jsonSize) / tot)}"></i><i class="m"></i></div>
+          <div class="legend"><span class="j">Données utiles : ${size(imp.jsonSize)} (${pl(imp.jsonCount, 'fichier', 'fichiers')})</span><span>Photos et vidéos ignorées : ${size(imp.mediaSize)} (${pl(imp.mediaCount, 'fichier', 'fichiers')})</span></div></div>`;
+        const groups = new Map();
+        let msgFiles = 0, msgCount = 0;
+        for (const f of inv) {
+          if (f.kind === 'msg') { msgFiles++; msgCount += f.count || 0; continue; }
+          const fo = E.folderOf(f.p);
+          if (!groups.has(fo.key)) groups.set(fo.key, { title: fo.title, files: [] });
+          groups.get(fo.key).files.push(f);
+        }
+        h += `<div class="card"><h2>Fichiers de cette archive</h2><p class="faint">Ce qu'Instagram a mis dans l'export, traduit. Appuie sur un fichier pour lire sa version la plus récente.</p>`;
+        if (msgFiles) h += `<div class="frow"><div class="main"><div class="t">Conversations privées</div><div class="faint">${pl(msgFiles, 'fichier', 'fichiers')} message_N.json</div></div><div class="end">${pl(msgCount, 'message', 'messages')}</div></div>`;
+        for (const [, g] of [...groups.entries()].sort((p, q) => p[1].title.localeCompare(q[1].title))) {
+          g.files.sort((p, q) => p.p.localeCompare(q.p));
+          h += `<details class="fold"><summary><b>${esc(g.title)}</b> <span class="badge">${n(g.files.length)}</span></summary>${g.files.map(f => {
+            const dsc = E.describe(f.p);
+            return `<button class="frow" data-raw="${esc(f.p)}" data-acc="${esc(x.a.u)}"><div class="main"><div class="t">${esc(dsc.title || dsc.base.replace(/_/g, ' '))}</div><div class="faint">${esc(dsc.text || 'Fichier non documenté.')}</div><div class="mono">${esc(f.p)}</div></div><div class="end">${f.count != null ? pl(f.count, 'élément', 'éléments') : ''}${f.tmax ? `<br>${fd(f.tmin)}<br>→ ${fd(f.tmax)}` : ''}</div></button>`;
+          }).join('')}</details>`;
+        }
+        h += '</div>';
       }
-      const groups = new Map();
-      let msgFiles = 0, msgCount = 0;
-      for (const f of inv) {
-        if (f.kind === 'msg') { msgFiles++; msgCount += f.count || 0; continue; }
-        const fo = E.folderOf(f.p);
-        if (!groups.has(fo.key)) groups.set(fo.key, { title: fo.title, files: [] });
-        groups.get(fo.key).files.push(f);
-      }
-      h += `<div class="card"><h2>Tous les fichiers de données</h2><p class="faint">Ce qu'Instagram a mis dans l'export, traduit. Appuie sur un fichier pour lire son contenu.</p>`;
-      if (msgFiles) h += `<button class="frow" data-act="threads" data-acc="${esc(x.a.u)}"><div class="main"><div class="t">Conversations privées</div><div class="faint">${pl(msgFiles, 'fichier', 'fichiers')} message_N.json</div></div><div class="end">${pl(msgCount, 'message', 'messages')}</div></button>`;
-      for (const [, g] of [...groups.entries()].sort((a, b) => a[1].title.localeCompare(b[1].title))) {
-        g.files.sort((a, b) => a.p.localeCompare(b.p));
-        h += `<details class="fold"><summary><b>${esc(g.title)}</b> <span class="badge">${n(g.files.length)}</span></summary>${g.files.map(f => {
-          const dsc = E.describe(f.p);
-          return `<button class="frow" data-raw="${esc(f.p)}" data-s="${esc(s.id)}"><div class="main"><div class="t">${esc(dsc.title || dsc.base.replace(/_/g, ' '))}</div><div class="faint">${esc(dsc.text || 'Fichier non documenté.')}</div><div class="mono">${esc(f.p)}</div></div><div class="end">${f.count != null ? pl(f.count, 'élément', 'éléments') : ''}${f.tmax ? `<br>${fd(f.tmin)}<br>→ ${fd(f.tmax)}` : ''}</div></button>`;
-        }).join('')}</details>`;
-      }
-      h += '</div>';
-      const media = Object.entries(s.media || {});
-      if (media.length) h += `<div class="card"><h2>Fichiers ignorés</h2><p class="faint">Médias et autres fichiers présents dans l'archive, non copiés.</p>${media.sort((a, b) => b[1].size - a[1].size).map(([k, m]) => `<div class="frow"><div class="main"><div class="t">${esc(E.folderOf(k + '/x').title)}</div><div class="mono">${esc(k)}/</div></div><div class="end">${pl(m.n, 'fichier', 'fichiers')}<br>${size(m.size)}</div></div>`).join('')}</div>`;
     }
     const dv = $('#dv');
     if (!dv) return;
@@ -802,42 +1144,37 @@
     let filt = 'todo';
     const F = [['todo', 'À relier'], ['probable', 'Liens probables'], ['done', 'Reliées'], ['groups', 'Groupes'], ['all', 'Toutes']];
     const draw = () => {
-      const keep = t => filt === 'all' || (filt === 'groups' ? t.group : !t.group && (filt === 'todo' ? !t._u : filt === 'probable' ? t._conf === 'nom' : !!t._u));
-      const rows = x.threads.filter(keep).sort((a, b) => b.n - a.n);
-      sh.body.innerHTML = `<p class="faint">Les conversations sont enregistrées par nom affiché, pas par pseudo. L'appli relie automatiquement ce qu'elle peut (nom du dossier, nom affiché). Appuie sur une conversation pour choisir le bon pseudo.</p>
+      const keep = c => filt === 'all' || (filt === 'groups' ? c.group : !c.group && (filt === 'todo' ? !c._u : filt === 'probable' ? c._conf === 'nom' : !!c._u));
+      const rows = x.convs.filter(keep).sort((a, b) => (b.n || 0) - (a.n || 0));
+      sh.body.innerHTML = `<p class="faint">Les conversations sont enregistrées par nom affiché, pas par pseudo. L'appli relie ce qu'elle peut (nom du dossier, nom affiché). Tes liens manuels sont rattachés à la conversation elle-même : ils suivent même si son dossier change d'un export à l'autre.</p>
         <div class="chips small">${F.map(([k, l]) => `<button class="chip${filt === k ? ' on' : ''}" data-f="${k}">${l}</button>`).join('')}</div>
-        <div class="plist">${rows.map(t => {
-          const [cl, cc] = CONF[t._conf] || [t.group ? 'Groupe' : 'Non reliée', t.group ? '' : 'drop'];
-          return `<button class="prow" data-t="${esc(t.t)}">${avatar(t.other || t.t)}<div class="main"><div class="t">${esc(t.title || t.other)}</div><div class="s">${pl(t.n, 'message', 'messages')}${t._u ? ' · @' + esc(t._u) : ''} · ${esc(t.box === 'inbox' ? 'boîte de réception' : t.box === 'message_requests' ? 'demandes de message' : t.box)}</div></div><span class="badge ${cc}">${esc(cl)}</span></button>`;
+        <div class="plist" data-pick>${rows.map(c => {
+          const [cl, cc] = CONF[c._conf] || [c.group ? 'Groupe' : 'Non reliée', c.group ? '' : 'drop'];
+          return `<button class="prow" data-c="${esc(c.c)}">${avatar(c.other || c.c)}<div class="main"><div class="t">${esc(c.title || c.other)}</div><div class="s">${pl(c.n || 0, 'message', 'messages')}${c._u ? ' · @' + esc(c._u) : ''} · ${esc(c.box === 'message_requests' ? 'demandes de message' : 'boîte de réception')}</div></div><span class="badge ${cc}">${esc(cl)}</span></button>`;
         }).join('') || '<p class="empty">Rien à afficher.</p>'}</div>`;
     };
     sh.body.addEventListener('click', e => {
       const f = e.target.closest('[data-f]');
       if (f) { filt = f.dataset.f; draw(); return; }
-      const r = e.target.closest('[data-t]');
+      const r = e.target.closest('[data-c]');
       if (!r) return;
-      const th = x.threads.find(t => t.t === r.dataset.t);
-      if (th.group) { toast('Les conversations de groupe ne se relient pas à une seule personne.'); return; }
-      if (th._u && th._conf !== 'nom') { openPerson(th._u); return; }
-      pickUser(acc, th, () => { draw(); refreshBehind(); });
+      const c = x.convs.find(z => z.c === r.dataset.c);
+      if (c.group) { openConv(acc, c.c); return; }
+      pickUser(acc, c, () => { draw(); refreshBehind(); });
     });
     draw();
   }
-  async function rawSheet(sid, p) {
-    const rec = await E.getOne(S.db, 'raw', [sid, p]);
+  async function rawSheet(acc, p) {
+    const rec = await E.getOne(S.db, 'rawx', [acc, p]);
     const dsc = E.describe(p);
     const sh = sheet(dsc.title || dsc.base);
-    if (!rec) { sh.body.innerHTML = `<p class="faint">Aperçu indisponible : fichier trop volumineux pour être gardé en entier, ou export plus ancien remplacé par un plus récent.</p><p class="mono">${esc(p)}</p>`; return; }
+    if (!rec) { sh.body.innerHTML = `<p class="faint">Aperçu indisponible : fichier trop volumineux pour être gardé en entier.</p><p class="mono">${esc(p)}</p>`; return; }
     let budget = 2500;
     const val = (v, k) => {
       if (typeof v === 'string') return `<span class="s">${esc(v) || '<i class="faint">(vide)</i>'}</span>`;
-      if (typeof v === 'number') {
-        const isTs = /timestamp|^time$|creation|^date/i.test(k || '') && v > 9e8;
-        return `<span class="n">${esc(v)}</span>${isTs ? `<span class="dt">${fd(v > 1e12 ? v / 1000 : v)}</span>` : ''}`;
-      }
+      if (typeof v === 'number') { const isTs = /timestamp|^time$|creation|^date/i.test(k || '') && v > 9e8; return `<span class="n">${esc(v)}</span>${isTs ? `<span class="dt">${fdt(v > 1e12 ? v / 1000 : v)}</span>` : ''}`; }
       if (typeof v === 'boolean') return `<span class="n">${v ? 'vrai' : 'faux'}</span>`;
-      if (v === null) return '<span class="faint">vide</span>';
-      return '';
+      return '<span class="faint">vide</span>';
     };
     const key = k => (TR[k] ? `${esc(TR[k])} <span class="mono">${esc(k)}</span>` : esc(k));
     const node = (v, k, depth) => {
@@ -845,58 +1182,72 @@
       if (v && typeof v === 'object') {
         const arr = Array.isArray(v), keys = arr ? v.map((_, i) => i) : Object.keys(v);
         if (!keys.length) return `<div class="kvl"><span class="k">${key(k)} :</span> <span class="faint">vide</span></div>`;
-        const shown = keys.slice(0, 100);
-        const inner = shown.map(kk => node(v[kk], arr ? '#' + (kk + 1) : kk, depth + 1)).join('') + (keys.length > 100 ? `<div class="kvl faint">… et ${n(keys.length - 100)} de plus</div>` : '');
+        const inner = keys.slice(0, 100).map(kk => node(v[kk], arr ? '#' + (kk + 1) : kk, depth + 1)).join('') + (keys.length > 100 ? `<div class="kvl faint">… et ${n(keys.length - 100)} de plus</div>` : '');
         if (depth === 0) return inner;
         return `<details${depth < 2 ? ' open' : ''}><summary>${key(k)}${arr ? ` · ${pl(keys.length, 'élément', 'éléments')}` : ''}</summary><div class="kvl">${inner}</div></details>`;
       }
       return `<div class="kvl"><span class="k">${key(k)} :</span> ${val(v, k)}</div>`;
     };
-    sh.body.innerHTML = `<p class="faint">${esc(dsc.text || '')}</p><p class="mono">${esc(p)}</p><div class="tree">${node(rec.j, '', 0)}</div>${budget <= 0 ? '<p class="faint">Aperçu limité pour rester fluide.</p>' : ''}`;
+    sh.body.innerHTML = `<p class="faint">${esc(dsc.text || '')} Version de l'export du ${fday(rec.date)}.</p><p class="mono">${esc(p)}</p><div class="tree">${node(rec.j, '', 0)}</div>${budget <= 0 ? '<p class="faint">Aperçu limité pour rester fluide.</p>' : ''}`;
   }
 
   /* ================= Imports ================= */
+  const MODE_TXT = { full: 'depuis le début', partial: 'période partielle' };
+  const KIND_BADGE = { complet: ['Complet', 'acc'], relations: ['Abonnés/suivis', ''], activite: ['Activité seule', ''], autre: ['Autre', ''] };
   function viewImports() {
-    const imp = S.importing;
-    let h = `<div class="view"><div class="card"><h2>Importer des archives</h2><p class="faint">Les archives ZIP reçues d'Instagram, au format JSON.</p>
-      <div class="drop-zone"><button class="btn pri" data-act="pick"${imp ? ' disabled' : ''}>${ICON.upload}Choisir les fichiers ZIP</button>
-      <p>Sélectionne toutes les parties d'un même export d'un coup. Tu peux importer tes deux comptes en même temps. Seuls les fichiers de données sont lus : les photos et vidéos sont ignorées.</p></div>
-      <div id="progress">${imp ? progressHTML(imp) : ''}</div>${!imp && S.lastImport ? resultsHTML(S.lastImport) : ''}</div>`;
+    const busy = S.busy;
+    const lb = S.lastBackup;
+    let h = `<div class="view"><div class="card"><h2>Importer des archives</h2><p class="faint">Les archives ZIP reçues d'Instagram, au format JSON. Export complet, abonnés seuls ou période partielle : réimporter n'ajoute que les nouveautés, sans doublon ni effacement.</p>
+      <div class="drop-zone"><button class="btn pri" data-act="pick"${busy ? ' disabled' : ''}>${ICON.upload}Choisir les fichiers ZIP</button>
+      <p>Sélectionne toutes les parties d'un même export d'un coup (ou plus tard : elles se complètent). Tu choisiras ensuite « Depuis le début » ou « Période partielle ».</p></div>
+      <div id="progress">${busy ? progressHTML(busy) : ''}</div>${!busy && S.lastImport ? resultsHTML(S.lastImport) : ''}</div>`;
+    h += `<div class="card" id="backup-card"><h2>Sauvegarde</h2><p class="faint">${lb ? `Dernière sauvegarde : ${fdt(lb.at / 1000)} (${size(lb.size)}${lb.enc ? ', protégée par mot de passe' : ''}).` : 'Aucune sauvegarde pour l\'instant.'} La sauvegarde est un fichier enregistré dans tes téléchargements : il contient toute ta base (historique fusionné, étiquettes, liens), compressée et, si tu veux, chiffrée.</p>
+      ${inPreview ? '<p class="faint">Indisponible dans l\'aperçu : fonctionne dans l\'appli installée.</p>' : `<div class="actions"><button class="btn sm pri" data-act="backup"${busy ? ' disabled' : ''}>${ICON.save}Sauvegarder</button><button class="btn sm" data-act="restore"${busy ? ' disabled' : ''}>Restaurer une sauvegarde</button></div>`}</div>`;
     for (const a of S.accounts) {
       const x = S.A[a.u];
-      h += `<div class="card"><h2>@${esc(a.u)}</h2><p class="faint">${a.name ? esc(a.name) + ' · ' : ''}${pl(x.snaps.length, 'export', 'exports')}</p>
+      h += `<div class="card"><h2>@${esc(a.u)}</h2><p class="faint">${a.name ? esc(a.name) + ' · ' : ''}${pl(x.imports.length, 'import', 'imports')} · ${pl(x.snaps.length, 'instantané', 'instantanés')} d'abonnés</p>
         <div class="seg">${['Public', 'Privé'].map(l => `<button class="chip${a.label === l ? ' on' : ''}" data-label="${l}" data-acc="${esc(a.u)}">${l}</button>`).join('')}</div>
-        ${x.snaps.map(s => `<div class="snap"><div class="main"><div>${fday(s.date)} <span class="badge ${s.full ? 'acc' : ''}">${s.full ? 'Complet' : s.pruned ? 'Relations seulement' : 'Léger'}</span></div>
-          <div class="faint">${pl(s.parts.length, 'partie', 'parties')} · ${size(s.size)}${s.stats && s.stats.hasRels ? ' · ' + pl(s.stats.followers, 'abonné', 'abonnés') : ''}${s.stats && s.stats.msgs ? ' · ' + pl(s.stats.msgs, 'message', 'messages') : ''}${s.pruned ? ' · activité remplacée par un export plus récent' : ''}</div></div>
-          <button class="icon-btn" data-del="${esc(s.id)}" aria-label="Supprimer cet export">${ICON.trash}</button></div>`).join('')}
+        ${x.imports.map(i => {
+          const [kb, kc] = KIND_BADGE[i.kind] || ['', ''];
+          const ad = i.added ? [i.added.act ? `+${n(i.added.act)} interactions` : '', i.added.msg ? `+${n(i.added.msg)} messages` : '', i.added.ev ? `+${n(i.added.ev)} entrées d'historique` : ''].filter(Boolean).join(', ') : '';
+          return `<div class="snap"><div class="main"><div>${fday(i.date)} <span class="badge ${kc}">${kb}</span>${i.mode === 'partial' ? ' <span class="badge warn">Période partielle</span>' : ''}${i.older ? ' <span class="badge">Plus ancien</span>' : ''}</div>
+            <div class="faint">${pl(i.parts.length, 'partie', 'parties')} · ${size(i.size)}${i.snap ? ' · instantané d\'abonnés' : ''}${ad ? ' · ' + ad : i.added ? ' · rien de nouveau' : i.migrated ? ' · repris de la V1' : ''}</div></div>
+            <button class="icon-btn" data-delimp="${esc(i.id)}" aria-label="Supprimer cet import">${ICON.trash}</button></div>`;
+        }).join('')}
+        <div class="actions"><button class="btn sm danger" data-act="clearact" data-acc="${esc(a.u)}">Effacer l'activité</button><button class="btn sm danger" data-act="delacc" data-acc="${esc(a.u)}">Supprimer ce compte</button></div>
       </div>`;
     }
     h += `<div class="card"><h2>Stockage sur le téléphone</h2><p class="faint" id="store">Calcul…</p><div class="actions" id="store-act"></div></div>`;
     if (S.installEvt) h += `<div class="card"><h2>Installer Miroir</h2><p class="faint">Ajoute l'appli à l'écran d'accueil : plein écran, hors ligne.</p><div class="actions"><button class="btn pri sm" data-act="install">Installer</button></div></div>`;
-    h += `<div class="card"><h2>Confidentialité</h2><p class="faint">Tes archives sont lues directement par le navigateur de ce téléphone. L'appli n'a le droit de contacter aucun serveur (règle de sécurité <span class="mono">connect-src 'none'</span>) : rien n'est envoyé nulle part. Pour le vérifier, active le mode avion : tout continue de fonctionner. Après l'import, tu peux supprimer les ZIP du téléphone.</p></div>
-      <div class="card"><h2>Tout effacer</h2><p class="faint">Supprime toutes les données importées et tes étiquettes de cet appareil.</p><div class="actions"><button class="btn sm danger" data-act="wipe">Tout effacer</button></div></div>
-      <p class="hint">Miroir ${APP_VERSION} · V1</p></div>`;
+    h += `<div class="card"><h2>Confidentialité</h2><p class="faint">Tes archives sont lues directement par le navigateur de ce téléphone. L'appli n'a le droit de contacter aucun serveur (règle de sécurité <span class="mono">connect-src 'none'</span>) : rien n'est envoyé nulle part. Pour le vérifier, active le mode avion : tout continue de fonctionner.</p></div>
+      <div class="card"><h2>Tout effacer</h2><p class="faint">Supprime toutes les données, étiquettes et liens de cet appareil.</p><div class="actions"><button class="btn sm danger" data-act="wipe">Tout effacer</button></div></div>
+      <p class="hint">Miroir ${APP_VERSION} · V2</p></div>`;
     main.innerHTML = h;
     storageInfo();
   }
   function progressHTML(p) {
-    const pct = p.phase === 'scan' ? (100 * p.done) / Math.max(1, p.total) : (100 * p.bytes) / Math.max(1, p.totalBytes);
+    const pct = (100 * (p.bytes || p.done || 0)) / Math.max(1, p.totalBytes || p.total || 1);
     const el = Math.round((Date.now() - p.startedAt) / 1000);
-    const what = p.phase === 'scan' ? 'Lecture des sommaires' : p.phase === 'final' ? 'Finalisation' : `Import de @${esc(p.acc)}`;
+    const what = { scan: 'Lecture des sommaires', import: 'Import de @' + esc(p.acc || ''), final: 'Calculs', migrate: 'Mise à jour des données', backup: 'Sauvegarde', restore: 'Restauration' }[p.phase] || 'Travail en cours';
     return `<div class="prog"><b>${what}</b> <span class="faint">· ${Math.floor(el / 60)} min ${String(el % 60).padStart(2, '0')} s</span>
       <div class="track"><i data-w="${pct.toFixed(1)}"></i></div>
       <div class="faint">${p.phase === 'import' ? `${n(p.done)} / ${n(p.total)} fichiers de données · ${size(p.bytes)} sur ${size(p.totalBytes)}` : esc(p.text || '')}</div>
-      ${p.phase === 'import' ? `<div class="file">${esc(p.text || '')}</div>` : ''}
-      <p class="faint">Garde l'appli ouverte pendant l'import.</p></div>`;
+      ${p.phase === 'import' ? `<div class="file">${esc(p.text || '')}</div>` : ''}<p class="faint">Garde l'appli ouverte pendant l'opération.</p></div>`;
   }
   function resultsHTML(r) {
     let h = '';
-    for (const x of r.results) {
-      const st = x.stats;
-      if (x.skipped) { h += `<div class="res"><b>@${esc(x.acc)}</b> · export du ${fday(x.date)} : ${x.parts > 1 ? 'ces parties sont déjà importées' : 'cette partie est déjà importée'}, rien à faire.</div>`; continue; }
-      h += `<div class="res"><b>@${esc(x.acc)}</b> · export du ${fday(x.date)} · ${pl(x.parts, 'partie', 'parties')}${x.merged ? ' (complété)' : ''} · ${x.full ? 'complet' : 'léger'}<br><span class="faint">${st.hasRels ? pl(st.followers, 'abonné', 'abonnés') + ', ' + pl(st.following, 'abonnement', 'abonnements') : 'pas de liste d\'abonnés'}${st.msgs ? ` · ${pl(st.msgs, 'message', 'messages')} dans ${pl(st.threads, 'conversation', 'conversations')}, ${n(st.autoLinked)} ${st.autoLinked > 1 ? 'reliées' : 'reliée'} automatiquement` : ''}${x.errors ? ` · ${pl(x.errors, 'fichier illisible', 'fichiers illisibles')}` : ''}</span></div>`;
+    if (r.cancelled) h += '<div class="res">Import annulé : rien n\'a été modifié.</div>';
+    for (const x of r.results || []) {
+      const lines = [];
+      lines.push(x.snap ? `Instantané d'abonnés : ${pl(x.followers, 'abonné', 'abonnés')}, ${pl(x.following, 'abonnement', 'abonnements')}` : x.mode === 'partial' && x.relx ? `Période partielle : ${pl(x.relx, 'relation notée', 'relations notées')} sans toucher aux instantanés (pas de faux départs)` : 'Pas de liste d\'abonnés : instantanés inchangés');
+      const ad = x.added, kn = x.known;
+      if (ad.act + ad.msg + ad.ev + kn.act + kn.msg + kn.ev) lines.push(`Ajoutés : ${n(ad.act)} interactions, ${n(ad.msg)} messages, ${n(ad.ev)} entrées d'historique · déjà connus : ${n(kn.act + kn.msg + kn.ev)}`);
+      if (x.older) lines.push('Export plus ancien que le dernier importé : rien de remplacé, seuls les éléments manquants ont été ajoutés');
+      if (x.renamed) lines.push(`${pl(x.renamed, 'conversation retrouvée', 'conversations retrouvées')} malgré un changement de dossier`);
+      if (x.errors) lines.push(pl(x.errors, 'fichier illisible', 'fichiers illisibles'));
+      h += `<div class="res"><b>@${esc(x.acc)}</b> · export du ${fday(x.date)} · ${pl(x.parts, 'partie', 'parties')} · ${MODE_TXT[x.mode]}<br><span class="faint">${lines.map(esc).join('<br>')}</span></div>`;
     }
-    for (const e of r.errors) h += `<div class="res err"><b>${esc(e.name)}</b> : ${esc(e.err)}</div>`;
+    for (const e of r.errors || []) h += `<div class="res err"><b>${esc(e.name)}</b> : ${esc(e.err)}</div>`;
     return h;
   }
   async function storageInfo() {
@@ -905,84 +1256,136 @@
     try {
       const est = navigator.storage && navigator.storage.estimate ? await navigator.storage.estimate() : null;
       const per = navigator.storage && navigator.storage.persisted ? await navigator.storage.persisted() : null;
-      box.textContent = (est ? `Utilisé par l'appli : ${size(est.usage || 0)} · espace autorisé : ${size(est.quota || 0)}. ` : '') +
-        (per === null ? '' : per ? 'Protégé : le navigateur ne videra pas ces données en cas de manque de place.' : "Non protégé : le navigateur pourrait vider ces données s'il manque de place.");
+      box.textContent = (est ? `Utilisé par l'appli : ${size(est.usage || 0)} · espace autorisé : ${size(est.quota || 0)}. ` : '') + (per === null ? '' : per ? 'Protégé : le navigateur ne videra pas ces données en cas de manque de place.' : "Non protégé : le navigateur pourrait vider ces données s'il manque de place.");
       if (per === false && act) act.innerHTML = '<button class="btn sm" data-act="persist">Protéger mes données</button>';
     } catch (_) { box.textContent = 'Information indisponible dans ce navigateur.'; }
   }
 
-  let worker = null, wakeLock = null, progT = 0;
-  async function startImport(files) {
-    if (S.importing || !files.length) return;
-    S.importing = { phase: 'scan', text: 'Préparation…', done: 0, total: files.length, bytes: 0, totalBytes: 1, startedAt: Date.now() };
-    S.lastImport = null;
+  // Lancement d'une tâche lourde dans le fil d'arrière-plan
+  let wakeLock = null, progT = 0;
+  async function runTask(type, payload, opts = {}) {
+    if (S.busy) { toast('Une opération est déjà en cours.'); return null; }
+    S.busy = { phase: opts.phase || 'scan', text: 'Préparation…', done: 0, total: 1, bytes: 0, totalBytes: 1, startedAt: Date.now() };
     $('#iprog').classList.remove('hidden');
-    go('imports');
+    if (opts.show !== false) go('imports');
     try { if (navigator.storage && navigator.storage.persist) await navigator.storage.persist(); } catch (_) { /* ignoré */ }
     const wakeOk = !document.featurePolicy || document.featurePolicy.allowsFeature('screen-wake-lock');
     try { if (navigator.wakeLock && wakeOk) wakeLock = await navigator.wakeLock.request('screen'); } catch (_) { wakeLock = null; }
     const url = URL.createObjectURL(new Blob(['(' + engineMain.toString() + ')()'], { type: 'text/javascript' }));
-    try { worker = new Worker(url); } catch (e) {
-      S.importing = null; $('#iprog').classList.add('hidden');
-      S.lastImport = { results: [], errors: [{ name: 'Import', err: "Impossible de lancer l'import : " + e.message }] };
-      return go('imports');
-    }
-    const finish = async () => {
-      worker.terminate(); worker = null; URL.revokeObjectURL(url);
-      S.importing = null;
+    let worker;
+    const end = async () => {
+      if (worker) worker.terminate();
+      URL.revokeObjectURL(url);
+      S.busy = null;
       $('#iprog').classList.add('hidden');
       try { if (wakeLock) await wakeLock.release(); } catch (_) { /* ignoré */ }
       S.inv = {};
       await loadAll();
     };
-    worker.onmessage = async ev => {
-      const d = ev.data;
-      if (d.type === 'progress') {
-        Object.assign(S.importing, d);
-        const pct = d.phase === 'scan' ? (100 * d.done) / Math.max(1, d.total) : (100 * d.bytes) / Math.max(1, d.totalBytes);
-        $('#iprog i').style.width = pct + '%';
-        const now = Date.now();
-        if (now - progT > 150) { progT = now; const box = $('#progress'); if (box) { box.innerHTML = progressHTML(S.importing); applyWidths(box); } }
-      } else if (d.type === 'ask') {
-        const q = d.q;
-        const v = await dialog({
-          title: 'À quel compte appartient ce fichier ?',
-          text: `« ${q.zip} » ne contient pas le pseudo du compte (fichier renommé ou partie sans informations personnelles).`,
-          buttons: [...q.options.map(o => ({ label: '@' + o, value: o, cls: 'pri' })), { label: 'Autre pseudo (saisi ci-dessus)', value: '$input' }, { label: 'Ignorer ce fichier', value: null }],
-          input: 'Autre pseudo',
-        });
-        worker.postMessage({ type: 'answer', id: d.id, value: v });
-      } else if (d.type === 'done') {
-        await finish();
-        S.lastImport = d.res;
-        const accs = d.res.results.map(r => r.acc);
-        if (accs.length === 1) S.sel = accs[0];
-        else if (S.accounts.length > 1) S.sel = 'all';
-        go('imports');
-        toast(d.res.results.length ? 'Import terminé' : 'Aucun export importé');
-      } else if (d.type === 'error') {
-        await finish();
-        S.lastImport = { results: [], errors: [{ name: 'Import', err: d.message }] };
-        go('imports');
-      }
-    };
-    worker.onerror = async e => {
-      e.preventDefault();
-      await finish();
-      S.lastImport = { results: [], errors: [{ name: 'Import', err: e.message || 'Erreur inattendue (mémoire insuffisante ?)' }] };
-      go('imports');
-    };
-    worker.postMessage({ type: 'import', files: [...files] });
+    return new Promise(resolve => {
+      try { worker = new Worker(url); } catch (e) { end().then(() => resolve({ error: e.message })); return; }
+      worker.onmessage = async ev => {
+        const d = ev.data;
+        if (d.type === 'progress') {
+          Object.assign(S.busy, d);
+          $('#iprog i').style.width = (100 * (d.bytes || d.done || 0)) / Math.max(1, d.totalBytes || d.total || 1) + '%';
+          const now = Date.now();
+          if (now - progT > 150) { progT = now; const box = $('#progress') || $('#mig'); if (box) { box.innerHTML = progressHTML(S.busy); applyWidths(box); } }
+        } else if (d.type === 'ask') {
+          worker.postMessage({ type: 'answer', id: d.id, value: await (d.q.kind === 'plan' ? askPlan(d.q.groups) : askAccount(d.q)) });
+        } else if (d.type === 'done') { await end(); resolve({ res: d.res }); }
+        else if (d.type === 'error') { await end(); resolve({ error: d.message }); }
+      };
+      worker.onerror = async e => { e.preventDefault(); await end(); resolve({ error: e.message || 'Erreur inattendue (mémoire insuffisante ?)' }); };
+      worker.postMessage(Object.assign({ type }, payload));
+    });
+  }
+  function askAccount(q) {
+    return dialog({
+      title: 'À quel compte appartient ce fichier ?',
+      text: `« ${q.zip} » ne contient pas le pseudo du compte (fichier renommé ou partie sans informations personnelles).`,
+      buttons: [...q.options.map(o => ({ label: '@' + o, value: o, cls: 'pri' })), { label: 'Autre pseudo (saisi ci-dessus)', value: '$input' }, { label: 'Ignorer ce fichier', value: null }],
+      input: 'Autre pseudo',
+    });
+  }
+  // Sélecteur d'import : « Depuis le début » (par défaut) ou « Période partielle », pour chaque export
+  function askPlan(groups) {
+    return new Promise(resolve => {
+      const modes = {};
+      for (const g of groups) modes[g.key] = 'full';
+      const sh = sheet('Avant d\'importer');
+      let decided = false;
+      sh.onClose = () => { if (!decided) resolve(null); };
+      const draw = () => {
+        sh.body.innerHTML = `<p class="faint">Indique comment chaque export a été demandé à Instagram. L'activité (likes, commentaires, messages) est toujours fusionnée sans doublon.</p>` + groups.map(g => {
+          const has = [g.rels ? 'abonnés/suivis' : '', g.acts ? 'interactions' : '', g.msgs ? 'messages' : ''].filter(Boolean).join(', ') || 'autres données';
+          const sel = g.rels;
+          return `<div class="card"><h2>@${esc(g.acc)} · export du ${fday(g.date)}</h2><p class="faint">${pl(g.parts.length, 'partie', 'parties')} · ${size(g.size)} · contient : ${esc(has)}${g.followers != null ? ` · ${pl(g.followers, 'abonné', 'abonnés')}` : ''}</p>
+            ${sel ? `<div class="seg2" data-key="${esc(g.key)}"><button class="${modes[g.key] === 'full' ? 'on' : ''}" data-mode="full">Depuis le début</button><button class="${modes[g.key] === 'partial' ? 'on' : ''}" data-mode="partial">Période partielle</button></div>
+            <p class="faint">${modes[g.key] === 'full' ? 'La liste d\'abonnés devient un nouvel instantané daté : arrivées et départs calculés par rapport au précédent.' : 'La liste d\'abonnés est ignorée pour les comparaisons (elle ne couvre que la période) : aucun faux départ.'}</p>
+            ${g.warn ? `<p class="warnbox">${esc(g.warn)}</p>` : ''}` : '<p class="faint">Pas de liste d\'abonnés dans cet export : seule l\'activité est fusionnée, tes instantanés ne changent pas.</p>'}</div>`;
+        }).join('') + `<div class="actions"><button class="btn pri" data-go>Importer</button><button class="btn" data-cancel>Annuler</button></div>`;
+      };
+      sh.body.addEventListener('click', e => {
+        const m = e.target.closest('[data-mode]');
+        if (m) { modes[m.closest('[data-key]').dataset.key] = m.dataset.mode; draw(); return; }
+        if (e.target.closest('[data-go]')) { decided = true; sh.close(); resolve({ modes }); }
+        if (e.target.closest('[data-cancel]')) { decided = true; sh.close(); resolve(null); }
+      });
+      draw();
+    });
+  }
+  async function startImport(files) {
+    if (!files.length) return;
+    S.lastImport = null;
+    const r = await runTask('import', { files });
+    if (!r) return;
+    S.lastImport = r.error ? { results: [], errors: [{ name: 'Import', err: r.error }] } : r.res;
+    if (r.res && r.res.results && r.res.results.length) {
+      const accs = [...new Set(r.res.results.map(x => x.acc))];
+      S.sel = accs.length === 1 ? accs[0] : S.accounts.length > 1 ? 'all' : S.sel;
+    }
+    go('imports');
+    toast(r.error ? 'Import interrompu' : r.res.cancelled ? 'Import annulé' : 'Import terminé');
+  }
+  async function doBackup() {
+    const pw = await dialog({ title: 'Sauvegarder', text: 'Mot de passe facultatif : sans lui, le fichier est lisible par quiconque y accède. Avec, impossible de le restaurer si tu l\'oublies.', input: 'Mot de passe (facultatif)', password: true, buttons: [{ label: 'Sauvegarder', value: '$input', cls: 'pri' }, { label: 'Annuler', value: false }] });
+    if (pw === false) return;
+    if (pw) {
+      const pw2 = await dialog({ title: 'Confirme le mot de passe', input: 'Mot de passe', password: true, buttons: [{ label: 'Confirmer', value: '$input', cls: 'pri' }, { label: 'Annuler', value: false }] });
+      if (pw2 !== pw) { toast(pw2 === false ? 'Sauvegarde annulée' : 'Les mots de passe ne correspondent pas'); return; }
+    }
+    const r = await runTask('backup', { password: pw || '' }, { phase: 'backup' });
+    if (!r) return;
+    if (r.error) { toast('Sauvegarde impossible : ' + r.error); go('imports'); return; }
+    const d = new Date(), name = `miroir-sauvegarde-${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}.miroir`;
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(r.res); a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    toast('Sauvegarde enregistrée dans tes téléchargements : ' + name);
+    go('imports');
+  }
+  async function doRestore(file) {
+    let head;
+    try { head = (await E.readHeader(file)).head; } catch (e) { toast(e.message); return; }
+    const ok = await dialog({ title: 'Restaurer cette sauvegarde ?', text: `Sauvegarde du ${fdt(Date.parse(head.date) / 1000)} (${n(head.records)} éléments). Toutes les données actuelles de l'appli seront remplacées.`, buttons: [{ label: 'Remplacer et restaurer', value: true, cls: 'danger' }, { label: 'Annuler', value: false }] });
+    if (!ok) return;
+    let pw = '';
+    if (head.enc) { pw = await dialog({ title: 'Mot de passe de la sauvegarde', input: 'Mot de passe', password: true, buttons: [{ label: 'Déverrouiller', value: '$input', cls: 'pri' }, { label: 'Annuler', value: false }] }); if (!pw) return; }
+    const r = await runTask('restore', { file, password: pw }, { phase: 'restore' });
+    if (!r) return;
+    toast(r.error ? r.error : `Restauration terminée : ${n(r.res.records)} éléments`);
+    go(r.error ? 'imports' : 'accueil');
   }
 
-  /* ================= Recherche ================= */
+  /* ================= Recherche de personne ================= */
   function openSearch() {
     const sh = sheet('Chercher une personne');
     sh.body.innerHTML = `<label class="search">${ICON.search}<input type="search" placeholder="Pseudo ou nom affiché" autocomplete="off" autocapitalize="off" spellcheck="false"></label><div id="sres"></div>`;
     const inp = $('input', sh.body), box = $('#sres', sh.body);
     const users = new Set();
-    for (const a of S.accounts) for (const u of knownUsers(a.u)) users.add(u);
-    for (const a of S.accounts) for (const u of S.A[a.u].byUser.keys()) users.add(u);
+    for (const a of S.accounts) { for (const u of knownUsers(a.u)) users.add(u); for (const u of S.A[a.u].byUser.keys()) users.add(u); }
     const all = [...users];
     const draw = () => {
       const q = inp.value.trim().replace(/^@/, '').toLowerCase();
@@ -993,42 +1396,31 @@
       }
       const nq = E.norm(q);
       const us = all.filter(u => u.toLowerCase().includes(q) || (nq && E.norm(u).includes(nq))).sort((a, b) => (a.toLowerCase().startsWith(q) ? 0 : 1) - (b.toLowerCase().startsWith(q) ? 0 : 1) || a.length - b.length).slice(0, 50);
-      const ths = [];
-      for (const a of S.accounts) for (const t of S.A[a.u].threads) if (nq && (E.norm(t.title).includes(nq) || E.norm(t.other).includes(nq))) ths.push([a.u, t]);
+      const cs = [];
+      for (const a of S.accounts) for (const c of S.A[a.u].convs) if (nq && (E.norm(c.title).includes(nq) || E.norm(c.other).includes(nq))) cs.push([a.u, c]);
       box.innerHTML = (us.length ? `<div class="plist">${us.map(u => `<button class="prow" data-u="${esc(u)}">${avatar(u)}<div class="main"><div class="t">@${esc(u)}</div><div class="s">${esc(statusSummary(u))}</div></div></button>`).join('')}</div>` : '') +
-        (ths.length ? `<p class="sec">Conversations</p><div class="plist">${ths.slice(0, 20).map(([acc, t]) => `<button class="prow" data-tacc="${esc(acc)}" data-t="${esc(t.t)}">${avatar(t.other || t.t)}<div class="main"><div class="t">${esc(t.title || t.other)}</div><div class="s">${pl(t.n, 'message', 'messages')} · ${t._u ? '@' + esc(t._u) : t.group ? 'groupe' : 'non reliée'}${S.accounts.length > 1 ? ' · ' + esc(accLabel(acc)) : ''}</div></div></button>`).join('')}</div>` : '') ||
-        '<p class="empty">Aucun résultat.</p>';
+        (cs.length ? `<p class="sec">Conversations</p><div class="plist">${cs.slice(0, 20).map(([acc, c]) => `<button class="prow" data-oc="${esc(acc)}" data-c="${esc(c.c)}">${avatar(c.other || c.c)}<div class="main"><div class="t">${esc(c.title || c.other)}</div><div class="s">${pl(c.n || 0, 'message', 'messages')} · ${c._u ? '@' + esc(c._u) : c.group ? 'groupe' : 'non reliée'}${S.accounts.length > 1 ? ' · ' + esc(accLabel(acc)) : ''}</div></div></button>`).join('')}</div>` : '') || '<p class="empty">Aucun résultat.</p>';
     };
     inp.addEventListener('input', draw);
-    box.addEventListener('click', e => {
-      const t = e.target.closest('[data-tacc]');
-      if (t) {
-        const acc = t.dataset.tacc, th = S.A[acc].threads.find(z => z.t === t.dataset.t);
-        if (th._u) openPerson(th._u); else if (!th.group) pickUser(acc, th, refreshBehind); else toast('Conversation de groupe.');
-      }
-    });
     draw();
     setTimeout(() => inp.focus(), 250);
   }
 
   /* ================= Événements ================= */
-  function emptyView(text) {
-    main.innerHTML = `<div class="view empty"><p>${esc(text)}</p><p><button class="btn pri" data-act="pick">${ICON.upload}Importer</button></p></div>`;
-  }
+  function emptyView(text) { main.innerHTML = `<div class="view empty"><p>${esc(text)}</p><p><button class="btn pri" data-act="pick">${ICON.upload}Importer</button></p></div>`; }
   function refreshBehind() {
     if (S.view === 'donnees') viewData(); else if (S.view !== 'imports') render();
     for (const s of sheets) if (s.refresh && !s.closed) s.refresh();
   }
-
   document.addEventListener('click', async e => {
     if (Date.now() - swallowClick < 350 && e.target.closest('.vrow')) return;
     const t = e.target;
     const nav = t.closest('#nav button');
     if (nav) return go(nav.dataset.v);
-    const accBtn = t.closest('[data-acc]:not([data-act]):not([data-label])');
-    if (accBtn && (accBtn.closest('#switch') || accBtn.classList.contains('tile'))) {
-      S.sel = accBtn.dataset.acc; S.scoreCache = null; render(); return;
-    }
+    const accBtn = t.closest('[data-acc]:not([data-act]):not([data-label]):not([data-raw]):not([data-evf])');
+    if (accBtn && (accBtn.closest('#switch') || accBtn.classList.contains('tile'))) { S.sel = accBtn.dataset.acc; S.scoreCache = null; return render(); }
+    const gt = t.closest('[data-goto]');
+    if (gt) return go(gt.dataset.goto);
     const row = t.closest('.vrow');
     if (row && S.vl && row._i >= 0) return openPerson(S.vl.items[row._i].u);
     const cat = t.closest('[data-cat]');
@@ -1037,10 +1429,32 @@
     if (rc) { S.rel.cat = rc.dataset.rcat; $$('#rcats .chip').forEach(c => c.classList.toggle('on', c === rc)); main.scrollTop = 0; return refreshList(); }
     const rt = t.closest('[data-rtag]');
     if (rt) { S.rel.tag = rt.dataset.rtag; $$('[data-rtag]').forEach(c => c.classList.toggle('on', c === rt)); return refreshList(); }
-    const pu = t.closest('.prow[data-u]');
+    const at = t.closest('[data-atab]');
+    if (at) { S.act.tab = at.dataset.atab; main.scrollTop = 0; return viewActivity(); }
+    const ak = t.closest('[data-akind]');
+    if (ak) { S.act.kind = ak.dataset.akind; const y = main.scrollTop; viewActivity(); main.scrollTop = y; return; }
+    const aw = t.closest('[data-aw]');
+    if (aw) { S.act.words = aw.dataset.aw; const y = main.scrollTop; viewActivity(); main.scrollTop = y; return; }
+    const ae = t.closest('[data-ae]');
+    if (ae) { S.act.emo = ae.dataset.ae; const y = main.scrollTop; viewActivity(); main.scrollTop = y; return; }
+    const wd = t.closest('[data-word]');
+    if (wd) { const mq = $('#mq'); if (mq) { mq.value = wd.dataset.word; mq.scrollIntoView({ block: 'center' }); runSearch(wd.dataset.word); } return; }
+    const hi = t.closest('.heat i');
+    if (hi) {
+      const i = +hi.dataset.hi, heat = hi.closest('.heat'), cap = heat.parentElement.querySelector('.heat-cap');
+      $$('.heat i.sel', heat).forEach(z => z.classList.remove('sel'));
+      hi.classList.add('sel');
+      if (cap) cap.textContent = `${DAYS[Math.floor(i / 24)]} entre ${i % 24} h et ${(i % 24) + 1} h : ${n(+hi.dataset.v)} ${heat.dataset.unit}.`;
+      return;
+    }
+    const hit = t.closest('[data-oc]');
+    if (hit) return openConv(hit.dataset.oc, hit.dataset.c, hit.dataset.ts ? [+hit.dataset.ts, +hit.dataset.o] : null);
+    const pu = t.closest('[data-u]:not([data-act])');
     if (pu && !pu.closest('[data-pick]')) return openPerson(pu.dataset.u);
     const raw = t.closest('[data-raw]');
-    if (raw) return rawSheet(raw.dataset.s, raw.dataset.raw);
+    if (raw) return rawSheet(raw.dataset.acc, raw.dataset.raw);
+    const evf = t.closest('[data-evf]');
+    if (evf) return evSheet(evf.dataset.acc, evf.dataset.evf);
     const lab = t.closest('[data-label]');
     if (lab) {
       const a = S.A[lab.dataset.acc].a;
@@ -1048,16 +1462,14 @@
       await E.putOne(S.db, 'accounts', a);
       return render();
     }
-    const del = t.closest('[data-del]');
-    if (del) {
-      const ok = await dialog({ title: 'Supprimer cet export ?', text: "Ses données seront effacées de l'appli. Tes étiquettes et liens manuels sont gardés.", buttons: [{ label: 'Supprimer', value: true, cls: 'danger' }, { label: 'Annuler', value: false }] });
+    const di = t.closest('[data-delimp]');
+    if (di) {
+      const ok = await dialog({ title: 'Supprimer cet import ?', text: "Son instantané d'abonnés (s'il en a un) et son inventaire sont supprimés. L'activité fusionnée (likes, messages…) reste : utilise « Effacer l'activité » pour la retirer.", buttons: [{ label: 'Supprimer', value: true, cls: 'danger' }, { label: 'Annuler', value: false }] });
       if (!ok) return;
-      await E.deleteSnapshot(S.db, del.dataset.del);
-      const accLeft = (await E.getAll(S.db, 'snaps')).some(s => s.acc === del.dataset.del.split('|')[0]);
-      if (!accLeft) await deleteKey('accounts', del.dataset.del.split('|')[0]);
+      await E.deleteImport(S.db, di.dataset.delimp);
       S.inv = {};
       await loadAll();
-      toast('Export supprimé');
+      toast('Import supprimé');
       return render();
     }
     const act = t.closest('[data-act]');
@@ -1067,14 +1479,28 @@
     if (a === 'sort') { const k = Object.keys(SORTS); S.rel.sort = k[(k.indexOf(S.rel.sort) + 1) % k.length]; $('#rsort').textContent = SORTS[S.rel.sort]; return refreshList(); }
     if (a === 'copy') { if (S.vl) copyText(S.vl.items.map(i => '@' + i.u).join('\n'), `Liste de ${pl(S.vl.items.length, 'pseudo', 'pseudos')}`); return; }
     if (a === 'threads') return threadsSheet(act.dataset.acc);
-    if (a === 'persist') { const ok = await navigator.storage.persist(); toast(ok ? 'Données protégées' : 'Le navigateur a refusé (installe l\'appli puis réessaie)'); return storageInfo(); }
+    if (a === 'goto-backup') { go('imports'); setTimeout(() => { const b = $('#backup-card'); if (b) b.scrollIntoView({ block: 'start' }); }, 50); return; }
+    if (a === 'backup') return doBackup();
+    if (a === 'restore') return $('#restore-file').click();
+    if (a === 'persist') { const ok = await navigator.storage.persist(); toast(ok ? 'Données protégées' : "Le navigateur a refusé (installe l'appli puis réessaie)"); return storageInfo(); }
     if (a === 'install' && S.installEvt) { S.installEvt.prompt(); S.installEvt = null; return; }
+    if (a === 'clearact' || a === 'delacc') {
+      const acc = act.dataset.acc;
+      const ok = await dialog({ title: a === 'clearact' ? `Effacer l'activité de @${acc} ?` : `Supprimer @${acc} ?`, text: a === 'clearact' ? 'Likes, commentaires, messages et historiques fusionnés de ce compte seront supprimés. Les instantanés d\'abonnés restent. Impossible à annuler, sauf avec une sauvegarde.' : 'Toutes les données de ce compte (instantanés, activité, étiquettes, liens) seront supprimées. Impossible à annuler, sauf avec une sauvegarde.', buttons: [{ label: a === 'clearact' ? 'Effacer' : 'Supprimer', value: true, cls: 'danger' }, { label: 'Annuler', value: false }] });
+      if (!ok) return;
+      if (a === 'clearact') await E.clearActivity(S.db, acc); else await E.deleteAccount(S.db, acc);
+      S.inv = {};
+      await loadAll();
+      toast(a === 'clearact' ? 'Activité effacée' : 'Compte supprimé');
+      return render();
+    }
     if (a === 'wipe') {
-      const ok = await dialog({ title: 'Tout effacer ?', text: 'Toutes les données importées, étiquettes et liens manuels seront supprimés de ce téléphone. Impossible à annuler.', buttons: [{ label: 'Tout effacer', value: true, cls: 'danger' }, { label: 'Annuler', value: false }] });
+      const ok = await dialog({ title: 'Tout effacer ?', text: 'Toutes les données importées, étiquettes et liens manuels seront supprimés de ce téléphone. Impossible à annuler, sauf avec une sauvegarde.', buttons: [{ label: 'Tout effacer', value: true, cls: 'danger' }, { label: 'Annuler', value: false }] });
       if (!ok) return;
       S.db.close();
       await new Promise(r => { const q = indexedDB.deleteDatabase('miroir'); q.onsuccess = q.onerror = q.onblocked = () => r(); });
       S.db = await E.openDB();
+      await E.kvSet(S.db, 'schema', 2);
       S.inv = {}; S.lastImport = null;
       await loadAll();
       toast('Tout est effacé');
@@ -1089,15 +1515,19 @@
       return;
     }
     if (a === 'moretl' && sh) { $('#tl', sh.el).innerHTML = sh.evs.map(tlItem).join(''); act.remove(); return; }
+    if (a === 'openconv') return openConv(act.dataset.acc, act.dataset.c);
     if (a === 'linkthread') return pickThread(act.dataset.acc, act.dataset.u, refreshBehind);
-    if (a === 'unlink') { await saveLink(act.dataset.acc, act.dataset.t, ''); toast('Lien retiré'); return refreshBehind(); }
-    if (a === 'confirm') { await saveLink(act.dataset.acc, act.dataset.t, act.dataset.u); toast('Lien confirmé'); return refreshBehind(); }
+    if (a === 'unlink') { await saveLink(act.dataset.acc, act.dataset.c, ''); toast('Lien retiré'); return refreshBehind(); }
+    if (a === 'confirm') { await saveLink(act.dataset.acc, act.dataset.c, act.dataset.u); toast('Lien confirmé'); return refreshBehind(); }
   });
   main.addEventListener('input', e => {
     if (e.target.id === 'rq') { S.rel.q = e.target.value; refreshList(); }
+    if (e.target.id === 'mq') { clearTimeout(searchT); const v = e.target.value; searchT = setTimeout(() => runSearch(v), 250); }
+    if (e.target.id === 'cq') drawConvList(e.target.value);
   });
   $('#btn-search').addEventListener('click', () => { if (!S.accounts.length) return toast("Importe d'abord une archive."); openSearch(); });
   $('#file').addEventListener('change', e => { const f = [...e.target.files]; e.target.value = ''; startImport(f); });
+  $('#restore-file').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f) doRestore(f); });
   $('#btn-update').addEventListener('click', () => { if (S.waiting) { S.updating = true; S.waiting.postMessage('skip'); } });
   window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); S.installEvt = e; if (S.view === 'imports') render(); });
 
@@ -1120,6 +1550,16 @@
     try { S.db = await E.openDB(); } catch (e) {
       main.innerHTML = `<div class="empty"><p>Stockage local indisponible : ${esc(e.message || e)}</p><p class="faint">La navigation privée bloque souvent ce stockage. Ouvre l'appli dans un onglet normal.</p></div>`;
       return;
+    }
+    // Passage de la V1 à la V2 : conversion automatique des données existantes
+    if ((await E.kvGet(S.db, 'schema')) !== 2) {
+      const legacy = E.LEGACY.every(nm => S.db.objectStoreNames.contains(nm));
+      const hasOld = legacy && (await E.countOf(S.db, 'snaps')) > 0;
+      if (hasOld) {
+        main.innerHTML = '<div class="view"><div class="card"><h2>Mise à jour de tes données pour la V2</h2><p class="faint">Conversion au nouveau format fusionné. Tes instantanés, ton activité, tes étiquettes et tes liens manuels sont conservés.</p><div id="mig"></div></div></div>';
+        const r = await runTask('migrate', {}, { phase: 'migrate', show: false });
+        toast(r && r.res && r.res.migrated ? `Données converties : ${n(r.res.msgs)} messages, ${n(r.res.acts)} interactions` : r && r.error ? 'Conversion impossible : ' + r.error : 'Prêt');
+      } else await E.kvSet(S.db, 'schema', 2);
     }
     await loadAll();
     render();
