@@ -466,3 +466,10 @@ body.discreet #toast.pii div { filter: blur(7px); user-select: none; }
 
 /* Recherche : options sur une ou deux lignes */
 .chips.sopts { flex-wrap: wrap; overflow: visible; }
+
+/* 4.1 : source d'une anecdote, messages d'un jour */
+.fact-src { display: inline-flex; align-items: center; min-height: 44px; margin: 8px 0 -10px; color: var(--acc2); font-weight: 600; font-size: 15px; }
+.dgroup { padding: 14px 0 6px; border-top: 1px solid var(--line); }
+.dgroup:first-of-type { border-top: 0; }
+.dhead { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+.dhead .t { font-weight: 600; }

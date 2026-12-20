@@ -1718,6 +1718,37 @@
       <div class="actions"><button class="btn sm pri" data-oc="${esc(acc)}" data-c="${esc(c)}" data-ts="${ts}" data-o="${o}">Ouvrir la conversation à cet endroit</button></div>`;
   }
 
+  // Messages d'une date exacte (AAAA-MM-JJ, heure locale du téléphone), dans un compte : une conversation ou toutes
+  const ymdKey = ts => { const d = new Date(ts * 1000); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+  async function daySheet(acc, dk, onlyC) {
+    const x = S.A[acc];
+    if (!x || !/^\d{4}-\d{2}-\d{2}$/.test(dk)) return;
+    const d0 = new Date(+dk.slice(0, 4), +dk.slice(5, 7) - 1, +dk.slice(8, 10)), d1 = new Date(d0.getFullYear(), d0.getMonth(), d0.getDate() + 1);
+    const t0 = d0.getTime() / 1000, t1 = d1.getTime() / 1000 - 1, ym = dk.slice(0, 7);
+    const title = DAYF.format(d0);
+    const sh = sheet(title.charAt(0).toUpperCase() + title.slice(1));
+    sh.el.classList.add('day-sheet');
+    sh.body.innerHTML = '<p class="hint">Lecture des messages de ce jour…</p>';
+    const groups = [];
+    for (const c of x.convs) {
+      if (onlyC && c.c !== onlyC) continue;
+      if (!onlyC && !(c.months && c.months[ym])) continue;
+      const ms = (await E.getAll(S.db, 'msg', IDBKeyRange.bound([acc, c.c, t0], [acc, c.c, t1, []]))).filter(m => m.ts >= t0 && m.ts <= t1);
+      if (ms.length) groups.push({ c, ms, n: ms.filter(m => E.msgClass(m) !== 'systeme').length });
+    }
+    groups.sort((a, b) => b.n - a.n);
+    const tot = groups.reduce((t, g) => t + g.n, 0);
+    const MAX = 300;
+    sh.body.innerHTML = `<p class="faint">${groups.length ? `${pl(tot, 'message', 'messages')} ce jour-là${groups.length > 1 ? `, dans ${n(groups.length)} conversations` : ''}` : 'Aucun message ce jour-là'}${multi() ? ' · ' + esc(accLabel(acc)) : ''}. Heure du téléphone.</p>` +
+      groups.map(({ c, ms, n: k }) => {
+        const f = ms[0];
+        return `<section class="dgroup" data-day="${esc(dk)}"><div class="dhead"><span class="t pii">${esc(convName(c))}</span><span class="faint num">${pl(k, 'message', 'messages')}</span></div>
+          <div class="reader">${ms.slice(0, MAX).map(m => `<div class="mwrap" data-ts="${m.ts}">${msgBubble(m, x.self, c.group, null, c.group ? null : c.other)}</div>`).join('')}</div>
+          ${ms.length > MAX ? `<p class="hint">… et ${pl(ms.length - MAX, 'autre message', 'autres messages')} ce jour-là, à lire dans la conversation.</p>` : ''}
+          <div class="actions"><button class="btn sm" data-ctx="${esc(acc)}|${esc(c.c)}|${f.ts}|${f.o}">Juste avant et après</button><button class="btn sm pri" data-oc="${esc(acc)}" data-c="${esc(c.c)}" data-ts="${f.ts}" data-o="${f.o}">Ouvrir la conversation ici</button></div></section>`;
+      }).join('');
+  }
+
   // Lecteur de conversation : une fenêtre de messages, chargée par tranches
   async function openConv(acc, c, focus) {
     const x = S.A[acc], conv = x.convs.find(z => z.c === c);
@@ -2677,12 +2708,25 @@
   }
   // Ce que les anecdotes peuvent dire : uniquement des chiffres déjà calculés et rangés dans la base
   function anecInput(sc) {
-    const T = deepOf(sc), d = { deep: T };
+    const T = deepOf(sc), d = { deep: T }, src = (d.src = {});
+    // Où mène « Voir › » : le message exact, les messages d'un jour, une fiche, une conversation, une recherche…
+    const accOfConv = c => (sc.find(x => x.convs.includes(c)) || { a: {} }).a.u;
+    const toConv = c => (c._u && !c.group ? { person: c._u } : { conv: [accOfConv(c), c.c] });
+    if (T.longest) src.long = { ctx: [T.longest.a, T.longest.c, T.longest.ts, T.longest.o] };
+    if (T.bestDay) src.jour = { day: [T.bestDay.a, T.bestDay.date] };
+    if (T.streak) src.serie = { day: [T.streak.a, T.streak.from, T.streak.c] };
+    if (T.silence) src.silence = { ctx: [T.silence.a, T.silence.c, T.silence.to, 0] };
+    for (const id of ['rires', 'pages', 'delais', 'vocaux', 'reels', 'relances', 'mois', 'heure']) src[id] = { tab: ['activite', 'msg'] };
+    for (const id of ['pubs', 'annonceurs', 'connexions']) src[id] = { tab: ['activite', 'sait'] };
+    src.likes = { tab: ['activite', 'inter'] };
+    src.mutuels = { rel: 'mutual' };
+    src.fantomes = { ghosts: 1 };
     // Compte supprimé : Instagram n'en garde que « Utilisateur Instagram »
     const convName = c => { const s = convNameOf(c); return /^(utilisateur instagram|instagram user)$/i.test(s) ? 'un compte supprimé' : s; };
     const nm = o => { const c = o && o.c ? convOf(o.a, o.c) : null; return c ? convName(c) : ''; };
     const nightC = sc.flatMap(x => x.convs.filter(c => !c.group && c.deep && c.deep.night)).sort((a, b) => b.deep.night - a.deep.night)[0];
     d.nightName = nightC ? convName(nightC) : '';
+    if (nightC) src.nuit = toConv(nightC);
     d.bestDayName = nm(T.bestDay); d.streakName = nm(T.streak); d.silenceName = nm(T.silence);
     const rts = T.rt.filter(r => r.me != null && r.them != null && r.nMe && r.nThem).sort((a, b) => b.nMe + b.nThem - (a.nMe + a.nThem));
     if (rts.length) { d.rtMe = rts[0].me; d.rtThem = rts[0].them; d.rtWho = rts.length > 1 ? accLabel(rts[0].a) : ''; }
@@ -2690,6 +2734,8 @@
     const emo = merge('emoMine');
     d.emo = emo ? [emoShow(emo[0]), emo[1]] : null;
     d.word = merge('wordsMine');
+    if (emo) src.emoji = { search: emo[0] };
+    if (d.word) src.mot = { search: d.word[0] };
     const ck = clockArr(sc, 'all'), pi = ck.indexOf(Math.max(...ck));
     if (ck[pi] > 0) d.peak = { i: pi, n: ck[pi] };
     const likeMonths = new Map(), act = new Map();
@@ -2709,10 +2755,10 @@
     const tl = new Map();
     for (const x of sc) for (const [u, v] of (x.agg && x.agg.topLike) || []) tl.set(u, (tl.get(u) || 0) + v);
     const tl0 = [...tl].sort((a, b) => b[1] - a[1])[0];
-    if (tl0) d.topLike = [displayName(tl0[0]) || '@' + tl0[0], tl0[1]];
+    if (tl0) { d.topLike = [displayName(tl0[0]) || '@' + tl0[0], tl0[1]]; src.fan = { person: tl0[0] }; }
     d.ghosts = ghostItems(sc).length;
     const lost = lostItems(sc)[0];
-    if (lost) { const ref = Math.max(...sc.map(y => (y.agg && y.agg.msg && y.agg.msg.last) || 0)); d.lost = { name: convName(lost.c), n: lost.c.n, since: ref - lost.c.last }; }
+    if (lost) { const ref = Math.max(...sc.map(y => (y.agg && y.agg.msg && y.agg.msg.last) || 0)); d.lost = { name: convName(lost.c), n: lost.c.n, since: ref - lost.c.last }; src.perdu = { day: [lost.x.a.u, ymdKey(lost.c.last), lost.c.c] }; }
     const ev = f => sc.reduce((o, x) => { const e = x.agg && x.agg.ev && x.agg.ev[f]; if (e) { o.n += e.n; if (e.tmin && (!o.from || e.tmin < o.from)) o.from = e.tmin; } return o; }, { n: 0, from: 0 });
     const ads = ev('ads_viewed'), lg = ev('login_activity');
     d.ads = ads.n; d.adsFrom = ads.from; d.logins = lg.n; d.loginsFrom = lg.from;
@@ -2724,7 +2770,7 @@
       if (x.G.has(u)) mutual.add(u);
       if (ts && (!old || ts < old.ts)) old = { u, ts };
     }
-    if (old) d.oldest = { name: displayName(old.u) || '@' + old.u, ts: old.ts };
+    if (old) { d.oldest = { name: displayName(old.u) || '@' + old.u, ts: old.ts }; src.ancien = { person: old.u }; }
     d.followers = F.size; d.mutual = mutual.size;
     const years = new Map();
     for (const x of sc) for (const c of x.convs) for (const [k, v] of Object.entries(c.months || {})) {
@@ -2732,9 +2778,9 @@
       m.set(c, (m.get(c) || 0) + v[0] + v[1]); years.set(y, m);
     }
     const y0 = [...years.keys()].sort()[0];
-    if (y0 && years.size >= 2) { const top = [...years.get(y0)].sort((a, b) => b[1] - a[1])[0]; if (top && top[1] >= 20) d.epoch = { year: y0, name: convName(top[0]), n: top[1] }; }
+    if (y0 && years.size >= 2) { const top = [...years.get(y0)].sort((a, b) => b[1] - a[1])[0]; if (top && top[1] >= 20) { d.epoch = { year: y0, name: convName(top[0]), n: top[1] }; src.epoque = toConv(top[0]); } }
     const first = sc.flatMap(x => x.convs.filter(c => c.first && !c.small)).sort((a, b) => a.first - b.first)[0];
-    if (first) d.firstMsg = { ts: first.first, name: first.group ? '' : convName(first) };
+    if (first) { d.firstMsg = { ts: first.first, name: first.group ? '' : convName(first) }; src.premier = { day: [accOfConv(first), ymdKey(first.first), first.c] }; }
     return d;
   }
   // Tout ce qui porte une date : abonnés, abonnements, tes publications, ton profil, records, débuts de conversation, messages du jour
@@ -2750,13 +2796,13 @@
       }
       const D = x.agg && x.agg.deep;
       if (D) {
-        if (D.bestDay) items.push({ ts: noon(D.bestDay.date), k: 'rec-day', n: D.bestDay.n, c: D.bestDay.c, acc });
-        if (D.streak) items.push({ ts: noon(D.streak.from), k: 'rec-streak', n: D.streak.n, c: D.streak.c, acc });
+        if (D.bestDay) items.push({ ts: noon(D.bestDay.date), dk: D.bestDay.date, k: 'rec-day', n: D.bestDay.n, c: D.bestDay.c, acc });
+        if (D.streak) items.push({ ts: noon(D.streak.from), dk: D.streak.from, k: 'rec-streak', n: D.streak.n, c: D.streak.c, acc });
         if (D.silence) items.push({ ts: D.silence.to, k: 'rec-silence', s: D.silence.s, c: D.silence.c, me: D.silence.me, acc });
         if (D.longest) items.push({ ts: D.longest.ts, k: 'rec-long', n: D.longest.n, c: D.longest.c, o: D.longest.o, me: D.longest.me, acc });
       }
-      for (const c of x.convs) if (!c.group && (c.n || 0) >= 20 && c.first) items.push({ ts: c.first, k: 'debut', c: c.c, n: c.n, acc });
-      for (const [k, v] of Object.entries((x.agg && x.agg.days) || {})) items.push({ ts: noon(k), k: 'msgs', n: v[0], c: v[1], acc });
+      for (const c of x.convs) if (!c.group && (c.n || 0) >= 20 && c.first) items.push({ ts: c.first, dk: ymdKey(c.first), k: 'debut', c: c.c, n: c.n, acc });
+      for (const [k, v] of Object.entries((x.agg && x.agg.days) || {})) items.push({ ts: noon(k), dk: k, k: 'msgs', n: v[0], c: v[1], acc });
     }
     return items;
   }
@@ -2772,7 +2818,8 @@
     const key = [S.sel, S.linkRev, S.dir.size, ...sc.map(x => (x.agg && x.agg.at) || 0)].join('|');
     if (!S.an || S.an.key !== key) {
       main.innerHTML = `<div class="view" id="anec"><h1 class="ttl">Anecdotes</h1><p class="hint">Lecture de tes données…</p></div>`;
-      const facts = E.anecdotes(anecInput(sc)), items = await dayItems(sc);
+      const inp = anecInput(sc), facts = E.anecdotes(inp), items = await dayItems(sc);
+      for (const f of facts) f.src = inp.src[f.id] || null;
       const md = new Map();
       for (const it of items) { const d = new Date(it.ts * 1000), k = mdKey(d); if (!md.has(k) || d.getFullYear() < md.get(k)) md.set(k, d.getFullYear()); }
       S.an = { key, facts, order: shuffle(facts.map((_, i) => i)), pos: 0, items, md, off: S.an ? S.an.off : 0 };
@@ -2786,8 +2833,33 @@
   function factInner() {
     const A = S.an, f = A.facts[A.order[A.pos]];
     if (!f) return `${mascot('pensif')}<div class="bubble"><p class="fact">Pas encore assez de données pour une anecdote sur ce compte. Il en faut un peu plus : des messages, des likes ou des abonnés importés.</p></div>`;
-    return `${mascot(f.mood)}<div class="bubble" data-fact="${esc(f.id)}"><p class="fact">${markHide(f.text, f.hide)}</p></div>
+    const SRC_TXT = { ctx: 'Lire le message', day: 'Lire ces messages', person: 'Voir sa fiche', conv: 'Ouvrir la conversation', search: 'Chercher dans tes messages', ghosts: 'Voir la liste', rel: 'Voir la liste', tab: 'Voir le détail' };
+    const sk = f.src && Object.keys(f.src)[0];
+    return `${mascot(f.mood)}<div class="bubble" data-fact="${esc(f.id)}"><p class="fact">${markHide(f.text, f.hide)}</p>${sk ? `<button class="fact-src" data-fsrc="${sk}">${SRC_TXT[sk]} ›</button>` : ''}</div>
       <div class="anec-nav"><span class="faint num">${n(A.pos + 1)} sur ${n(A.facts.length)}</span>${A.facts.length > 1 ? '<button class="btn pri" data-act="anec-next">Une autre</button>' : ''}</div>`;
+  }
+  // « Voir › » d'une anecdote : aller à sa source
+  async function factSource() {
+    const A = S.an, f = A && A.facts[A.order[A.pos]], s0 = f && f.src;
+    if (!s0) return;
+    if (s0.ctx) return contextSheet(...s0.ctx);
+    if (s0.day) return daySheet(s0.day[0], s0.day[1], s0.day[2] || null);
+    if (s0.person) return openPerson(s0.person);
+    if (s0.conv) return openConv(s0.conv[0], s0.conv[1]);
+    if (s0.ghosts) { const G = ghostItems(scope()); return userListSheet('Abonnements fantômes', G, g => `Suivi depuis le ${fd(g.ts)}${g.back ? ' · te suit' : ''}`); }
+    if (s0.rel) { S.rel.cat = s0.rel; S.rel.q = ''; S.rel.tag = 'all'; return go('relations'); }
+    if (s0.tab) { S.act.tab = s0.tab[1]; return go(s0.tab[0]); }
+    if (s0.search) return gotoSearch(s0.search);
+  }
+  async function gotoSearch(q) {
+    Object.assign(S.act, { tab: 'msg', q, sconv: '', syear: '', swho: 'all' });
+    go('activite');
+    for (let i = 0; i < 60 && !$('#mq'); i++) await new Promise(r => setTimeout(r, 50));
+    const mq = $('#mq');
+    if (!mq) return;
+    mq.value = q;
+    mq.scrollIntoView({ block: 'start' });
+    runSearch(q);
   }
   function nextFact() {
     const A = S.an, sec = $('#anec .anec');
@@ -2836,13 +2908,14 @@
     const cn = it => { const c = it.c && convOf(it.acc, it.c); return c ? `<span class="pii">${esc(convName(c))}</span>` : ''; };
     for (const it of list.filter(i => i.k.startsWith('rec-'))) {
       const c = cn(it);
-      if (it.k === 'rec-day') rows.push(`<div class="frow"><div class="main"><div class="t">Record : ta journée la plus bavarde</div><div class="faint">${pl(it.n, 'message', 'messages')}${c ? `, surtout avec ${c}` : ''}${tagOf(it.acc)}</div></div></div>`);
-      if (it.k === 'rec-streak') rows.push(`<button class="frow" data-oc="${esc(it.acc)}" data-c="${esc(it.c)}"><div class="main"><div class="t">Début de ta plus longue série</div><div class="faint">${pl(it.n, 'jour de suite', 'jours de suite')}${c ? ` avec ${c}` : ''}${tagOf(it.acc)}</div></div><div class="end">Voir ›</div></button>`);
+      if (it.k === 'rec-day') rows.push(`<button class="frow" data-day="${esc(it.acc)}|${esc(it.dk)}"><div class="main"><div class="t">Record : ta journée la plus bavarde</div><div class="faint">${pl(it.n, 'message', 'messages')}${c ? `, surtout avec ${c}` : ''}${tagOf(it.acc)}</div></div><div class="end">Lire ›</div></button>`);
+      if (it.k === 'rec-streak') rows.push(`<button class="frow" data-day="${esc(it.acc)}|${esc(it.dk)}|${esc(it.c)}"><div class="main"><div class="t">Début de ta plus longue série</div><div class="faint">${pl(it.n, 'jour de suite', 'jours de suite')}${c ? ` avec ${c}` : ''}${tagOf(it.acc)}</div></div><div class="end">Voir ›</div></button>`);
       if (it.k === 'rec-silence') rows.push(`<button class="frow" data-ctx="${esc(it.acc)}|${esc(it.c)}|${it.ts}|0"><div class="main"><div class="t">Fin de ton plus long silence</div><div class="faint">${fmtDur(it.s)} sans un mot${c ? ` avec ${c}` : ''}, brisé par ${it.me ? 'toi' : "l'autre"}${tagOf(it.acc)}</div></div><div class="end">Voir ›</div></button>`);
       if (it.k === 'rec-long') rows.push(`<button class="frow" data-ctx="${esc(it.acc)}|${esc(it.c)}|${it.ts}|${it.o || 0}"><div class="main"><div class="t">${it.me ? 'Ton plus long message' : 'Le plus long message reçu'}</div><div class="faint">${pl(it.n, 'caractère', 'caractères')}${c ? `, avec ${c}` : ''}${tagOf(it.acc)}</div></div><div class="end">Voir ›</div></button>`);
     }
-    for (const it of list.filter(i => i.k === 'debut')) rows.push(`<button class="frow" data-oc="${esc(it.acc)}" data-c="${esc(it.c)}"><div class="main"><div class="t">Premier message avec ${cn(it) || 'une personne'}</div><div class="faint">${pl(it.n, 'message', 'messages')} depuis${tagOf(it.acc)}</div></div><div class="end">Voir ›</div></button>`);
-    for (const it of list.filter(i => i.k === 'msgs')) { const c = cn(it); rows.push(`<button class="frow" data-oc="${esc(it.acc)}" data-c="${esc(it.c)}"><div class="main"><div class="t">${pl(it.n, 'message échangé', 'messages échangés')}</div><div class="faint">${c ? `surtout avec ${c}` : ''}${tagOf(it.acc)}</div></div><div class="end">Voir ›</div></button>`); }
+    for (const it of list.filter(i => i.k === 'debut')) rows.push(`<button class="frow" data-day="${esc(it.acc)}|${esc(it.dk)}|${esc(it.c)}"><div class="main"><div class="t">Premier message avec ${cn(it) || 'une personne'}</div><div class="faint">${pl(it.n, 'message', 'messages')} depuis${tagOf(it.acc)}</div></div><div class="end">Lire ›</div></button>`);
+    // Messages du jour : ceux de cette date exacte, dans ce compte (toutes les conversations, la plus active d'abord)
+    for (const it of list.filter(i => i.k === 'msgs')) { const c = cn(it); rows.push(`<button class="frow" data-day="${esc(it.acc)}|${esc(it.dk)}"><div class="main"><div class="t">${pl(it.n, 'message échangé', 'messages échangés')}</div><div class="faint">${c ? `surtout avec ${c}` : ''}${tagOf(it.acc)}</div></div><div class="end">Lire ›</div></button>`); }
     return rows.join('');
   }
 
@@ -3217,6 +3290,10 @@
     if (sfz) { S.ui.fuzzy = !S.ui.fuzzy; sfz.classList.toggle('on', S.ui.fuzzy); sfz.setAttribute('aria-pressed', String(S.ui.fuzzy)); await E.kvSet(S.db, 'ui', S.ui); return runSearch(S.act.q); }
     const sw2 = t.closest('[data-swho]');
     if (sw2) { S.act.swho = sw2.dataset.swho; $$('[data-swho]').forEach(z => z.classList.toggle('on', z === sw2)); return runSearch(S.act.q); }
+    const dy = t.closest('[data-day]:not(section)');
+    if (dy) { const [a1, d1, c1] = dy.dataset.day.split('|'); return daySheet(a1, d1, c1 || null); }
+    const fs = t.closest('[data-fsrc]');
+    if (fs) return factSource();
     const od = t.closest('[data-otd]');
     if (od && S.an) { const v = +od.dataset.otd; S.an.off = v === 0 ? 0 : S.an.off + v; const card = $('#otd'); if (card) card.innerHTML = otdHTML(); return; }
     const ck = t.closest('[data-clock]');

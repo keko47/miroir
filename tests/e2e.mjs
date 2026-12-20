@@ -1001,7 +1001,69 @@ check('ce jour-là : la même date les années précédentes, jour par jour, et 
   assert.match(otdEmpty, /Rien de daté un /);
   assert.match(otdNext, /il y a/);
 });
+// 4.1 : « Lire › » sur « N messages échangés » ouvre strictement les messages de cette date (bug corrigé)
+const localDay = ts => page.evaluate(list => list.map(t => { const d = new Date(t * 1000); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }), ts);
+const daySheetData = () => page.evaluate(() => { const sh = [...document.querySelectorAll('.sheet.day-sheet')].pop(); return { title: sh.querySelector('.head h2').textContent, ts: [...sh.querySelectorAll('.mwrap[data-ts]')].map(e => +e.dataset.ts), text: sh.querySelector('.body').innerText }; });
+await page.clock.setFixedTime(new Date('2026-05-17T10:00:00'));
 await page.click('[data-otd="0"]');
+await page.waitForFunction(() => /Le 17 mai/.test(document.querySelector('#otd').textContent));
+const rowN = await page.evaluate(() => {
+  const r = [...document.querySelectorAll('#otd [data-day="test_public|2025-05-17"]')].find(e => /échangé/.test(e.textContent));
+  r.setAttribute('data-test', 'msgs');
+  return +(r.querySelector('.t').textContent.match(/^(\d+)/) || [])[1];
+});
+await page.click('#otd [data-test="msgs"]');
+await page.waitForSelector('.sheet.day-sheet .mwrap[data-ts]');
+const dayA = await daySheetData(), dayA_d = await localDay(dayA.ts);
+await page.screenshot({ path: join(SHOTS, '47-messages-du-jour.png') });
+await page.click('.sheet.day-sheet [data-oc][data-ts]');
+await page.waitForSelector('.sheet:not(.day-sheet) .mwrap.focus');
+await page.waitForTimeout(400);
+const focusDay = await page.evaluate(() => {
+  const f = [...document.querySelectorAll('.sheet .mwrap.focus')].pop();
+  let e = f; while (e && !(e.classList && e.classList.contains('day'))) e = e.previousElementSibling;
+  return e ? e.textContent : '';
+});
+await closeSheet(); await closeSheet();
+check('ce jour-là : « Lire › » ouvre les messages de la date exacte, puis la conversation à ce moment', () => {
+  assert.match(dayA.title, /^Samedi 17 mai 2025$/);
+  // Même nombre que la ligne cliquée (heure du téléphone : les appels de 22 h et 23 h UTC tombent le 17 à Paris)
+  assert.ok(rowN >= 2); assert.equal(dayA.ts.length, rowN);
+  assert.deepEqual([...new Set(dayA_d)], ['2025-05-17']);
+  assert.match(dayA.text, /barbecue/);
+  assert.ok(dayA.text.includes(rowN + ' messages ce jour-là'));
+  assert.equal(focusDay, 'samedi 17 mai 2025');
+});
+// Anecdotes cliquables : le premier message, la personne la plus likée, le mot fétiche
+const toFact = async id => {
+  for (let i = 0; i <= anTotal; i++) { if ((await page.getAttribute('#anec .bubble', 'data-fact')) === id) return true; await page.click('[data-act="anec-next"]'); }
+  return false;
+};
+await page.evaluate(() => { document.querySelector('#main').scrollTop = 0; });
+const hasPremier = await toFact('premier');
+await page.click('#anec [data-fsrc]');
+await page.waitForSelector('.sheet.day-sheet .mwrap[data-ts]');
+const dayP = await daySheetData(), dayP_d = await localDay(dayP.ts);
+await closeSheet();
+const hasFan = await toFact('fan');
+const fanBtn = await page.textContent('#anec [data-fsrc]');
+await page.click('#anec [data-fsrc]');
+await page.waitForSelector('.sheet .labrow');
+const fanSheet = await sheetText();
+await closeSheet();
+const hasMot = await toFact('mot');
+await page.click('#anec [data-fsrc]');
+await page.waitForFunction(() => /apparition/.test((document.querySelector('#mres') || {}).textContent || ''));
+const motRes = await page.textContent('#mres .search-count');
+check('anecdotes cliquables : le message exact, la fiche de la personne, la recherche du mot', () => {
+  assert.ok(hasPremier && hasFan && hasMot);
+  assert.deepEqual([...new Set(dayP_d)], ['2025-04-11']); assert.match(dayP.text, /Salut tu viens samedi/);
+  assert.match(fanBtn, /Voir sa fiche/); assert.match(fanSheet, /Alice A/);
+  assert.match(motRes, /^4 apparitions dans 3 messages/);
+});
+await page.click('#nav button[data-v="anecdotes"]');
+await page.waitForSelector('#anec .bubble');
+if (await page.$('[data-otd="0"]')) await page.click('[data-otd="0"]');
 await page.evaluate(() => { document.querySelector('#main').scrollTop = 0; });
 await page.screenshot({ path: join(SHOTS, '44-anecdotes.png') });
 await ctx.close();
