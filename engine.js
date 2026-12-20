@@ -16,7 +16,7 @@ function engineMain() {
   const IS_WORKER = typeof WorkerGlobalScope !== 'undefined' && self instanceof WorkerGlobalScope;
 
   /* ---------- Base de données locale (IndexedDB) ---------- */
-  const DB_NAME = 'miroir', DB_VERSION = 3, SCHEMA = 4, VERSION = '3.2.0';
+  const DB_NAME = 'miroir', DB_VERSION = 3, SCHEMA = 4, VERSION = '4.0.0';
   const STORES = {
     accounts: { keyPath: 'u' },
     imports: { keyPath: 'id', idx: [['acc', 'acc']] },

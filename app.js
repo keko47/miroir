@@ -1,7 +1,7 @@
 /* Miroir — interface (V3 : lecteur fiable, rapport de lecture, liaison des conversations, historique, comparaison, bilan annuel, étiquettes, verrouillage, mode avancé) */
 (() => {
   'use strict';
-  const APP_VERSION = '3.2.0';
+  const APP_VERSION = '4.0.0';
   const E = engineMain();
 
   /* ================= Outils ================= */
@@ -64,11 +64,12 @@
   const S = {
     db: null, accounts: [], A: {}, sel: null, view: 'accueil',
     rel: { cat: 'notBack', sort: 'recent', q: '', tag: 'all' },
-    act: { tab: 'inter', kind: 'all', words: 'mine', emo: 'mine', q: '', sconv: '', syear: '', swho: 'all', clock: 'all' },
+    act: { tab: 'msg', kind: 'all', words: 'mine', emo: 'mine', q: '', sconv: '', syear: '', swho: 'all', clock: 'all' },
+    ui: {},
     links: new Map(), linkRev: 0, adv: {}, tags: new Map(), inv: {}, corpus: {}, busy: null, lastImport: null, lastBackup: null,
     dir: new Map(), dirInfo: { size: 0, homonyms: 0, styled: 0, own: [] }, dirInBackup: false,
-    installEvt: null, waiting: null, updating: false, scoreCache: null, prof: {}, pk: null,
-    labels: { defs: [], by: {}, next: 1 }, ui: {}, lock: null, locked: false, hiddenAt: 0, pickUntil: 0, actCache: {},
+    installEvt: null, waiting: null, updating: false, scoreCache: null, prof: {}, pk: null, back: 'accueil',
+    labels: { defs: [], by: {}, next: 1 }, lock: null, locked: false, hiddenAt: 0, pickUntil: 0, actCache: {},
   };
   const main = $('#main');
   const byDate = (a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : b.at - a.at);
@@ -85,6 +86,7 @@
     S.lastBackup = await E.kvGet(db, 'lastBackup');
     S.labels = Object.assign({ defs: [], by: {}, next: 1 }, (await E.kvGet(db, 'labels')) || {});
     S.ui = (await E.kvGet(db, 'ui')) || {};
+    applyDiscreet();
     S.actCache = {};
     S.A = {};
     S.corpus = {};
@@ -252,7 +254,12 @@
     if (S.accounts.length > 1) opts.push(['all', 'Les deux']);
     sw.innerHTML = opts.map(([v, l]) => `<button role="tab" data-acc="${esc(v)}" class="${S.sel === v ? 'on' : ''}" aria-selected="${S.sel === v}">${esc(l)}</button>`).join('');
   }
+  // Anciennes destinations : « Données » vit dans Activité (Ce qu'Instagram sait), « Imports » dans les Réglages
+  const VIEW_ALIAS = { donnees: 'activite', imports: 'reglages' };
   function go(v) {
+    if (v === 'donnees') S.act.tab = 'sait';
+    v = VIEW_ALIAS[v] || v;
+    if (v === 'reglages' && S.view !== 'reglages') S.back = S.view;
     if (S.view !== v) main.scrollTop = 0;
     S.view = v;
     $$('#nav button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
@@ -260,8 +267,9 @@
   }
   function render() {
     renderSwitch();
+    $('#switch').classList.toggle('hidden', !S.accounts.length || S.view === 'reglages');
     if (S.view !== 'relations') S.vl = null;
-    ({ accueil: viewHome, relations: viewRelations, activite: viewActivity, donnees: viewData, imports: viewImports })[S.view]();
+    ({ accueil: viewHome, relations: viewRelations, activite: viewActivity, anecdotes: viewAnecdotes, reglages: viewSettings })[S.view]();
   }
 
   /* ================= Accueil ================= */
@@ -305,7 +313,7 @@
       }
     } else {
       const x = sc[0], st = x.relSnap ? x.relSnap.stats : null;
-      h += `<div class="hero"><div class="who"><span>@${esc(x.a.u)}</span>${x.a.label ? `<span class="badge acc">${esc(x.a.label)}</span>` : ''}<span class="faint">${x.relSnap ? 'Instantané du ' + fday(x.relSnap.date) : 'Pas encore d\'instantané d\'abonnés'}</span></div>`;
+      h += `<div class="hero"><div class="who"><span><span class="pii">@${esc(x.a.u)}</span></span>${x.a.label ? `<span class="badge acc">${esc(x.a.label)}</span>` : ''}<span class="faint">${x.relSnap ? 'Instantané du ' + fday(x.relSnap.date) : 'Pas encore d\'instantané d\'abonnés'}</span></div>`;
       if (st) {
         h += `<div class="big">${n(x.F.size)}</div><div class="sub">abonnés · ${pl(x.G.size, 'abonnement', 'abonnements')}</div></div>`;
         if (x.prevF) {
@@ -337,7 +345,7 @@
   function accSummary(x) {
     const st = x.relSnap && x.relSnap.stats;
     return `<button class="card tile" data-acc="${esc(x.a.u)}">
-      <span class="l">${esc(x.a.label || 'Compte')} · @${esc(x.a.u)}${x.relSnap ? ' · instantané du ' + fday(x.relSnap.date) : ''}</span>
+      <span class="l">${esc(x.a.label || 'Compte')} · <span class="pii">@${esc(x.a.u)}</span>${x.relSnap ? ' · instantané du ' + fday(x.relSnap.date) : ''}</span>
       <span class="v">${n(x.F.size)} <span class="faint">abonnés · ${n(x.G.size)} abonnements</span></span>
       ${st ? `<span class="d">${n(st.mutual)} mutuels · ${n(st.notBack)} ne te suivent pas en retour · ${n(st.fans)} que tu ne suis pas</span>` : ''}
     </button>`;
@@ -346,7 +354,7 @@
     const list = scores().slice(0, 8);
     if (!list.length) return '';
     return `<div class="card"><h2>Ton cercle réel</h2><p class="faint">Les personnes avec qui tu interagis le plus, d'après tes messages, likes, commentaires et réactions.</p>
-      <div class="plist">${list.map(s => `<button class="prow" data-u="${esc(s.u)}">${avatar(s.u)}<div class="main"><div class="t">@${esc(s.u)}</div><div class="s">${esc(scoreLine(s))}</div><div class="bar-track"><i data-w="${s.score}"></i></div></div><span class="end num">${s.score}</span></button>`).join('')}</div>
+      <div class="plist">${list.map(s => `<button class="prow" data-u="${esc(s.u)}">${avatar(s.u)}<div class="main">${nameT(s.u)}<div class="s">${nameS(s.u)}${esc(scoreLine(s))}</div><div class="bar-track"><i data-w="${s.score}"></i></div></div><span class="end num">${s.score}</span></button>`).join('')}</div>
       <details class="fold"><summary class="faint">Comment le score est calculé</summary><p class="faint">Chaque type d'interaction compte selon une échelle logarithmique (passer de 0 à 10 messages pèse autant que de 10 à 100), avec des poids : messages 18, commentaires 16, réactions aux stories 12, likes 10, enregistrements 5, publications vues 3, +4 si vous vous suivez. Le total est réduit si la dernière interaction date de plus de 6 mois, puis ramené sur 100 par rapport à la personne la plus proche.</p></details>
     </div>`;
   }
@@ -684,7 +692,7 @@
     const base = S.vl.cat === 'partis' ? S.vl.label : it.ts ? S.vl.label + ' ' + fd(it.ts) : 'date inconnue';
     const labs = labelsOf(it.u);
     const sub = base + (multi() ? ' · ' + it.accs.map(accLabel).join(', ') : '') + (labs.length ? ' · ' + labs.map(l => l.name).join(', ') : '');
-    return `<div class="bgk">À garder</div><div class="bgd">À désabonner</div><div class="in">${avatar(it.u)}<div class="main"><div class="t">@${esc(it.u)}${labs.map(l => ` <i class="ld lc${l.c}" aria-hidden="true"></i>`).join('')}</div><div class="s">${esc(sub)}</div></div>${t ? `<span class="badge ${t}">${t === 'drop' ? 'À désabonner' : 'À garder'}</span>` : ''}</div>`;
+    return `<div class="bgk">À garder</div><div class="bgd">À désabonner</div><div class="in">${avatar(it.u)}<div class="main"><div class="t"><span class="pii">${esc(displayName(it.u) || '@' + it.u)}</span>${labs.map(l => ` <i class="ld lc${l.c}" aria-hidden="true"></i>`).join('')}</div><div class="s">${nameS(it.u)}${esc(sub)}</div></div>${t ? `<span class="badge ${t}">${t === 'drop' ? 'À désabonner' : 'À garder'}</span>` : ''}</div>`;
   }
   function drawRows(force) {
     const vl = S.vl;
@@ -809,7 +817,7 @@
   }
   const SNAP_LIST = 30;
   function userRows(items, sub) {
-    return items.slice(0, SNAP_LIST).map(it => `<button class="prow" data-u="${esc(it.u)}">${avatar(it.u)}<div class="main"><div class="t">@${esc(it.u)}</div>${sub ? `<div class="s">${esc(sub(it))}</div>` : ''}</div></button>`).join('');
+    return items.slice(0, SNAP_LIST).map(it => `<button class="prow" data-u="${esc(it.u)}">${avatar(it.u)}<div class="main">${nameT(it.u)}${nameSub(it.u)}${sub ? `<div class="s">${esc(sub(it))}</div>` : ''}</div></button>`).join('');
   }
   // Liste de pseudos dans une feuille, avec filtre (les grandes listes restent fluides)
   function userListSheet(title, items, sub) {
@@ -820,7 +828,7 @@
       const q = ($('input', sh.body).value || '').toLowerCase().replace(/^@/, '');
       const rows = q ? items.filter(i => i.u.toLowerCase().includes(q)) : items;
       $('.cnt', sh.body).textContent = pl(rows.length, 'compte', 'comptes');
-      $('.plist', sh.body).innerHTML = rows.slice(0, 300).map(it => `<button class="prow" data-u="${esc(it.u)}">${avatar(it.u)}<div class="main"><div class="t">@${esc(it.u)}</div>${sub ? `<div class="s">${esc(sub(it))}</div>` : ''}</div></button>`).join('')
+      $('.plist', sh.body).innerHTML = rows.slice(0, 300).map(it => `<button class="prow" data-u="${esc(it.u)}">${avatar(it.u)}<div class="main">${nameT(it.u)}${nameSub(it.u)}${sub ? `<div class="s">${esc(sub(it))}</div>` : ''}</div></button>`).join('')
         + (rows.length > 300 ? `<p class="hint">${pl(rows.length - 300, 'autre compte', 'autres comptes')} : affine le filtre.</p>` : '') || '<p class="empty">Personne ici.</p>';
     };
     $('input', sh.body).addEventListener('input', draw);
@@ -998,13 +1006,13 @@
     const xa = C.get('X:a')[1].length, xb = C.get('X:b')[1].length;
     const circ = x => scoresOf([x]).slice(0, 8);
     const ca = circ(A), cb = circ(B), inB = new Set(cb.map(s => s.u)), inA = new Set(ca.map(s => s.u));
-    const circHTML = (list, other, label) => `<h3 class="sec">${esc(label)}</h3><div class="plist">${list.map(s => `<button class="prow" data-u="${esc(s.u)}">${avatar(s.u)}<div class="main"><div class="t">@${esc(s.u)}</div><div class="s">${esc(scoreLine(s))}</div></div>${other.has(s.u) ? '<span class="badge acc">dans les deux</span>' : ''}</button>`).join('') || '<p class="faint">Aucune interaction.</p>'}</div>`;
+    const circHTML = (list, other, label) => `<h3 class="sec">${esc(label)}</h3><div class="plist">${list.map(s => `<button class="prow" data-u="${esc(s.u)}">${avatar(s.u)}<div class="main">${nameT(s.u)}<div class="s">${nameS(s.u)}${esc(scoreLine(s))}</div></div>${other.has(s.u) ? '<span class="badge acc">dans les deux</span>' : ''}</button>`).join('') || '<p class="faint">Aucune interaction.</p>'}</div>`;
     const iC = inter(PA.interests, PB.interests), iA = minus(PA.interests, PB.interests), iB = minus(PB.interests, PA.interests);
     const aC = inter(PA.advertisers, PB.advertisers), aA = minus(PA.advertisers, PB.advertisers), aB = minus(PB.advertisers, PA.advertisers);
     st.names = { iC: ["Centres d'intérêt communs", iC], iA: [`Centres d'intérêt seulement ${la}`, iA], iB: [`Centres d'intérêt seulement ${lb}`, iB], aC: ['Annonceurs communs', aC], aA: [`Annonceurs seulement ${la}`, aA], aB: [`Annonceurs seulement ${lb}`, aB] };
     const trio = (p, c, a, b, unit) => `<div class="kv"><button data-nl="${p}C"><b>${n(c.length)}</b><span>${unit} communs</span></button><button data-nl="${p}A"><b>${n(a.length)}</b><span>seulement ${esc(la)}</span></button><button data-nl="${p}B"><b>${n(b.length)}</b><span>seulement ${esc(lb)}</span></button></div>`;
     const hasAds = PA.interests.size + PB.interests.size + PA.advertisers.size + PB.advertisers.size + PA.adsN + PB.adsN > 0;
-    sh.body.innerHTML = `<p class="faint">${esc(la)} (@${esc(A.a.u)}) et ${esc(lb)} (@${esc(B.a.u)}), d'après le dernier instantané de chacun et toute l'activité fusionnée.</p>
+    sh.body.innerHTML = `<p class="faint">${esc(la)} (<span class="pii">@${esc(A.a.u)}</span>) et ${esc(lb)} (<span class="pii">@${esc(B.a.u)}</span>), d'après le dernier instantané de chacun et toute l'activité fusionnée.</p>
       <div class="card"><h2>Relations</h2>
         ${ovlHTML('Abonnés', 'F', A.F, B.F, la, lb)}${ovlHTML('Abonnements', 'G', A.G, B.G, la, lb)}${ovlHTML('Mutuels', 'M', MA, MB, la, lb)}
         <p class="faint">Appuie sur une couleur ou un chiffre pour voir la liste.</p>
@@ -1019,7 +1027,7 @@
         <p class="faint">Chaque carte a sa propre échelle : on compare les habitudes, pas les volumes.</p></div>
       <div class="card"><h2>Cercles</h2><p class="faint">Les 8 personnes les plus proches sur chaque compte (même score que « Ton cercle réel »).</p>${circHTML(ca, inB, la)}${circHTML(cb, inA, lb)}</div>
       <div class="card"><h2>Profils publicitaires</h2>${hasAds ? `<h3 class="sec">Centres d'intérêt et catégories</h3>${trio('i', iC, iA, iB, 'centres')}
-        ${iC.length ? `<div class="words">${iC.slice(0, 40).map(t => `<span class="word">${esc(t)}</span>`).join('')}</div>` : ''}
+        ${iC.length ? `<div class="words">${iC.slice(0, 40).map(t => `<span class="word pub">${esc(t)}</span>`).join('')}</div>` : ''}
         <h3 class="sec">Annonceurs qui te ciblent</h3>${trio('a', aC, aA, aB, 'annonceurs')}
         <p class="faint">Une marque commune a une liste où figurent tes deux comptes (même e-mail ou même téléphone, le plus souvent).</p>` : '<p class="faint">Aucune donnée publicitaire dans les exports importés.</p>'}</div>`;
     applyWidths(sh.body);
@@ -1097,6 +1105,7 @@
   let toastT = 0;
   function toast(msg) {
     const t = $('#toast');
+    t.classList.toggle('pii', !!S.ui.discreet && /@|«/.test(msg));
     t.innerHTML = `<div>${esc(msg)}</div>`;
     clearTimeout(toastT);
     toastT = setTimeout(() => { t.innerHTML = ''; }, 2800);
@@ -1125,7 +1134,8 @@
   };
   const ACT_TXT = { like: 'Tu as aimé une publication', like_c: 'Tu as aimé un commentaire', comment: 'Tu as commenté', story_like: 'Tu as aimé une story', story: 'Tu as répondu à une story', saved: 'Tu as enregistré une publication' };
   async function openPerson(u) {
-    const sh = sheet('@' + u);
+    const sh = sheet(displayName(u) || '@' + u);
+    sh.el.classList.add('pii-title');
     sh.body.innerHTML = '<p class="hint">Chargement…</p>';
     sh.refresh = () => renderPerson(sh, u);
     await renderPerson(sh, u);
@@ -1166,15 +1176,15 @@
         const last = (await cursorList('msg', E.prefix(acc, c.c), 'prev', 3)).reverse();
         ev.push([c.first, 'Premier message' + L], [c.last, 'Dernier message' + L]);
         const [cl, cc] = CONF[c._conf] || ['', ''];
-        thHtml += `<div class="thread"><div class="tt"><b>${esc(c.title || c.other)}</b>${cl ? `<span class="badge ${cc}">${cl}</span>` : ''}</div>
-          <div class="faint">${pl(c.n, 'message', 'messages')} · toi ${n(c.mine)}, ${esc(c.other)} ${n(c.n - c.mine)} · du ${fd(c.first)} au ${fd(c.last)}</div>
+        thHtml += `<div class="thread"><div class="tt"><b><span class="pii">${esc(c.title || c.other)}</span></b>${cl ? `<span class="badge ${cc}">${cl}</span>` : ''}</div>
+          <div class="faint">${pl(c.n, 'message', 'messages')} · toi ${n(c.mine)}, <span class="pii">${esc(c.other)}</span> ${n(c.n - c.mine)} · du ${fd(c.first)} au ${fd(c.last)}</div>
           ${last.map(m => msgBubble(m, x.self, false, null, c.other)).join('')}
           <div class="actions"><button class="btn sm" data-act="openconv" data-acc="${esc(acc)}" data-c="${esc(c.c)}">Lire la conversation</button>${c._conf !== 'moi' ? `<button class="btn sm" data-act="unlink" data-acc="${esc(acc)}" data-c="${esc(c.c)}" data-u="${esc(u)}">Ce n'est pas cette personne</button>` : ''}</div></div>`;
       }
       // Conversations où ce pseudo n'est qu'une piste probable : à confirmer, jamais comptées avant
       for (const c of x.convs.filter(z => !z._u && z._sug === u)) {
         const s = (c.sugg || []).find(z => z.u === u);
-        thHtml += `<div class="thread"><div class="tt"><b>${esc(c.title || c.other)}</b><span class="badge warn">Lien probable</span></div>
+        thHtml += `<div class="thread"><div class="tt"><b><span class="pii">${esc(c.title || c.other)}</span></b><span class="badge warn">Lien probable</span></div>
           <div class="faint">${pl(c.n, 'message', 'messages')} · du ${fd(c.first)} au ${fd(c.last)}</div>
           ${s ? `<div class="status">${evChips(s.ev)}</div>` : ''}
           <div class="actions"><button class="btn sm pri" data-act="confirm" data-acc="${esc(acc)}" data-c="${esc(c.c)}" data-u="${esc(u)}">Confirmer le lien</button><button class="btn sm" data-act="openconv" data-acc="${esc(acc)}" data-c="${esc(c.c)}">Lire</button><button class="btn sm" data-act="unlink" data-acc="${esc(acc)}" data-c="${esc(c.c)}" data-u="${esc(u)}">Ce n'est pas cette personne</button></div></div>`;
@@ -1184,8 +1194,8 @@
         const v = k === 'story' ? (cnt.story || 0) + (cnt.story_like || 0) : k === 'like' ? (cnt.like || 0) + (cnt.like_c || 0) : cnt[k] || 0;
         return `<div><b>${n(v)}</b><span>${l}</span></div>`;
       }).join('');
-      cards += `<div class="card"><h2>${esc(x.a.label || 'Compte')} <span class="faint">@${esc(acc)}</span></h2>
-        ${has ? `<div class="status">${badges.map(([t, c]) => `<span class="badge ${c}">${esc(t)}</span>`).join('') || '<span class="faint">Aucune relation dans le dernier instantané</span>'}</div>` : `<p class="faint">Aucune trace de @${esc(u)} sur ce compte.</p>`}
+      cards += `<div class="card"><h2>${esc(x.a.label || 'Compte')} <span class="faint"><span class="pii">@${esc(acc)}</span></span></h2>
+        ${has ? `<div class="status">${badges.map(([t, c]) => `<span class="badge ${c}">${esc(t)}</span>`).join('') || '<span class="faint">Aucune relation dans le dernier instantané</span>'}</div>` : `<p class="faint">Aucune trace de <span class="pii">@${esc(u)}</span> sur ce compte.</p>`}
         ${periods.length ? `<h3 class="sec">Périodes</h3><div class="periods">${periods.map(t2 => `<div class="faint">${esc(t2)}</div>`).join('')}</div>` : ''}
         ${has && acts.length ? `<div class="kv">${kv}</div>` : ''}
         ${x.convs.length ? `<h3 class="sec">Messages</h3>${cs.length ? convStatsHTML(cs, displayName(u) || '@' + u, x.people[u]) : ''}${thHtml || '<p class="faint">Aucune conversation reliée à ce pseudo.</p>'}<div class="actions"><button class="btn sm" data-act="linkthread" data-acc="${esc(acc)}" data-u="${esc(u)}">Relier une conversation</button></div>` : ''}
@@ -1195,7 +1205,7 @@
     const evs = ev.filter(e => e[0]);
     const tagAccs = rel.length ? rel : accs;
     const tag = S.tags.get(tagAccs[0] + '|' + u);
-    sh.body.innerHTML = `<div class="pers-head">${avatar(u, true)}<div><div class="n">@${esc(u)}</div><a href="${esc(igUrl(u))}" target="_blank" rel="noopener noreferrer">Ouvrir le profil dans Instagram</a></div></div>
+    sh.body.innerHTML = `<div class="pers-head">${avatar(u, true)}<div><div class="n pii">${esc(displayName(u) || '@' + u)}</div>${displayName(u) ? `<div class="u pii"><span class="pii">@${esc(u)}</span></div>` : ''}<a href="${esc(igUrl(u))}" target="_blank" rel="noopener noreferrer">Ouvrir le profil dans Instagram</a></div></div>
       <div class="actions"><button class="btn sm tagbtn keep${tag === 'keep' ? ' on' : ''}" data-act="tag" data-tag="keep">À garder</button><button class="btn sm tagbtn drop${tag === 'drop' ? ' on' : ''}" data-act="tag" data-tag="drop">À désabonner</button></div>
       ${labRowHTML(u)}
       ${all ? `<div class="card"><h2>Proximité : ${all.score}/100</h2><p class="faint">${esc(scoreLine(all))}${all.last ? ' · dernière interaction le ' + fd(all.last) : ''}</p><div class="bar-track"><i data-w="${all.score}"></i></div></div>` : ''}
@@ -1266,13 +1276,13 @@
     const sim = c => Math.max(dice(E.norm(c.other), nu), dice(E.norm(c.slug), nu), dn ? dice(squeezeKey(c.otherName || c.other), dn) : 0, c._sug === u ? 2 : 0);
     const list = x.convs.filter(c => !c.group && c._conf !== 'supprime').map(c => ({ c, s: sim(c) })).sort((a, b) => (a.c._u ? 1 : 0) - (b.c._u ? 1 : 0) || b.s - a.s || b.c.n - a.c.n);
     const sh = sheet('Relier à @' + u);
-    sh.body.innerHTML = `<p class="faint">Choisis la conversation qui correspond à @${esc(u)}${S.dir.get(u) ? ' (' + esc(S.dir.get(u)) + ')' : ''} sur ${esc(accLabel(acc))}. Les plus ressemblantes sont en haut.</p>
+    sh.body.innerHTML = `<p class="faint">Choisis la conversation qui correspond à <span class="pii">@${esc(u)}</span>${S.dir.get(u) ? ' (' + esc(S.dir.get(u)) + ')' : ''} sur ${esc(accLabel(acc))}. Les plus ressemblantes sont en haut.</p>
       <label class="search">${ICON.search}<input type="search" placeholder="Nom affiché ou dossier" autocomplete="off"></label><div class="plist" data-pick></div>`;
     const box = $('.plist', sh.body), inp = $('input', sh.body);
     const draw = () => {
       const q = E.nameKey(inp.value);
       const rows = list.filter(({ c }) => !q || E.nameKey(c.other).includes(q) || E.nameKey(c.title).includes(q) || (c.folders || []).some(f => f.toLowerCase().includes(q))).slice(0, 80);
-      box.innerHTML = rows.map(({ c }) => `<button class="prow" data-c="${esc(c.c)}">${avatar(c.other || c.c)}<div class="main"><div class="t">${esc(c.title || c.other)}</div><div class="s">${pl(c.n, 'message', 'messages')} · dernier le ${fd(c.last)} · dossier ${esc(c.lastFolder || c.c)}</div></div>${c._u ? `<span class="badge">@${esc(c._u)}</span>` : c._sug === u ? '<span class="badge warn">probable</span>' : ''}</button>`).join('') || '<p class="empty">Aucune conversation.</p>';
+      box.innerHTML = rows.map(({ c }) => `<button class="prow" data-c="${esc(c.c)}">${avatar(c.other || c.c)}<div class="main"><div class="t"><span class="pii">${esc(c.title || c.other)}</span></div><div class="s">${pl(c.n, 'message', 'messages')} · dernier le ${fd(c.last)} · dossier ${esc(c.lastFolder || c.c)}</div></div>${c._u ? `<span class="badge"><span class="pii">@${esc(c._u)}</span></span>` : c._sug === u ? '<span class="badge warn">probable</span>' : ''}</button>`).join('') || '<p class="empty">Aucune conversation.</p>';
     };
     inp.addEventListener('input', draw);
     box.addEventListener('click', async e => {
@@ -1303,7 +1313,7 @@
     }).sort((p, q) => q.s - p.s);
     const sh = sheet(c.title || c.other);
     const cur = linkOf(acc, c);
-    sh.body.innerHTML = `<p class="faint">Dossier « ${esc(c.lastFolder || c.c)} » · ${pl(c.n, 'message', 'messages')} · ${esc(accLabel(acc))}${cur.u ? ` · actuellement : @${esc(cur.u)} (${esc((CONF[cur.conf] || ['?'])[0])})` : ''}${not.size ? ` · exclus : ${[...not].map(u => '@' + esc(u)).join(', ')}` : ''}</p>
+    sh.body.innerHTML = `<p class="faint">Dossier « ${esc(c.lastFolder || c.c)} » · ${pl(c.n, 'message', 'messages')} · ${esc(accLabel(acc))}${cur.u ? ` · actuellement : <span class="pii">@${esc(cur.u)}</span> (${esc((CONF[cur.conf] || ['?'])[0])})` : ''}${not.size ? ` · exclus : ${[...not].map(u => '@' + esc(u)).join(', ')}` : ''}</p>
       <label class="search">${ICON.search}<input type="search" placeholder="Pseudo ou nom affiché" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
       <div class="plist" data-pick></div>
       <div class="actions"><button class="btn sm" data-none>Ce n'est personne de mes listes</button>${typeof L.u === 'string' || not.size ? '<button class="btn sm" data-reset>Revenir au calcul automatique</button>' : ''}</div>`;
@@ -1311,8 +1321,8 @@
     const draw = () => {
       const raw = inp.value.trim().replace(/^@/, '').toLowerCase(), q = E.nameKey(raw);
       const rows = (raw ? ranked.filter(r => r.u.toLowerCase().includes(raw) || (q && S.dir.get(r.u) && E.nameKey(S.dir.get(r.u)).includes(q))) : ranked).slice(0, 40);
-      let html = rows.map(r => { const s = sug.get(r.u); return `<button class="prow" data-u="${esc(r.u)}">${avatar(r.u)}<div class="main"><div class="t">@${esc(r.u)}${S.dir.get(r.u) ? ` <span class="faint">${esc(S.dir.get(r.u))}</span>` : ''}</div>${s ? `<div class="status">${evChips(s.ev)}</div>` : `<div class="s">${esc(statusSummary(r.u))}</div>`}</div></button>`; }).join('');
-      if (raw && E.looksUser(raw) && !pool.has(raw)) html = `<button class="prow" data-u="${esc(raw)}">${avatar(raw)}<div class="main"><div class="t">Utiliser @${esc(raw)}</div><div class="s">Pseudo absent de tes listes et de l'annuaire</div></div></button>` + html;
+      let html = rows.map(r => { const s = sug.get(r.u); return `<button class="prow" data-u="${esc(r.u)}">${avatar(r.u)}<div class="main"><div class="t"><span class="pii">@${esc(r.u)}</span>${S.dir.get(r.u) ? ` <span class="faint">${esc(S.dir.get(r.u))}</span>` : ''}</div>${s ? `<div class="status">${evChips(s.ev)}</div>` : `<div class="s">${esc(statusSummary(r.u))}</div>`}</div></button>`; }).join('');
+      if (raw && E.looksUser(raw) && !pool.has(raw)) html = `<button class="prow" data-u="${esc(raw)}">${avatar(raw)}<div class="main"><div class="t">Utiliser <span class="pii">@${esc(raw)}</span></div><div class="s">Pseudo absent de tes listes et de l'annuaire</div></div></button>` + html;
       box.innerHTML = html || '<p class="empty">Aucun pseudo.</p>';
     };
     inp.addEventListener('input', draw);
@@ -1345,12 +1355,23 @@
     return [...m.entries()].sort((a, b) => b[1] - a[1]).slice(0, nTop);
   }
   const KINDS = [['all', 'Tout'], ['like', 'Likes'], ['comment', 'Commentaires'], ['story', 'Stories'], ['saved', 'Enregistrements']];
-  function viewActivity() {
+  async function viewActivity() {
     if (!S.accounts.length) return emptyView("Importe une archive pour voir ton activité.");
     const sc = scope();
-    if (!sc.some(x => x.agg)) return emptyView("Aucune activité importée : importe un export complet ou partiel.");
     const A = S.act;
-    let h = `<div class="view"><div class="seg2" role="tablist"><button class="${A.tab === 'inter' ? 'on' : ''}" data-atab="inter">Interactions</button><button class="${A.tab === 'msg' ? 'on' : ''}" data-atab="msg">Messages</button></div>`;
+    const tabs = `<div class="seg2" role="tablist">${[['msg', 'Messages'], ['inter', 'Interactions'], ['sait', "Ce qu'Instagram sait"]].map(([k, l]) => `<button role="tab" aria-selected="${A.tab === k}" class="${A.tab === k ? 'on' : ''}" data-atab="${k}">${l}</button>`).join('')}</div>`;
+    if (A.tab === 'sait') {
+      // Ce qu'Instagram sait de toi : centres d'intérêt, annonceurs, publicités, connexions, contacts
+      main.innerHTML = `<div class="view">${tabs}<p class="hint">Lecture…</p></div>`;
+      let h2 = '';
+      for (const x of sc) h2 += `${sc.length > 1 ? `<h2 class="ttl">${esc(x.a.label || 'Compte')}</h2>` : ''}${await knowsCards(x)}`;
+      if (S.view !== 'activite' || S.act.tab !== 'sait') return;
+      main.innerHTML = `<div class="view" id="sait">${tabs}<p class="lede">Comment Instagram te range pour choisir ce qu'il te montre, et ce qu'il garde de tes connexions.</p>${h2}</div>`;
+      applyWidths(main);
+      return;
+    }
+    if (!sc.some(x => x.agg)) { main.innerHTML = `<div class="view">${tabs}<p class="empty">Aucune activité importée : importe un export complet ou partiel depuis les Réglages.</p></div>`; return; }
+    let h = `<div class="view">${tabs}`;
     const t = sumTotals(sc);
     if (A.tab === 'inter') {
       h += `<div class="kv big3"><div><b>${n(t.like)}</b><span>likes donnés</span></div><div><b>${n(t.comment)}</b><span>commentaires</span></div><div><b>${n(t.story)}</b><span>réactions aux stories</span></div></div>`;
@@ -1361,7 +1382,7 @@
         const top = mergeTop(sc, g => g[key], 10);
         if (!top.length) continue;
         const max = top[0][1];
-        h += `<div class="card"><h2>${title}</h2><div class="plist">${top.map(([u, v]) => `<button class="prow" data-u="${esc(u)}">${avatar(u)}<div class="main"><div class="t">@${esc(u)}</div><div class="bar-track"><i data-w="${(100 * v) / max}"></i></div></div><span class="end num">${n(v)} ${unit}</span></button>`).join('')}</div></div>`;
+        h += `<div class="card"><h2>${title}</h2><div class="plist">${top.map(([u, v]) => `<button class="prow" data-u="${esc(u)}">${avatar(u)}<div class="main">${nameT(u)}${nameSub(u)}<div class="bar-track"><i data-w="${(100 * v) / max}"></i></div></div><span class="end num">${n(v)} ${unit}</span></button>`).join('')}</div></div>`;
       }
       if (t.view) h += `<p class="hint">${pl(t.view, 'publication vue', 'publications vues')} enregistrées par Instagram, comptées à part (Instagram ne garde que les plus récentes).</p>`;
       const an = sc.reduce((s2, x) => { const a2 = (x.agg && x.agg.anon) || {}; for (const k in a2) s2 += a2[k]; return s2; }, 0);
@@ -1370,17 +1391,18 @@
       h += `<div class="kv big3"><div><b>${n(t.msgs)}</b><span>messages</span></div><div><b>${n(t.mine)}</b><span>envoyés par toi</span></div><div><b>${n(t.threads)}</b><span>conversations</span></div></div>`;
       h += searchCardHTML(sc);
       const T = deepOf(sc);
-      h += dynamicsCard(T, sc) + styleCard(T, sc) + recordsCard(T) + epochsCard(sc) + lostCard(sc) + ghostCard(sc) + clockCard(sc, A.clock);
+      h += dynamicsCard(T, sc) + styleCard(T, sc) + recordsCard(T);
+      h += `<div class="card"><h2>Messages par mois</h2><div class="chart" id="bars-m"></div></div>`;
+      h += epochsCard(sc) + lostCard(sc) + ghostCard(sc) + clockCard(sc, A.clock);
       const words = mergeTop(sc, g => (A.words === 'mine' ? g.msg.wordsMine : g.msg.wordsAll), 40);
       h += `<div class="card"><h2>Mots les plus fréquents</h2><div class="chips small"><button class="chip${A.words === 'mine' ? ' on' : ''}" data-aw="mine">Les miens</button><button class="chip${A.words === 'all' ? ' on' : ''}" data-aw="all">Tous</button></div>
         <div class="words">${words.map(([w, v]) => `<button class="word" data-word="${esc(w)}">${esc(w)} <b>${n(v)}</b></button>`).join('') || '<p class="faint">Aucun mot.</p>'}</div><p class="faint">Les mots courts et les mots vides du français (« le », « pour », « avec »…) sont exclus. Appuie sur un mot pour le chercher.</p></div>`;
       const emo = mergeTop(sc, g => (A.emo === 'mine' ? g.msg.emoMine : g.msg.emoAll), 24);
       h += `<div class="card"><h2>Emojis les plus utilisés</h2><div class="chips small"><button class="chip${A.emo === 'mine' ? ' on' : ''}" data-ae="mine">Les miens</button><button class="chip${A.emo === 'all' ? ' on' : ''}" data-ae="all">Tous</button></div>
         <div class="emos">${emo.map(([e, v]) => `<div><span class="e">${esc(emoShow(e))}</span><b>${n(v)}</b></div>`).join('') || '<p class="faint">Aucun emoji.</p>'}</div></div>`;
-      h += `<div class="card"><h2>Quand tu écris</h2><p class="faint">Tes messages envoyés, à l'heure de ton téléphone.</p>${heatHTML(sumHeat(sc, g => g.msg.heat), 'heat-m', 'messages')}</div>`;
-      h += `<div class="card"><h2>Messages par mois</h2><div class="chart" id="bars-m"></div></div>`;
       const convs = sc.flatMap(x => x.convs.map(c => ({ x, c }))).sort((a, b) => (b.c.n || 0) - (a.c.n || 0));
       h += `<div class="card"><h2>Conversations</h2><label class="search">${ICON.search}<input id="cq" type="search" placeholder="Filtrer par nom" autocomplete="off"></label><div class="plist" id="clist"></div></div>`;
+      for (const x of sc) h += convLinkCard(x);
       S.convList = convs;
     }
     h += '</div>';
@@ -1408,7 +1430,7 @@
     if (!box) return;
     const nq = E.norm(q);
     const rows = S.convList.filter(({ c }) => !nq || E.norm(c.title).includes(nq) || E.norm(c.other).includes(nq)).slice(0, q ? 60 : 15);
-    box.innerHTML = rows.map(({ x, c }) => `<button class="prow" data-oc="${esc(x.a.u)}" data-c="${esc(c.c)}">${avatar(c.other || c.c)}<div class="main"><div class="t">${esc(c.title || c.other)}</div><div class="s">${pl(c.n || 0, 'message', 'messages')} · ${c.group ? 'groupe' : c._u ? '@' + esc(c._u) : 'non reliée'}${multi() ? ' · ' + esc(accLabel(x.a.u)) : ''} · dernier le ${fd(c.last)}</div></div></button>`).join('')
+    box.innerHTML = rows.map(({ x, c }) => `<button class="prow" data-oc="${esc(x.a.u)}" data-c="${esc(c.c)}">${avatar(c.other || c.c)}<div class="main"><div class="t"><span class="pii">${esc(c.title || c.other)}</span></div><div class="s">${pl(c.n || 0, 'message', 'messages')} · ${c.group ? 'groupe' : c._u ? '<span class="pii">@' + esc(c._u) + '</span>' : 'non reliée'}${multi() ? ' · ' + esc(accLabel(x.a.u)) : ''} · dernier le ${fd(c.last)}</div></div></button>`).join('')
       + (!q && S.convList.length > 15 ? `<p class="hint">${pl(S.convList.length - 15, 'autre conversation', 'autres conversations')} : filtre par nom pour les trouver.</p>` : '') || '<p class="empty">Aucune conversation.</p>';
   }
 
@@ -1507,6 +1529,10 @@
     for (const a of S.accounts) { const cs = S.A[a.u] && S.A[a.u].byUser.get(u); if (cs) for (const c of cs) if (c.otherName) return c.otherName; }
     return '';
   }
+  // Une personne : son vrai nom en gros (annuaire, ou nom vu dans une conversation reliée), le pseudo dessous
+  const nameT = u => `<div class="t pii">${esc(displayName(u) || '@' + u)}</div>`;
+  const nameS = u => (displayName(u) ? `<span class="pii">@${esc(u)}</span> · ` : '');
+  const nameSub = u => (displayName(u) ? `<div class="s"><span class="pii">@${esc(u)}</span></div>` : '');
   const convName = c => (c._u ? displayName(c._u) || '@' + c._u : c.title || c.other || 'Conversation');
   // Totaux fusionnés des comptes affichés (les délais médians restent par compte : une médiane ne s'additionne pas)
   function deepOf(sc) {
@@ -1702,11 +1728,12 @@
   async function openConv(acc, c, focus) {
     const x = S.A[acc], conv = x.convs.find(z => z.c === c);
     if (!conv) return toast('Conversation introuvable.');
-    const sh = sheet(conv.title || conv.other);
+    const sh = sheet(convName(conv));
+    sh.el.classList.add('pii-title');
     const months = {};
     for (const [k, v] of Object.entries(conv.months || {})) months[k] = v[0] + v[1];
     const [cl, cc] = CONF[conv._conf] || [conv.group ? 'Groupe' : 'Non reliée', conv.group ? '' : 'drop'];
-    sh.body.innerHTML = `<div class="status"><span class="badge ${cc}">${esc(cl)}</span>${conv._u ? `<button class="badge acc" data-u="${esc(conv._u)}">@${esc(conv._u)}</button>` : ''}<span class="badge">${esc(conv.box === 'message_requests' ? 'demandes de message' : 'boîte de réception')}</span></div>
+    sh.body.innerHTML = `<div class="status"><span class="badge ${cc}">${esc(cl)}</span>${conv._u ? `<button class="badge acc" data-u="${esc(conv._u)}"><span class="pii">@${esc(conv._u)}</span></button>` : ''}<span class="badge">${esc(conv.box === 'message_requests' ? 'demandes de message' : 'boîte de réception')}</span></div>
       <div class="kv"><div><b>${n(conv.n)}</b><span>messages</span></div><div><b>${n(conv.mine)}</b><span>envoyés par toi</span></div><div><b>${n(conv.n - conv.mine)}</b><span>reçus</span></div></div>
       <p class="faint">Du ${fd(conv.first)} au ${fd(conv.last)}${conv.folders && conv.folders.length > 1 ? ` · retrouvée sous ${conv.folders.length} noms de dossier` : ''}</p>
       <div class="chart" id="cbars"></div>
@@ -1817,7 +1844,7 @@
     const P = await adProfile(a);
     const blocks = P.blocks, advCats = P.advCats, adv = P.adv, advRecs = P.advRecs;
     if (blocks.length) {
-      h += `<div class="card"><h2>Centres d'intérêt et catégories</h2><p class="faint">Comment Instagram te range pour choisir ce qu'il te montre et les pubs qu'il t'adresse.</p>${blocks.map(b => `<h3 class="sec">${esc(b.t)} · ${n(b.vals.length)}</h3><div class="words">${b.vals.slice(0, 120).map(t => `<span class="word">${esc(t)}</span>`).join('')}</div>`).join('')}</div>`;
+      h += `<div class="card"><h2>Centres d'intérêt et catégories</h2><p class="faint">Comment Instagram te range pour choisir ce qu'il te montre et les pubs qu'il t'adresse.</p>${blocks.map(b => `<h3 class="sec">${esc(b.t)} · ${n(b.vals.length)}</h3><div class="words">${b.vals.slice(0, 120).map(t => `<span class="word pub">${esc(t)}</span>`).join('')}</div>`).join('')}</div>`;
     }
     if (advCats.length) {
       const all = new Map();
@@ -1926,69 +1953,53 @@
     const d = S.dirInfo;
     return `<div class="card" id="dir-card"><h2>Annuaire local</h2>
       <p class="faint">Ton fichier « pseudo → nom affiché » sert d'indice pour relier les conversations. Il reste dans la base de ce téléphone (aucune connexion possible), ${S.dirInBackup ? 'et il est inclus dans tes sauvegardes.' : "et n'est pas mis dans tes sauvegardes."}</p>
-      ${d.size ? `<div class="kv"><div><b>${n(d.size)}</b><span>pseudos</span></div><div><b>${n(d.homonyms)}</b><span>noms partagés par plusieurs pseudos</span></div><div><b>${n(d.styled)}</b><span>noms en police stylisée</span></div></div>${d.own.length ? `<p class="faint">Tes comptes repérés et mis de côté : ${d.own.map(u => '@' + esc(u)).join(', ')}.</p>` : ''}` : '<p class="faint">Aucun annuaire importé.</p>'}
+      ${d.size ? `<div class="kv"><div><b>${n(d.size)}</b><span>pseudos</span></div><div><b>${n(d.homonyms)}</b><span>noms partagés par plusieurs pseudos</span></div><div><b>${n(d.styled)}</b><span>noms en police stylisée</span></div></div>${d.own.length ? `<p class="faint">Tes comptes repérés et mis de côté : <span class="pii">${d.own.map(u => '@' + esc(u)).join(', ')}</span>.</p>` : ''}` : '<p class="faint">Aucun annuaire importé.</p>'}
       ${d.size ? `<label class="tri-opt"><input type="checkbox" data-dirbk${S.dirInBackup ? ' checked' : ''}> Inclure l'annuaire dans les sauvegardes</label><p class="faint">Actuellement : ${S.dirInBackup ? '<b>inclus</b>' : '<b>exclu</b>'}.</p>` : ''}
       <div class="actions"><button class="btn sm${d.size ? '' : ' pri'}" data-act="dir-pick">${d.size ? 'Remplacer' : "Importer l'annuaire"}</button>${d.size ? '<button class="btn sm danger" data-act="dir-del">Supprimer</button>' : ''}</div></div>`;
   }
-  async function viewData() {
-    if (!S.accounts.length) return emptyView("Importe une archive pour voir ce qu'elle contient.");
-    const sc = scope(), adv = !!S.ui.advanced;
-    main.innerHTML = '<div class="view" id="dv"><p class="hint">Lecture…</p></div>';
-    let h = '', tech = '';
-    for (const x of sc) {
-      h += `<div class="sec">${esc(x.a.label || 'Compte')} · @${esc(x.a.u)}</div><h2 class="ttl">Ce qu'Instagram sait de toi</h2>`;
-      h += await knowsCards(x);
-      if (x.convs.length) {
-        const s = convStats(x);
-        h += `<div class="card"><h2>Conversations et pseudos</h2><p class="faint">Les conversations sont enregistrées par nom affiché, pas par pseudo. Un lien n'est posé tout seul que sur une preuve qui ne désigne qu'une personne ; le reste t'est proposé.</p>
-          <div class="kv"><div><b>${n(s.linked)}</b><span>reliées</span></div><div><b>${n(s.probable)}</b><span>liens probables</span></div><div><b>${n(s.ambigu)}</b><span>plusieurs pistes</span></div><div><b>${n(s.none)}</b><span>sans piste</span></div><div><b>${n(s.supprime)}</b><span>comptes supprimés</span></div><div><b>${n(s.moi)}</b><span>entre tes comptes</span></div></div>
-          <p class="faint">${pl(s.todo, 'conversation à traiter', 'conversations à traiter')}${s.small ? `, plus ${pl(s.small, 'petit échange', 'petits échanges')} (3 messages ou moins)` : ''} · ${pl(s.groups, 'groupe', 'groupes')}.</p>
-          <div class="actions">${s.probable ? `<button class="btn sm pri" data-act="batch" data-acc="${esc(x.a.u)}">Valider en lot (${n(s.probable)})</button>` : ''}${s.todo + s.small ? `<button class="btn sm${s.probable ? '' : ' pri'}" data-act="triage" data-acc="${esc(x.a.u)}">Relier en série</button>` : ''}<button class="btn sm" data-act="threads" data-acc="${esc(x.a.u)}">Toutes les conversations</button></div></div>`;
+  // « Conversations et pseudos » : liaison des conversations aux pseudos (onglet Activité › Messages)
+  function convLinkCard(x) {
+    if (!x.convs.length) return '';
+    const s0 = convStats(x);
+    return `<div class="card"><h2>Conversations et pseudos${multi() ? ` <span class="faint">${esc(accLabel(x.a.u))}</span>` : ''}</h2><p class="faint">Instagram enregistre les conversations par nom affiché, pas par pseudo. Un lien n'est posé tout seul que sur une preuve qui ne désigne qu'une personne ; le reste t'est proposé.</p>
+      <div class="kv"><div><b>${n(s0.linked)}</b><span>reliées</span></div><div><b>${n(s0.probable)}</b><span>liens probables</span></div><div><b>${n(s0.todo)}</b><span>à traiter</span></div></div>
+      <details class="fold"><summary>Détail</summary><div class="kv"><div><b>${n(s0.ambigu)}</b><span>plusieurs pistes</span></div><div><b>${n(s0.none)}</b><span>sans piste</span></div><div><b>${n(s0.supprime)}</b><span>comptes supprimés</span></div><div><b>${n(s0.moi)}</b><span>entre tes comptes</span></div><div><b>${n(s0.small)}</b><span>petits échanges</span></div><div><b>${n(s0.groups)}</b><span>groupes</span></div></div></details>
+      <div class="actions">${s0.probable ? `<button class="btn sm pri" data-act="batch" data-acc="${esc(x.a.u)}">Valider en lot (${n(s0.probable)})</button>` : ''}${s0.todo + s0.small ? `<button class="btn sm${s0.probable ? '' : ' pri'}" data-act="triage" data-acc="${esc(x.a.u)}">Relier en série</button>` : ''}<button class="btn sm" data-act="threads" data-acc="${esc(x.a.u)}">Toutes les conversations</button></div></div>`;
+  }
+  // Mode avancé (Réglages) : dernière archive, rapport de lecture, fichiers bruts et journaux horodatés d'un compte
+  async function techHTML(x) {
+    const imp = latestImport(x);
+    let t = `<h3 class="sec pii"><span class="pii">@${esc(x.a.u)}</span></h3>`;
+    if (imp) {
+      if (!S.inv[imp.id]) S.inv[imp.id] = await E.getAll(S.db, 'inv', E.snapRange(imp.id));
+      const inv = S.inv[imp.id], tot = imp.jsonSize + imp.mediaSize || 1;
+      const hasRd = inv.some(f => f.rd), warns = inv.filter(rdWarn).length;
+      t += `<div class="card"><h2>Dernière archive : ${size(imp.size)}${imp.parts.length > 1 ? ` en ${imp.parts.length} parties` : ''}</h2><p class="faint">Export du ${fday(imp.date)}${imp.mode === 'partial' ? ' (période partielle)' : ''}</p>
+        <div class="sizebar"><i class="j" data-w="${Math.max(1.5, (100 * imp.jsonSize) / tot)}"></i><i class="m"></i></div>
+        <div class="legend"><span class="j">Données utiles : ${size(imp.jsonSize)} (${pl(imp.jsonCount, 'fichier', 'fichiers')})</span><span>Photos et vidéos ignorées : ${size(imp.mediaSize)} (${pl(imp.mediaCount, 'fichier', 'fichiers')})</span></div>
+        <div class="actions"><button class="btn sm" data-act="report" data-acc="${esc(x.a.u)}" data-imp="${esc(imp.id)}">Rapport de lecture${warns ? ` <span class="badge warn">${n(warns)}</span>` : ''}</button></div>
+        ${hasRd ? '' : '<p class="faint">Import fait avant la V3 : réimporte cette archive pour obtenir le rapport de lecture (rien ne sera dupliqué).</p>'}</div>`;
+      const groups = new Map();
+      let msgFiles = 0, msgCount = 0;
+      for (const f of inv) {
+        if (f.kind === 'msg') { msgFiles++; msgCount += f.count || 0; continue; }
+        const fo = E.folderOf(f.p);
+        if (!groups.has(fo.key)) groups.set(fo.key, { title: fo.title, files: [] });
+        groups.get(fo.key).files.push(f);
       }
-      const imp = latestImport(x);
-      if (imp) {
-        if (!S.inv[imp.id]) S.inv[imp.id] = await E.getAll(S.db, 'inv', E.snapRange(imp.id));
-        const inv = S.inv[imp.id], tot = imp.jsonSize + imp.mediaSize || 1;
-        const hasRd = inv.some(f => f.rd), warns = inv.filter(rdWarn).length;
-        h += `<div class="card"><h2>Dernière archive : ${size(imp.size)}${imp.parts.length > 1 ? ` en ${imp.parts.length} parties` : ''}</h2><p class="faint">Export du ${fday(imp.date)}${imp.mode === 'partial' ? ' (période partielle)' : ''}</p>
-          <div class="sizebar"><i class="j" data-w="${Math.max(1.5, (100 * imp.jsonSize) / tot)}"></i><i class="m"></i></div>
-          <div class="legend"><span class="j">Données utiles : ${size(imp.jsonSize)} (${pl(imp.jsonCount, 'fichier', 'fichiers')})</span><span>Photos et vidéos ignorées : ${size(imp.mediaSize)} (${pl(imp.mediaCount, 'fichier', 'fichiers')})</span></div></div>`;
-        if (adv) {
-          // Mode avancé : rapport de lecture, fichiers de l'archive et journaux bruts, à part
-          tech += `<div class="sec">Mode avancé · ${esc(x.a.label || 'Compte')} · @${esc(x.a.u)}</div>`;
-          tech += `<div class="card"><h2>Rapport de lecture</h2><p class="faint">Pour chaque fichier : éléments lus, gardés, rejetés, et leur structure anonymisée. Copiable sans aucune donnée perso.</p>
-            <div class="actions"><button class="btn sm" data-act="report" data-acc="${esc(x.a.u)}" data-imp="${esc(imp.id)}">Rapport de lecture${warns ? ` <span class="badge warn">${n(warns)}</span>` : ''}</button></div>
-            ${hasRd ? '' : '<p class="faint">Import fait avant la V3 : réimporte cette archive pour obtenir le rapport de lecture (rien ne sera dupliqué).</p>'}</div>`;
-          const groups = new Map();
-          let msgFiles = 0, msgCount = 0;
-          for (const f of inv) {
-            if (f.kind === 'msg') { msgFiles++; msgCount += f.count || 0; continue; }
-            const fo = E.folderOf(f.p);
-            if (!groups.has(fo.key)) groups.set(fo.key, { title: fo.title, files: [] });
-            groups.get(fo.key).files.push(f);
-          }
-          tech += `<div class="card"><h2>Fichiers de cette archive</h2><p class="faint">Ce qu'Instagram a mis dans l'export, traduit. Appuie sur un fichier pour lire sa version la plus récente, ou sa structure s'il est trop gros.</p>`;
-          if (msgFiles) tech += `<div class="frow"><div class="main"><div class="t">Conversations privées</div><div class="faint">${pl(msgFiles, 'fichier', 'fichiers')} message_N.json</div></div><div class="end">${pl(msgCount, 'message', 'messages')}</div></div>`;
-          for (const [key, g] of [...groups.entries()].sort((p, q) => (p[0] === 'threads') - (q[0] === 'threads') || p[1].title.localeCompare(q[1].title))) {
-            g.files.sort((p, q) => p.p.localeCompare(q.p));
-            const titles = E.uniqueTitles(g.files.map(f => f.p));
-            tech += `<details class="fold"><summary><b>${esc(g.title)}</b> <span class="badge">${n(g.files.length)}</span>${g.files.some(rdWarn) ? ' <span class="badge warn">à vérifier</span>' : ''}</summary>${key === 'threads' ? '<p class="faint">Threads est une appli séparée : ces fichiers ne comptent jamais dans tes chiffres Instagram.</p>' : ''}${g.files.map(f => {
-              const dsc = E.describe(f.p), rd = rdShort(f);
-              return `<button class="frow" data-raw="${esc(f.p)}" data-acc="${esc(x.a.u)}"><div class="main"><div class="t">${esc(titles.get(f.p))}</div><div class="faint">${esc(dsc.text || 'Fichier non documenté.')}</div>${rd ? `<div class="faint">${rdWarn(f) ? '<span class="badge warn">à vérifier</span> ' : ''}${esc(rd)}</div>` : ''}<div class="mono">${esc(f.p)}</div></div><div class="end">${f.count != null ? pl(f.count, 'élément', 'éléments') : ''}${f.tmax ? `<br>${fd(f.tmin)}<br>→ ${fd(f.tmax)}` : ''}</div></button>`;
-            }).join('')}</details>`;
-          }
-          tech += '</div>';
-        }
+      t += `<div class="card"><h2>Fichiers de cette archive</h2><p class="faint">Ce qu'Instagram a mis dans l'export, traduit. Appuie sur un fichier pour lire sa version la plus récente, ou sa structure s'il est trop gros.</p>`;
+      if (msgFiles) t += `<div class="frow"><div class="main"><div class="t">Conversations privées</div><div class="faint">${pl(msgFiles, 'fichier', 'fichiers')} message_N.json</div></div><div class="end">${pl(msgCount, 'message', 'messages')}</div></div>`;
+      for (const [key, g] of [...groups.entries()].sort((p, q) => (p[0] === 'threads') - (q[0] === 'threads') || p[1].title.localeCompare(q[1].title))) {
+        g.files.sort((p, q) => p.p.localeCompare(q.p));
+        const titles = E.uniqueTitles(g.files.map(f => f.p));
+        t += `<details class="fold"><summary><b>${esc(g.title)}</b> <span class="badge">${n(g.files.length)}</span>${g.files.some(rdWarn) ? ' <span class="badge warn">à vérifier</span>' : ''}</summary>${key === 'threads' ? '<p class="faint">Threads est une appli séparée : ces fichiers ne comptent jamais dans tes chiffres Instagram.</p>' : ''}${g.files.map(f => {
+          const dsc = E.describe(f.p), rd = rdShort(f);
+          return `<button class="frow" data-raw="${esc(f.p)}" data-acc="${esc(x.a.u)}"><div class="main"><div class="t">${esc(titles.get(f.p))}</div><div class="faint">${esc(dsc.text || 'Fichier non documenté.')}</div>${rd ? `<div class="faint">${rdWarn(f) ? '<span class="badge warn">à vérifier</span> ' : ''}${esc(rd)}</div>` : ''}<div class="mono">${esc(f.p)}</div></div><div class="end">${f.count != null ? pl(f.count, 'élément', 'éléments') : ''}${f.tmax ? `<br>${fd(f.tmin)}<br>→ ${fd(f.tmax)}` : ''}</div></button>`;
+        }).join('')}</details>`;
       }
-      if (adv) tech += rawLogsCard(x);
+      t += '</div>';
     }
-    h += dirCard();
-    h += adv ? tech + toolsCard() : `<div class="card adv-hint"><h2>Mode avancé</h2><p class="faint">Rapports de lecture, fichiers bruts de l'archive, journaux horodatés et outils techniques sont rangés à part, dans le mode avancé.</p><div class="actions"><button class="btn sm" data-act="advanced-on">Activer le mode avancé</button></div></div>`;
-    const dv = $('#dv');
-    if (!dv) return;
-    dv.innerHTML = h;
-    applyWidths(dv);
-    if (adv) fillTools();
+    return t + rawLogsCard(x);
   }
   // Outils techniques (mode avancé) : contenu de la base, recalcul, diagnostic sans donnée perso
   function toolsCard() {
@@ -2164,7 +2175,7 @@
       sh.body.innerHTML = `<p class="faint">Tes liens manuels sont rattachés à la conversation elle-même : ils suivent même si son dossier change d'un export à l'autre.</p>
         <div class="actions"><button class="btn sm pri" data-act="triage" data-acc="${esc(acc)}">Relier en série</button>${x.convs.some(c => !c.group && !c._u && c._conf === 'probable') ? `<button class="btn sm" data-act="batch" data-acc="${esc(acc)}">Valider en lot</button>` : ''}</div>
         <div class="chips small">${F.map(([k, l]) => `<button class="chip${filt === k ? ' on' : ''}" data-f="${k}">${l}</button>`).join('')}</div>
-        <div class="plist" data-pick>${rows.map(c => { const [cl, cc] = CONF[c._conf] || ['Non reliée', 'drop']; return `<button class="prow" data-c="${esc(c.c)}">${avatar(c.other || c.c)}<div class="main"><div class="t">${esc(c.title || c.other)}</div><div class="s">${pl(c.n || 0, 'message', 'messages')}${c._u ? ' · @' + esc(c._u) : c._sug ? ' · @' + esc(c._sug) + ' ?' : ''} · ${esc(c.box === 'message_requests' ? 'demandes de message' : 'boîte de réception')}</div></div><span class="badge ${cc}">${esc(cl)}</span></button>`; }).join('') || '<p class="empty">Rien à afficher.</p>'}</div>`;
+        <div class="plist" data-pick>${rows.map(c => { const [cl, cc] = CONF[c._conf] || ['Non reliée', 'drop']; return `<button class="prow" data-c="${esc(c.c)}">${avatar(c.other || c.c)}<div class="main"><div class="t"><span class="pii">${esc(c.title || c.other)}</span></div><div class="s">${pl(c.n || 0, 'message', 'messages')}${c._u ? ' · @' + esc(c._u) : c._sug ? ' · @' + esc(c._sug) + ' ?' : ''} · ${esc(c.box === 'message_requests' ? 'demandes de message' : 'boîte de réception')}</div></div><span class="badge ${cc}">${esc(cl)}</span></button>`; }).join('') || '<p class="empty">Rien à afficher.</p>'}</div>`;
     };
     sh.refresh = draw;
     sh.body.addEventListener('click', e => {
@@ -2209,10 +2220,10 @@
       const top = sug.find(s => !s.ev.includes('pris')) || null;
       const [cl, cc] = CONF[c._conf] || ['Sans piste', 'drop'];
       sh.body.innerHTML = head + `<div class="tri-card" id="tri-card"><div class="bgk">Valider</div><div class="bgd">Personne</div><div class="in">
-        <div class="pers-head">${avatar(c.other || c.c, true)}<div><div class="n">${esc(c.title || c.other)}</div><div class="faint">${pl(c.n || 0, 'message', 'messages')} · du ${fd(c.first)} au ${fd(c.last)}</div></div></div>
+        <div class="pers-head">${avatar(c.other || c.c, true)}<div><div class="n"><span class="pii">${esc(c.title || c.other)}</span></div><div class="faint">${pl(c.n || 0, 'message', 'messages')} · du ${fd(c.first)} au ${fd(c.last)}</div></div></div>
         <div class="status"><span class="badge ${cc}">${esc(cl)}</span><span class="badge">${esc(c.box === 'message_requests' ? 'demandes de message' : 'boîte de réception')}</span><span class="badge">dossier ${esc(c.slug || c.c)}</span></div>
-        ${sug.length ? `<div class="plist">${sug.map((s, i) => `<button class="prow${s === top ? ' on' : ''}" data-tri="pick" data-u="${esc(s.u)}">${avatar(s.u)}<div class="main"><div class="t">@${esc(s.u)}${S.dir.get(s.u) ? ` <span class="faint">${esc(S.dir.get(s.u))}</span>` : ''}</div><div class="status">${evChips(s.ev)}</div></div>${i === 0 && s === top ? '<span class="end">1re</span>' : ''}</button>`).join('')}</div>` : '<p class="faint">Aucune piste : cherche le pseudo toi-même, ou indique « personne ».</p>'}
-        <div class="actions">${top ? `<button class="btn sm pri" data-tri="ok">Valider @${esc(top.u)}</button>` : ''}<button class="btn sm" data-tri="search">Chercher un pseudo</button><button class="btn sm" data-tri="none">Personne</button><button class="btn sm" data-tri="later">Plus tard</button></div>
+        ${sug.length ? `<div class="plist">${sug.map((s, i) => `<button class="prow${s === top ? ' on' : ''}" data-tri="pick" data-u="${esc(s.u)}">${avatar(s.u)}<div class="main"><div class="t"><span class="pii">@${esc(s.u)}</span>${S.dir.get(s.u) ? ` <span class="faint">${esc(S.dir.get(s.u))}</span>` : ''}</div><div class="status">${evChips(s.ev)}</div></div>${i === 0 && s === top ? '<span class="end">1re</span>' : ''}</button>`).join('')}</div>` : '<p class="faint">Aucune piste : cherche le pseudo toi-même, ou indique « personne ».</p>'}
+        <div class="actions">${top ? `<button class="btn sm pri" data-tri="ok">Valider <span class="pii">@${esc(top.u)}</span></button>` : ''}<button class="btn sm" data-tri="search">Chercher un pseudo</button><button class="btn sm" data-tri="none">Personne</button><button class="btn sm" data-tri="later">Plus tard</button></div>
         <details class="fold" data-tri="peek"><summary class="faint">Voir les derniers messages</summary><div class="tri-msgs"></div></details>
       </div></div><p class="hint">Balaye vers la droite pour valider la 1re suggestion, vers la gauche pour « personne ».</p>` + foot;
     };
@@ -2303,7 +2314,7 @@
         ${last ? `<div class="res">${pl(last.length, 'lien validé', 'liens validés')}. <button class="btn sm" data-b="undo">Annuler cette validation</button></div>` : ''}
         ${list.length ? `<div class="chips small"><button class="chip${filt === 'all' ? ' on' : ''}" data-b="f-all">Tous · ${n(list.length)}</button><button class="chip${filt === 'exact' ? ' on' : ''}" data-b="f-exact">Nom identique · ${n(nEx)}</button><button class="chip${filt === 'other' ? ' on' : ''}" data-b="f-other">Autres indices · ${n(list.length - nEx)}</button></div>
         <div class="actions"><button class="btn sm" data-b="all">Tout cocher</button><button class="btn sm" data-b="none">Tout décocher</button></div>
-        <div class="plist">${rows.map(it => `<label class="prow brow"><input type="checkbox" data-k="${esc(it.k)}"${sel.get(it.k) ? ' checked' : ''}>${avatar(it.u)}<div class="main"><div class="t">${esc(it.c.otherName || it.c.title || it.c.other)} → @${esc(it.u)}</div><div class="s">${S.dir.get(it.u) ? 'annuaire : ' + esc(S.dir.get(it.u)) + ' · ' : ''}${pl(it.c.n || 0, 'message', 'messages')}${multi() ? ' · ' + esc(accLabel(it.acc)) : ''}</div><div class="status">${evChips(it.ev)}</div></div></label>`).join('')}</div>
+        <div class="plist">${rows.map(it => `<label class="prow brow"><input type="checkbox" data-k="${esc(it.k)}"${sel.get(it.k) ? ' checked' : ''}>${avatar(it.u)}<div class="main"><div class="t">${esc(it.c.otherName || it.c.title || it.c.other)} → <span class="pii">@${esc(it.u)}</span></div><div class="s">${S.dir.get(it.u) ? 'annuaire : ' + esc(S.dir.get(it.u)) + ' · ' : ''}${pl(it.c.n || 0, 'message', 'messages')}${multi() ? ' · ' + esc(accLabel(it.acc)) : ''}</div><div class="status">${evChips(it.ev)}</div></div></label>`).join('')}</div>
         <div class="actions sticky-act"><button class="btn pri" data-b="go"${nSel ? '' : ' disabled'}>Valider la sélection (${n(nSel)})</button></div>` : '<p class="empty">Plus aucun lien probable à valider.</p>'}`;
     };
     sh.refresh = draw;
@@ -2384,21 +2395,21 @@
   /* ================= Imports ================= */
   const MODE_TXT = { full: 'depuis le début', partial: 'période partielle' };
   const KIND_BADGE = { complet: ['Complet', 'acc'], relations: ['Abonnés/suivis', ''], activite: ['Activité seule', ''], autre: ['Autre', ''] };
-  function viewImports() {
-    const busy = S.busy;
-    const lb = S.lastBackup;
-    let h = `<div class="view"><div class="card"><h2>Importer des archives</h2><p class="faint">Les archives ZIP reçues d'Instagram, au format JSON. Export complet, abonnés seuls ou période partielle : réimporter n'ajoute que les nouveautés, sans doublon ni effacement.</p>
+  const ICON_BACK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>';
+  // Réglages : tout ce qui sert à entretenir l'appli, rangé à part des quatre onglets
+  async function viewSettings() {
+    const busy = S.busy, lb = S.lastBackup;
+    let h = `<div class="view" id="settings"><button class="top-back" data-back>${ICON_BACK}Retour</button><h1 class="ttl">Réglages</h1>
+      <p class="lede">Tes archives, leur sauvegarde, le code de verrouillage et les outils.</p>
+      <div class="card" id="import-card"><h2>Importer des archives</h2><p class="faint">Les archives ZIP reçues d'Instagram, au format JSON. Export complet, abonnés seuls ou période partielle : réimporter n'ajoute que les nouveautés, sans doublon ni effacement.</p>
       <div class="drop-zone"><button class="btn pri" data-act="pick"${busy ? ' disabled' : ''}>${ICON.upload}Choisir les fichiers ZIP</button>
-      <p>Sélectionne toutes les parties d'un même export d'un coup (ou plus tard : elles se complètent). Tu choisiras ensuite « Depuis le début » ou « Période partielle ».</p></div>
+      <p>Sélectionne toutes les parties d'un même export d'un coup (ou plus tard : elles se complètent).</p></div>
       <div id="progress">${busy ? progressHTML(busy) : ''}</div>${!busy && S.lastImport ? resultsHTML(S.lastImport) : ''}</div>`;
-    h += settingsCard();
-    h += `<div class="card" id="backup-card"><h2>Sauvegarde</h2><p class="faint">${lb ? `Dernière sauvegarde : ${fdt(lb.at / 1000)} (${size(lb.size)}${lb.enc ? ', protégée par mot de passe' : ''}).` : 'Aucune sauvegarde pour l\'instant.'} La sauvegarde est un fichier enregistré dans tes téléchargements : il contient toute ta base (historique fusionné, étiquettes, liens), compressée et, si tu veux, chiffrée.</p>
-      ${inPreview ? '<p class="faint">Indisponible dans l\'aperçu : fonctionne dans l\'appli installée.</p>' : `<div class="actions"><button class="btn sm pri" data-act="backup"${busy ? ' disabled' : ''}>${ICON.save}Sauvegarder</button><button class="btn sm" data-act="restore"${busy ? ' disabled' : ''}>Restaurer une sauvegarde</button></div>`}</div>`;
     for (const a of S.accounts) {
       const x = S.A[a.u];
-      h += `<div class="card"><h2>@${esc(a.u)}</h2><p class="faint">${a.name ? esc(a.name) + ' · ' : ''}${pl(x.imports.length, 'import', 'imports')} · ${pl(x.snaps.length, 'instantané', 'instantanés')} d'abonnés</p>
+      h += `<div class="card"><h2><span class="pii">@${esc(a.u)}</span></h2><p class="faint"><span class="pii">${a.name ? esc(a.name) : ''}</span>${a.name ? ' · ' : ''}${pl(x.imports.length, 'import', 'imports')} · ${pl(x.snaps.length, 'instantané', 'instantanés')} d'abonnés</p>
         <div class="seg">${['Public', 'Privé'].map(l => `<button class="chip${a.label === l ? ' on' : ''}" data-label="${l}" data-acc="${esc(a.u)}">${l}</button>`).join('')}</div>
-        ${x.imports.map(i => {
+        <details class="fold"><summary>Imports de ce compte (${n(x.imports.length)})</summary>${x.imports.map(i => {
           const [kb, kc] = KIND_BADGE[i.kind] || ['', ''];
           // Un import 3.0.0 a pu retirer des entrées d'historique (rangées depuis dans l'activité ou les relations) : signe réel, jamais « +- »
           const sg = (v, what, gone) => (!v ? '' : v > 0 ? `+${n(v)} ${what}` : `−${n(-v)} ${what}${gone ? ' ' + gone : ''}`);
@@ -2407,17 +2418,53 @@
             <div class="faint">${pl(i.parts.length, 'partie', 'parties')} · ${size(i.size)}${i.snap ? ' · instantané d\'abonnés' : ''}${ad ? ' · ' + ad : i.added ? ' · rien de nouveau' : i.migrated ? ' · repris de la V1' : ''}</div></div>
             <button class="icon-btn" data-delimp="${esc(i.id)}" aria-label="Supprimer cet import">${ICON.trash}</button></div>`;
         }).join('')}
-        <div class="actions"><button class="btn sm danger" data-act="clearact" data-acc="${esc(a.u)}">Effacer l'activité</button><button class="btn sm danger" data-act="delacc" data-acc="${esc(a.u)}">Supprimer ce compte</button></div>
+        <div class="actions"><button class="btn sm danger" data-act="clearact" data-acc="${esc(a.u)}">Effacer l'activité</button><button class="btn sm danger" data-act="delacc" data-acc="${esc(a.u)}">Supprimer ce compte</button></div></details>
       </div>`;
     }
+    h += `<div class="set-group">Protection</div>` + settingsCard();
+    h += `<div class="card" id="backup-card"><h2>Sauvegarde</h2><p class="faint">${lb ? `Dernière sauvegarde : ${fdt(lb.at / 1000)} (${size(lb.size)}${lb.enc ? ', protégée par mot de passe' : ''}).` : 'Aucune sauvegarde pour l\'instant.'} Un fichier enregistré dans tes téléchargements : toute ta base (historique fusionné, étiquettes, liens), compressée et, si tu veux, chiffrée.</p>
+      ${inPreview ? '<p class="faint">Indisponible dans l\'aperçu : fonctionne dans l\'appli installée.</p>' : `<div class="actions"><button class="btn sm pri" data-act="backup"${busy ? ' disabled' : ''}>${ICON.save}Sauvegarder</button><button class="btn sm" data-act="restore"${busy ? ' disabled' : ''}>Restaurer une sauvegarde</button></div>`}</div>`;
+    h += dirCard();
+    h += `<div class="set-group">Application</div><div class="card" id="update-card"><h2>Mises à jour</h2><p class="faint">Miroir ${APP_VERSION}. Une nouvelle version s'installe d'elle-même au lancement suivant ; ici, tu peux la chercher tout de suite.</p>
+      <div class="actions"><button class="btn sm" data-act="upd-check">Rechercher des mises à jour</button></div><div class="upd-res" id="upd-res" aria-live="polite"></div></div>`;
     h += `<div class="card"><h2>Stockage sur le téléphone</h2><p class="faint" id="store">Calcul…</p><div class="actions" id="store-act"></div></div>`;
     if (S.installEvt) h += `<div class="card"><h2>Installer Miroir</h2><p class="faint">Ajoute l'appli à l'écran d'accueil : plein écran, hors ligne.</p><div class="actions"><button class="btn pri sm" data-act="install">Installer</button></div></div>`;
-    h += `<div class="card"><h2>Confidentialité</h2><p class="faint">Tes archives sont lues directement par le navigateur de ce téléphone. L'appli n'a le droit de contacter aucun serveur (règle de sécurité <span class="mono">connect-src 'none'</span>) : rien n'est envoyé nulle part. Pour le vérifier, active le mode avion : tout continue de fonctionner.</p></div>
+    if (S.ui.advanced) {
+      h += `<div class="set-group">Mode avancé</div>`;
+      for (const x of S.accounts.map(a => S.A[a.u])) h += await techHTML(x);
+      h += toolsCard();
+    }
+    h += `<div class="set-group">Confidentialité</div><div class="card"><h2>Rien ne sort du téléphone</h2><p class="faint">Tes archives sont lues directement par le navigateur de ce téléphone. L'appli n'a le droit de contacter aucun serveur (règle de sécurité <span class="mono">connect-src 'none'</span>) : rien n'est envoyé nulle part. Pour le vérifier, active le mode avion : tout continue de fonctionner.</p></div>
       <div class="card"><h2>Tout effacer</h2><p class="faint">Supprime toutes les données, étiquettes et liens de cet appareil.</p><div class="actions"><button class="btn sm danger" data-act="wipe">Tout effacer</button></div></div>
       <p class="hint">Miroir ${APP_VERSION}</p></div>`;
+    if (S.view !== 'reglages') return;
     main.innerHTML = h;
+    applyWidths(main);
     storageInfo();
+    if (S.ui.advanced) fillTools();
   }
+  // Recherche manuelle d'une mise à jour : vérification immédiate du script hors ligne
+  async function checkUpdate() {
+    const out = $('#upd-res');
+    const say = html => { if (out) out.innerHTML = html; };
+    if (!('serviceWorker' in navigator) || !navigator.serviceWorker.controller) return say("Vérification indisponible ici : ouvre l'appli installée (ou la page du site) pour qu'elle puisse se mettre à jour.");
+    if (navigator.onLine === false) return say('<b>Hors ligne.</b> Connecte-toi à Internet puis réessaie.');
+    say('Recherche…');
+    let reg;
+    try {
+      reg = await navigator.serviceWorker.getRegistration();
+      if (!reg) return say('Vérification indisponible : le gestionnaire hors ligne n\'est pas installé.');
+      await reg.update();
+    } catch (_) { return say('<b>Hors ligne</b> ou site injoignable. Réessaie plus tard.'); }
+    const w0 = reg.installing;
+    if (w0) await new Promise(res => { const done = () => { if (w0.state === 'installed' || w0.state === 'redundant' || w0.state === 'activated') res(); }; w0.addEventListener('statechange', done); setTimeout(res, 20000); });
+    if (reg.waiting) {
+      S.waiting = reg.waiting;
+      return say('<b>Nouvelle version prête.</b><div class="actions"><button class="btn sm pri" data-act="upd-install">Installer et relancer</button></div>');
+    }
+    say(`<b>Déjà à jour</b> : Miroir ${esc(APP_VERSION)}.`);
+  }
+
   const LOCK_DELAYS = [[0, 'Dès que tu quittes l\'appli'], [60, 'Après 1 min hors de l\'appli'], [300, 'Après 5 min'], [900, 'Après 15 min']];
   function settingsCard() {
     const L = S.lock;
@@ -2428,8 +2475,8 @@
         <div class="actions"><button class="btn sm" data-act="pin-change">Changer le code</button><button class="btn sm" data-act="pin-off">Retirer le code</button><button class="btn sm" data-act="lock-now">Verrouiller maintenant</button></div>`
         : '<div class="actions"><button class="btn sm pri" data-act="pin-on">Choisir un code</button></div>'}
       <h3 class="sec">Mode avancé</h3>
-      <label class="switch"><input type="checkbox" data-advanced${S.ui.advanced ? ' checked' : ''}><span>Afficher les journaux bruts et les outils techniques</span></label>
-      <p class="faint">Rapports de lecture, fichiers bruts de l'archive, journaux horodatés, contenu de la base, recalcul et diagnostic : dans l'onglet Données, à part. Désactivé, l'appli ne montre que l'essentiel.</p></div>`;
+      <label class="switch"><input type="checkbox" data-advanced${S.ui.advanced ? ' checked' : ''}><span>Afficher les journaux bruts et les outils techniques</span></label>${S.ui.advanced ? '' : '<div class="actions"><button class="btn sm" data-act="advanced-on">Activer le mode avancé</button></div>'}
+      <p class="faint">Rapports de lecture, fichiers bruts de l'archive, journaux horodatés, contenu de la base, recalcul et diagnostic : en bas de ces Réglages. Désactivé, l'appli ne montre que l'essentiel.</p></div>`;
   }
   function progressHTML(p) {
     const pct = (100 * (p.bytes || p.done || 0)) / Math.max(1, p.totalBytes || p.total || 1);
@@ -2454,7 +2501,7 @@
       const an = Object.values(x.anon || {}).reduce((t2, v) => t2 + v, 0);
       if (an) lines.push(`${pl(an, 'élément gardé', 'éléments gardés')} sans pseudo (auteur inconnu) : détail dans le rapport de lecture (onglet Données)`);
       if (x.errors) lines.push(pl(x.errors, 'fichier illisible', 'fichiers illisibles'));
-      h += `<div class="res"><b>@${esc(x.acc)}</b> · export du ${fday(x.date)} · ${pl(x.parts, 'partie', 'parties')} · ${MODE_TXT[x.mode]}<br><span class="faint">${lines.map(esc).join('<br>')}</span></div>`;
+      h += `<div class="res"><b><span class="pii">@${esc(x.acc)}</span></b> · export du ${fday(x.date)} · ${pl(x.parts, 'partie', 'parties')} · ${MODE_TXT[x.mode]}<br><span class="faint">${lines.map(esc).join('<br>')}</span></div>`;
     }
     if (r.links && r.results && r.results.length) { const L = r.links; h += `<div class="res">Conversations : ${n(L.sur + L.moi)} reliées automatiquement, ${n(L.probable)} liens probables, ${n(L.ambigu)} à plusieurs pistes, ${n(L.supprime)} comptes supprimés.</div>`; }
     for (const e of r.errors || []) h += `<div class="res err"><b>${esc(e.name)}</b> : ${esc(e.err)}</div>`;
@@ -2477,7 +2524,7 @@
     if (S.busy) { toast('Une opération est déjà en cours.'); return null; }
     S.busy = { phase: opts.phase || 'scan', text: 'Préparation…', done: 0, total: 1, bytes: 0, totalBytes: 1, startedAt: Date.now() };
     $('#iprog').classList.remove('hidden');
-    if (opts.show !== false) go('imports');
+    if (opts.show !== false) go('reglages');
     try { if (navigator.storage && navigator.storage.persist) await navigator.storage.persist(); } catch (_) { /* ignoré */ }
     const wakeOk = !document.featurePolicy || document.featurePolicy.allowsFeature('screen-wake-lock');
     try { if (navigator.wakeLock && wakeOk) wakeLock = await navigator.wakeLock.request('screen'); } catch (_) { wakeLock = null; }
@@ -2530,7 +2577,7 @@
         sh.body.innerHTML = `<p class="faint">Indique comment chaque export a été demandé à Instagram. L'activité (likes, commentaires, messages) est toujours fusionnée sans doublon.</p>` + groups.map(g => {
           const has = [g.rels ? 'abonnés/suivis' : '', g.acts ? 'interactions' : '', g.msgs ? 'messages' : ''].filter(Boolean).join(', ') || 'autres données';
           const sel = g.rels;
-          return `<div class="card"><h2>@${esc(g.acc)} · export du ${fday(g.date)}</h2><p class="faint">${pl(g.parts.length, 'partie', 'parties')} · ${size(g.size)} · contient : ${esc(has)}${g.followers != null ? ` · ${pl(g.followers, 'abonné', 'abonnés')}` : ''}</p>
+          return `<div class="card"><h2><span class="pii">@${esc(g.acc)}</span> · export du ${fday(g.date)}</h2><p class="faint">${pl(g.parts.length, 'partie', 'parties')} · ${size(g.size)} · contient : ${esc(has)}${g.followers != null ? ` · ${pl(g.followers, 'abonné', 'abonnés')}` : ''}</p>
             ${sel ? `<div class="seg2" data-key="${esc(g.key)}"><button class="${modes[g.key] === 'full' ? 'on' : ''}" data-mode="full">Depuis le début</button><button class="${modes[g.key] === 'partial' ? 'on' : ''}" data-mode="partial">Période partielle</button></div>
             <p class="faint">${modes[g.key] === 'full' ? 'La liste d\'abonnés devient un nouvel instantané daté : arrivées et départs calculés par rapport au précédent.' : 'La liste d\'abonnés est ignorée pour les comparaisons (elle ne couvre que la période) : aucun faux départ.'}</p>
             ${g.warn ? `<p class="warnbox">${esc(g.warn)}</p>` : ''}` : '<p class="faint">Pas de liste d\'abonnés dans cet export : seule l\'activité est fusionnée, tes instantanés ne changent pas.</p>'}</div>`;
@@ -2555,7 +2602,7 @@
       const accs = [...new Set(r.res.results.map(x => x.acc))];
       S.sel = accs.length === 1 ? accs[0] : S.accounts.length > 1 ? 'all' : S.sel;
     }
-    go('imports');
+    go('reglages');
     toast(r.error ? 'Import interrompu' : r.res.cancelled ? 'Import annulé' : 'Import terminé');
   }
   async function doBackup() {
@@ -2567,14 +2614,14 @@
     }
     const r = await runTask('backup', { password: pw || '' }, { phase: 'backup' });
     if (!r) return;
-    if (r.error) { toast('Sauvegarde impossible : ' + r.error); go('imports'); return; }
+    if (r.error) { toast('Sauvegarde impossible : ' + r.error); go('reglages'); return; }
     const d = new Date(), name = `miroir-sauvegarde-${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}.miroir`;
     const a = document.createElement('a');
     a.href = URL.createObjectURL(r.res); a.download = name;
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 60000);
     toast('Sauvegarde enregistrée dans tes téléchargements : ' + name);
-    go('imports');
+    go('reglages');
   }
   async function doRestore(file) {
     let head;
@@ -2586,7 +2633,12 @@
     const r = await runTask('restore', { file, password: pw }, { phase: 'restore' });
     if (!r) return;
     toast(r.error ? r.error : `Restauration terminée : ${n(r.res.records)} éléments`);
-    go(r.error ? 'imports' : 'accueil');
+    go(r.error ? 'reglages' : 'accueil');
+  }
+
+  /* ================= Anecdotes ================= */
+  function viewAnecdotes() {
+    main.innerHTML = `<div class="view"><h1 class="ttl">Anecdotes</h1><p class="lede">Des faits insolites tirés de tes données arrivent ici.</p></div>`;
   }
 
   /* ================= Bilan annuel ================= */
@@ -2667,8 +2719,8 @@
           ${Y.bestMonth ? `<p class="faint">Mois le plus actif : <b>${esc(monthLabel(Y.bestMonth.month))}</b> (${n(Y.bestMonth.n)} interactions et messages envoyés).</p>` : ''}</div>
         <div class="card"><h2>Ton rythme</h2><p class="faint">Interactions et messages envoyés de l'année, à l'heure de ton téléphone.</p>${heatHTML(Y.heat, 'heat-y', 'interactions et messages')}
           ${Y.bestDay ? `<p class="faint">Jour le plus actif : <b>${esc(dayLabel(Y.bestDay.date))}</b> (${n(Y.bestDay.n)}).</p>` : ''}</div>
-        ${Y.people.length ? `<div class="card"><h2>Les personnes de ton année</h2><p class="faint">Même calcul que « Ton cercle réel », limité à ${st.year}.</p><div class="plist">${Y.people.slice(0, 8).map((p, i) => `<button class="prow" data-u="${esc(p.u)}">${avatar(p.u)}<div class="main"><div class="t">${i + 1}. @${esc(p.u)}</div><div class="s">${esc(scoreLine(p))}</div></div></button>`).join('')}</div></div>` : ''}
-        ${Y.topConv ? `<div class="card"><h2>Conversation de l'année</h2><button class="frow" data-oc="${esc(Y.topConv.a)}" data-c="${esc(Y.topConv.c)}"><div class="main"><div class="t">${esc(Y.topConv.u ? '@' + Y.topConv.u : Y.topConv.title)}</div><div class="faint">${pl(Y.topConv.n, 'message', 'messages')} en ${st.year}, dont ${n(Y.topConv.mine)} de toi</div></div><div class="end">Lire ›</div></button></div>` : ''}
+        ${Y.people.length ? `<div class="card"><h2>Les personnes de ton année</h2><p class="faint">Même calcul que « Ton cercle réel », limité à ${st.year}.</p><div class="plist">${Y.people.slice(0, 8).map((p, i) => `<button class="prow" data-u="${esc(p.u)}">${avatar(p.u)}<div class="main"><div class="t">${i + 1}. <span class="pii">@${esc(p.u)}</span></div><div class="s">${esc(scoreLine(p))}</div></div></button>`).join('')}</div></div>` : ''}
+        ${Y.topConv ? `<div class="card"><h2>Conversation de l'année</h2><button class="frow" data-oc="${esc(Y.topConv.a)}" data-c="${esc(Y.topConv.c)}"><div class="main"><div class="t pii">${esc(Y.topConv.u ? displayName(Y.topConv.u) || '@' + Y.topConv.u : Y.topConv.title)}</div><div class="faint">${pl(Y.topConv.n, 'message', 'messages')} en ${st.year}, dont ${n(Y.topConv.mine)} de toi</div></div><div class="end">Lire ›</div></button></div>` : ''}
         <div class="card"><h2>Nouveaux visages</h2><p class="faint">Abonnés et abonnements datés de ${st.year} et toujours là au dernier instantané (ceux partis depuis n'y figurent pas).</p>
           <div class="kv"><button data-bnew="F"><b>${n(Y.newF.length)}</b><span>abonnés gagnés</span></button><button data-bnew="G"><b>${n(Y.newG.length)}</b><span>comptes suivis</span></button></div></div>
         ${Y.words.length || Y.emos.length ? `<div class="card"><h2>Tes mots de l'année</h2><p class="faint">Dans tes messages envoyés, mots courts et mots vides exclus.</p><div class="words">${Y.words.slice(0, 24).map(([w, v]) => `<span class="word">${esc(w)} <b>${n(v)}</b></span>`).join('')}</div>
@@ -2895,15 +2947,15 @@
       const q = inp.value.trim().replace(/^@/, '').toLowerCase();
       if (!q) {
         const top = scores().slice(0, 10);
-        box.innerHTML = top.length ? `<p class="sec">Ton cercle réel</p><div class="plist">${top.map(s => `<button class="prow" data-u="${esc(s.u)}">${avatar(s.u)}<div class="main"><div class="t">@${esc(s.u)}</div><div class="s">${esc(scoreLine(s))}</div></div></button>`).join('')}</div>` : '<p class="hint">Tape un pseudo.</p>';
+        box.innerHTML = top.length ? `<p class="sec">Ton cercle réel</p><div class="plist">${top.map(s => `<button class="prow" data-u="${esc(s.u)}">${avatar(s.u)}<div class="main">${nameT(s.u)}<div class="s">${nameS(s.u)}${esc(scoreLine(s))}</div></div></button>`).join('')}</div>` : '<p class="hint">Tape un pseudo.</p>';
         return;
       }
       const nq = E.norm(q);
       const us = all.filter(u => u.toLowerCase().includes(q) || (nq && E.norm(u).includes(nq))).sort((a, b) => (a.toLowerCase().startsWith(q) ? 0 : 1) - (b.toLowerCase().startsWith(q) ? 0 : 1) || a.length - b.length).slice(0, 50);
       const cs = [];
       for (const a of S.accounts) for (const c of S.A[a.u].convs) if (nq && (E.norm(c.title).includes(nq) || E.norm(c.other).includes(nq))) cs.push([a.u, c]);
-      box.innerHTML = (us.length ? `<div class="plist">${us.map(u => `<button class="prow" data-u="${esc(u)}">${avatar(u)}<div class="main"><div class="t">@${esc(u)}</div><div class="s">${esc(statusSummary(u))}</div></div></button>`).join('')}</div>` : '') +
-        (cs.length ? `<p class="sec">Conversations</p><div class="plist">${cs.slice(0, 20).map(([acc, c]) => `<button class="prow" data-oc="${esc(acc)}" data-c="${esc(c.c)}">${avatar(c.other || c.c)}<div class="main"><div class="t">${esc(c.title || c.other)}</div><div class="s">${pl(c.n || 0, 'message', 'messages')} · ${c._u ? '@' + esc(c._u) : c.group ? 'groupe' : 'non reliée'}${S.accounts.length > 1 ? ' · ' + esc(accLabel(acc)) : ''}</div></div></button>`).join('')}</div>` : '') || '<p class="empty">Aucun résultat.</p>';
+      box.innerHTML = (us.length ? `<div class="plist">${us.map(u => `<button class="prow" data-u="${esc(u)}">${avatar(u)}<div class="main">${nameT(u)}<div class="s">${nameS(u)}${esc(statusSummary(u))}</div></div></button>`).join('')}</div>` : '') +
+        (cs.length ? `<p class="sec">Conversations</p><div class="plist">${cs.slice(0, 20).map(([acc, c]) => `<button class="prow" data-oc="${esc(acc)}" data-c="${esc(c.c)}">${avatar(c.other || c.c)}<div class="main"><div class="t"><span class="pii">${esc(c.title || c.other)}</span></div><div class="s">${pl(c.n || 0, 'message', 'messages')} · ${c._u ? '<span class="pii">@' + esc(c._u) + '</span>' : c.group ? 'groupe' : 'non reliée'}${S.accounts.length > 1 ? ' · ' + esc(accLabel(acc)) : ''}</div></div></button>`).join('')}</div>` : '') || '<p class="empty">Aucun résultat.</p>';
     };
     inp.addEventListener('input', draw);
     draw();
@@ -2913,7 +2965,7 @@
   /* ================= Événements ================= */
   function emptyView(text) { main.innerHTML = `<div class="view empty"><p>${esc(text)}</p><p><button class="btn pri" data-act="pick">${ICON.upload}Importer</button></p></div>`; }
   function refreshBehind() {
-    if (S.view === 'donnees') viewData(); else if (S.view !== 'imports') render();
+    render();
     for (const s of sheets) if (s.refresh && !s.closed) s.refresh();
   }
   document.addEventListener('click', async e => {
@@ -2921,6 +2973,7 @@
     const t = e.target;
     const nav = t.closest('#nav button');
     if (nav) return go(nav.dataset.v);
+    if (t.closest('[data-back]')) return go(S.back && S.back !== 'reglages' ? S.back : 'accueil');
     const accBtn = t.closest('[data-acc]:not([data-act]):not([data-label]):not([data-raw]):not([data-evf]):not([data-skel])');
     if (accBtn && (accBtn.closest('#switch') || accBtn.classList.contains('tile'))) { S.sel = accBtn.dataset.acc; S.scoreCache = null; return render(); }
     const gt = t.closest('[data-goto]');
@@ -3029,29 +3082,31 @@
       const ok = await dialog({ title: "Supprimer l'annuaire ?", text: "Il est effacé de ce téléphone. Tes liens déjà confirmés restent ; les suggestions qui reposaient sur lui disparaissent.", buttons: [{ label: 'Supprimer', value: true, cls: 'danger' }, { label: 'Annuler', value: false }] });
       if (!ok) return;
       const t2 = S.db.transaction('dir', 'readwrite'); t2.objectStore('dir').clear(); await E.txDone(t2);
-      await loadDir(); await relink(); toast('Annuaire supprimé'); return viewData();
+      await loadDir(); await relink(); toast('Annuaire supprimé'); return render();
     }
-    if (a === 'goto-backup') { go('imports'); setTimeout(() => { const b = $('#backup-card'); if (b) b.scrollIntoView({ block: 'start' }); }, 50); return; }
+    if (a === 'goto-backup') { go('reglages'); setTimeout(() => { const b = $('#backup-card'); if (b) b.scrollIntoView({ block: 'start' }); }, 50); return; }
     if (a === 'backup') return doBackup();
     if (a === 'restore') return pickFile('#restore-file');
     if (a === 'pin-on' || a === 'pin-change') {
       if (a === 'pin-change' && !(await checkPin('Pour le changer.'))) return;
       if (await setPin()) toast(a === 'pin-on' ? 'Code activé' : 'Code changé');
-      return viewImports();
+      return render();
     }
     if (a === 'pin-off') {
       if (!(await checkPin('Pour retirer le verrouillage.'))) return;
       S.lock = null;
       await E.kvSet(S.db, 'lock', null); await E.kvSet(S.db, 'lockFails', null);
       toast('Code retiré');
-      return viewImports();
+      return render();
     }
     if (a === 'lock-now') return lockNow();
-    if (a === 'advanced-on') { S.ui.advanced = true; await E.kvSet(S.db, 'ui', S.ui); toast('Mode avancé activé'); return viewData(); }
+    if (a === 'upd-check') return checkUpdate();
+    if (a === 'upd-install' && S.waiting) { S.updating = true; S.waiting.postMessage('skip'); toast('Installation…'); return; }
+    if (a === 'advanced-on') { S.ui.advanced = true; await E.kvSet(S.db, 'ui', S.ui); toast('Mode avancé activé'); return render(); }
     if (a === 'recalc') {
       const r = await runTask('aggregate', { accs: S.accounts.map(acct => acct.u) }, { phase: 'final', show: false });
       toast(r && r.error ? 'Recalcul impossible : ' + r.error : 'Statistiques et liens recalculés');
-      return S.view === 'donnees' ? viewData() : render();
+      return render();
     }
     if (a === 'diag') return copyText(await diagText(), 'Diagnostic', true);
     if (a === 'bilan') return bilanSheet(act.dataset.year ? +act.dataset.year : null);
@@ -3100,26 +3155,38 @@
     if (e.target.matches('[data-advanced]')) {
       S.ui.advanced = e.target.checked;
       await E.kvSet(S.db, 'ui', S.ui);
-      toast(S.ui.advanced ? 'Mode avancé activé : voir l\'onglet Données' : 'Mode avancé désactivé');
-      return;
+      toast(S.ui.advanced ? 'Mode avancé activé : outils en bas des Réglages' : 'Mode avancé désactivé');
+      return render();
     }
     if (e.target.matches('[data-lockdelay]') && S.lock) {
       S.lock.delay = +e.target.value;
       await E.kvSet(S.db, 'lock', S.lock);
       toast('Délai de verrouillage enregistré');
-      return viewImports();
+      return render();
     }
     if (!e.target.matches('[data-dirbk]')) return;
     S.dirInBackup = e.target.checked;
     await E.kvSet(S.db, 'dirInBackup', S.dirInBackup);
     toast(S.dirInBackup ? 'Annuaire inclus dans les sauvegardes' : 'Annuaire exclu des sauvegardes');
-    viewData();
+    render();
   });
   main.addEventListener('input', e => {
     if (e.target.id === 'rq') { S.rel.q = e.target.value; refreshList(); }
     if (e.target.id === 'mq') { clearTimeout(searchT); const v = e.target.value; searchT = setTimeout(() => runSearch(v), 250); }
     if (e.target.id === 'cq') drawConvList(e.target.value);
   });
+  // Mode discret : floute noms, pseudos et messages ; chiffres et graphiques restent lisibles
+  function applyDiscreet() {
+    document.body.classList.toggle('discreet', !!S.ui.discreet);
+    $('#btn-discreet').setAttribute('aria-pressed', String(!!S.ui.discreet));
+  }
+  $('#btn-discreet').addEventListener('click', async () => {
+    S.ui.discreet = !S.ui.discreet;
+    applyDiscreet();
+    toast(S.ui.discreet ? 'Mode discret : noms, pseudos et messages floutés' : 'Mode discret désactivé');
+    if (S.db) await E.kvSet(S.db, 'ui', S.ui);
+  });
+  $('#btn-settings').addEventListener('click', () => go('reglages'));
   $('#btn-search').addEventListener('click', () => { if (!S.accounts.length) return toast("Importe d'abord une archive."); openSearch(); });
   $('#file').addEventListener('change', e => { const f = [...e.target.files]; e.target.value = ''; startImport(f); });
   $('#restore-file').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f) doRestore(f); });
@@ -3149,7 +3216,7 @@
     refreshBehind();
   }
   $('#btn-update').addEventListener('click', () => { if (S.waiting) { S.updating = true; S.waiting.postMessage('skip'); } });
-  window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); S.installEvt = e; if (S.view === 'imports') render(); });
+  window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); S.installEvt = e; if (S.view === 'reglages') render(); });
 
   function registerSW() {
     if (!('serviceWorker' in navigator)) return;

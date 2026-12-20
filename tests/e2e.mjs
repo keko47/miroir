@@ -31,7 +31,7 @@ const A = exportA(), B = exportB();
 const zipA = join(work, A.name), zipB = join(work, B.name), dirFile = join(work, 'annuaire-instagram.json');
 writeFileSync(zipA, A.buf); writeFileSync(zipB, B.buf); writeFileSync(dirFile, JSON.stringify(ANNUAIRE, null, 1));
 
-let ROOT = V2, MIX = false;
+let ROOT = V2, MIX = false, SWTAG = '';
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
 const server = http.createServer((req, res) => {
   let p = decodeURIComponent(new URL(req.url, 'http://x').pathname);
@@ -40,6 +40,8 @@ const server = http.createServer((req, res) => {
   const f = join(root, p);
   if (!f.startsWith(root) || !existsSync(f)) { res.writeHead(404); return res.end(); }
   res.writeHead(200, { 'Content-Type': TYPES[extname(f)] || 'application/octet-stream', 'Cache-Control': 'no-store' });
+  // Simulation d'une nouvelle version publiée : seul le numéro du script hors ligne change
+  if (SWTAG && p === '/sw.js') return res.end(readFileSync(f, 'utf8').replace(/const VERSION = '([^']+)'/, `const VERSION = '$1${SWTAG}'`));
   res.end(readFileSync(f));
 });
 await new Promise(r => server.listen(0, '127.0.0.1', r));
@@ -75,7 +77,8 @@ async function dump(page) {
 }
 const toastWait = (page, re, ms = 60000) => page.waitForFunction(r => new RegExp(r).test((document.querySelector('#toast') || {}).textContent || ''), re.source, { timeout: ms });
 async function importZips(page, files) {
-  await page.click('#nav button[data-v="imports"]');
+  // Versions d'avant la 4.0 : onglet Imports ; depuis : bouton Réglages
+  await page.click((await page.$('#btn-settings')) ? '#btn-settings' : '#nav button[data-v="imports"]');
   await page.setInputFiles('#file', files);
   await page.waitForSelector('[data-go]', { timeout: 30000 });
   await page.click('[data-go]');
@@ -201,8 +204,8 @@ check('journaux : statistiques séparées de tes stories, dates rangées dans le
   for (const r of d3.inv.filter(x => x.s === imp.id && x.rd && x.kind === 'act')) assert.equal(r.rd.kept + (r.rd.dup || 0), r.count, r.p);
 });
 
-/* ---------- 5. Annuaire, validation en lot, onglet Données ---------- */
-await page.click('#nav button[data-v="donnees"]');
+/* ---------- 5. Annuaire (Réglages), validation en lot, « Ce qu'Instagram sait » (Activité) ---------- */
+await page.click('#btn-settings');
 await page.waitForSelector('#dir-card');
 await page.setInputFiles('#dir-file', dirFile);
 await page.waitForSelector('.modal .btn.pri');
@@ -217,9 +220,14 @@ check('annuaire : liens attendus, exclu des sauvegardes par défaut', () => {
   }
   assert.equal(d4.kv.dirInBackup, false);
 });
+const dirText = await page.evaluate(() => document.querySelector('#dir-card').innerText);
+await page.click('[data-back]');
 await page.click('#switch button[data-acc="test_public"]');
-await page.waitForTimeout(600);
-const dataText = await page.evaluate(() => document.querySelector('#main').innerText);
+await page.click('#nav button[data-v="activite"]');
+await page.click('[data-atab="sait"]');
+await page.waitForSelector('#sait');
+await page.waitForTimeout(400);
+const dataText = (await page.evaluate(() => document.querySelector('#main').innerText)) + '\n' + dirText;
 check('onglet Données : annonceurs, pubs vues, contacts, interrupteur de l\'annuaire', () => {
   assert.match(dataText, /4 annonceurs te ciblent/);
   assert.match(dataText, /2 annonceurs différents/);
@@ -237,6 +245,8 @@ await page.click('[data-act="adv"]');
 await page.waitForTimeout(400);
 await page.screenshot({ path: join(SHOTS, '11-annonceurs.png') });
 await page.goBack().catch(() => {}); await page.waitForTimeout(400);
+await page.click('[data-atab="msg"]');
+await page.waitForSelector('[data-act="batch"]');
 await page.click('[data-act="batch"]');
 await page.waitForSelector('.brow');
 await page.waitForTimeout(300);
@@ -382,8 +392,8 @@ await page.screenshot({ path: join(SHOTS, '23-fiche-periodes.png') });
 await closeSheet(); await closeSheet();
 
 // Rapport copié et structure copiée : aucune donnée, sans réimport
-await page.click('#nav button[data-v="donnees"]');
-await page.waitForSelector('[data-act="advanced-on"]'); // outils techniques rangés dans le mode avancé (3.2)
+await page.click('#btn-settings');
+await page.waitForSelector('[data-act="advanced-on"]'); // outils techniques rangés dans le mode avancé (Réglages)
 await page.click('[data-act="advanced-on"]');
 await page.waitForSelector('[data-act="report"]');
 await page.waitForTimeout(400);
@@ -524,9 +534,9 @@ check('3.1 → 3.2 : aucune migration, aucun réimport, étiquettes conservées'
   assert.equal(a9.act.length, b9.act.length); assert.equal(a9.rels.length, b9.rels.length); assert.equal(a9.msg, b9.msg); assert.equal(a9.ev.length, b9.ev.length);
   assert.deepEqual(a9.tags, b9.tags);
 });
-await page.click('#nav button[data-v="imports"]');
+await page.click('#btn-settings');
 await page.waitForSelector('#settings-card');
-const imp9 = await page.evaluate(() => document.querySelector('#main').innerText);
+const imp9 = await page.evaluate(() => document.querySelector('#main').textContent); // imports repliés : textContent
 check('imports : signe réel pour une ligne 3.0.0, jamais « +- »', () => {
   assert.ok(!imp9.includes('+-'), imp9);
   assert.match(imp9, /−13 entrées d'historique \(rangées ailleurs\)/);
@@ -534,23 +544,24 @@ check('imports : signe réel pour une ligne 3.0.0, jamais « +- »', () => {
 await page.screenshot({ path: join(SHOTS, '30-reglages.png') });
 
 // Mode avancé
-await page.click('#nav button[data-v="donnees"]');
-await page.waitForSelector('.adv-hint');
 const plain9 = await page.evaluate(() => document.querySelector('#main').innerText);
+await page.click('[data-back]');
+await page.click('#nav button[data-v="activite"]');
+await page.click('[data-atab="sait"]');
+await page.waitForSelector('#sait');
+const sait9 = await page.evaluate(() => document.querySelector('#main').innerText);
 check('mode avancé désactivé : journaux bruts, fichiers et rapport rangés à part', () => {
-  for (const t of ['Fichiers de cette archive', 'Journaux bruts', 'Rapport de lecture', 'Outils techniques']) assert.ok(!plain9.includes(t), t);
+  for (const t of ['Fichiers de cette archive', 'Journaux bruts', 'Rapport de lecture', 'Outils techniques']) assert.ok(!plain9.includes(t) && !sait9.includes(t), t);
   assert.match(plain9, /Activer le mode avancé/);
-  assert.match(plain9, /annonceurs te ciblent/);
+  assert.match(sait9, /annonceurs te ciblent/);
 });
-await page.click('#nav button[data-v="imports"]');
+await page.click('#btn-settings');
 await page.click('[data-advanced]');
-await page.waitForTimeout(200);
-await page.click('#nav button[data-v="donnees"]');
 await page.waitForSelector('#dbcount th');
 const adv9 = await page.evaluate(() => document.querySelector('#main').innerText);
 check('mode avancé activé : rapport, fichiers, journaux bruts et outils techniques', () => {
   for (const t of ['Fichiers de cette archive', 'Journaux bruts', 'Rapport de lecture', 'Outils techniques', 'Recalculer statistiques et liens', 'interactions']) assert.ok(adv9.includes(t), t);
-  assert.ok(adv9.indexOf('Mode avancé') > adv9.indexOf('Annuaire'), 'section avancée en bas de l\'onglet');
+  assert.ok(adv9.lastIndexOf('Outils techniques') > adv9.indexOf('Annuaire'), 'section avancée en bas des Réglages');
 });
 await page.evaluate(() => document.querySelector('#tools').scrollIntoView());
 await page.screenshot({ path: join(SHOTS, '31-outils.png') });
@@ -558,7 +569,7 @@ await page.click('[data-act="diag"]');
 await page.waitForTimeout(300);
 const diag9 = await page.evaluate(() => navigator.clipboard.readText());
 check('diagnostic copié : versions et nombres, aucun pseudo ni nom', () => {
-  assert.match(diag9, /Miroir 3\.2\.0 · moteur 3\.2\.0 · schéma 4/);
+  assert.match(diag9, /Miroir \d+\.\d+\.\d+ · moteur \d+\.\d+\.\d+ · schéma 4/);
   assert.match(diag9, /act \d+/);
   const m = diag9.match(/test_public|test_prive|alice_a|Robin|Emma/);
   assert.ok(!m, 'fuite : ' + (m && m[0]));
@@ -567,7 +578,6 @@ await page.click('[data-act="recalc"]');
 await toastWait(page, /recalculés|impossible/);
 const recalc9 = await page.textContent('#toast');
 check('recalcul des statistiques et des liens', () => assert.match(recalc9, /Statistiques et liens recalculés/));
-await page.click('#nav button[data-v="donnees"]');
 await page.waitForSelector('[data-act="report"]');
 await page.click('[data-act="report"]');
 await page.waitForSelector('[data-act="copy-report"]');
@@ -626,7 +636,7 @@ await page.waitForTimeout(300);
 const lab9 = await page.evaluate(() => ({ n: document.querySelector('#rcount').textContent, rows: [...document.querySelectorAll('.vrow:not(.hidden) .t')].map(e => e.textContent) }));
 check('étiquettes : posée depuis la fiche, filtre dans Relations', () => {
   assert.equal(lab9.n, '1 compte');
-  assert.deepEqual(lab9.rows.map(t => t.trim()), ['@alice_a']);
+  assert.deepEqual(lab9.rows.map(t => t.trim()), ['Alice A']); // 4.0 : le vrai nom (conversation reliée) passe devant le pseudo
 });
 await page.screenshot({ path: join(SHOTS, '35-etiquette-relations.png') });
 await page.click('[data-rtag="keep"]');
@@ -636,7 +646,7 @@ check('étiquette « à garder » de la 3.1 toujours là', () => assert.equal(ke
 await page.click('[data-rtag="all"]');
 
 // Code de verrouillage
-await page.click('#nav button[data-v="imports"]');
+await page.click('#btn-settings');
 await page.click('[data-act="pin-on"]');
 await page.waitForSelector('.pin');
 await page.keyboard.type('1234');
@@ -666,7 +676,7 @@ await page.waitForSelector('#switch button');
 await page.waitForFunction(() => !document.querySelector('.pin'));
 check('mauvais code refusé, bon code accepté', () => assert.ok(true));
 // Verrouillage en quittant l'appli (délai « immédiat »)
-await page.click('#nav button[data-v="imports"]');
+await page.click('#btn-settings');
 await page.selectOption('[data-lockdelay]', '0');
 await page.waitForTimeout(300);
 const setVis = st => page.evaluate(v => { Object.defineProperty(document, 'visibilityState', { value: v, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); }, st);
@@ -699,7 +709,7 @@ const pr = ctxR.pages()[0] || await ctxR.newPage();
 pr.on('pageerror', e => errors.push(String(e)));
 await pr.goto(URL0);
 await pr.waitForSelector('[data-act="pick"]');
-await pr.click('#nav button[data-v="imports"]');
+await pr.click('#btn-settings');
 await pr.setInputFiles('#restore-file', bk);
 await pr.waitForSelector('.modal [data-i="0"]');
 await pr.click('.modal [data-i="0"]');
@@ -714,7 +724,7 @@ check('sauvegarde : étiquettes et réglages inclus, code de verrouillage exclu'
   assert.equal(r9.tags.length, 1);
 });
 await ctxR.close();
-await page.click('#nav button[data-v="imports"]');
+await page.click('#btn-settings');
 await page.setInputFiles('#restore-file', bk);
 await page.waitForSelector('.modal [data-i="0"]');
 await page.click('.modal [data-i="0"]');
@@ -815,7 +825,111 @@ await page.waitForSelector('.sheet .labrow');
 const fiche10 = await sheetText();
 check('fiche personne : conversation en chiffres', () => assert.match(fiche10, /Votre conversation en chiffres/));
 await closeSheet();
+// Vrais noms en avant : nom en gros, pseudo dessous (annuaire)
+await page.click('#btn-settings');
+await page.setInputFiles('#dir-file', dirFile);
+await page.waitForSelector('.modal .btn.pri');
+await page.click('.modal .btn.pri');
+await toastWait(page, /Annuaire importé/);
+await page.click('[data-back]');
+await page.click('#nav button[data-v="accueil"]');
+await page.waitForSelector('#main .prow');
+const names10 = await page.$$eval('#main .prow .main', els => els.slice(0, 3).map(e => e.innerText.split('\n').slice(0, 2)));
+check('vrais noms en avant : le nom en gros, le @pseudo dessous', () => {
+  assert.deepEqual(names10[0][0], 'Alice A'); assert.match(names10[0][1], /^@alice_a · /);
+});
+// Mode discret : chaque nom, pseudo ou extrait de message visible doit être flouté, partout
+const SECRET_LIST = ['alice_a', 'Alice A', 'bob_b', 'Bob B', 'Emma Martin', 'Léa', 'mathis', 'test_public', 'Robin Test', 'Coucou', 'barbecue', 'Carol C'];
+const leaksOf = () => page.evaluate(list => {
+  const out = [];
+  const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let nd = w.nextNode(); nd; nd = w.nextNode()) {
+    const txt = nd.textContent;
+    if (!txt.trim() || !list.some(x => txt.includes(x))) continue;
+    const el = nd.parentElement;
+    if (!el || el.closest('#toast') || !el.getClientRects().length) continue;
+    let hidden = false, blurred = false;
+    for (let e = el; e; e = e.parentElement) {
+      const cs = getComputedStyle(e);
+      if (cs.visibility === 'hidden' || cs.display === 'none') hidden = true;
+      if (cs.filter && cs.filter.includes('blur')) blurred = true;
+    }
+    if (!hidden && !blurred) out.push(txt.trim().slice(0, 70));
+  }
+  return out;
+}, SECRET_LIST);
+await page.click('#btn-discreet');
+const leakPages = {};
+leakPages.accueil = await leaksOf();
+await page.click('#nav button[data-v="relations"]'); await page.click('#rcats [data-rcat="followers"]'); await page.waitForTimeout(300);
+leakPages.relations = await leaksOf();
+await page.click('#nav button[data-v="activite"]'); await page.click('[data-atab="msg"]'); await page.fill('#mq', 'barbecue');
+await page.waitForFunction(() => /apparition/.test((document.querySelector('#mres') || {}).textContent || ''));
+await page.evaluate(() => document.querySelectorAll('#main details').forEach(d => { d.open = true; }));
+leakPages.messages = await leaksOf();
+await page.click('#mres .hit'); await page.waitForSelector('.sheet .mwrap.focus');
+leakPages.contexte = await leaksOf();
+await page.click('.sheet [data-oc]'); await page.waitForTimeout(700);
+leakPages.conversation = await leaksOf();
+await closeSheet(); await closeSheet();
+await page.click('#nav button[data-v="accueil"]'); await page.click('#main [data-u="alice_a"]'); await page.waitForSelector('.sheet .labrow');
+await page.evaluate(() => document.querySelectorAll('.sheet details').forEach(d => { d.open = true; }));
+leakPages.fiche = await leaksOf();
+await closeSheet();
+await page.click('[data-act="bilan"]'); await page.waitForSelector('.sheet #bil-m svg');
+leakPages.bilan = await leaksOf();
+await closeSheet();
+await page.click('#btn-settings'); await page.waitForSelector('#settings');
+await page.evaluate(() => document.querySelectorAll('#main details').forEach(d => { d.open = true; }));
+leakPages.reglages = await leaksOf();
+await page.click('[data-back]');
+await page.click('#nav button[data-v="activite"]'); await page.click('[data-atab="msg"]');
+await page.click('[data-act="threads"]'); await page.waitForTimeout(500);
+leakPages.conversations = await leaksOf();
+await closeSheet();
+await page.screenshot({ path: join(SHOTS, '42-mode-discret.png') });
+check('mode discret : aucun nom, pseudo ni message lisible, sur tous les écrans', () => {
+  for (const [k, v] of Object.entries(leakPages)) assert.deepEqual(v, [], k + ' : ' + v.join(' | '));
+});
+const charts10 = await page.evaluate(() => getComputedStyle(document.querySelector('.kv b')).filter);
+check('mode discret : les chiffres restent lisibles', () => assert.equal(charts10, 'none'));
+await page.click('#btn-discreet');
 await ctx.close();
+
+/* ---------- 11. Bouton « Rechercher des mises à jour » (script hors ligne actif) ---------- */
+{
+  ROOT = CUR; SWTAG = '';
+  const ctxU = await chromium.launchPersistentContext(mkdtempSync(join(tmpdir(), 'miroir-upd-')), { viewport: { width: 390, height: 844 } });
+  const pu = ctxU.pages()[0] || await ctxU.newPage();
+  pu.on('pageerror', e => errors.push(String(e)));
+  await pu.goto(URL0);
+  await pu.waitForSelector('[data-act="pick"]');
+  await pu.evaluate(() => navigator.serviceWorker.ready);
+  await pu.reload();
+  await pu.waitForFunction(() => !!navigator.serviceWorker.controller);
+  await pu.click('#btn-settings');
+  await pu.click('[data-act="upd-check"]');
+  await pu.waitForFunction(() => /Déjà à jour|Nouvelle version|Hors ligne|indisponible/.test(document.querySelector('#upd-res').textContent), null, { timeout: 30000 });
+  const u1 = await pu.textContent('#upd-res');
+  SWTAG = '-suivante';
+  await pu.click('[data-act="upd-check"]');
+  await pu.waitForFunction(() => /Nouvelle version prête|Déjà à jour|Hors ligne/.test(document.querySelector('#upd-res').textContent) && !/Recherche/.test(document.querySelector('#upd-res').textContent), null, { timeout: 30000 });
+  const u2 = await pu.textContent('#upd-res');
+  await pu.screenshot({ path: join(SHOTS, '43-mise-a-jour.png') });
+  const reloaded = pu.waitForEvent('load', { timeout: 30000 });
+  await pu.click('[data-act="upd-install"]');
+  await reloaded;
+  await pu.waitForTimeout(800);
+  const caches1 = await pu.evaluate(async () => (await caches.keys()).join(','));
+  check('mises à jour : « déjà à jour », puis nouvelle version trouvée, installée et relancée en un clic', () => {
+    assert.match(u1, /Déjà à jour : Miroir 4\.0\.0/);
+    assert.match(u2, /Nouvelle version prête/);
+    assert.match(caches1, /miroir-4\.0\.0-suivante/);
+  });
+  SWTAG = '';
+  await ctxU.close();
+}
+
 server.close();
 
 const real = errors.filter(e => !/favicon|Failed to load resource/.test(e));
