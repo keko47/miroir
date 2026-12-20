@@ -1,0 +1,190 @@
+// Exports Instagram synthétiques (aucune donnée réelle) pour les tests de Miroir.
+// Ils mélangent l'ancien format (title + string_list_data) et le format récent
+// (timestamp + label_values avec sous-blocs dict / listes vec), plus les pièges
+// repérés sur de vrais exports : Threads, comptes supprimés, polices stylisées…
+import { makeZip } from './zip.mjs';
+
+const T = 1735689600; // 1er janvier 2025
+const at = (d, h = 12) => T + d * 86400 + h * 3600;
+
+// Meta écrit le texte UTF-8 octet par octet sous forme de \u00XX : on l'imite.
+function metaJSON(obj) {
+  const s = JSON.stringify(obj, null, 1);
+  let out = '';
+  for (const ch of s) {
+    const c = ch.codePointAt(0);
+    if (c < 0x80) { out += ch; continue; }
+    for (const b of Buffer.from(ch, 'utf8')) out += '\\u00' + b.toString(16).padStart(2, '0');
+  }
+  return out;
+}
+
+const sld = (href, value, ts) => ({ title: '', string_list_data: [Object.assign({}, href ? { href } : {}, value != null ? { value } : {}, { timestamp: ts })] });
+const ownerBlock = (fields) => ({ label: 'Owner', dict: [{ dict: fields, title: '' }] });
+const msg = (from, d, h, text, extra) => Object.assign({ sender_name: from, timestamp_ms: at(d, h) * 1000, content: text, is_geoblocked_for_viewer: false }, extra || {});
+const conv = (title, parts, messages) => ({ participants: parts.map(name => ({ name })), messages: messages.slice().sort((a, b) => b.timestamp_ms - a.timestamp_ms), title, is_still_participant: true, thread_path: 'inbox/x' });
+
+export const ME_A = 'Robin Test', ME_B = 'Robin Privé';
+
+export function exportA() {
+  const likedPosts = { likes_media_likes: [
+    // ancien format, auteur dans title (lus par la V2)
+    { title: 'alice_a', string_list_data: [{ href: 'https://www.instagram.com/p/SCA00001/', value: '👍', timestamp: at(1) }] },
+    { title: 'alice_a', string_list_data: [{ href: 'https://www.instagram.com/p/SCA00002/', value: '👍', timestamp: at(2) }] },
+    { title: 'bob_b', string_list_data: [{ href: 'https://www.instagram.com/p/SCA00003/', value: '👍', timestamp: at(3) }] },
+    { title: 'bob_b', string_list_data: [{ href: 'https://www.instagram.com/p/SCA00004/', value: '👍', timestamp: at(4) }] },
+    { title: 'carol_c', string_list_data: [{ href: 'https://www.instagram.com/p/SCA00005/', value: '👍', timestamp: at(5) }] },
+    // ancien format, auteur supprimé (title vide) : jetés par la V2
+    { title: '', string_list_data: [{ href: 'https://www.instagram.com/p/SCD00001/', value: '👍', timestamp: at(6) }] },
+    { title: '', string_list_data: [{ href: 'https://www.instagram.com/p/SCD00002/', value: '👍', timestamp: at(7) }] },
+    { title: '', string_list_data: [{ href: 'https://www.instagram.com/p/SCD00003/', value: '👍', timestamp: at(8) }] },
+    // format récent, bloc Propriétaire › Pseudo (lus par la V2)
+    ...[['alice_a', 9], ['dave_d', 10], ['dave_d', 11], ['erin_e', 12]].map(([u, d], i) => ({ timestamp: at(d), media: [], label_values: [
+      { label: 'URL', value: `https://www.instagram.com/p/SCN0000${i}/`, href: `https://www.instagram.com/p/SCN0000${i}/` },
+      ownerBlock([{ label: 'Name', value: u.toUpperCase() }, { label: 'Username', value: u }]),
+    ], fbid: String(100 + i) })),
+    // format récent, pseudo écrit avec @ : jeté par la V2
+    { timestamp: at(13), media: [], label_values: [
+      { label: 'URL', value: 'https://www.instagram.com/p/SCN00009/', href: 'https://www.instagram.com/p/SCN00009/' },
+      ownerBlock([{ label: 'Name', value: 'Frank F' }, { label: 'Username', value: '@frank_f' }]),
+    ] },
+    // lien de la forme /<pseudo>/reel/<code>/ : jeté par la V2
+    { timestamp: at(14), media: [], label_values: [{ label: 'URL', value: 'https://www.instagram.com/carol_c/reel/SCR00001/', href: 'https://www.instagram.com/carol_c/reel/SCR00001/' }] },
+  ] };
+  const likedComments = { likes_comment_likes: ['alice_a', 'bob_b', 'bob_b', 'carol_c', 'dave_d', 'erin_e'].map((u, i) =>
+    ({ title: u, string_list_data: [{ href: `https://www.instagram.com/p/SCC0000${i}/c/11${i}/`, value: '👍', timestamp: at(20 + i) }] })) };
+  const saved = { saved_saved_media: [
+    ...[1, 2, 3, 4].map(i => ({ timestamp: at(30 + i), media: [], label_values: [
+      { label: 'URL', value: `https://www.instagram.com/reel/SVD0000${i}/`, href: `https://www.instagram.com/reel/SVD0000${i}/` },
+      { label: 'Collection', value: 'Tous les éléments' },
+    ] })),
+    ...[5, 6].map(i => ({ timestamp: at(30 + i), media: [], label_values: [
+      { label: 'URL', value: `https://www.instagram.com/gina_g/reel/SVO0000${i}/`, href: `https://www.instagram.com/gina_g/reel/SVO0000${i}/` },
+    ] })),
+  ] };
+  const TS = at(40, 9);
+  const storyLikes = { story_activities_story_likes: [
+    sld('https://www.instagram.com/stories/frank_f/3001/', null, TS), // même seconde que la suivante : piège pour les empreintes
+    { title: 'gina_g', string_list_data: [{ timestamp: TS }] },
+    sld('https://www.instagram.com/stories/erin_e/3002/', null, at(41)),
+    sld('https://www.instagram.com/stories/erin_e/3003/', null, at(42)),
+    sld('https://www.instagram.com/stories/erin_e/3004/', null, at(43)),
+    sld(null, null, at(44)),
+  ] };
+  const polls = { story_activities_polls: [
+    sld('https://www.instagram.com/stories/alice_a/4001/', 'Oui', at(50)),
+    sld('https://www.instagram.com/stories/alice_a/4002/', 'Non', at(51)),
+    sld('https://www.instagram.com/stories/alice_a/4003/', 'Peut-être', at(52)),
+  ] };
+  const stickers = { story_activities_reaction_sticker_reactions: [
+    { title: 'bob_b', string_list_data: [{ value: '😍', timestamp: at(53) }] },
+    { title: 'bob_b', string_list_data: [{ value: '🔥', timestamp: at(54) }] },
+  ] };
+  const hype = [1, 2].map(i => ({ string_map_data: { Comment: { value: 'Trop bien ' + i }, 'Media Owner': { value: 'alice_a' }, Time: { timestamp: at(55 + i) } } }));
+  const comments = [1, 2].map(i => ({ string_map_data: { Comment: { value: 'Joli ' + i }, 'Media Owner': { value: 'bob_b' }, Time: { timestamp: at(58 + i) } } }));
+  const adsViewed = { impressions_history_ads_seen: [
+    ...[0, 1, 2].map(i => ({ timestamp: at(60 + i), label_values: [ownerBlock([{ label: 'Name', value: 'Marque Alpha' }, { label: 'Username', value: 'marque_alpha' }])] })),
+    ...[3, 4].map(i => ({ timestamp: at(60 + i), label_values: [ownerBlock([{ label: 'Name', value: 'Marque Beta' }, { label: 'Username', value: 'marque_beta' }])] })),
+  ] };
+  const advertisers = { label_values: ['Marque Beta', 'Marque Gamma', 'Marque Delta'].map((n, i) => ({ label: 'Annonceur', dict: [{ dict: [
+    { label: 'Nom', value: n }, { label: 'A importé une liste de clients contenant tes infos', value: i === 0 ? 'Vrai' : 'Faux' },
+  ], title: '' }] })) };
+  const categories = { label_values: [{ label: 'Nom', vec: [{ value: 'Jeux vidéo' }, { value: 'Mécanique automobile' }, { value: 'Pêche en eau douce' }] }] };
+  const ua = {
+    a431: 'Instagram 431.0.0.37.103 Android (34/14; 480dpi; 1080x2400; samsung; SM-A546B; a54x; s5e8835; fr_FR; 652000001)',
+    a440: 'Instagram 440.0.0.12.90 Android (34/14; 480dpi; 1080x2400; samsung; SM-A546B; a54x; s5e8835; fr_FR; 652000002)',
+    a449: 'Instagram 449.0.0.37.103 Android (35/15; 480dpi; 1080x2400; samsung; SM-A546B; a54x; s5e8835; fr_FR; 652000003)',
+    win: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+    ios: 'Instagram 312.0.0.24.104 (iPhone14,5; iOS 17_1; fr_FR; fr; scale=3.00; 1170x2532; 547000001)',
+  };
+  const logins = { account_history_login_history: Object.values(ua).map((u, i) => ({ title: '', string_map_data: {
+    'Cookie Name': { value: 'ck' + i }, 'IP Address': { value: '192.0.2.' + (10 + i) }, 'Language Code': { value: 'fr' },
+    Time: { timestamp: at(70 + i) }, 'User Agent': { value: u },
+  } })) };
+  const subsReels = { subscriptions_reels: [1, 2].map(i => ({ string_map_data: { Creator: { value: 'createur_x' }, Time: { timestamp: at(80 + i) } } })) };
+  const myReels = { ig_reels_media: [{ creation_timestamp: at(83), title: 'Mon reel', media: [{ uri: 'media/reels/1.mp4', creation_timestamp: at(83) }] }] };
+  const threadsFollowers = { text_post_app_text_post_app_followers: [sld('https://www.threads.net/@zed_z', 'zed_z', at(84)), sld('https://www.threads.net/@yan_y', 'yan_y', at(85))] };
+  const inApp = { in_app_message: [{ string_map_data: { Message: { value: 'Découvre les Instants' }, Time: { timestamp: at(86) } } }] };
+  const followers = ['alice_a', 'bob_b', 'erin_e', 'lea.dpt', 'mathis.k', 'emma.m1'].map((u, i) => sld('https://www.instagram.com/' + u, u, at(-300 + i)));
+  const following = { relationships_following: ['alice_a', 'bob_b', 'carol_c', 'thomas_x'].map((u, i) => ({ title: u, string_list_data: [{ href: 'https://www.instagram.com/_u/' + u, timestamp: at(-200 + i) }] })) };
+  const M = ME_A;
+  const inbox = 'your_instagram_activity/messages/inbox/';
+  const files = [
+    // Le profil Threads arrive en premier dans le sommaire : piège pour le choix du profil
+    ['your_instagram_activity/threads/personal_information.json', { text_post_app_profile: [{ string_map_data: { Username: { value: 'test_public' }, Name: { value: 'Robin Threads' }, 'Private Account': { value: 'True' } } }] }],
+    ['personal_information/personal_information/personal_information.json', { profile_user: [{ string_map_data: { Username: { value: 'test_public' }, Name: { value: M }, 'Private Account': { value: 'False' } } }] }],
+    ['connections/followers_and_following/followers_1.json', followers],
+    ['connections/followers_and_following/following.json', following],
+    ['your_instagram_activity/likes/liked_posts.json', likedPosts],
+    ['your_instagram_activity/likes/liked_comments.json', likedComments],
+    ['your_instagram_activity/saved/saved_posts.json', saved],
+    ['your_instagram_activity/story_interactions/story_likes.json', storyLikes],
+    ['your_instagram_activity/story_interactions/polls.json', polls],
+    ['your_instagram_activity/story_interactions/story_reaction_sticker_reactions.json', stickers],
+    ['your_instagram_activity/comments/hype.json', hype],
+    ['your_instagram_activity/comments/post_comments_1.json', comments],
+    ['ads_information/ads_and_topics/ads_viewed.json', adsViewed],
+    ['ads_information/instagram_ads_and_businesses/advertisers_using_your_activity_or_information.json', advertisers],
+    ['ads_information/instagram_ads_and_businesses/other_categories_used_to_reach_you.json', categories],
+    ['ads_information/ads_and_topics/in-app_message.json', inApp],
+    ['security_and_login_information/login_and_profile_creation/login_activity.json', logins],
+    ['your_instagram_activity/subscriptions/reels.json', subsReels],
+    ['your_instagram_activity/media/reels.json', myReels],
+    ['your_instagram_activity/threads/followers.json', threadsFollowers],
+    [inbox + 'alicea_1000000001/message_1.json', conv('Alice A', ['Alice A', M], [msg('Alice A', 100, 10, 'Salut tu viens samedi'), msg(M, 100, 11, 'Oui carrément'), msg('Alice A', 101, 9, 'Top'), msg(M, 101, 10, 'A plus')])],
+    [inbox + 'instagramuser_1000000002/message_1.json', conv('Utilisateur Instagram', ['Utilisateur Instagram', M], [1, 2, 3, 4, 5].map(i => msg(i % 2 ? 'Utilisateur Instagram' : M, 110 + i, 10, 'Vieux message ' + i)))],
+    [inbox + 'user_1000000003/message_1.json', conv('ℳ𝒶𝓉𝒽𝒾𝓈 🌙', ['ℳ𝒶𝓉𝒽𝒾𝓈 🌙', M], [
+      msg(M, 120, 10, 'Trop belle ta story', { share: { link: 'https://www.instagram.com/stories/mathis.k/5001' } }),
+      msg('ℳ𝒶𝓉𝒽𝒾𝓈 🌙', 120, 11, 'Merci frérot'),
+      msg(M, 121, 10, 'Encore une', { share: { link: 'https://www.instagram.com/stories/mathis.k/5002' } }),
+      msg('ℳ𝒶𝓉𝒽𝒾𝓈 🌙', 121, 12, 'Haha', { share: { link: 'https://www.instagram.com/stories/test_public/5003' } }),
+      msg('ℳ𝒶𝓉𝒽𝒾𝓈 🌙', 122, 12, 'On se voit quand'),
+      msg(M, 122, 13, 'Demain'),
+    ])],
+    [inbox + 'emma_1000000004/message_1.json', conv('Emma Martin', ['Emma Martin', M], [1, 2, 3, 4].map(i => msg(i % 2 ? 'Emma Martin' : M, 130 + i, 10, 'Coucou ' + i)))],
+    [inbox + 'lea_1000000005/message_1.json', conv('Léa Dupont', ['Léa Dupont', M], [1, 2, 3, 4].map(i => msg(i % 2 ? 'Léa Dupont' : M, 140 + i, 10, 'Bonjour ' + i)))],
+    [inbox + 'zoe_1000000006/message_1.json', conv('Zoé Inconnue', ['Zoé Inconnue', M], [msg('Zoé Inconnue', 150, 10, 'Salut'), msg(M, 150, 11, 'Salut')])],
+    [inbox + 'robinprive_1000000007/message_1.json', conv(ME_B, [ME_B, M], [1, 2, 3].map(i => msg(i % 2 ? ME_B : M, 160 + i, 10, 'Test entre comptes ' + i)))],
+    [inbox + 'groupe_1000000008/message_1.json', conv('Les potes', ['Alice A', 'Bob B', M], [1, 2, 3].map(i => msg(['Alice A', 'Bob B', M][i % 3], 170 + i, 10, 'Groupe ' + i)))],
+    [inbox + 'thomas_1000000009/message_1.json', conv('ᴛʜᴏᴍᴀs', ['ᴛʜᴏᴍᴀs', M], [1, 2, 3, 4].map(i => msg(i % 2 ? 'ᴛʜᴏᴍᴀs' : M, 180 + i, 10, 'Yo ' + i)))],
+    ['your_instagram_activity/messages/message_requests/carolc_1000000010/message_1.json', conv('Carol C', ['Carol C', M], [msg('Carol C', 190, 10, 'Tu me suis ?'), msg(M, 190, 11, 'Oui'), msg('Carol C', 191, 10, 'Cool'), msg(M, 191, 11, 'Bonne soirée')])],
+  ];
+  return { name: 'instagram-test_public-2026-12-01-abc123.zip', buf: makeZip(files.map(([p, j]) => ['instagram-test_public-2026-12-01/' + p, metaJSON(j)])) };
+}
+
+export function exportB() {
+  const M = ME_B;
+  const inbox = 'your_instagram_activity/messages/inbox/';
+  const files = [
+    ['personal_information/personal_information/personal_information.json', { profile_user: [{ string_map_data: { Username: { value: 'test_prive' }, Name: { value: M }, 'Private Account': { value: 'True' } } }] }],
+    ['connections/followers_and_following/followers_1.json', ['alice_a', 'mathis.k', 'hugo_h'].map((u, i) => sld('https://www.instagram.com/' + u, u, at(-100 + i)))],
+    ['connections/followers_and_following/following.json', { relationships_following: ['alice_a', 'hugo_h'].map((u, i) => ({ title: u, string_list_data: [{ href: 'https://www.instagram.com/' + u, timestamp: at(-90 + i) }] })) }],
+    ['your_instagram_activity/likes/liked_posts.json', { likes_media_likes: ['alice_a', 'hugo_h', 'hugo_h', 'alice_a'].map((u, i) => ({ title: u, string_list_data: [{ href: `https://www.instagram.com/p/SCB0000${i}/`, value: '👍', timestamp: at(200 + i) }] })) }],
+    ['your_instagram_activity/story_interactions/story_likes.json', { story_activities_story_likes: ['hugo_h', 'alice_a'].map((u, i) => ({ title: u, string_list_data: [{ timestamp: at(210 + i) }] })) }],
+    [inbox + 'robintest_2000000001/message_1.json', conv(ME_A, [ME_A, M], [1, 2, 3].map(i => msg(i % 2 ? ME_A : M, 220 + i, 10, 'Test entre comptes ' + i)))],
+    [inbox + 'u_2000000002/message_1.json', conv('ℳ𝒶𝓉𝒽𝒾𝓈 🌙', ['ℳ𝒶𝓉𝒽𝒾𝓈 🌙', M], [1, 2, 3].map(i => msg(i % 2 ? 'ℳ𝒶𝓉𝒽𝒾𝓈 🌙' : M, 230 + i, 10, 'Message privé ' + i)))],
+    [inbox + 'hugoh_2000000003/message_1.json', conv('Hugo H', ['Hugo H', M], [1, 2, 3, 4].map(i => msg(i % 2 ? 'Hugo H' : M, 240 + i, 10, 'Hey ' + i)))],
+  ];
+  return { name: 'instagram-test_prive-2026-11-20-def456.zip', buf: makeZip(files.map(([p, j]) => [p, metaJSON(j)])) };
+}
+
+// Annuaire local synthétique : homonymes exacts, polices stylisées, accents décomposés, émojis, propres comptes
+export const ANNUAIRE = {
+  alice_a: 'Alice A', bob_b: 'Bob B', carol_c: 'Carol C',
+  'mathis.k': 'ℳ𝒶𝓉𝒽𝒾𝓈 🌙', mathis_b: 'Mathis',
+  'emma.m1': 'Emma Martin', emmamartin_: 'Emma Martin',
+  'lea.dpt': 'Le\u0301a Dupont', thomas_x: 'Thomas', hugo_h: 'Hugo H', 'alix.s': '𝕬𝖑𝖎𝖝',
+  test_public: 'Robin Test', test_prive: 'Robin Privé',
+};
+
+// Ce que la V3 doit obtenir après réimport (V2 entre parenthèses dans les commentaires)
+export const EXPECT = {
+  actA: { like: 14, like_c: 6, saved: 6, story_like: 6, story: 5, comment: 4 }, // V2 : 9, 6, 0, 1, 2, 2
+  actA_v2: 20, actA_v3: 41, anonA: { like: 3, saved: 4, story_like: 1 },
+  actB: 6,
+  links: {
+    test_public: { alicea: ['sur', 'alice_a'], instagramuser: ['supprime', null], user: ['sur', 'mathis.k'], emma: ['ambigu', null],
+      lea: ['probable', 'lea.dpt'], zoe: [null, null], robinprive: ['moi', 'test_prive'], thomas: ['probable', 'thomas_x'], carolc: ['sur', 'carol_c'] },
+    test_prive: { robintest: ['moi', 'test_public'], u: ['sur', 'mathis.k'], hugoh: ['sur', 'hugo_h'] },
+  },
+};

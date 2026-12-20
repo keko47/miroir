@@ -1,7 +1,7 @@
-/* Miroir — interface (V2 : accueil, relations, activité et messages, données collectées, imports souples) */
+/* Miroir — interface (V3 : lecteur fiable, rapport de lecture, liaison des conversations avec annuaire local) */
 (() => {
   'use strict';
-  const APP_VERSION = '2.0.0';
+  const APP_VERSION = '3.0.0';
   const E = engineMain();
 
   /* ================= Outils ================= */
@@ -59,7 +59,8 @@
     db: null, accounts: [], A: {}, sel: null, view: 'accueil',
     rel: { cat: 'notBack', sort: 'recent', q: '', tag: 'all' },
     act: { tab: 'inter', kind: 'all', words: 'mine', emo: 'mine', q: '' },
-    links: new Map(), tags: new Map(), inv: {}, corpus: {}, busy: null, lastImport: null, lastBackup: null,
+    links: new Map(), linkRev: 0, tags: new Map(), inv: {}, corpus: {}, busy: null, lastImport: null, lastBackup: null,
+    dir: new Map(), dirInfo: { size: 0, homonyms: 0, styled: 0, own: [] }, dirInBackup: false,
     installEvt: null, waiting: null, updating: false, scoreCache: null,
   };
   const main = $('#main');
@@ -70,7 +71,9 @@
     S.accounts = (await E.getAll(db, 'accounts')).sort((a, b) => (a.priv === b.priv ? a.u.localeCompare(b.u) : a.priv ? 1 : -1));
     const snaps = await E.getAll(db, 'snaps');
     const imports = (await E.getAll(db, 'imports')).filter(i => i.complete);
-    S.links = new Map((await E.getAll(db, 'links')).map(l => [l.k, l.u]));
+    S.links = new Map((await E.getAll(db, 'links')).map(l => [l.k, l]));
+    S.linkRev++;
+    await loadDir();
     S.tags = new Map((await E.getAll(db, 'tags')).map(t => [t.k, t.tag]));
     S.lastBackup = await E.kvGet(db, 'lastBackup');
     S.A = {};
@@ -94,10 +97,30 @@
     else if (S.sel !== 'all' && !S.A[S.sel]) S.sel = S.accounts.length > 1 ? 'all' : S.accounts[0].u;
     S.scoreCache = null;
   }
+  async function loadDir() {
+    const dir = await E.getAll(S.db, 'dir');
+    S.dir = new Map(dir.map(d => [d.k, d.n]));
+    const byName = new Map();
+    for (const d of dir) { const k = E.nameExact(d.n); byName.set(k, (byName.get(k) || 0) + 1); }
+    const own = new Set(S.accounts.map(a => a.u));
+    S.dirInfo = {
+      size: dir.length, homonyms: [...byName.values()].filter(v => v > 1).reduce((t, v) => t + v, 0),
+      styled: dir.filter(d => d.n.normalize('NFKC') !== d.n.normalize('NFC') || /[\u1D00-\u1D2B\u0262\u029C\u026A\u029F\u0274\u0280\u028F\uA730\uA731]/u.test(d.n)).length,
+      own: dir.filter(d => own.has(d.k)).map(d => d.k),
+    };
+    S.dirInBackup = !!(await E.kvGet(S.db, 'dirInBackup'));
+  }
+  // Lien d'une conversation : manuel d'abord, puis le calcul du moteur. Un lien « probable » n'est qu'une suggestion :
+  // il ne compte nulle part (proximité, fiche personne) tant qu'il n'est pas confirmé.
   function linkOf(acc, c) {
-    const k = acc + '|' + c.c;
-    if (S.links.has(k)) { const u = S.links.get(k); return { u: u || null, conf: u ? 'manuel' : 'aucun' }; }
-    return c.au ? { u: c.au, conf: c.conf } : { u: null, conf: null };
+    const L = S.links.get(acc + '|' + c.c);
+    if (L && typeof L.u === 'string') return { u: L.u || null, conf: L.u ? 'manuel' : 'aucun', sug: null };
+    if (c.group) return { u: null, conf: 'groupe', sug: null };
+    if (c.st === 'supprime') return { u: null, conf: 'supprime', sug: null };
+    if (c.conf === 'sur' || c.conf === 'moi' || c.conf === 'dossier') return { u: c.au, conf: c.conf === 'dossier' ? 'sur' : c.conf, sug: null };
+    if (c.conf === 'probable' || c.conf === 'nom') return { u: null, conf: 'probable', sug: c.au || null };
+    if (c.conf === 'ambigu') return { u: null, conf: 'ambigu', sug: null };
+    return { u: null, conf: null, sug: null };
   }
   function derive(x) {
     x.F = x.rels.followers || new Map();
@@ -106,7 +129,7 @@
     x.byUser = new Map();
     for (const c of x.convs) {
       const l = linkOf(x.a.u, c);
-      c._u = l.u; c._conf = l.conf;
+      c._u = l.u; c._conf = l.conf; c._sug = l.sug;
       if (l.u && !c.group) { if (!x.byUser.has(l.u)) x.byUser.set(l.u, []); x.byUser.get(l.u).push(c); }
     }
   }
@@ -160,7 +183,7 @@
   /* ================= Score de proximité ================= */
   function scores(forAll) {
     const sc = forAll ? S.accounts.map(a => S.A[a.u]) : scope();
-    const key = (forAll ? 'ALL' : S.sel) + '|' + S.links.size + '|' + [...S.links.values()].join(',').length;
+    const key = (forAll ? 'ALL' : S.sel) + '|' + S.linkRev;
     if (!forAll && S.scoreCache && S.scoreCache.key === key) return S.scoreCache.list;
     const M = new Map(), own = ownNames();
     const get = u => { let s = M.get(u); if (!s) { s = { u, like: 0, comment: 0, story: 0, saved: 0, view: 0, msgs: 0, last: 0, mutual: false }; M.set(u, s); } return s; };
@@ -663,7 +686,11 @@
     ['close', 'Ami proche', 'acc'], ['req_sent', 'Demande envoyée', 'warn'], ['req_received', 'Demande reçue', 'warn'],
     ['hide_story', 'Stories masquées', ''], ['restricted', 'Restreint', 'drop'], ['blocked', 'Bloqué', 'drop'], ['unfollowed', 'Désabonné récemment', ''],
   ];
-  const CONF = { dossier: ['Relié automatiquement', 'acc'], nom: ['Lien probable', 'warn'], manuel: ['Relié à la main', 'keep'] };
+  const CONF = {
+    sur: ['Relié automatiquement', 'acc'], moi: ['Entre tes comptes', 'acc'], manuel: ['Relié à la main', 'keep'],
+    probable: ['Lien probable', 'warn'], ambigu: ['Plusieurs pistes', 'warn'], supprime: ['Compte supprimé', ''],
+    aucun: ['Personne de tes listes', ''], groupe: ['Groupe', ''],
+  };
   const ACT_TXT = { like: 'Tu as aimé une publication', like_c: 'Tu as aimé un commentaire', comment: 'Tu as commenté', story_like: 'Tu as aimé une story', story: 'Tu as répondu à une story', saved: 'Tu as enregistré une publication' };
   async function openPerson(u) {
     const sh = sheet('@' + u);
@@ -697,7 +724,15 @@
         thHtml += `<div class="thread"><div class="tt"><b>${esc(c.title || c.other)}</b>${cl ? `<span class="badge ${cc}">${cl}</span>` : ''}</div>
           <div class="faint">${pl(c.n, 'message', 'messages')} · toi ${n(c.mine)}, ${esc(c.other)} ${n(c.n - c.mine)} · du ${fd(c.first)} au ${fd(c.last)}</div>
           ${last.map(m => msgBubble(m, x.self, false, null, c.other)).join('')}
-          <div class="actions"><button class="btn sm" data-act="openconv" data-acc="${esc(acc)}" data-c="${esc(c.c)}">Lire la conversation</button>${c._conf === 'nom' ? `<button class="btn sm" data-act="confirm" data-acc="${esc(acc)}" data-c="${esc(c.c)}" data-u="${esc(u)}">Confirmer le lien</button>` : ''}<button class="btn sm" data-act="unlink" data-acc="${esc(acc)}" data-c="${esc(c.c)}">Ce n'est pas cette personne</button></div></div>`;
+          <div class="actions"><button class="btn sm" data-act="openconv" data-acc="${esc(acc)}" data-c="${esc(c.c)}">Lire la conversation</button>${c._conf !== 'moi' ? `<button class="btn sm" data-act="unlink" data-acc="${esc(acc)}" data-c="${esc(c.c)}" data-u="${esc(u)}">Ce n'est pas cette personne</button>` : ''}</div></div>`;
+      }
+      // Conversations où ce pseudo n'est qu'une piste probable : à confirmer, jamais comptées avant
+      for (const c of x.convs.filter(z => !z._u && z._sug === u)) {
+        const s = (c.sugg || []).find(z => z.u === u);
+        thHtml += `<div class="thread"><div class="tt"><b>${esc(c.title || c.other)}</b><span class="badge warn">Lien probable</span></div>
+          <div class="faint">${pl(c.n, 'message', 'messages')} · du ${fd(c.first)} au ${fd(c.last)}</div>
+          ${s ? `<div class="status">${evChips(s.ev)}</div>` : ''}
+          <div class="actions"><button class="btn sm pri" data-act="confirm" data-acc="${esc(acc)}" data-c="${esc(c.c)}" data-u="${esc(u)}">Confirmer le lien</button><button class="btn sm" data-act="openconv" data-acc="${esc(acc)}" data-c="${esc(c.c)}">Lire</button><button class="btn sm" data-act="unlink" data-acc="${esc(acc)}" data-c="${esc(c.c)}" data-u="${esc(u)}">Ce n'est pas cette personne</button></div></div>`;
       }
       const has = rel.includes(acc);
       const kv = [['like', 'likes donnés'], ['comment', 'commentaires'], ['story', 'réactions stories']].map(([k, l]) => {
@@ -744,10 +779,30 @@
     return `<div class="msg${me ? ' me' : ''}"><small>${showName || !me ? esc(who) + ' · ' : ''}${fdt(m.ts)}${m.u ? ' · retiré' : ''}</small>${body}${react}</div>`;
   }
 
-  async function saveLink(acc, c, u) {
-    const k = acc + '|' + c;
-    if (u === undefined) { S.links.delete(k); await E.delKeys(S.db, 'links', [k]); } else { S.links.set(k, u); await E.putOne(S.db, 'links', { k, u }); }
-    derive(S.A[acc]);
+  // Liens manuels : { k, u } (u = pseudo, '' = « personne de mes listes ») et/ou { not: [pseudos exclus] }.
+  // Après chaque décision, toutes les suggestions sont recalculées (une décision peut en débloquer d'autres).
+  async function saveLink(acc, cid, u) {
+    const k = acc + '|' + cid, prev = S.links.get(k) || {};
+    const rec = { k };
+    if (prev.not && prev.not.length) rec.not = prev.not.slice();
+    if (typeof u === 'string') { rec.u = u; if (rec.not) rec.not = rec.not.filter(x => x !== u); }
+    if (rec.u === undefined && !(rec.not && rec.not.length)) await E.delKeys(S.db, 'links', [k]);
+    else await E.putOne(S.db, 'links', rec);
+    await relink();
+  }
+  // « Ce n'est pas cette personne » : ce pseudo est exclu pour cette conversation, les autres pistes restent possibles
+  async function excludeLink(acc, cid, u) {
+    const k = acc + '|' + cid, prev = S.links.get(k) || {};
+    const rec = { k, not: [...new Set([...(prev.not || []), u])] };
+    if (typeof prev.u === 'string' && prev.u !== u) rec.u = prev.u;
+    await E.putOne(S.db, 'links', rec);
+    await relink();
+  }
+  async function relink() {
+    await E.computeLinksAll(S.db);
+    S.linkRev++;
+    S.links = new Map((await E.getAll(S.db, 'links')).map(l => [l.k, l]));
+    for (const a of S.accounts) { const x = S.A[a.u]; x.convs = await E.getAll(S.db, 'convs', E.prefix(a.u)); derive(x); }
     S.scoreCache = null;
   }
   const knownUsers = acc => {
@@ -757,18 +812,19 @@
     for (const a of S.accounts) set.delete(a.u);
     return [...set];
   };
+  const squeezeKey = s => E.nameKey(s).replace(/ /g, '');
   function pickThread(acc, u, done) {
-    const x = S.A[acc], nu = E.norm(u);
-    const sim = c => Math.max(dice(E.norm(c.other), nu), dice(E.norm(c.slug), nu));
-    const list = x.convs.filter(c => !c.group).map(c => ({ c, s: sim(c) })).sort((a, b) => (a.c._u ? 1 : 0) - (b.c._u ? 1 : 0) || b.s - a.s || b.c.n - a.c.n);
+    const x = S.A[acc], nu = E.norm(u), dn = S.dir.get(u) ? squeezeKey(S.dir.get(u)) : '';
+    const sim = c => Math.max(dice(E.norm(c.other), nu), dice(E.norm(c.slug), nu), dn ? dice(squeezeKey(c.otherName || c.other), dn) : 0, c._sug === u ? 2 : 0);
+    const list = x.convs.filter(c => !c.group && c._conf !== 'supprime').map(c => ({ c, s: sim(c) })).sort((a, b) => (a.c._u ? 1 : 0) - (b.c._u ? 1 : 0) || b.s - a.s || b.c.n - a.c.n);
     const sh = sheet('Relier à @' + u);
-    sh.body.innerHTML = `<p class="faint">Choisis la conversation qui correspond à @${esc(u)} (${esc(accLabel(acc))}). Les plus ressemblantes sont en haut.</p>
+    sh.body.innerHTML = `<p class="faint">Choisis la conversation qui correspond à @${esc(u)}${S.dir.get(u) ? ' (' + esc(S.dir.get(u)) + ')' : ''} sur ${esc(accLabel(acc))}. Les plus ressemblantes sont en haut.</p>
       <label class="search">${ICON.search}<input type="search" placeholder="Nom affiché ou dossier" autocomplete="off"></label><div class="plist" data-pick></div>`;
     const box = $('.plist', sh.body), inp = $('input', sh.body);
     const draw = () => {
-      const q = E.norm(inp.value);
-      const rows = list.filter(({ c }) => !q || E.norm(c.other).includes(q) || E.norm(c.title).includes(q) || (c.folders || []).some(f => E.norm(f).includes(q))).slice(0, 80);
-      box.innerHTML = rows.map(({ c }) => `<button class="prow" data-c="${esc(c.c)}">${avatar(c.other || c.c)}<div class="main"><div class="t">${esc(c.title || c.other)}</div><div class="s">${pl(c.n, 'message', 'messages')} · dernier le ${fd(c.last)} · dossier ${esc(c.lastFolder || c.c)}</div></div>${c._u ? `<span class="badge">@${esc(c._u)}</span>` : ''}</button>`).join('') || '<p class="empty">Aucune conversation.</p>';
+      const q = E.nameKey(inp.value);
+      const rows = list.filter(({ c }) => !q || E.nameKey(c.other).includes(q) || E.nameKey(c.title).includes(q) || (c.folders || []).some(f => f.toLowerCase().includes(q))).slice(0, 80);
+      box.innerHTML = rows.map(({ c }) => `<button class="prow" data-c="${esc(c.c)}">${avatar(c.other || c.c)}<div class="main"><div class="t">${esc(c.title || c.other)}</div><div class="s">${pl(c.n, 'message', 'messages')} · dernier le ${fd(c.last)} · dossier ${esc(c.lastFolder || c.c)}</div></div>${c._u ? `<span class="badge">@${esc(c._u)}</span>` : c._sug === u ? '<span class="badge warn">probable</span>' : ''}</button>`).join('') || '<p class="empty">Aucune conversation.</p>';
     };
     inp.addEventListener('input', draw);
     box.addEventListener('click', async e => {
@@ -787,21 +843,28 @@
     draw();
   }
   function pickUser(acc, c, done) {
-    const cands = knownUsers(acc);
-    const a = E.norm(c.other), b = E.norm(c.slug);
-    const ranked = cands.map(u => { const nu = E.norm(u); return { u, s: Math.max(dice(a, nu), dice(b, nu), nu === b ? 1.5 : 0) }; }).sort((p, q) => q.s - p.s);
+    const pool = new Set([...knownUsers(acc), ...S.dir.keys()]);
+    for (const a of S.accounts) pool.delete(a.u);
+    const L = S.links.get(acc + '|' + c.c) || {}, not = new Set(L.not || []);
+    const ok = squeezeKey(c.otherName || c.other), sl = E.norm(c.slug), on = E.norm(c.other);
+    const sug = new Map((c.sugg || []).map(s => [s.u, s]));
+    const ranked = [...pool].filter(u => !not.has(u)).map(u => {
+      const nm = S.dir.get(u), nu = E.norm(u);
+      const s = Math.max(dice(nu, sl), dice(nu, on), nm ? dice(squeezeKey(nm), ok) : 0);
+      return { u, s: (sug.has(u) ? 10 + sug.get(u).sc : 0) + s };
+    }).sort((p, q) => q.s - p.s);
     const sh = sheet(c.title || c.other);
     const cur = linkOf(acc, c);
-    sh.body.innerHTML = `<p class="faint">Dossier « ${esc(c.lastFolder || c.c)} » · ${pl(c.n, 'message', 'messages')} · ${esc(accLabel(acc))}${cur.u ? ` · actuellement : @${esc(cur.u)} (${esc((CONF[cur.conf] || ['?'])[0])})` : ''}</p>
-      <label class="search">${ICON.search}<input type="search" placeholder="Pseudo" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+    sh.body.innerHTML = `<p class="faint">Dossier « ${esc(c.lastFolder || c.c)} » · ${pl(c.n, 'message', 'messages')} · ${esc(accLabel(acc))}${cur.u ? ` · actuellement : @${esc(cur.u)} (${esc((CONF[cur.conf] || ['?'])[0])})` : ''}${not.size ? ` · exclus : ${[...not].map(u => '@' + esc(u)).join(', ')}` : ''}</p>
+      <label class="search">${ICON.search}<input type="search" placeholder="Pseudo ou nom affiché" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
       <div class="plist" data-pick></div>
-      <div class="actions"><button class="btn sm" data-none>Ce n'est personne de mes listes</button>${S.links.has(acc + '|' + c.c) ? '<button class="btn sm" data-reset>Revenir au lien automatique</button>' : ''}</div>`;
+      <div class="actions"><button class="btn sm" data-none>Ce n'est personne de mes listes</button>${typeof L.u === 'string' || not.size ? '<button class="btn sm" data-reset>Revenir au calcul automatique</button>' : ''}</div>`;
     const box = $('.plist', sh.body), inp = $('input', sh.body);
     const draw = () => {
-      const q = inp.value.trim().replace(/^@/, '').toLowerCase();
-      const rows = (q ? ranked.filter(r => r.u.toLowerCase().includes(q)) : ranked).slice(0, 40);
-      let html = rows.map(r => `<button class="prow" data-u="${esc(r.u)}">${avatar(r.u)}<div class="main"><div class="t">@${esc(r.u)}</div><div class="s">${esc(statusSummary(r.u))}</div></div></button>`).join('');
-      if (q && E.looksUser(q) && !cands.includes(q)) html = `<button class="prow" data-u="${esc(q)}">${avatar(q)}<div class="main"><div class="t">Utiliser @${esc(q)}</div><div class="s">Pseudo absent de tes listes</div></div></button>` + html;
+      const raw = inp.value.trim().replace(/^@/, '').toLowerCase(), q = E.nameKey(raw);
+      const rows = (raw ? ranked.filter(r => r.u.toLowerCase().includes(raw) || (q && S.dir.get(r.u) && E.nameKey(S.dir.get(r.u)).includes(q))) : ranked).slice(0, 40);
+      let html = rows.map(r => { const s = sug.get(r.u); return `<button class="prow" data-u="${esc(r.u)}">${avatar(r.u)}<div class="main"><div class="t">@${esc(r.u)}${S.dir.get(r.u) ? ` <span class="faint">${esc(S.dir.get(r.u))}</span>` : ''}</div>${s ? `<div class="status">${evChips(s.ev)}</div>` : `<div class="s">${esc(statusSummary(r.u))}</div>`}</div></button>`; }).join('');
+      if (raw && E.looksUser(raw) && !pool.has(raw)) html = `<button class="prow" data-u="${esc(raw)}">${avatar(raw)}<div class="main"><div class="t">Utiliser @${esc(raw)}</div><div class="s">Pseudo absent de tes listes et de l'annuaire</div></div></button>` + html;
       box.innerHTML = html || '<p class="empty">Aucun pseudo.</p>';
     };
     inp.addEventListener('input', draw);
@@ -811,9 +874,9 @@
       await saveLink(acc, c.c, r.dataset.u);
       sh.close(); toast('Reliée à @' + r.dataset.u); done && done();
     });
-    $('[data-none]', sh.body).addEventListener('click', async () => { await saveLink(acc, c.c, ''); sh.close(); toast('Lien retiré'); done && done(); });
+    $('[data-none]', sh.body).addEventListener('click', async () => { await saveLink(acc, c.c, ''); sh.close(); toast('Notée : personne de tes listes'); done && done(); });
     const rs = $('[data-reset]', sh.body);
-    if (rs) rs.addEventListener('click', async () => { await saveLink(acc, c.c, undefined); sh.close(); toast('Lien automatique rétabli'); done && done(); });
+    if (rs) rs.addEventListener('click', async () => { await E.delKeys(S.db, 'links', [acc + '|' + c.c]); await relink(); sh.close(); toast('Calcul automatique rétabli'); done && done(); });
     draw();
   }
   function statusSummary(u) {
@@ -823,7 +886,7 @@
       const s = x.F.has(u) && x.G.has(u) ? 'Mutuel' : x.F.has(u) ? 'Te suit' : x.G.has(u) ? 'Tu le suis' : x.people[u] || x.byUser.has(u) ? 'Interactions' : null;
       if (s) parts.push(S.accounts.length > 1 ? s + ' (' + accLabel(a.u) + ')' : s);
     }
-    return parts.join(' · ') || 'Aucune relation';
+    return parts.join(' · ') || (S.dir.has(u) ? "Dans l'annuaire" : 'Aucune relation');
   }
 
   /* ================= Activité et messages ================= */
@@ -852,6 +915,8 @@
         h += `<div class="card"><h2>${title}</h2><div class="plist">${top.map(([u, v]) => `<button class="prow" data-u="${esc(u)}">${avatar(u)}<div class="main"><div class="t">@${esc(u)}</div><div class="bar-track"><i data-w="${(100 * v) / max}"></i></div></div><span class="end num">${n(v)} ${unit}</span></button>`).join('')}</div></div>`;
       }
       if (t.view) h += `<p class="hint">${pl(t.view, 'publication vue', 'publications vues')} enregistrées par Instagram, comptées à part (Instagram ne garde que les plus récentes).</p>`;
+      const an = sc.reduce((s2, x) => { const a2 = (x.agg && x.agg.anon) || {}; for (const k in a2) s2 += a2[k]; return s2; }, 0);
+      if (an) h += `<p class="hint">${pl(an, 'élément', 'éléments')} sans auteur identifiable (compte supprimé ou fichier sans pseudo) : ${an > 1 ? 'comptés' : 'compté'} dans les totaux, les heures et les mois, mais pas dans les classements de personnes.</p>`;
     } else {
       h += `<div class="kv big3"><div><b>${n(t.msgs)}</b><span>messages</span></div><div><b>${n(t.mine)}</b><span>envoyés par toi</span></div><div><b>${n(t.threads)}</b><span>conversations</span></div></div>`;
       h += `<div class="card"><h2>Chercher dans tes messages</h2><label class="search">${ICON.search}<input id="mq" type="search" placeholder="Un mot, une phrase (accents facultatifs)" autocomplete="off" spellcheck="false" value="${esc(A.q)}"></label><div id="mres"></div></div>`;
@@ -1010,81 +1075,97 @@
   }
 
   /* ================= Données : ce qu'Instagram sait ================= */
-  const TR = { string_list_data: 'données', string_map_data: 'champs', media_list_data: 'médias', media_map_data: 'médias', label_values: 'valeurs', timestamp: 'date', timestamp_ms: 'date', creation_timestamp: 'date de création', value: 'valeur', href: 'lien', title: 'titre', label: 'libellé', dict: 'détail', uri: 'fichier', name: 'nom' };
-  function flatPairs(r) {
-    const out = [];
-    (function walk(o, k) {
-      if (o == null) return;
-      if (Array.isArray(o)) { o.forEach(v => walk(v, k)); return; }
-      if (typeof o === 'object') {
-        if (o.string_map_data) for (const kk in o.string_map_data) { const v = o.string_map_data[kk]; out.push([kk, v && (v.value != null && v.value !== '' ? v.value : v.timestamp ? fdt(v.timestamp) : v.href)]); }
-        if (o.label_values) for (const lv of o.label_values) { if (lv.value !== undefined) out.push([lv.label, lv.value]); else if (lv.dict) walk(lv.dict, lv.label); }
-        for (const kk in o) if (!['string_map_data', 'label_values', 'media_map_data', 'media_list_data'].includes(kk)) walk(o[kk], kk);
-        return;
-      }
-      if (k && k !== 'label') out.push([k, o]);
-    })(r, '');
-    return out.filter(([, v]) => v !== undefined && v !== null && v !== '');
-  }
+  const TR = { string_list_data: 'données', string_map_data: 'champs', media_list_data: 'médias', media_map_data: 'médias', label_values: 'valeurs', timestamp: 'date', timestamp_ms: 'date', creation_timestamp: 'date de création', value: 'valeur', href: 'lien', title: 'titre', label: 'libellé', dict: 'détail', vec: 'liste', uri: 'fichier', name: 'nom' };
+  const isUrl = v => typeof v === 'string' && /^https?:\/\//i.test(v);
+  const isPlain = v => typeof v === 'string' && v.trim() && !isUrl(v) && !/^\d{9,13}$/.test(v) && !/^(true|false|vrai|faux|oui|non)$/i.test(v.trim());
+  const keyFr = k => k.split(' › ').map(s => TR[s] || s).join(' › ');
   async function rawFile(a, re) {
     const recs = await E.getAll(S.db, 'rawx', E.prefix(a));
     return recs.filter(r => re.test(r.p.split('/').pop().replace(/\.json$/i, '')));
   }
+  // Annonceur d'une pub vue : nom de la marque d'abord, sinon son pseudo, sinon le lien de son profil
+  function adAuthor(j) {
+    const ps = E.lvPairs(j);
+    const OWN = /author|auteur|annonceur|advertiser|owner|propri/i;
+    let p = ps.find(q => OWN.test(q.k) && /(^|› )(name|nom)$/i.test(q.k) && isPlain(q.v));
+    if (!p) p = ps.find(q => /author|auteur|annonceur|advertiser/i.test(q.k) && isPlain(q.v));
+    if (!p) p = ps.find(q => OWN.test(q.k) && /user ?name|nom d.?utilisateur|pseudo/i.test(q.k) && isPlain(q.v));
+    if (p) return String(p.v).trim();
+    for (const q of ps) if (OWN.test(q.k)) { const u = E.userFromUrl(q.h); if (u) return '@' + u; }
+    return null;
+  }
   async function knowsCards(x) {
     const a = x.a.u, ev = (x.agg && x.agg.ev) || {};
     let h = '';
-    // Centres d'intérêt
-    const topics = new Set();
-    for (const r of await rawFile(a, /^(your_topics|recommended_topics)$/)) {
-      for (const it of (Array.isArray(r.j) ? r.j : Object.values(r.j).find(Array.isArray) || [])) for (const [k, v] of flatPairs(it)) if (typeof v === 'string' && /name|nom|value|valeur/i.test(k)) topics.add(v);
+    // Centres d'intérêt et catégories de ciblage (toutes les sources connues, listes emballées comprises)
+    const blocks = [];
+    for (const r of await rawFile(a, /^(your_topics|recommended_topics|other_categories_used_to_reach_you)$/)) {
+      const vals = new Set();
+      for (const p of E.lvPairs(r.j)) if (isPlain(p.v) && String(p.v).length <= 80) vals.add(String(p.v).trim());
+      if (vals.size) blocks.push({ t: E.describe(r.p).title, vals: [...vals] });
     }
-    if (topics.size) h += `<div class="card"><h2>Centres d'intérêt attribués</h2><p class="faint">Les sujets qu'Instagram pense que tu aimes, d'après ton activité.</p><div class="words">${[...topics].slice(0, 80).map(t => `<span class="word">${esc(t)}</span>`).join('')}</div></div>`;
-    // Annonceurs
+    if (blocks.length) {
+      h += `<div class="card"><h2>Centres d'intérêt et catégories</h2><p class="faint">Comment Instagram te range pour choisir ce qu'il te montre et les pubs qu'il t'adresse.</p>${blocks.map(b => `<h3 class="sec">${esc(b.t)} · ${n(b.vals.length)}</h3><div class="words">${b.vals.slice(0, 120).map(t => `<span class="word">${esc(t)}</span>`).join('')}</div>`).join('')}</div>`;
+    }
+    // Annonceurs : plusieurs structures possibles selon la date de l'export
     const adv = [];
+    let advRecs = 0;
     for (const r of await rawFile(a, /^advertisers_using_your_activity_or_information$/)) {
-      for (const it of (Array.isArray(r.j) ? r.j : Object.values(r.j).find(Array.isArray) || [])) {
-        const name = it.advertiser_name || (flatPairs(it).find(([k]) => /name|nom/i.test(k)) || [])[1];
-        if (name) adv.push({ name, list: !!it.has_data_file_custom_audience, re: !!it.has_remarketing_custom_audience, shop: !!it.has_in_person_store_visit });
+      const items = Array.isArray(r.j) ? r.j : Object.values(r.j).find(Array.isArray) || [];
+      for (const it of items) {
+        if (!it || typeof it !== 'object') continue;
+        advRecs++;
+        const ps = E.lvPairs(it);
+        let name = typeof it.advertiser_name === 'string' ? it.advertiser_name : null;
+        if (!name) { const p = ps.find(q => /advertiser|annonceur/i.test(q.k) && isPlain(q.v)) || ps.find(q => /(^|› )(name|nom)$/i.test(q.k) && isPlain(q.v)); if (p) name = String(p.v); }
+        if (!name && typeof it.title === 'string' && it.title.trim()) name = it.title;
+        const flag = re => ps.some(q => re.test(q.k) && /^(true|vrai|oui|yes|1)$/i.test(String(q.v).trim()));
+        if (name) adv.push({ name, list: !!it.has_data_file_custom_audience || flag(/liste|list|fichier|file/i), re: !!it.has_remarketing_custom_audience || flag(/recibl|remarket|interact/i), shop: !!it.has_in_person_store_visit || flag(/magasin|store|visit/i) });
       }
     }
     if (adv.length) {
       const nl = adv.filter(v => v.list).length;
       h += `<div class="card"><h2>${pl(adv.length, 'annonceur te cible', 'annonceurs te ciblent')}</h2><p class="faint">${n(nl)} avec une liste de clients contenant tes coordonnées (fichier envoyé à Meta), les autres d'après ton activité sur leur site ou leur appli (reciblage).</p>
         <div class="plist">${adv.slice(0, 60).map(v => `<div class="prow">${avatar(v.name)}<div class="main"><div class="t">${esc(v.name)}</div><div class="status">${v.list ? '<span class="badge warn">liste de clients</span>' : ''}${v.re ? '<span class="badge">reciblage</span>' : ''}${v.shop ? '<span class="badge">visite en magasin</span>' : ''}</div></div></div>`).join('')}</div>${adv.length > 60 ? `<p class="hint">… et ${n(adv.length - 60)} autres.</p>` : ''}</div>`;
+    } else if (advRecs) {
+      h += `<div class="card"><h2>${pl(advRecs, 'entrée sur les annonceurs', 'entrées sur les annonceurs')}</h2><p class="faint">Miroir n'a pas su y lire de nom de marque. Ouvre le fichier dans la liste plus bas, ou copie son squelette depuis le rapport de lecture pour me le montrer.</p></div>`;
     }
     // Publicités vues
     if (ev.ads_viewed) {
       const recs = await E.getAll(S.db, 'ev', E.prefix(a, 'ads_viewed'));
       const by = new Map();
-      for (const r of recs) { const au = (flatPairs(r.j).find(([k]) => /author|auteur|annonceur/i.test(k)) || [])[1]; if (au) by.set(au, (by.get(au) || 0) + 1); }
-      const top = [...by.entries()].sort((p, q) => q[1] - p[1]).slice(0, 10);
-      h += `<div class="card"><h2>${pl(ev.ads_viewed.n, 'publicité vue', 'publicités vues')}</h2><p class="faint">Du ${fd(ev.ads_viewed.tmin)} au ${fd(ev.ads_viewed.tmax)}, tous exports fusionnés. Annonceurs les plus présents :</p>
-        <div class="plist">${top.map(([au, v]) => `<div class="prow">${avatar(au)}<div class="main"><div class="t">${esc(au)}</div></div><span class="end num">${n(v)}</span></div>`).join('')}</div></div>`;
+      let unknown = 0;
+      for (const r of recs) { const au = adAuthor(r.j); if (au) by.set(au, (by.get(au) || 0) + 1); else unknown++; }
+      const top = [...by.entries()].sort((p, q) => q[1] - p[1]).slice(0, 12);
+      h += `<div class="card"><h2>${pl(ev.ads_viewed.n, 'publicité vue', 'publicités vues')}</h2><p class="faint">Du ${fd(ev.ads_viewed.tmin)} au ${fd(ev.ads_viewed.tmax)}, tous exports fusionnés · ${pl(by.size, 'annonceur différent', 'annonceurs différents')}${unknown ? ` · ${n(unknown)} sans annonceur lisible` : ''}.</p>
+        ${top.length ? `<div class="plist">${top.map(([au, v]) => `<div class="prow">${avatar(au)}<div class="main"><div class="t">${esc(au)}</div></div><span class="end num">${n(v)}</span></div>`).join('')}</div>` : ''}</div>`;
     }
-    // Connexions et appareils
+    // Connexions : un appareil = un modèle (ou un navigateur), toutes versions de l'appli confondues
     if (ev.login_activity) {
       const recs = (await E.getAll(S.db, 'ev', E.prefix(a, 'login_activity'))).sort((p, q) => q.ts - p.ts);
       const dev = new Map(), ips = new Set();
       const rows = recs.map(r => {
-        const p = flatPairs(r.j);
-        const ua = (p.find(([k]) => /agent|appareil|device/i.test(k)) || [])[1] || 'Appareil inconnu';
-        const ip = (p.find(([k]) => /\bip\b|adresse ip|ip address/i.test(k)) || [])[1] || '';
-        const d = dev.get(ua) || { n: 0, last: 0 };
-        d.n++; d.last = Math.max(d.last, r.ts); dev.set(ua, d);
-        if (ip) ips.add(ip);
-        return { ts: r.ts, ua, ip };
+        const ps = E.lvPairs(r.j);
+        const ua = (ps.find(q => /agent|appareil|device/i.test(q.k) && typeof q.v === 'string') || {}).v || '';
+        const ip = (ps.find(q => /\bip\b|adresse ip|ip address/i.test(q.k)) || {}).v || '';
+        const info = E.uaInfo(ua);
+        const d = dev.get(info.key) || { label: info.label, n: 0, last: 0, first: 0, vers: new Set(), os: new Set(), ips: new Set() };
+        d.n++; d.last = Math.max(d.last, r.ts); d.first = d.first ? Math.min(d.first, r.ts) : r.ts;
+        if (info.ver) d.vers.add(info.ver);
+        if (info.os) d.os.add(info.os);
+        if (ip) { d.ips.add(ip); ips.add(ip); }
+        dev.set(info.key, d);
+        return { ts: r.ts, label: info.label, ver: info.ver, ip };
       });
+      const verTxt = d => { const v = [...d.vers].sort((p, q) => p - q); return v.length > 1 ? `${n(v.length)} versions de l'appli (${v[0]} → ${v[v.length - 1]})` : v.length ? `appli version ${v[0]}` : ''; };
       h += `<div class="card"><h2>${pl(ev.login_activity.n, 'connexion enregistrée', 'connexions enregistrées')}</h2><p class="faint">Du ${fd(ev.login_activity.tmin)} au ${fd(ev.login_activity.tmax)} · ${pl(dev.size, 'appareil ou navigateur', 'appareils ou navigateurs')} · ${pl(ips.size, 'adresse IP différente', 'adresses IP différentes')} (sans localisation : il faudrait une base externe).</p>
-        <div class="plist">${[...dev.entries()].sort((p, q) => q[1].last - p[1].last).slice(0, 8).map(([ua, d]) => `<div class="frow"><div class="main"><div class="mono">${esc(ua)}</div></div><div class="end">${pl(d.n, 'fois', 'fois')}<br>dernière : ${fd(d.last)}</div></div>`).join('')}</div>
-        <details class="fold"><summary class="faint">Les 15 dernières connexions</summary><ul class="tl">${rows.slice(0, 15).map(r => `<li><span class="when">${fd(r.ts)}</span><span class="what"><span class="mono">${esc(r.ip)}</span> · ${esc(r.ua)}</span></li>`).join('')}</ul></details></div>`;
+        <div class="plist">${[...dev.values()].sort((p, q) => q.last - p.last).slice(0, 12).map(d => `<div class="frow"><div class="main"><div class="t">${esc(d.label)}</div><div class="faint">${esc([...d.os].filter(o => !d.label.endsWith(o)).join(', '))}${[...d.os].some(o => !d.label.endsWith(o)) && d.vers.size ? ' · ' : ''}${esc(verTxt(d))}</div></div><div class="end">${pl(d.n, 'fois', 'fois')}<br>dernière : ${fd(d.last)}</div></div>`).join('')}</div>
+        <details class="fold"><summary class="faint">Les 15 dernières connexions</summary><ul class="tl">${rows.slice(0, 15).map(r => `<li><span class="when">${fd(r.ts)}</span><span class="what">${esc(r.label)}${r.ver ? ' ' + r.ver : ''}${r.ip ? ` · <span class="mono">${esc(r.ip)}</span>` : ''}</span></li>`).join('')}</ul></details></div>`;
     }
     // Autres historiques horodatés
     const others = Object.entries(ev).filter(([f]) => !['ads_viewed', 'login_activity'].includes(f)).sort((p, q) => q[1].n - p[1].n);
     if (others.length) {
-      h += `<div class="card"><h2>Autres historiques</h2><p class="faint">Journaux horodatés de l'export, fusionnés d'un export à l'autre sans doublon.</p>${others.map(([f, e]) => {
-        const d = E.describe(f + '.json');
-        return `<button class="frow" data-evf="${esc(f)}" data-acc="${esc(a)}"><div class="main"><div class="t">${esc(d.title || f.replace(/_/g, ' '))}</div><div class="faint">${esc(d.text || '')}</div><div class="mono">${esc(f)}.json</div></div><div class="end">${pl(e.n, 'entrée', 'entrées')}<br>${fd(e.tmin)}<br>→ ${fd(e.tmax)}</div></button>`;
-      }).join('')}</div>`;
+      h += `<div class="card"><h2>Autres historiques</h2><p class="faint">Journaux horodatés de l'export, fusionnés d'un export à l'autre sans doublon.</p>${others.map(([f, e]) => { const d = E.describe(f + '.json'); return `<button class="frow" data-evf="${esc(f)}" data-acc="${esc(a)}"><div class="main"><div class="t">${esc(d.title || f.replace(/_/g, ' '))}</div><div class="faint">${esc(d.text || '')}</div><div class="mono">${esc(f)}.json</div></div><div class="end">${pl(e.n, 'entrée', 'entrées')}<br>${fd(e.tmin)}<br>→ ${fd(e.tmax)}</div></button>`; }).join('')}</div>`;
     }
     return h || '<p class="faint">Aucune donnée de ce type dans les exports importés.</p>';
   }
@@ -1093,9 +1174,44 @@
     const sh = sheet(d.title || f);
     const recs = (await E.getAll(S.db, 'ev', E.prefix(a, f))).sort((p, q) => q.ts - p.ts);
     sh.body.innerHTML = `<p class="faint">${esc(d.text || '')} ${pl(recs.length, 'entrée', 'entrées')}, les 200 plus récentes affichées.</p>
-      <ul class="tl">${recs.slice(0, 200).map(r => `<li><span class="when">${fd(r.ts)}</span><span class="what">${flatPairs(r.j).filter(([k]) => !/time|heure|timestamp/i.test(k)).slice(0, 6).map(([k, v]) => `<span class="k">${esc(TR[k] || k)} :</span> ${esc(String(v))}`).join('<br>')}</span></li>`).join('')}</ul>`;
+      <ul class="tl">${recs.slice(0, 200).map(r => `<li><span class="when">${fd(r.ts)}</span><span class="what">${E.lvPairs(r.j).filter(q => !/time|heure|timestamp|date/i.test(q.k)).slice(0, 6).map(q => `<span class="k">${esc(keyFr(q.k))} :</span> ${esc(String(q.v))}`).join('<br>')}</span></li>`).join('')}</ul>`;
   }
   const latestImport = x => x.imports.find(i => i.jsonCount) || x.imports[0];
+
+  // Ce que dit le rapport de lecture d'un fichier, en une ligne
+  function rdShort(f) {
+    const r = f.rd;
+    if (!r) return '';
+    if (f.kind === 'ev') return r.kept ? pl(r.kept, 'entrée datée', 'entrées datées') : '';
+    if (r.nodate) return 'sans dates : gardé tel quel';
+    const bits = [pl(r.kept, 'gardé', 'gardés') + ' sur ' + n(r.n)];
+    if (r.anon) bits.push(n(r.anon) + ' sans pseudo');
+    if (r.rej) bits.push(n(r.rej) + ' rejetés');
+    if (r.dup) bits.push(n(r.dup) + ' en double');
+    return bits.join(' · ');
+  }
+  const rdWarn = f => !!(f.rd && (f.rd.rej || f.rd.dup || (f.kind === 'act' && f.rd.anon && f.rd.anon === f.rd.kept)));
+
+  // Liaison : résumé par compte
+  function convStats(x) {
+    const s = { linked: 0, probable: 0, ambigu: 0, none: 0, supprime: 0, moi: 0, small: 0, groups: 0, todo: 0 };
+    for (const c of x.convs) {
+      if (c.group) { s.groups++; continue; }
+      const k = c._conf;
+      if (k === 'supprime') s.supprime++;
+      else if (k === 'moi') s.moi++;
+      else if (c._u || k === 'aucun') s.linked++;
+      else { if (k === 'probable') s.probable++; else if (k === 'ambigu') s.ambigu++; else s.none++; if (c.small) s.small++; else s.todo++; }
+    }
+    return s;
+  }
+  function dirCard() {
+    const d = S.dirInfo;
+    return `<div class="card" id="dir-card"><h2>Annuaire local</h2>
+      <p class="faint">Ton fichier « pseudo → nom affiché » sert d'indice pour relier les conversations. Il reste dans la base de ce téléphone (aucune connexion possible), ${S.dirInBackup ? 'et il est inclus dans tes sauvegardes.' : "et n'est pas mis dans tes sauvegardes."}</p>
+      ${d.size ? `<div class="kv"><div><b>${n(d.size)}</b><span>pseudos</span></div><div><b>${n(d.homonyms)}</b><span>noms partagés par plusieurs pseudos</span></div><div><b>${n(d.styled)}</b><span>noms en police stylisée</span></div></div>${d.own.length ? `<p class="faint">Tes comptes repérés et mis de côté : ${d.own.map(u => '@' + esc(u)).join(', ')}.</p>` : ''}` : '<p class="faint">Aucun annuaire importé.</p>'}
+      <div class="actions"><button class="btn sm${d.size ? '' : ' pri'}" data-act="dir-pick">${d.size ? 'Remplacer' : "Importer l'annuaire"}</button>${d.size ? '<button class="btn sm" data-act="dir-backup">' + (S.dirInBackup ? 'Exclure des sauvegardes' : 'Inclure dans les sauvegardes') + '</button><button class="btn sm danger" data-act="dir-del">Supprimer</button>' : ''}</div></div>`;
+  }
   async function viewData() {
     if (!S.accounts.length) return emptyView("Importe une archive pour voir ce qu'elle contient.");
     const sc = scope();
@@ -1104,15 +1220,23 @@
     for (const x of sc) {
       h += `<div class="sec">${esc(x.a.label || 'Compte')} · @${esc(x.a.u)}</div><h2 class="ttl">Ce qu'Instagram sait de toi</h2>`;
       h += await knowsCards(x);
-      const conv = x.convs.filter(c => !c.group), linked = conv.filter(c => c._u).length;
-      if (x.convs.length) h += `<div class="card"><h2>Conversations et pseudos</h2><p class="faint">${pl(x.convs.length, 'conversation', 'conversations')}, dont ${pl(x.convs.length - conv.length, 'de groupe', 'de groupe')}. Les participants sont nommés par leur nom affiché : ${n(linked)} sur ${n(conv.length)} sont reliées à un pseudo.</p><button class="btn sm" data-act="threads" data-acc="${esc(x.a.u)}">Relier les conversations (${n(conv.length - linked)} à faire)</button></div>`;
+      if (x.convs.length) {
+        const s = convStats(x);
+        h += `<div class="card"><h2>Conversations et pseudos</h2><p class="faint">Les conversations sont enregistrées par nom affiché, pas par pseudo. Un lien n'est posé tout seul que sur une preuve qui ne désigne qu'une personne ; le reste t'est proposé.</p>
+          <div class="kv"><div><b>${n(s.linked)}</b><span>reliées</span></div><div><b>${n(s.probable)}</b><span>liens probables</span></div><div><b>${n(s.ambigu)}</b><span>plusieurs pistes</span></div><div><b>${n(s.none)}</b><span>sans piste</span></div><div><b>${n(s.supprime)}</b><span>comptes supprimés</span></div><div><b>${n(s.moi)}</b><span>entre tes comptes</span></div></div>
+          <p class="faint">${pl(s.todo, 'conversation à traiter', 'conversations à traiter')}${s.small ? `, plus ${pl(s.small, 'petit échange', 'petits échanges')} (3 messages ou moins)` : ''} · ${pl(s.groups, 'groupe', 'groupes')}.</p>
+          <div class="actions">${s.todo + s.small ? `<button class="btn sm pri" data-act="triage" data-acc="${esc(x.a.u)}">Relier en série</button>` : ''}<button class="btn sm" data-act="threads" data-acc="${esc(x.a.u)}">Toutes les conversations</button></div></div>`;
+      }
       const imp = latestImport(x);
       if (imp) {
         if (!S.inv[imp.id]) S.inv[imp.id] = await E.getAll(S.db, 'inv', E.snapRange(imp.id));
         const inv = S.inv[imp.id], tot = imp.jsonSize + imp.mediaSize || 1;
+        const hasRd = inv.some(f => f.rd), warns = inv.filter(rdWarn).length;
         h += `<div class="card"><h2>Dernière archive : ${size(imp.size)}${imp.parts.length > 1 ? ` en ${imp.parts.length} parties` : ''}</h2><p class="faint">Export du ${fday(imp.date)}${imp.mode === 'partial' ? ' (période partielle)' : ''}</p>
           <div class="sizebar"><i class="j" data-w="${Math.max(1.5, (100 * imp.jsonSize) / tot)}"></i><i class="m"></i></div>
-          <div class="legend"><span class="j">Données utiles : ${size(imp.jsonSize)} (${pl(imp.jsonCount, 'fichier', 'fichiers')})</span><span>Photos et vidéos ignorées : ${size(imp.mediaSize)} (${pl(imp.mediaCount, 'fichier', 'fichiers')})</span></div></div>`;
+          <div class="legend"><span class="j">Données utiles : ${size(imp.jsonSize)} (${pl(imp.jsonCount, 'fichier', 'fichiers')})</span><span>Photos et vidéos ignorées : ${size(imp.mediaSize)} (${pl(imp.mediaCount, 'fichier', 'fichiers')})</span></div>
+          <div class="actions"><button class="btn sm" data-act="report" data-acc="${esc(x.a.u)}" data-imp="${esc(imp.id)}">Rapport de lecture${warns ? ` <span class="badge warn">${n(warns)}</span>` : ''}</button></div>
+          ${hasRd ? '' : '<p class="faint">Import fait avant la V3 : réimporte cette archive pour obtenir le rapport de lecture (rien ne sera dupliqué).</p>'}</div>`;
         const groups = new Map();
         let msgFiles = 0, msgCount = 0;
         for (const f of inv) {
@@ -1121,54 +1245,227 @@
           if (!groups.has(fo.key)) groups.set(fo.key, { title: fo.title, files: [] });
           groups.get(fo.key).files.push(f);
         }
-        h += `<div class="card"><h2>Fichiers de cette archive</h2><p class="faint">Ce qu'Instagram a mis dans l'export, traduit. Appuie sur un fichier pour lire sa version la plus récente.</p>`;
+        h += `<div class="card"><h2>Fichiers de cette archive</h2><p class="faint">Ce qu'Instagram a mis dans l'export, traduit. Appuie sur un fichier pour lire sa version la plus récente, ou sa structure s'il est trop gros.</p>`;
         if (msgFiles) h += `<div class="frow"><div class="main"><div class="t">Conversations privées</div><div class="faint">${pl(msgFiles, 'fichier', 'fichiers')} message_N.json</div></div><div class="end">${pl(msgCount, 'message', 'messages')}</div></div>`;
-        for (const [, g] of [...groups.entries()].sort((p, q) => p[1].title.localeCompare(q[1].title))) {
+        for (const [key, g] of [...groups.entries()].sort((p, q) => (p[0] === 'threads') - (q[0] === 'threads') || p[1].title.localeCompare(q[1].title))) {
           g.files.sort((p, q) => p.p.localeCompare(q.p));
-          h += `<details class="fold"><summary><b>${esc(g.title)}</b> <span class="badge">${n(g.files.length)}</span></summary>${g.files.map(f => {
-            const dsc = E.describe(f.p);
-            return `<button class="frow" data-raw="${esc(f.p)}" data-acc="${esc(x.a.u)}"><div class="main"><div class="t">${esc(dsc.title || dsc.base.replace(/_/g, ' '))}</div><div class="faint">${esc(dsc.text || 'Fichier non documenté.')}</div><div class="mono">${esc(f.p)}</div></div><div class="end">${f.count != null ? pl(f.count, 'élément', 'éléments') : ''}${f.tmax ? `<br>${fd(f.tmin)}<br>→ ${fd(f.tmax)}` : ''}</div></button>`;
+          h += `<details class="fold"><summary><b>${esc(g.title)}</b> <span class="badge">${n(g.files.length)}</span>${g.files.some(rdWarn) ? ' <span class="badge warn">à vérifier</span>' : ''}</summary>${key === 'threads' ? '<p class="faint">Threads est une appli séparée : ces fichiers ne comptent jamais dans tes chiffres Instagram.</p>' : ''}${g.files.map(f => {
+            const dsc = E.describe(f.p), rd = rdShort(f);
+            return `<button class="frow" data-raw="${esc(f.p)}" data-acc="${esc(x.a.u)}"><div class="main"><div class="t">${esc(dsc.title || dsc.base.replace(/_/g, ' '))}</div><div class="faint">${esc(dsc.text || 'Fichier non documenté.')}</div>${rd ? `<div class="faint">${rdWarn(f) ? '<span class="badge warn">à vérifier</span> ' : ''}${esc(rd)}</div>` : ''}<div class="mono">${esc(f.p)}</div></div><div class="end">${f.count != null ? pl(f.count, 'élément', 'éléments') : ''}${f.tmax ? `<br>${fd(f.tmin)}<br>→ ${fd(f.tmax)}` : ''}</div></button>`;
           }).join('')}</details>`;
         }
         h += '</div>';
       }
     }
+    h += dirCard();
     const dv = $('#dv');
     if (!dv) return;
     dv.innerHTML = h;
     applyWidths(dv);
   }
+
+  /* ---------- Rapport de lecture ---------- */
+  const KIND_FR = { act: 'activité', rel: 'relations', ev: 'journal', autre: 'gardé tel quel' };
+  async function invOf(id) { if (!S.inv[id]) S.inv[id] = await E.getAll(S.db, 'inv', E.snapRange(id)); return S.inv[id]; }
+  function reportText(x, imp, inv) {
+    const lines = [`Miroir ${APP_VERSION} · rapport de lecture · compte ${x.a.label || 'sans étiquette'} · export du ${imp.date}${imp.mode === 'partial' ? ' (période partielle)' : ''}`,
+      'Aucune valeur : seulement des chemins de fichiers, des nombres et des structures anonymisées.', ''];
+    const msgs = inv.filter(f => f.kind === 'msg');
+    lines.push(`Conversations : ${msgs.length} fichiers, ${msgs.reduce((t, f) => t + (f.count || 0), 0)} messages`);
+    for (const f of inv.filter(g => g.kind !== 'msg').sort((p, q) => p.p.localeCompare(q.p))) {
+      const r = f.rd;
+      let l = `- ${f.p} [${KIND_FR[f.kind] || f.kind}] éléments ${f.count != null ? f.count : '?'}`;
+      if (r) l += ` · lus ${r.n} · gardés ${r.kept}` + (r.anon ? ` · sans pseudo ${r.anon}` : '') + (r.rej ? ` · rejetés ${r.rej}` : '') + (r.dup ? ` · en double ${r.dup}` : '') + (r.nodate ? ` · sans date ${r.nodate}` : '');
+      if (!E.describe(f.p).title) l += ' · non documenté';
+      lines.push(l);
+      if ((f.kind === 'act' || f.kind === 'rel') && f.skel) lines.push('  structure du 1er élément : ' + JSON.stringify(f.skel));
+      if (f.skelAnon) lines.push('  1er élément sans pseudo : ' + JSON.stringify(f.skelAnon));
+      if (f.skelRej) lines.push('  1er élément rejeté : ' + JSON.stringify(f.skelRej));
+    }
+    return lines.join('\n');
+  }
+  async function reportSheet(acc, id) {
+    const x = S.A[acc], imp = x.imports.find(i => i.id === id);
+    if (!imp) return;
+    const inv = await invOf(id);
+    const sh = sheet('Rapport de lecture');
+    const act = inv.filter(f => f.kind === 'act' && f.rd), rel = inv.filter(f => f.kind === 'rel' && f.rd);
+    const sum = k => act.reduce((t, f) => t + (f.rd[k] || 0), 0);
+    const rows = list => list.map(f => {
+      const d = E.describe(f.p);
+      return `<button class="frow" data-skel="${esc(f.p)}" data-imp="${esc(id)}" data-acc="${esc(acc)}"><div class="main"><div class="t">${esc(d.title || d.base)}${rdWarn(f) ? ' <span class="badge warn">à vérifier</span>' : ''}</div><div class="faint">${esc(rdShort(f) || (f.count != null ? pl(f.count, 'élément', 'éléments') : ''))}</div><div class="mono">${esc(f.p)}</div></div><div class="end">structure ›</div></button>`;
+    }).join('');
+    const undoc = inv.filter(f => f.kind !== 'msg' && !E.describe(f.p).title);
+    sh.body.innerHTML = `<p class="faint">Export du ${fday(imp.date)} · ${esc(accLabel(acc))}. Pour chaque fichier : combien d'éléments ont été lus, gardés, gardés sans pseudo (auteur inconnu, compté quand même), rejetés ou vus en double.</p>
+      ${inv.some(f => f.rd) ? `<div class="kv"><div><b>${n(sum('kept'))}</b><span>éléments d'activité gardés</span></div><div><b>${n(sum('anon'))}</b><span>dont sans pseudo</span></div><div><b>${n(sum('rej') + rel.reduce((t, f) => t + f.rd.rej, 0))}</b><span>rejetés</span></div></div>` : '<p class="warnbox">Import fait avant la V3 : réimporte cette archive pour obtenir les compteurs et les structures (rien ne sera dupliqué).</p>'}
+      <div class="actions"><button class="btn sm pri" data-act="copy-report" data-acc="${esc(acc)}" data-imp="${esc(id)}">Copier le rapport (aucune donnée perso)</button></div>
+      <p class="faint">Le texte copié ne contient que des chemins de fichiers, des nombres et des structures où chaque valeur est remplacée par son type. Relis-le avant de le partager.</p>
+      ${act.length ? `<h3 class="sec">Activité</h3><div class="plist">${rows(act)}</div>` : ''}
+      ${rel.length ? `<h3 class="sec">Relations</h3><div class="plist">${rows(rel)}</div>` : ''}
+      ${undoc.length ? `<h3 class="sec">Non documentés · ${n(undoc.length)}</h3><div class="plist">${rows(undoc)}</div>` : ''}`;
+  }
+  async function skelSheet(acc, id, p) {
+    const f = (await invOf(id)).find(g => g.p === p);
+    const d = E.describe(p);
+    const sh = sheet('Structure : ' + (d.title || d.base));
+    const block = (t, s) => (s ? `<h3 class="sec">${esc(t)}</h3><pre class="pre">${esc(JSON.stringify(s, null, 1))}</pre>` : '');
+    const txt = [p, f && f.skel && '1er élément : ' + JSON.stringify(f.skel), f && f.skelAnon && '1er sans pseudo : ' + JSON.stringify(f.skelAnon), f && f.skelRej && '1er rejeté : ' + JSON.stringify(f.skelRej)].filter(Boolean).join('\n');
+    sh.copyText = txt;
+    sh.body.innerHTML = `<p class="mono">${esc(p)}</p><p class="faint">Noms de champs et libellés de Meta ; chaque valeur est remplacée par son type (texte, date, lien /reel/…).${f && f.rd ? ' ' + esc(rdShort(f)) + '.' : ''}</p>
+      <div class="actions"><button class="btn sm" data-act="copy-skel">Copier la structure</button></div>
+      ${f ? block('Premier élément', f.skel) + block('Premier élément sans pseudo', f.skelAnon) + block('Premier élément rejeté', f.skelRej) : '<p class="faint">Pas de structure enregistrée : réimporte l\'archive avec la V3.</p>'}`;
+  }
+
+  /* ---------- Conversations : liste et liaison en série ---------- */
+  const EV_TXT = { dossier: 'dossier = pseudo', nom: "même nom dans l'annuaire", nom_proche: "nom proche dans l'annuaire", homonyme: 'homonyme', nom_pseudo: 'nom affiché = pseudo', story: 'ses stories dans la conversation', story1: 'une story dans la conversation', autre_compte: 'relié sur ton autre compte', relation: 'dans tes relations', pris: 'déjà relié à une autre conversation' };
+  const evChips = ev => (ev || []).map(e => `<span class="badge${e === 'pris' || e === 'homonyme' ? ' warn' : e === 'relation' ? '' : ' acc'}">${esc(EV_TXT[e] || e)}</span>`).join('');
   function threadsSheet(acc) {
     const x = S.A[acc];
     const sh = sheet('Conversations · ' + accLabel(acc));
     let filt = 'todo';
-    const F = [['todo', 'À relier'], ['probable', 'Liens probables'], ['done', 'Reliées'], ['groups', 'Groupes'], ['all', 'Toutes']];
-    const draw = () => {
-      const keep = c => filt === 'all' || (filt === 'groups' ? c.group : !c.group && (filt === 'todo' ? !c._u : filt === 'probable' ? c._conf === 'nom' : !!c._u));
-      const rows = x.convs.filter(keep).sort((a, b) => (b.n || 0) - (a.n || 0));
-      sh.body.innerHTML = `<p class="faint">Les conversations sont enregistrées par nom affiché, pas par pseudo. L'appli relie ce qu'elle peut (nom du dossier, nom affiché). Tes liens manuels sont rattachés à la conversation elle-même : ils suivent même si son dossier change d'un export à l'autre.</p>
-        <div class="chips small">${F.map(([k, l]) => `<button class="chip${filt === k ? ' on' : ''}" data-f="${k}">${l}</button>`).join('')}</div>
-        <div class="plist" data-pick>${rows.map(c => {
-          const [cl, cc] = CONF[c._conf] || [c.group ? 'Groupe' : 'Non reliée', c.group ? '' : 'drop'];
-          return `<button class="prow" data-c="${esc(c.c)}">${avatar(c.other || c.c)}<div class="main"><div class="t">${esc(c.title || c.other)}</div><div class="s">${pl(c.n || 0, 'message', 'messages')}${c._u ? ' · @' + esc(c._u) : ''} · ${esc(c.box === 'message_requests' ? 'demandes de message' : 'boîte de réception')}</div></div><span class="badge ${cc}">${esc(cl)}</span></button>`;
-        }).join('') || '<p class="empty">Rien à afficher.</p>'}</div>`;
+    const F = [['todo', 'À relier'], ['probable', 'Probables'], ['ambigu', 'Plusieurs pistes'], ['done', 'Reliées'], ['supprime', 'Comptes supprimés'], ['small', 'Petits échanges'], ['groups', 'Groupes'], ['all', 'Toutes']];
+    const keep = c => {
+      if (filt === 'all') return true;
+      if (filt === 'groups') return c.group;
+      if (c.group) return false;
+      if (filt === 'supprime') return c._conf === 'supprime';
+      if (filt === 'done') return !!c._u || c._conf === 'aucun';
+      if (c._u || ['supprime', 'aucun', 'moi'].includes(c._conf)) return false;
+      if (filt === 'small') return !!c.small;
+      if (filt === 'probable' || filt === 'ambigu') return c._conf === filt;
+      return !c.small;
     };
+    const draw = () => {
+      const rows = x.convs.filter(keep).sort((a, b) => (b.n || 0) - (a.n || 0));
+      sh.body.innerHTML = `<p class="faint">Tes liens manuels sont rattachés à la conversation elle-même : ils suivent même si son dossier change d'un export à l'autre.</p>
+        <div class="actions"><button class="btn sm pri" data-act="triage" data-acc="${esc(acc)}">Relier en série</button></div>
+        <div class="chips small">${F.map(([k, l]) => `<button class="chip${filt === k ? ' on' : ''}" data-f="${k}">${l}</button>`).join('')}</div>
+        <div class="plist" data-pick>${rows.map(c => { const [cl, cc] = CONF[c._conf] || ['Non reliée', 'drop']; return `<button class="prow" data-c="${esc(c.c)}">${avatar(c.other || c.c)}<div class="main"><div class="t">${esc(c.title || c.other)}</div><div class="s">${pl(c.n || 0, 'message', 'messages')}${c._u ? ' · @' + esc(c._u) : c._sug ? ' · @' + esc(c._sug) + ' ?' : ''} · ${esc(c.box === 'message_requests' ? 'demandes de message' : 'boîte de réception')}</div></div><span class="badge ${cc}">${esc(cl)}</span></button>`; }).join('') || '<p class="empty">Rien à afficher.</p>'}</div>`;
+    };
+    sh.refresh = draw;
     sh.body.addEventListener('click', e => {
       const f = e.target.closest('[data-f]');
       if (f) { filt = f.dataset.f; draw(); return; }
       const r = e.target.closest('[data-c]');
       if (!r) return;
       const c = x.convs.find(z => z.c === r.dataset.c);
+      if (!c) return;
       if (c.group) { openConv(acc, c.c); return; }
       pickUser(acc, c, () => { draw(); refreshBehind(); });
     });
     draw();
   }
+  // Une conversation à la fois, la plus fournie d'abord. Balayer à droite : valider la 1re suggestion ; à gauche : personne.
+  function triageSheet(onlyAcc) {
+    const sh = sheet('Relier en série');
+    const accs = onlyAcc ? [onlyAcc] : scope().map(x => x.a.u);
+    const skipped = new Set(), hist = [];
+    let withSmall = false, cur = null;
+    const queue = () => {
+      const q = [];
+      for (const acc of accs) for (const c of S.A[acc].convs) {
+        if (c.group || c._u || ['supprime', 'aucun', 'moi'].includes(c._conf) || skipped.has(acc + '|' + c.c)) continue;
+        if (c.small && !withSmall) continue;
+        q.push({ acc, c });
+      }
+      return q.sort((a, b) => (b.c.n || 0) - (a.c.n || 0));
+    };
+    const smallLeft = () => accs.reduce((t, acc) => t + S.A[acc].convs.filter(c => !c.group && c.small && !c._u && !['supprime', 'aucun', 'moi'].includes(c._conf)).length, 0);
+    const draw = () => {
+      const q = queue();
+      cur = q[0] || null;
+      const head = `<div class="tri-top"><span class="faint">${cur ? 'Reste ' + pl(q.length, 'conversation', 'conversations') : 'Terminé'}${multi() && cur ? ' · ' + esc(accLabel(cur.acc)) : ''}</span>${hist.length ? '<button class="btn sm" data-tri="undo">Annuler</button>' : ''}</div>`;
+      const small = smallLeft();
+      const foot = `<label class="tri-opt"><input type="checkbox" data-tri="small"${withSmall ? ' checked' : ''}> Inclure les petits échanges${small ? ' (' + n(small) + ')' : ''}</label>`;
+      if (!cur) {
+        sh.body.innerHTML = head + `<p class="empty">Plus rien à relier ici.${skipped.size ? ` ${pl(skipped.size, 'conversation mise', 'conversations mises')} de côté pour plus tard.` : ''}</p>` + foot;
+        return;
+      }
+      const { c } = cur, sug = c.sugg || [];
+      const top = sug.find(s => !s.ev.includes('pris')) || null;
+      const [cl, cc] = CONF[c._conf] || ['Sans piste', 'drop'];
+      sh.body.innerHTML = head + `<div class="tri-card" id="tri-card"><div class="bgk">Valider</div><div class="bgd">Personne</div><div class="in">
+        <div class="pers-head">${avatar(c.other || c.c, true)}<div><div class="n">${esc(c.title || c.other)}</div><div class="faint">${pl(c.n || 0, 'message', 'messages')} · du ${fd(c.first)} au ${fd(c.last)}</div></div></div>
+        <div class="status"><span class="badge ${cc}">${esc(cl)}</span><span class="badge">${esc(c.box === 'message_requests' ? 'demandes de message' : 'boîte de réception')}</span><span class="badge">dossier ${esc(c.slug || c.c)}</span></div>
+        ${sug.length ? `<div class="plist">${sug.map((s, i) => `<button class="prow${s === top ? ' on' : ''}" data-tri="pick" data-u="${esc(s.u)}">${avatar(s.u)}<div class="main"><div class="t">@${esc(s.u)}${S.dir.get(s.u) ? ` <span class="faint">${esc(S.dir.get(s.u))}</span>` : ''}</div><div class="status">${evChips(s.ev)}</div></div>${i === 0 && s === top ? '<span class="end">1re</span>' : ''}</button>`).join('')}</div>` : '<p class="faint">Aucune piste : cherche le pseudo toi-même, ou indique « personne ».</p>'}
+        <div class="actions">${top ? `<button class="btn sm pri" data-tri="ok">Valider @${esc(top.u)}</button>` : ''}<button class="btn sm" data-tri="search">Chercher un pseudo</button><button class="btn sm" data-tri="none">Personne</button><button class="btn sm" data-tri="later">Plus tard</button></div>
+        <details class="fold" data-tri="peek"><summary class="faint">Voir les derniers messages</summary><div class="tri-msgs"></div></details>
+      </div></div><p class="hint">Balaye vers la droite pour valider la 1re suggestion, vers la gauche pour « personne ».</p>` + foot;
+    };
+    sh.refresh = draw;
+    const act = async (kind, u) => {
+      if (!cur) return;
+      const { acc, c } = cur, k = acc + '|' + c.c;
+      const prev = S.links.get(k);
+      hist.push({ k, prev: prev ? Object.assign({}, prev) : null, skip: kind === 'later' });
+      if (kind === 'later') { skipped.add(k); draw(); return; }
+      if (kind === 'pick') await saveLink(acc, c.c, u);
+      else if (kind === 'none') await saveLink(acc, c.c, '');
+      draw();
+    };
+    sh.onClose = () => refreshBehind();
+    sh.body.addEventListener('click', async e => {
+      const b = e.target.closest('[data-tri]');
+      if (!b || b.tagName === 'DETAILS' || b.tagName === 'INPUT') return;
+      const t = b.dataset.tri;
+      if (t === 'undo') {
+        const h = hist.pop();
+        if (!h) return;
+        if (h.skip) skipped.delete(h.k);
+        else { if (h.prev) await E.putOne(S.db, 'links', h.prev); else await E.delKeys(S.db, 'links', [h.k]); await relink(); }
+        draw(); return;
+      }
+      if (t === 'pick' || t === 'ok') { const u = t === 'ok' ? ((cur.c.sugg || []).find(s => !s.ev.includes('pris')) || {}).u : b.dataset.u; if (u) await act('pick', u); return; }
+      if (t === 'none') return act('none');
+      if (t === 'later') return act('later');
+      if (t === 'search') { const { acc, c } = cur; pickUser(acc, c, draw); }
+    });
+    sh.body.addEventListener('change', e => { if (e.target.matches('[data-tri="small"]')) { withSmall = e.target.checked; draw(); } });
+    sh.body.addEventListener('toggle', async e => {
+      const d = e.target;
+      if (!d.matches || !d.matches('details[data-tri="peek"]') || !d.open || !cur) return;
+      const { acc, c } = cur, x = S.A[acc];
+      const last = (await cursorList('msg', E.prefix(acc, c.c), 'prev', 4)).reverse();
+      $('.tri-msgs', d).innerHTML = last.map(m => msgBubble(m, x.self, false, null, c.other)).join('') || '<p class="faint">Aucun message.</p>';
+    }, true);
+    // Balayage de la carte
+    let g = null;
+    sh.body.addEventListener('pointerdown', e => { const card = e.target.closest('#tri-card'); if (!card || e.target.closest('button, summary, a, input')) return; g = { card, x: e.clientX, y: e.clientY, id: e.pointerId, dx: 0, lock: null, inner: card.querySelector('.in') }; });
+    sh.body.addEventListener('pointermove', e => {
+      if (!g || e.pointerId !== g.id) return;
+      const dx = e.clientX - g.x, dy = e.clientY - g.y;
+      if (!g.lock) { if (Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy) * 1.4) { g.lock = 'h'; try { g.card.setPointerCapture(e.pointerId); } catch (_) { /* ignoré */ } } else if (Math.abs(dy) > 12) { g = null; return; } else return; }
+      g.dx = dx;
+      g.inner.style.transform = `translateX(${dx}px)`;
+      g.card.querySelector('.bgk').style.opacity = dx > 0 ? Math.min(1, dx / 100) : 0;
+      g.card.querySelector('.bgd').style.opacity = dx < 0 ? Math.min(1, -dx / 100) : 0;
+    });
+    const end = async e => {
+      if (!g || e.pointerId !== g.id) return;
+      const s = g; g = null;
+      if (s.lock !== 'h') return;
+      s.inner.classList.add('anim'); s.inner.style.transform = '';
+      s.card.querySelector('.bgk').style.opacity = 0; s.card.querySelector('.bgd').style.opacity = 0;
+      if (s.dx > 100) { vibrate(8); const top = (cur.c.sugg || []).find(x => !x.ev.includes('pris')); if (top) await act('pick', top.u); else { const { acc, c } = cur; pickUser(acc, c, draw); } }
+      else if (s.dx < -100) { vibrate(8); await act('none'); }
+    };
+    sh.body.addEventListener('pointerup', end);
+    sh.body.addEventListener('pointercancel', end);
+    draw();
+  }
+
   async function rawSheet(acc, p) {
     const rec = await E.getOne(S.db, 'rawx', [acc, p]);
     const dsc = E.describe(p);
     const sh = sheet(dsc.title || dsc.base);
-    if (!rec) { sh.body.innerHTML = `<p class="faint">Aperçu indisponible : fichier trop volumineux pour être gardé en entier.</p><p class="mono">${esc(p)}</p>`; return; }
+    if (!rec) {
+      // Trop gros pour être gardé en entier : on montre la structure enregistrée au dernier import
+      let f = null, impId = null;
+      for (const i of S.A[acc].imports) { const inv = await invOf(i.id); f = inv.find(g => g.p === p && g.skel); if (f) { impId = i.id; break; } }
+      sh.body.innerHTML = `<p class="faint">Fichier trop volumineux pour être gardé en entier (plus de 700 Ko).${f ? ' Voici la structure de son premier élément : noms de champs et libellés, chaque valeur remplacée par son type.' : ' Réimporte l\'archive avec la V3 pour voir sa structure.'}</p><p class="mono">${esc(p)}</p>
+        ${f ? `<div class="actions"><button class="btn sm" data-skel="${esc(p)}" data-imp="${esc(impId)}" data-acc="${esc(acc)}">Structure détaillée et copie</button></div><pre class="pre">${esc(JSON.stringify(f.skel, null, 1))}</pre>` : ''}`;
+      return;
+    }
     let budget = 2500;
     const val = (v, k) => {
       if (typeof v === 'string') return `<span class="s">${esc(v) || '<i class="faint">(vide)</i>'}</span>`;
@@ -1188,7 +1485,10 @@
       }
       return `<div class="kvl"><span class="k">${key(k)} :</span> ${val(v, k)}</div>`;
     };
-    sh.body.innerHTML = `<p class="faint">${esc(dsc.text || '')} Version de l'export du ${fday(rec.date)}.</p><p class="mono">${esc(p)}</p><div class="tree">${node(rec.j, '', 0)}</div>${budget <= 0 ? '<p class="faint">Aperçu limité pour rester fluide.</p>' : ''}`;
+    sh.copyText = p + '\n' + JSON.stringify(E.skeleton(rec.j));
+    sh.body.innerHTML = `<p class="faint">${esc(dsc.text || '')} Version de l'export du ${fday(rec.date)}.</p><p class="mono">${esc(p)}</p>
+      <details class="fold"><summary class="faint">Structure anonymisée (pour me la montrer)</summary><div class="actions"><button class="btn sm" data-act="copy-skel">Copier la structure</button></div><pre class="pre">${esc(JSON.stringify(E.skeleton(rec.j), null, 1))}</pre></details>
+      <div class="tree">${node(rec.j, '', 0)}</div>${budget <= 0 ? '<p class="faint">Aperçu limité pour rester fluide.</p>' : ''}`;
   }
 
   /* ================= Imports ================= */
@@ -1244,9 +1544,12 @@
       if (ad.act + ad.msg + ad.ev + kn.act + kn.msg + kn.ev) lines.push(`Ajoutés : ${n(ad.act)} interactions, ${n(ad.msg)} messages, ${n(ad.ev)} entrées d'historique · déjà connus : ${n(kn.act + kn.msg + kn.ev)}`);
       if (x.older) lines.push('Export plus ancien que le dernier importé : rien de remplacé, seuls les éléments manquants ont été ajoutés');
       if (x.renamed) lines.push(`${pl(x.renamed, 'conversation retrouvée', 'conversations retrouvées')} malgré un changement de dossier`);
+      const an = Object.values(x.anon || {}).reduce((t2, v) => t2 + v, 0);
+      if (an) lines.push(`${pl(an, 'élément gardé', 'éléments gardés')} sans pseudo (auteur inconnu) : détail dans le rapport de lecture (onglet Données)`);
       if (x.errors) lines.push(pl(x.errors, 'fichier illisible', 'fichiers illisibles'));
       h += `<div class="res"><b>@${esc(x.acc)}</b> · export du ${fday(x.date)} · ${pl(x.parts, 'partie', 'parties')} · ${MODE_TXT[x.mode]}<br><span class="faint">${lines.map(esc).join('<br>')}</span></div>`;
     }
+    if (r.links && r.results && r.results.length) { const L = r.links; h += `<div class="res">Conversations : ${n(L.sur + L.moi)} reliées automatiquement, ${n(L.probable)} liens probables, ${n(L.ambigu)} à plusieurs pistes, ${n(L.supprime)} comptes supprimés.</div>`; }
     for (const e of r.errors || []) h += `<div class="res err"><b>${esc(e.name)}</b> : ${esc(e.err)}</div>`;
     return h;
   }
@@ -1417,7 +1720,7 @@
     const t = e.target;
     const nav = t.closest('#nav button');
     if (nav) return go(nav.dataset.v);
-    const accBtn = t.closest('[data-acc]:not([data-act]):not([data-label]):not([data-raw]):not([data-evf])');
+    const accBtn = t.closest('[data-acc]:not([data-act]):not([data-label]):not([data-raw]):not([data-evf]):not([data-skel])');
     if (accBtn && (accBtn.closest('#switch') || accBtn.classList.contains('tile'))) { S.sel = accBtn.dataset.acc; S.scoreCache = null; return render(); }
     const gt = t.closest('[data-goto]');
     if (gt) return go(gt.dataset.goto);
@@ -1451,6 +1754,8 @@
     if (hit) return openConv(hit.dataset.oc, hit.dataset.c, hit.dataset.ts ? [+hit.dataset.ts, +hit.dataset.o] : null);
     const pu = t.closest('[data-u]:not([data-act])');
     if (pu && !pu.closest('[data-pick]')) return openPerson(pu.dataset.u);
+    const sk = t.closest('[data-skel]');
+    if (sk) return skelSheet(sk.dataset.acc, sk.dataset.imp, sk.dataset.skel);
     const raw = t.closest('[data-raw]');
     if (raw) return rawSheet(raw.dataset.acc, raw.dataset.raw);
     const evf = t.closest('[data-evf]');
@@ -1459,6 +1764,7 @@
     if (lab) {
       const a = S.A[lab.dataset.acc].a;
       a.label = a.label === lab.dataset.label ? null : lab.dataset.label;
+      a.labelManual = !!a.label; // choisi à la main : un réimport ne le change plus
       await E.putOne(S.db, 'accounts', a);
       return render();
     }
@@ -1479,6 +1785,18 @@
     if (a === 'sort') { const k = Object.keys(SORTS); S.rel.sort = k[(k.indexOf(S.rel.sort) + 1) % k.length]; $('#rsort').textContent = SORTS[S.rel.sort]; return refreshList(); }
     if (a === 'copy') { if (S.vl) copyText(S.vl.items.map(i => '@' + i.u).join('\n'), `Liste de ${pl(S.vl.items.length, 'pseudo', 'pseudos')}`); return; }
     if (a === 'threads') return threadsSheet(act.dataset.acc);
+    if (a === 'triage') return triageSheet(act.dataset.acc);
+    if (a === 'report') return reportSheet(act.dataset.acc, act.dataset.imp);
+    if (a === 'copy-report') { const x = S.A[act.dataset.acc], imp = x.imports.find(i => i.id === act.dataset.imp); return copyText(reportText(x, imp, await invOf(imp.id)), 'Rapport'); }
+    if (a === 'copy-skel') { const sh = sheets[sheets.length - 1]; if (sh && sh.copyText) copyText(sh.copyText, 'Structure'); return; }
+    if (a === 'dir-pick') return $('#dir-file').click();
+    if (a === 'dir-backup') { S.dirInBackup = !S.dirInBackup; await E.kvSet(S.db, 'dirInBackup', S.dirInBackup); toast(S.dirInBackup ? 'Annuaire inclus dans les sauvegardes' : 'Annuaire exclu des sauvegardes'); return viewData(); }
+    if (a === 'dir-del') {
+      const ok = await dialog({ title: "Supprimer l'annuaire ?", text: "Il est effacé de ce téléphone. Tes liens déjà confirmés restent ; les suggestions qui reposaient sur lui disparaissent.", buttons: [{ label: 'Supprimer', value: true, cls: 'danger' }, { label: 'Annuler', value: false }] });
+      if (!ok) return;
+      const t2 = S.db.transaction('dir', 'readwrite'); t2.objectStore('dir').clear(); await E.txDone(t2);
+      await loadDir(); await relink(); toast('Annuaire supprimé'); return viewData();
+    }
     if (a === 'goto-backup') { go('imports'); setTimeout(() => { const b = $('#backup-card'); if (b) b.scrollIntoView({ block: 'start' }); }, 50); return; }
     if (a === 'backup') return doBackup();
     if (a === 'restore') return $('#restore-file').click();
@@ -1500,7 +1818,7 @@
       S.db.close();
       await new Promise(r => { const q = indexedDB.deleteDatabase('miroir'); q.onsuccess = q.onerror = q.onblocked = () => r(); });
       S.db = await E.openDB();
-      await E.kvSet(S.db, 'schema', 2);
+      await E.kvSet(S.db, 'schema', E.SCHEMA);
       S.inv = {}; S.lastImport = null;
       await loadAll();
       toast('Tout est effacé');
@@ -1517,7 +1835,7 @@
     if (a === 'moretl' && sh) { $('#tl', sh.el).innerHTML = sh.evs.map(tlItem).join(''); act.remove(); return; }
     if (a === 'openconv') return openConv(act.dataset.acc, act.dataset.c);
     if (a === 'linkthread') return pickThread(act.dataset.acc, act.dataset.u, refreshBehind);
-    if (a === 'unlink') { await saveLink(act.dataset.acc, act.dataset.c, ''); toast('Lien retiré'); return refreshBehind(); }
+    if (a === 'unlink') { if (act.dataset.u) await excludeLink(act.dataset.acc, act.dataset.c, act.dataset.u); else await saveLink(act.dataset.acc, act.dataset.c, ''); toast('Noté : ce n\'est pas cette personne'); return refreshBehind(); }
     if (a === 'confirm') { await saveLink(act.dataset.acc, act.dataset.c, act.dataset.u); toast('Lien confirmé'); return refreshBehind(); }
   });
   main.addEventListener('input', e => {
@@ -1528,6 +1846,31 @@
   $('#btn-search').addEventListener('click', () => { if (!S.accounts.length) return toast("Importe d'abord une archive."); openSearch(); });
   $('#file').addEventListener('change', e => { const f = [...e.target.files]; e.target.value = ''; startImport(f); });
   $('#restore-file').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f) doRestore(f); });
+  $('#dir-file').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f) importDir(f); });
+  // Annuaire local : fichier JSON { "pseudo": "Nom affiché" }, lu ici, rangé dans la base du téléphone, jamais envoyé
+  async function importDir(file) {
+    let obj;
+    try { obj = JSON.parse(await file.text()); } catch (_) { return toast("Ce fichier n'est pas un JSON lisible."); }
+    if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return toast('Format attendu : { "pseudo": "Nom affiché", … }');
+    const recs = [], bad = [];
+    for (const [k, v] of Object.entries(obj)) {
+      const u = String(k).trim().replace(/^@/, '').toLowerCase();
+      if (E.looksUser(u) && typeof v === 'string' && v.trim()) recs.push({ k: u, n: v.trim() }); else bad.push(k);
+    }
+    if (!recs.length) return toast('Aucune entrée valable dans ce fichier.');
+    const ok = await dialog({ title: "Importer l'annuaire ?", text: `${pl(recs.length, 'pseudo', 'pseudos')} lus${bad.length ? `, ${pl(bad.length, 'ligne ignorée', 'lignes ignorées')} (pseudo invalide ou nom vide)` : ''}. ${S.dirInfo.size ? "L'annuaire actuel sera remplacé. " : ''}Il reste dans la base de ce téléphone.`, buttons: [{ label: 'Importer', value: true, cls: 'pri' }, { label: 'Annuler', value: false }] });
+    if (!ok) return;
+    const t = S.db.transaction('dir', 'readwrite');
+    t.objectStore('dir').clear();
+    for (const r of recs) t.objectStore('dir').put(r);
+    await E.txDone(t);
+    await loadDir();
+    await relink();
+    let sur = 0, prob = 0, amb = 0;
+    for (const a of S.accounts) for (const c of S.A[a.u].convs) { if (c.group) continue; if (c._conf === 'sur') sur++; else if (c._conf === 'probable') prob++; else if (c._conf === 'ambigu') amb++; }
+    toast(`Annuaire importé : ${n(sur)} liens sûrs, ${n(prob)} probables, ${n(amb)} à plusieurs pistes`);
+    refreshBehind();
+  }
   $('#btn-update').addEventListener('click', () => { if (S.waiting) { S.updating = true; S.waiting.postMessage('skip'); } });
   window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); S.installEvt = e; if (S.view === 'imports') render(); });
 
@@ -1551,15 +1894,15 @@
       main.innerHTML = `<div class="empty"><p>Stockage local indisponible : ${esc(e.message || e)}</p><p class="faint">La navigation privée bloque souvent ce stockage. Ouvre l'appli dans un onglet normal.</p></div>`;
       return;
     }
-    // Passage de la V1 à la V2 : conversion automatique des données existantes
-    if ((await E.kvGet(S.db, 'schema')) !== 2) {
+    // Mise à jour automatique d'une base V1 ou V2 : rien n'est effacé, statistiques et liens sont recalculés
+    if ((await E.kvGet(S.db, 'schema')) !== E.SCHEMA) {
       const legacy = E.LEGACY.every(nm => S.db.objectStoreNames.contains(nm));
-      const hasOld = legacy && (await E.countOf(S.db, 'snaps')) > 0;
-      if (hasOld) {
-        main.innerHTML = '<div class="view"><div class="card"><h2>Mise à jour de tes données pour la V2</h2><p class="faint">Conversion au nouveau format fusionné. Tes instantanés, ton activité, tes étiquettes et tes liens manuels sont conservés.</p><div id="mig"></div></div></div>';
+      const hasData = (await E.countOf(S.db, 'accounts')) > 0 || (legacy && (await E.countOf(S.db, 'snaps')) > 0);
+      if (hasData) {
+        main.innerHTML = '<div class="view"><div class="card"><h2>Mise à jour de tes données pour la V3</h2><p class="faint">Statistiques et liens des conversations recalculés. Tes instantanés, ton activité, tes étiquettes et tes liens manuels sont conservés.</p><div id="mig"></div></div></div>';
         const r = await runTask('migrate', {}, { phase: 'migrate', show: false });
-        toast(r && r.res && r.res.migrated ? `Données converties : ${n(r.res.msgs)} messages, ${n(r.res.acts)} interactions` : r && r.error ? 'Conversion impossible : ' + r.error : 'Prêt');
-      } else await E.kvSet(S.db, 'schema', 2);
+        toast(r && r.error ? 'Mise à jour impossible : ' + r.error : r && r.res && r.res.migrated ? `Données converties : ${n(r.res.msgs)} messages, ${n(r.res.acts)} interactions` : 'Données mises à jour pour la V3');
+      } else await E.kvSet(S.db, 'schema', E.SCHEMA);
     }
     await loadAll();
     render();
