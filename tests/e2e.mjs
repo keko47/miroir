@@ -156,7 +156,7 @@ const mtoast = await page.textContent('#toast');
 const d3m = await dump(page);
 check('migration 3.0 → 3.0.1 : faux éléments retirés, rien d\'autre ne bouge', () => {
   assert.match(mtoast, /6 faux éléments retirés/);
-  assert.equal(d3m.kv.schema, 4);
+  assert.equal(d3m.kv.schema, 5);
   assert.equal(byAcc(d3m.act, 'test_prive').length, EXPECT.actB);
   assert.equal(byAcc(d3m.act, 'test_public').length, EXPECT.actA_v30);
   assert.equal(d3m.kv.dirInBackup, false);
@@ -330,7 +330,7 @@ await page.click('[data-guide-skip]');
 const guideClosed = !(await page.$('#guide'));
 check('guide : jamais imposé sur une base remplie, à revoir depuis Réglages › Guide de démarrage', () => { assert.ok(!guideAgain); assert.ok(guideClosed); });
 check('installation neuve : mêmes éléments que la chaîne V2 → 3.0 → 3.0.1', () => {
-  assert.equal(f1.kv.schema, 4);
+  assert.equal(f1.kv.schema, 5);
   assert.deepEqual(new Set(f1.act.map(r => r.a + '|' + r.id + '|' + r.u)), new Set(d3.act.map(r => r.a + '|' + r.id + '|' + r.u)));
 });
 await ctx.close();
@@ -378,7 +378,7 @@ const toast8 = await page.textContent('#toast');
 const a8 = await dump(page);
 check('3.0.1 → 3.1 : aucune migration, aucun réimport demandé, données intactes', () => {
   assert.ok(!/mises à jour|Mise à jour impossible|incomplète/.test(toast8), toast8);
-  assert.equal(a8.kv.schema, 4);
+  assert.equal(a8.kv.schema, 5);
   assert.equal(a8.act.length, b8.act.length); assert.equal(a8.rels.length, b8.rels.length);
   assert.equal(a8.msg, b8.msg); assert.equal(a8.imports.length, b8.imports.length); assert.equal(a8.ev.length, b8.ev.length);
 });
@@ -571,7 +571,7 @@ const toast9 = await page.textContent('#toast');
 const a9 = await dump(page);
 check('3.1 → 3.2 : aucune migration, aucun réimport, étiquettes conservées', () => {
   assert.ok(!/mises à jour|Mise à jour impossible|incomplète/.test(toast9), toast9);
-  assert.equal(a9.kv.schema, 4);
+  assert.equal(a9.kv.schema, 5);
   assert.equal(a9.act.length, b9.act.length); assert.equal(a9.rels.length, b9.rels.length); assert.equal(a9.msg, b9.msg); assert.equal(a9.ev.length, b9.ev.length);
   assert.deepEqual(a9.tags, b9.tags);
 });
@@ -610,7 +610,7 @@ await page.click('[data-act="diag"]');
 await page.waitForTimeout(300);
 const diag9 = await page.evaluate(() => navigator.clipboard.readText());
 check('diagnostic copié : versions et nombres, aucun pseudo ni nom', () => {
-  assert.match(diag9, /Miroir \d+\.\d+\.\d+ · moteur \d+\.\d+\.\d+ · schéma 4/);
+  assert.match(diag9, /Miroir \d+\.\d+\.\d+ · moteur \d+\.\d+\.\d+ · schéma 5/);
   assert.match(diag9, /act \d+/);
   const m = diag9.match(/test_public|test_prive|alice_a|Robin|Emma/);
   assert.ok(!m, 'fuite : ' + (m && m[0]));
@@ -1152,6 +1152,8 @@ await ctx.close();
   await pu.waitForSelector('[data-act="pick"]');
   await pu.waitForSelector('#guide');
   await pu.click('[data-guide-skip]');
+  // « Passer » est enregistré dans la base avant de recharger (sinon le guide reviendrait, à juste titre)
+  await pu.waitForFunction(() => new Promise(res => { const q = indexedDB.open('miroir'); q.onsuccess = () => { const db = q.result; const g = db.transaction('kv').objectStore('kv').get('guideSeen'); g.onsuccess = () => { db.close(); res(!!g.result); }; g.onerror = () => { db.close(); res(false); }; }; q.onerror = () => res(false); }));
   await pu.evaluate(() => navigator.serviceWorker.ready);
   await pu.reload();
   await pu.waitForFunction(() => !!navigator.serviceWorker.controller);

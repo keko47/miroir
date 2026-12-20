@@ -1,6 +1,6 @@
 /* Miroir — script hors ligne.
- * Il ne télécharge que les fichiers de l'appli elle-même, jamais tes données. */
-const VERSION = 'miroir-4.1.0';
+ * Il ne télécharge que les fichiers de l'appli elle-même (cœur et modules de plateforme), jamais tes données. */
+const VERSION = 'miroir-5.0.0';
 const SHELL = ['./', './index.html', './style.css', './engine.js', './app.js', './manifest.webmanifest', './icon-192.png', './icon-512.png', './icon-maskable-512.png'];
 
 self.addEventListener('install', e => {

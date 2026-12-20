@@ -10,13 +10,19 @@
  * Ajouts V3 : lecteur unique des formats Meta (lvPairs), aucun élément jeté sans le dire (auteur inconnu),
  * rapport de lecture par fichier, fichiers identifiés par leur chemin (Threads), liaison des conversations
  * par indices avec annuaire local (magasin dir).
+ * 5.0 : socle multi-plateformes. Ce fichier garde le cœur commun (base, lecteur ZIP sélectif, lecture en flux,
+ * tableaux CSV, recherche, sauvegarde) et l'adaptateur Instagram. Les autres plateformes sont des modules
+ * branchés (yt-engine.js pour YouTube et YouTube Music ; Snapchat en 5.1) : chacun déclare ses magasins,
+ * sait reconnaître son archive et l'importer. engineMain(modules) reçoit leurs fabriques ; le fil
+ * d'arrière-plan est recréé avec les mêmes, pour que la page et le fil lisent la même base.
  */
-function engineMain() {
+function engineMain(platformModules) {
   'use strict';
   const IS_WORKER = typeof WorkerGlobalScope !== 'undefined' && self instanceof WorkerGlobalScope;
 
   /* ---------- Base de données locale (IndexedDB) ---------- */
-  const DB_NAME = 'miroir', DB_VERSION = 3, SCHEMA = 4, VERSION = '4.1.0';
+  // Base v4 (5.0) : seuls des magasins s'ajoutent (YouTube), ceux d'Instagram ne bougent pas : rien à réimporter.
+  const DB_NAME = 'miroir', DB_VERSION = 4, SCHEMA = 5, VERSION = '5.0.0';
   const STORES = {
     accounts: { keyPath: 'u' },
     imports: { keyPath: 'id', idx: [['acc', 'acc']] },
@@ -35,11 +41,12 @@ function engineMain() {
     kv: { keyPath: 'k' },
   };
   const LEGACY = ['acts', 'threads', 'msgs', 'raw']; // magasins de la V1, vidés après migration
-  const BACKUP_STORES = Object.keys(STORES);
+  // Magasins sauvegardés : ceux du cœur et d'Instagram, plus ceux des modules (complété au branchement des modules)
+  let BACKUP_STORES = Object.keys(STORES);
 
-  function openDB() {
+  function openRaw(version) {
     return new Promise((res, rej) => {
-      const r = indexedDB.open(DB_NAME, DB_VERSION);
+      const r = version ? indexedDB.open(DB_NAME, version) : indexedDB.open(DB_NAME);
       r.onupgradeneeded = () => {
         const db = r.result;
         for (const [name, def] of Object.entries(STORES)) {
@@ -52,6 +59,17 @@ function engineMain() {
       r.onerror = () => rej(r.error);
       r.onblocked = () => rej(new Error("La base est bloquée : ferme les autres onglets de l'appli."));
     });
+  }
+  // Ouverture à la version déjà en place ; mise à niveau seulement s'il manque un magasin (nouvelle plateforme)
+  // ou si la base est plus ancienne. Une base montée plus haut par un module reste lisible (jamais de version imposée vers le bas).
+  async function openDB() {
+    let db = await openRaw(0);
+    const missing = Object.keys(STORES).some(s => !db.objectStoreNames.contains(s));
+    if (db.version >= DB_VERSION && !missing) return db;
+    const v = Math.max(DB_VERSION, db.version + 1);
+    db.close();
+    db = await openRaw(v);
+    return db;
   }
   const reqP = r => new Promise((res, rej) => { r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
   function txDone(t) {
@@ -162,6 +180,111 @@ function engineMain() {
     else if (e.method === 8) stream = blob.stream().pipeThrough(new DecompressionStream('deflate-raw'));
     else throw new Error('compression non gérée (méthode ' + e.method + ')');
     return new Response(stream).text();
+  }
+  // Fichier choisi seul (JSON ou CSV, sans ZIP autour) : une « entrée » qui couvre tout le fichier
+  const SINGLE = -1;
+  const singleEntry = f => ({ name: f.name, method: SINGLE, csize: f.size, usize: f.size, off: 0, enc: false });
+  async function entryText(file, e) { return e.method === SINGLE ? file.text() : readEntryText(file, e); }
+  // Flux décompressé d'une entrée, morceau par morceau (jamais tout en mémoire) ; onBytes compte les octets lus dans l'archive
+  async function entryStream(file, e, onBytes) {
+    let s;
+    if (e.method === SINGLE) s = file.stream();
+    else {
+      if (e.enc) throw new Error('fichier chiffré');
+      const h = await bytes(file, e.off, e.off + 30);
+      if (u32(h, 0) !== 0x04034b50) throw new Error('en-tête local invalide');
+      const start = e.off + 30 + u16(h, 26) + u16(h, 28);
+      s = file.slice(start, start + e.csize).stream();
+    }
+    if (onBytes) s = s.pipeThrough(new TransformStream({ transform(ch, c) { onBytes(ch.byteLength); c.enqueue(ch); } }));
+    if (e.method === 8) s = s.pipeThrough(new DecompressionStream('deflate-raw'));
+    else if (e.method !== 0 && e.method !== SINGLE) throw new Error('compression non gérée (méthode ' + e.method + ')');
+    return s;
+  }
+  // Début d'un fichier (pour reconnaître un JSON ou un CSV choisi seul), sans le lire en entier
+  async function peekText(file, n) { return UTF8.decode(new Uint8Array(await file.slice(0, n || 65536).arrayBuffer())); }
+
+  /* ---------- Lecture en flux d'une liste JSON (5.0) ----------
+   * Un historique de 50 Mo ([ {…}, {…}, … ]) est lu morceau par morceau : chaque élément est découpé à la volée
+   * (profondeur, chaînes, échappements), décodé seul, puis remis par paquets. Ni le texte entier ni l'arbre complet
+   * ne sont gardés : la mémoire reste celle d'un paquet. Un fichier qui n'est pas une liste ({ … }) est lu d'un bloc. */
+  async function jsonItems(stream, onBatch, batch) {
+    batch = batch || 2000;
+    const reader = stream.pipeThrough(new TextDecoderStream('utf-8')).getReader();
+    let mode = 0; // 0 : début, 1 : liste, 2 : objet entier
+    let depth = 0, inStr = false, escp = false, start = -1, buf = '', items = [], total = 0, whole = '';
+    const flush = async () => { if (items.length) { const b = items; items = []; total += b.length; await onBatch(b); } };
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      if (mode === 2) { whole += value; continue; }
+      let s = buf ? buf + value : value, i = buf ? buf.length : 0;
+      if (mode === 0) {
+        const t = s.replace(/^\uFEFF/, '').trimStart();
+        if (!t) { buf = ''; continue; }
+        if (t[0] !== '[') { mode = 2; whole = t; continue; }
+        s = t; i = 1; depth = 1; mode = 1;
+      }
+      const L = s.length;
+      for (; i < L; i++) {
+        const c = s.charCodeAt(i);
+        if (inStr) {
+          if (escp) escp = false;
+          else if (c === 92) escp = true; // \
+          else if (c === 34) inStr = false; // "
+          continue;
+        }
+        if (c === 34) { inStr = true; if (depth === 1 && start < 0) start = i; continue; }
+        if (c === 123 || c === 91) { if (depth === 1 && start < 0) start = i; depth++; continue; } // { [
+        if (c === 125 || c === 93) { // } ]
+          depth--;
+          if (depth === 1 && start >= 0) { items.push(JSON.parse(s.slice(start, i + 1))); start = -1; if (items.length >= batch) await flush(); }
+          else if (depth === 0 && start >= 0) { items.push(JSON.parse(s.slice(start, i).trim())); start = -1; }
+          continue;
+        }
+        if (depth === 1) {
+          if (c === 44) { if (start >= 0) { items.push(JSON.parse(s.slice(start, i).trim())); start = -1; } } // , après une valeur simple
+          else if (start < 0 && c > 32) start = i;
+        }
+      }
+      if (start >= 0) { buf = s.slice(start); start = 0; } else buf = '';
+    }
+    if (mode === 2) { const j = JSON.parse(whole); for (const it of Array.isArray(j) ? j : recordsOf(j)) items.push(it); }
+    await flush();
+    return total;
+  }
+
+  /* ---------- Tableaux CSV (5.0) ----------
+   * Guillemets, guillemets doublés, retours à la ligne dans un champ, marque BOM ; séparateur deviné sur la 1re ligne
+   * (virgule, point-virgule ou tabulation). Plusieurs tableaux séparés par une ligne vide (anciens exports Google) : csvTables. */
+  function parseCSV(text) {
+    text = String(text || '').replace(/^\uFEFF/, '');
+    const first = text.slice(0, Math.max(0, text.search(/\r?\n/)) || text.length).replace(/"[^"]*"/g, '');
+    const cnt = ch => first.split(ch).length - 1;
+    const sep = cnt(';') > cnt(',') && cnt(';') >= cnt('\t') ? ';' : cnt('\t') > cnt(',') ? '\t' : ',';
+    const rows = [];
+    let row = [], f = '', q = false;
+    for (let i = 0; i < text.length; i++) {
+      const c = text[i];
+      if (q) {
+        if (c === '"') { if (text[i + 1] === '"') { f += '"'; i++; } else q = false; }
+        else f += c;
+      } else if (c === '"' && f === '') q = true;
+      else if (c === sep) { row.push(f); f = ''; }
+      else if (c === '\n' || c === '\r') { if (c === '\r' && text[i + 1] === '\n') i++; row.push(f); rows.push(row); row = []; f = ''; }
+      else f += c;
+    }
+    if (f !== '' || row.length) { row.push(f); rows.push(row); }
+    return rows;
+  }
+  function csvTables(text) {
+    const out = [];
+    let cur = null;
+    for (const r of parseCSV(text)) {
+      if (r.length === 1 && !r[0].trim()) { cur = null; continue; }
+      if (!cur) { cur = { head: r.map(h => h.trim()), rows: [] }; out.push(cur); } else cur.rows.push(r);
+    }
+    return out;
   }
 
   /* ---------- Réparation de l'encodage Meta ---------- */
@@ -1108,19 +1231,83 @@ function engineMain() {
   }
   const latest = list => list.slice().sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : b.at - a.at))[0] || null;
 
+  /* ---------- Plateformes (5.0) ----------
+   * Chaque archive choisie est reconnue d'après ses chemins (ou, pour un fichier seul, son nom et son début),
+   * puis confiée à l'adaptateur de sa plateforme. Instagram vit ici ; YouTube et les suivantes sont des modules. */
+  const pathKey = p => String(p || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const IG_DETECT = /(^|\/)(personal_information|connections\/followers_and_following|your_instagram_activity|logged_information|ads_information|security_and_login_information|apps_and_websites_off_of_instagram|preferences\/your_topics)\/|(^|\/)messages\/(inbox|message_requests)\/[^/]+\/message_\d+\.json$/;
+  const SNAP_DETECT = /(^|\/)json\/(account|account_history|chat_history|snap_history|memories_history|friends|user_profile|location_history|bitmoji)\.json$|(^|\/)(chat_media|memories)\/[^/]+\.(jpe?g|png|mp4|webp)$/;
+  const PLATS = [
+    { id: 'instagram', label: 'Instagram', short: 'Instagram', ready: true, native: true,
+      detect: z => (z.single ? 0 : (/^instagram-/i.test(z.name) ? 50 : 0) + z.entries.reduce((t, e) => t + (IG_DETECT.test(pathKey(e.name)) ? 1 : 0), 0)) },
+    // Snapchat : reconnu dès la 5.0 (pour le dire clairement), analysé en 5.1 par son propre module
+    { id: 'snapchat', label: 'Snapchat', short: 'Snapchat', ready: false, soon: '5.1',
+      detect: z => (z.single ? 0 : z.entries.reduce((t, e) => t + (SNAP_DETECT.test(pathKey(e.name)) ? 1 : 0), 0)) },
+  ];
+  const platOf = id => PLATS.find(p => p.id === id) || null;
+  function detectPlatform(z) {
+    let best = null, bs = 0;
+    for (const p of PLATS) { let s = 0; try { s = p.detect(z) || 0; } catch (_) { s = 0; } if (s > bs) { bs = s; best = p; } }
+    return best;
+  }
+  const isZipFile = async f => /\.zip$/i.test(f.name) || (f.size >= 4 && (await peekText(f, 2)) === 'PK');
+
   async function runImport(files, io) {
     const db = await openDB();
     for (const i of await getAll(db, 'imports')) if (!i.complete) await deleteImport(db, i.id);
 
-    const zips = [];
+    const all = [];
     for (let i = 0; i < files.length; i++) {
       const f = files[i];
       io.progress({ phase: 'scan', text: 'Lecture du sommaire de ' + f.name, done: i, total: files.length });
-      const z = { file: f, name: f.name, size: f.size, err: null, info: null };
+      const z = { file: f, name: f.name, size: f.size, err: null, info: null, plat: null };
       try {
-        z.entries = await readZipIndex(f);
-        z.prefix = commonPrefix(z.entries);
-        const m = f.name.match(/instagram-([A-Za-z0-9._]{1,30})-(\d{4}-\d{2}-\d{2})/i);
+        if (await isZipFile(f)) {
+          // Sommaire seul (fin de l'archive) : ni les photos ni les vidéos ne sont lues
+          z.entries = await readZipIndex(f);
+          z.prefix = commonPrefix(z.entries);
+        } else {
+          z.single = true;
+          z.head = await peekText(f, 65536);
+          z.entries = [singleEntry(f)];
+          z.prefix = '';
+        }
+        const p = detectPlatform(z);
+        if (p && !p.ready) z.err = `Archive ${p.label} reconnue : son analyse arrive avec Miroir ${p.soon}. Rien n'a été importé.`;
+        else if (p) z.plat = p.id;
+        else if (z.single) z.err = /^\s*\{/.test(z.head) && /"[A-Za-z0-9._]{1,30}"\s*:\s*"[^"]*"\s*[,}]/.test(z.head.slice(0, 400)) && !/"(header|title|titleUrl)"/.test(z.head)
+          ? "Ce fichier ressemble à un annuaire (pseudo → nom) : importe-le dans Réglages › Annuaire local."
+          : 'Fichier non reconnu : pour Instagram, choisis le ZIP de l\'export ; pour YouTube, le ZIP Google Takeout ou watch-history.json.';
+        else if (z.entries.some(e => /^takeout\//i.test(e.name))) z.err = "Archive Google Takeout sans YouTube : dans Takeout, coche « YouTube et YouTube Music ».";
+        else z.plat = 'instagram'; // format inconnu : lu comme Instagram, comme avant la 5.0 (aucune régression)
+      } catch (e) { z.err = e.message || String(e); }
+      all.push(z);
+    }
+    const errOf = () => all.filter(z => z.err).map(z => ({ name: z.name, err: z.err }));
+    // Instagram : choix « Depuis le début » / « Période partielle » demandé avant toute écriture ;
+    // l'annuler annule tout l'import (aucune plateforme n'est touchée)
+    const igZ = all.filter(z => !z.err && z.plat === 'instagram');
+    const ig = igZ.length ? await igPrepare(db, igZ, io) : null;
+    if (ig && ig.cancelled) { db.close(); return { results: [], mods: [], cancelled: true, errors: errOf() }; }
+    const out = { results: [], mods: [], errors: [] };
+    if (ig && ig.groups.length) Object.assign(out, await igRun(db, ig, io));
+    for (const p of PLATS) {
+      if (p.native || !p.ready) continue;
+      const zs = all.filter(z => !z.err && z.plat === p.id);
+      if (!zs.length) continue;
+      try { out.mods.push(Object.assign({ plat: p.id, label: p.label }, await p.importArchives(db, zs, io))); }
+      catch (e) { const quota = e && (e.name === 'QuotaExceededError' || /quota/i.test(e.message || '')); if (quota) throw e; out.errors.push({ name: p.label, err: e.message || String(e) }); }
+    }
+    db.close();
+    out.errors = errOf().concat(out.errors);
+    return out;
+  }
+
+  // Instagram, 1re partie : compte de chaque ZIP, regroupement par export, résumé et choix du mode d'import
+  async function igPrepare(db, zips, io) {
+    for (const z of zips) {
+      try {
+        const m = z.name.match(/instagram-([A-Za-z0-9._]{1,30})-(\d{4}-\d{2}-\d{2})/i);
         if (m) { z.hintUser = m[1]; z.date = m[2]; }
         const json = z.entries.filter(e => /\.json$/i.test(e.name));
         if (!json.length) {
@@ -1131,9 +1318,8 @@ function engineMain() {
         // Profil Instagram, jamais celui de Threads (même nom de fichier, ailleurs dans l'archive)
         const pis = json.filter(e => /(^|\/)personal_information\.json$/i.test(e.name) && !isThreadsPath(e.name));
         const pe = pis.find(e => /personal_information\/personal_information\.json$/i.test(e.name)) || pis[0];
-        if (pe) z.info = personalInfo(JSON.parse(fixMoji(await readEntryText(f, pe))));
+        if (pe) z.info = personalInfo(JSON.parse(fixMoji(await readEntryText(z.file, pe))));
       } catch (e) { z.err = e.message || String(e); }
-      zips.push(z);
     }
     const ok = zips.filter(z => !z.err);
     for (const z of ok) z.acc = (z.info && z.info.u) || z.hintUser || null;
@@ -1158,8 +1344,7 @@ function engineMain() {
       if (!groups.has(key)) groups.set(key, { key, acc: z.acc, date, parts: [] });
       groups.get(key).parts.push(z);
     }
-    const zipErrors = () => zips.filter(z => z.err).map(z => ({ name: z.name, err: z.err }));
-    if (!groups.size) { db.close(); return { results: [], errors: zipErrors() }; }
+    if (!groups.size) return { groups: [] };
 
     // Ce que contient chaque export, et indices pour repérer une période partielle
     const summaries = [];
@@ -1194,10 +1379,13 @@ function engineMain() {
       summaries.push(sum);
     }
     const plan = await io.ask({ kind: 'plan', groups: summaries });
-    if (!plan) { db.close(); return { results: [], cancelled: true, errors: zipErrors() }; }
-
-    const results = [], touched = new Set();
-    const ordered = [...groups.values()].sort((a, b) => String(a.date).localeCompare(String(b.date)));
+    if (!plan) return { cancelled: true, groups: [] };
+    return { groups: [...groups.values()], plan };
+  }
+  // Instagram, 2e partie : import de chaque export (du plus ancien au plus récent), puis statistiques et liens
+  async function igRun(db, prep, io) {
+    const results = [], touched = new Set(), { plan } = prep;
+    const ordered = prep.groups.slice().sort((a, b) => String(a.date).localeCompare(String(b.date)));
     for (const g of ordered) {
       const mode = (plan.modes && plan.modes[g.key]) === 'partial' ? 'partial' : 'full';
       results.push(await importGroup(db, g, mode, io));
@@ -1205,8 +1393,7 @@ function engineMain() {
     }
     for (const a of touched) await aggregate(db, a, io);
     const links = await computeLinksAll(db);
-    db.close();
-    return { results, errors: zipErrors(), links };
+    return { results, links };
   }
 
   function sigOf(parts, title) {
@@ -1897,6 +2084,16 @@ function engineMain() {
     const sc = await kvGet(db, 'schema');
     if (sc === SCHEMA) { db.close(); return Object.assign({ upgraded: false }, r1); }
     const accs = await getAll(db, 'accounts');
+    // 4 → 5 (Miroir 5.0, multi-plateformes) : la base a seulement reçu les magasins des nouvelles plateformes.
+    // Les données Instagram restent telles quelles sous la plateforme Instagram : ni recalcul lourd, ni réimport.
+    if (sc === 4) {
+      io && io.progress({ phase: 'migrate', text: 'Mise à jour de la base (' + VERSION + ') : passage au multi-plateformes', done: 0, total: 1, bytes: 0, totalBytes: 1 });
+      if (accs.length && !(await kvGet(db, 'platform'))) await kvSet(db, 'platform', 'instagram');
+      for (const p of PLATS) if (p.migrate) await p.migrate(db, sc, io);
+      await kvSet(db, 'schema', SCHEMA);
+      db.close();
+      return Object.assign({ upgraded: true, accounts: accs.length, platforms: true, cleaned: 0 }, r1);
+    }
     io && io.progress({ phase: 'migrate', text: 'Mise à jour de la base (' + VERSION + ') : recalcul des statistiques et des liens', done: 0, total: 1, bytes: 0, totalBytes: 1 });
     // V2 → V3 : nom et Public/Privé relus dans le profil Instagram gardé en brut (la V2 lisait parfois celui de Threads)
     if (!(sc >= 3)) for (const acct of accs) {
@@ -1918,6 +2115,8 @@ function engineMain() {
     if (!(sc >= 4)) await kvSet(db, 'dirInBackup', false);
     if (!r1.migrated) for (const a of accs) await aggregate(db, a.u, io);
     const links = await computeLinksAll(db);
+    if (accs.length && !(await kvGet(db, 'platform'))) await kvSet(db, 'platform', 'instagram');
+    for (const p of PLATS) if (p.migrate) await p.migrate(db, sc, io);
     await kvSet(db, 'schema', SCHEMA);
     db.close();
     return Object.assign({ upgraded: true, accounts: accs.length, links, cleaned }, r1);
@@ -1944,6 +2143,7 @@ function engineMain() {
       let chunk = [];
       for (const r of await getAll(db, s)) {
         if (s === 'kv' && /^(corpus|agg)\|/.test(String(r.k))) continue; // reconstruits après restauration
+        if (s === 'kv' && PLATS.some(p => p.rebuiltKv && p.rebuiltKv.test(String(r.k)))) continue; // idem pour les modules
         if (s === 'kv' && DEVICE_KV.has(String(r.k))) continue; // code de verrouillage : propre à ce téléphone
         chunk.push(JSON.stringify({ s, v: r }));
         n++;
@@ -2004,6 +2204,7 @@ function engineMain() {
     for (const [k, v] of keep) await kvSet(db, k, v);
     for (const a of await getAll(db, 'accounts')) await aggregate(db, a.u, io);
     await computeLinksAll(db);
+    for (const p of PLATS) if (p.aggregateAll) await p.aggregateAll(db, io);
     db.close();
     return { records: n, date: head.date };
   }
@@ -2025,7 +2226,15 @@ function engineMain() {
         else if (d.type === 'migrate') res = await migrate(io);
         else if (d.type === 'backup') res = await backup(d.password, io);
         else if (d.type === 'restore') res = await restore(d.file, d.password, io);
-        else if (d.type === 'aggregate') { const db = await openDB(); for (const a of d.accs) await aggregate(db, a, io); res = await computeLinksAll(db); db.close(); }
+        else if (d.type === 'aggregate') {
+          const db = await openDB();
+          for (const a of d.accs || []) await aggregate(db, a, io);
+          res = await computeLinksAll(db);
+          // Modules : recalcul de leurs statistiques (toutes, ou celles d'une plateforme)
+          for (const p of PLATS) if (p.aggregateAll && (d.mods === true || (Array.isArray(d.mods) && d.mods.includes(p.id)))) await p.aggregateAll(db, io);
+          db.close();
+        }
+        else if (d.type === 'mod') { const p = platOf(d.plat); if (!p || !p.task) throw new Error('Module absent : ' + d.plat); res = await p.task(d, io); }
         else return;
         self.postMessage({ type: 'done', res });
       } catch (e) {
@@ -2414,7 +2623,36 @@ function engineMain() {
     return R;
   }
 
+  /* ---------- Modules de plateforme (5.0) ----------
+   * Une fabrique par plateforme reçoit les outils communs et rend son adaptateur : magasins, reconnaissance,
+   * import, statistiques, et les fonctions pures dont l'interface a besoin (api). Un module en panne
+   * n'empêche pas Instagram de fonctionner : il est simplement absent (l'interface le signale). */
+  const core = {
+    VERSION, IS_WORKER, openDB, getAll, getOne, putOne, putMany, delKeys, countOf, kvGet, kvSet, prefix, reqP, txDone,
+    readEntryText, entryText, entryStream, jsonItems, parseCSV, csvTables, peekText, pathKey, h53, norm, normText, eachWord,
+    searchPlan, searchIn, buildVocab, hlRanges, onThisDay, ymd, median, longestStreak, dayNum, pool, durFr, fdl, fdk, NF0, DAYS_FR, MFL,
+  };
+  const MODULES = {};
+  for (const make of platformModules || []) {
+    if (typeof make !== 'function') continue;
+    try {
+      const m = make(core);
+      if (!m || !m.id || PLATS.some(p => p.id === m.id && p.ready)) continue;
+      for (const [k, def] of Object.entries(m.stores || {})) if (!STORES[k]) STORES[k] = def;
+      const at = PLATS.findIndex(p => p.id === m.id);
+      const p = Object.assign({ ready: true }, m);
+      const soon = PLATS.findIndex(q => !q.ready);
+      if (at >= 0) PLATS[at] = p; else if (soon >= 0) PLATS.splice(soon, 0, p); else PLATS.push(p);
+      MODULES[m.id] = p;
+    } catch (e) { if (typeof console !== 'undefined') console.warn('Module de plateforme ignoré :', e); }
+  }
+  BACKUP_STORES = Object.keys(STORES);
+  // Plateformes connues de cette version, pour l'interface (sans les fonctions)
+  const platforms = () => PLATS.map(p => ({ id: p.id, label: p.label, short: p.short || p.label, ready: !!p.ready, soon: p.soon || null, VERSION: p.VERSION || VERSION }));
+
   return {
+    MODULES, platforms, platOf: id => { const p = platOf(id); return p ? { id: p.id, label: p.label, ready: !!p.ready } : null; }, detectPlatform: z => (detectPlatform(z) || {}).id || null,
+    parseCSV, csvTables, jsonItems, entryStream, entryText, singleEntry, pathKey, DB_VERSION,
     openDB, getAll, getOne, putOne, putMany, delKeys, countOf, kvGet, kvSet, prefix, snapRange, reqP, txDone,
     deleteImport, clearActivity, deleteAccount, readHeader,
     readZipIndex, readEntryText, fixMoji, personalInfo, relLists, relItem, ownerOf, ownerOfV2, tsOf, textOf, hrefOf, shortcode,

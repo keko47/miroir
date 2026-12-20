@@ -14,10 +14,14 @@
   --r: 16px; --ease: cubic-bezier(.2, .8, .2, 1);
   --pad: 20px;
   --safe-t: env(safe-area-inset-top, 0px); --safe-b: env(safe-area-inset-bottom, 0px);
+  --safe-l: env(safe-area-inset-left, 0px); --safe-r: env(safe-area-inset-right, 0px);
+  --mu: #00a888; /* 2e série (musique), validée sur fond noir à côté du violet */
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 * { box-sizing: border-box; min-width: 0; -webkit-tap-highlight-color: transparent; }
 html, body { height: 100%; }
+/* iPhone / Safari : la hauteur visible réelle (barres du navigateur déduites), sinon 100 % */
+@supports (height: 100dvh) { body { height: 100dvh; } }
 body {
   margin: 0; background: var(--bg); color: var(--ink); overflow: hidden;
   font: 16px/1.5 system-ui, "Google Sans Text", Roboto, -apple-system, "Segoe UI", sans-serif;
@@ -504,3 +508,94 @@ a.btn { color: var(--ink); text-decoration: none; }
 .g-btns .btn { white-space: nowrap; }
 .g-nav.last .g-dots { display: none; }
 .g-nav.last .g-btns { margin-left: auto; }
+
+/* ---------- 5.0 : plateformes ---------- */
+.plat-pill { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 8px 0 10px; margin: 0 auto 0 12px; border: 1px solid var(--line2); border-radius: 16px; color: var(--ink2); font-size: 13px; font-weight: 600; white-space: nowrap; }
+.plat-pill .pi { display: grid; place-items: center; color: var(--acc2); }
+.plat-pill svg { width: 16px; height: 16px; }
+.plat-pill svg.chev { width: 14px; height: 14px; color: var(--ink3); }
+.plat-pill:active { background: var(--s2); }
+.bar:has(.plat-pill:not(.hidden)) .brand { flex: none; }
+@media (max-width: 400px) { .bar:has(.plat-pill:not(.hidden)) .brand span { display: none; } .plat-pill { margin-left: 8px; } }
+.pav { flex: none; width: 40px; height: 40px; border-radius: 20px; border: 1px solid var(--line2); display: grid; place-items: center; color: var(--acc2); }
+.pav svg { width: 22px; height: 22px; }
+.pav.big { width: 56px; height: 56px; border-radius: 28px; }
+.pav.big svg { width: 28px; height: 28px; }
+.plat-row[disabled] { opacity: .45; }
+.plat-row .end { font-size: 14px; color: var(--acc2); }
+.h-ic { display: inline-grid; place-items: center; width: 22px; margin-right: 8px; vertical-align: -3px; color: var(--acc2); }
+.h-ic svg { width: 20px; height: 20px; }
+#nav .lab { text-align: center; line-height: 1.15; max-width: 100%; padding: 0 2px; }
+
+/* ---------- 5.0 : listes longues dépliables (« Voir les X autres › ») ---------- */
+.more-wrap { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px 0 4px; list-style: none; border-top: 0 !important; }
+.more { height: 40px; padding: 0 16px; border-radius: 20px; border: 1px solid var(--line2); color: var(--acc2); font-weight: 600; font-size: 14px; }
+.more.sec { color: var(--ink2); }
+.more:active { background: var(--s2); }
+.sublist { margin-top: 6px; }
+.srow { display: flex; justify-content: space-between; align-items: center; gap: 12px; width: 100%; text-align: left; padding: 9px 0; border-top: 1px solid var(--line); font-size: 15px; font-weight: 400; }
+.srow:first-child { border-top: 0; }
+.srow .end { color: var(--ink3); font-size: 13px; white-space: nowrap; }
+
+/* ---------- 5.0 : YouTube et YouTube Music ---------- */
+.tile .v.vt { font-size: 19px; line-height: 1.25; letter-spacing: -.01em; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.ylist { margin-top: 4px; }
+.yrow { display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; gap: 12px; align-items: center; width: 100%; text-align: left; padding: 10px 0; border-top: 1px solid var(--line); }
+.yrow:first-child { border-top: 0; }
+.yrow .yy { font-weight: 600; font-variant-numeric: tabular-nums; }
+.yrow .ybar { height: 6px; border-radius: 3px; background: var(--s3); overflow: hidden; }
+.yrow .ybar i { display: block; height: 100%; background: var(--acc2); border-radius: 3px; }
+.yrow .s { font-size: 13px; color: var(--ink2); margin-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.yrow .end { font-size: 14px; color: var(--ink2); }
+.hbars { margin-top: 8px; }
+.hb { display: grid; grid-template-columns: minmax(52px, 32%) minmax(0, 1fr) auto; gap: 12px; align-items: center; width: 100%; text-align: left; padding: 6px 0; font-size: 14px; }
+.hb .hl { color: var(--ink2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hb .ht { display: flex; height: 8px; border-radius: 4px; background: var(--s3); overflow: hidden; }
+.hb .ht i { display: block; height: 100%; background: var(--acc2); }
+.hb .ht i.mu { background: var(--mu); }
+.hb .hv { color: var(--ink); min-width: 40px; text-align: right; }
+button.hb:active { opacity: .7; }
+.legend .lv::before { background: var(--acc2); }
+.legend .lm::before { background: var(--mu); }
+.hours { display: flex; align-items: flex-end; gap: 2px; height: 96px; margin-top: 12px; }
+.hours .hc { flex: 1; height: 100%; display: flex; align-items: flex-end; }
+.hours .hc i { display: block; width: 100%; min-height: 1px; border-radius: 2px 2px 0 0; background: var(--acc2); }
+.hours .hc.nt i { opacity: .5; }
+.hours .hc.pk i { background: #d4c2ff; opacity: 1; }
+.hours-ax { display: flex; justify-content: space-between; font-size: 11px; color: var(--ink3); margin: 6px 0 8px; font-variant-numeric: tabular-nums; }
+.rk { min-height: 64px; }
+.rk .rkn { width: 28px; flex: none; text-align: right; color: var(--ink3); font-size: 14px; font-weight: 600; }
+.rk .bar-track { margin-top: 6px; }
+.ranks { margin-top: 4px; }
+.ent-head { display: flex; gap: 14px; align-items: center; padding: 6px 0 4px; }
+.ent-head .n { font-size: 24px; font-weight: 600; line-height: 1.2; letter-spacing: -.02em; overflow-wrap: anywhere; }
+.ent-head .u { color: var(--ink2); font-size: 14px; margin-top: 2px; }
+.lnk { color: var(--acc2); font-weight: 600; font-size: inherit; text-align: left; }
+.ext { color: var(--acc2); font-weight: 600; font-size: 14px; text-decoration: none; white-space: nowrap; }
+.actions .ext { display: inline-flex; align-items: center; height: 36px; }
+.drow { align-items: center; padding: 10px 0; }
+.drow .when { width: 46px; flex: none; color: var(--ink3); font-size: 13px; }
+.drow .t { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.frow.cmt .t { font-weight: 400; overflow-wrap: anywhere; }
+.foot { margin-top: 18px; }
+.chips.jump { position: sticky; top: 0; z-index: 2; background: var(--bg); padding-bottom: 10px; }
+.yt .hero .who .pii { color: var(--ink); }
+
+/* ---------- 5.0 : guide, choix de la plateforme ---------- */
+.g-q { color: var(--ink) !important; font-weight: 600; margin-top: 22px !important; }
+.g-plats { display: grid; gap: 10px; margin: 6px 0 8px; }
+.g-plats button { display: flex; gap: 12px; align-items: center; padding: 12px 14px; border: 1px solid var(--line2); border-radius: 16px; text-align: left; }
+.g-plats button b { display: block; color: var(--ink); font-size: 16px; }
+.g-plats button .faint { display: block; }
+.g-plats button.on { border-color: var(--acc2); background: var(--accw); }
+.g-plats button[disabled] { opacity: .45; }
+
+/* ---------- 5.0 : iPhone / Safari, marges de sécurité (barre d'accueil, encoche, paysage) ---------- */
+#top { padding-left: max(var(--pad), var(--safe-l)); padding-right: max(12px, var(--safe-r)); }
+#main { padding-left: max(var(--pad), var(--safe-l)); padding-right: max(var(--pad), var(--safe-r)); }
+#nav { padding-left: max(8px, var(--safe-l)); padding-right: max(8px, var(--safe-r)); padding-bottom: max(calc(var(--safe-b) + 6px), 10px); }
+.sheet { max-height: calc(100dvh - var(--safe-t) - 8px); padding-left: var(--safe-l); padding-right: var(--safe-r); }
+@supports not (height: 100dvh) { .sheet { max-height: calc(94vh - var(--safe-t)); } }
+.sheet .body { padding-bottom: calc(var(--safe-b) + 28px); scroll-padding-bottom: calc(var(--safe-b) + 28px); }
+.modal-wrap { padding: max(24px, var(--safe-t)) max(24px, var(--safe-r)) max(24px, calc(var(--safe-b) + 16px)) max(24px, var(--safe-l)); }
+#toast { bottom: calc(var(--safe-b) + 84px); left: max(16px, var(--safe-l)); right: max(16px, var(--safe-r)); }
