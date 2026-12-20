@@ -1,10 +1,10 @@
-// Test de bout en bout dans Chromium (Playwright) :
+// Test de bout en bout dans Chromium (Playwright), chaîne complète des versions :
 //  1. import des exports synthétiques avec la V2 d'origine, plus un lien manuel et une étiquette ;
-//  2. ouverture de la même base avec la V3 → migration automatique ;
-//  3. réimport des mêmes archives avec la V3 → aucun doublon, compteurs = inventaire ;
-//  4. import d'un annuaire synthétique → liens attendus ;
-//  5. installation neuve de la V3 → mêmes chiffres ; captures d'écran mobiles.
-// Lancement : node tests/e2e.mjs <dossier de la V2> [dossier des captures]
+//  2. même base ouverte avec la 3.0 (migration + réimport, qui crée les faux éléments connus) ;
+//  3. même base ouverte avec la version de travail → migration 3.0 → 3.0.1 (nettoyage) ;
+//  4. réimport → structures réelles lues, aucun doublon, relations, collisions, journaux par chemin ;
+//  5. annuaire, validation en lot, cartes de l'onglet Données ; 6. installation neuve ; 7. versions mélangées.
+// Lancement : node tests/e2e.mjs <dossier V2> <dossier 3.0> [dossier des captures]
 import http from 'node:http';
 import { readFileSync, writeFileSync, mkdtempSync, mkdirSync, existsSync } from 'node:fs';
 import { join, extname, resolve } from 'node:path';
@@ -14,10 +14,10 @@ import { exportA, exportB, ANNUAIRE, EXPECT } from './fixtures.mjs';
 
 const PW = process.env.PLAYWRIGHT_MODULE || '/opt/npm-tools/node_modules/playwright/index.mjs';
 const { chromium } = await import(PW);
-const V3 = resolve(new URL('..', import.meta.url).pathname);
-const V2 = resolve(process.argv[2] || '');
-const SHOTS = process.argv[3] || join(tmpdir(), 'miroir-shots');
-if (!existsSync(join(V2, 'engine.js'))) { console.error('Indique le dossier de la V2 en argument.'); process.exit(2); }
+const CUR = resolve(new URL('..', import.meta.url).pathname);
+const V2 = resolve(process.argv[2] || ''), V30 = resolve(process.argv[3] || '');
+const SHOTS = process.argv[4] || join(tmpdir(), 'miroir-shots');
+for (const d of [V2, V30]) if (!existsSync(join(d, 'engine.js'))) { console.error('Usage : node tests/e2e.mjs <dossier V2> <dossier 3.0> [captures]'); process.exit(2); }
 mkdirSync(SHOTS, { recursive: true });
 
 const work = mkdtempSync(join(tmpdir(), 'miroir-e2e-'));
@@ -25,13 +25,14 @@ const A = exportA(), B = exportB();
 const zipA = join(work, A.name), zipB = join(work, B.name), dirFile = join(work, 'annuaire-instagram.json');
 writeFileSync(zipA, A.buf); writeFileSync(zipB, B.buf); writeFileSync(dirFile, JSON.stringify(ANNUAIRE, null, 1));
 
-let ROOT = V2;
+let ROOT = V2, MIX = false;
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
 const server = http.createServer((req, res) => {
   let p = decodeURIComponent(new URL(req.url, 'http://x').pathname);
   if (p === '/') p = '/index.html';
-  const f = join(ROOT, p);
-  if (!f.startsWith(ROOT) || !existsSync(f)) { res.writeHead(404); return res.end(); }
+  const root = MIX && p === '/engine.js' ? V30 : ROOT;
+  const f = join(root, p);
+  if (!f.startsWith(root) || !existsSync(f)) { res.writeHead(404); return res.end(); }
   res.writeHead(200, { 'Content-Type': TYPES[extname(f)] || 'application/octet-stream', 'Cache-Control': 'no-store' });
   res.end(readFileSync(f));
 });
@@ -49,16 +50,18 @@ async function open(profile) {
 async function dump(page) {
   return page.evaluate(async () => {
     const db = await new Promise((res, rej) => { const r = indexedDB.open('miroir'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
-    const all = s => new Promise((res, rej) => { if (!db.objectStoreNames.contains(s)) return res(null); const q = db.transaction(s).objectStore(s).getAll(); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); });
+    const all = s => new Promise((res, rej) => { if (!db.objectStoreNames.contains(s)) return res([]); const q = db.transaction(s).objectStore(s).getAll(); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); });
     const o = { version: db.version, stores: [...db.objectStoreNames] };
     o.accounts = await all('accounts');
-    o.act = (await all('act')).map(r => ({ a: r.a, id: r.id, k: r.k, u: r.u }));
-    o.ev = (await all('ev')).map(r => ({ a: r.a, f: r.f, id: r.id }));
+    o.act = (await all('act')).map(r => ({ a: r.a, id: r.id, k: r.k, u: r.u, ts: r.ts, h: r.h || '' }));
+    o.ev = (await all('ev')).map(r => ({ a: r.a, f: r.f, id: r.id, ts: r.ts }));
     o.msg = (await all('msg')).length;
     o.convs = (await all('convs')).map(c => ({ a: c.a, c: c.c, slug: c.slug, conf: c.conf || null, au: c.au || null, st: c.st || null, group: !!c.group, small: !!c.small, n: c.n }));
     o.links = await all('links'); o.tags = await all('tags');
+    o.rels = (await all('rels')).map(r => ({ s: r.s, c: r.c, u: r.u }));
+    o.imports = (await all('imports')).map(i => ({ id: i.id, acc: i.acc, at: i.at, moved: i.moved, added: i.added }));
     o.kv = Object.fromEntries((await all('kv')).filter(r => !/^(corpus|agg|known|rawdate)\|/.test(r.k)).map(r => [r.k, r.v]));
-    o.inv = (await all('inv')).map(r => ({ s: r.s, p: r.p, kind: r.kind, count: r.count, rd: r.rd || null, skel: !!r.skel }));
+    o.inv = (await all('inv')).map(r => ({ s: r.s, p: r.p, kind: r.kind, count: r.count, rd: r.rd || null, skel: !!r.skel, labs: !!r.labs, raw: r.raw }));
     o.dir = await all('dir');
     db.close();
     return o;
@@ -66,6 +69,7 @@ async function dump(page) {
 }
 const toastWait = (page, re, ms = 60000) => page.waitForFunction(r => new RegExp(r).test((document.querySelector('#toast') || {}).textContent || ''), re.source, { timeout: ms });
 async function importZips(page, files) {
+  await page.click('#nav button[data-v="imports"]');
   await page.setInputFiles('#file', files);
   await page.waitForSelector('[data-go]', { timeout: 30000 });
   await page.click('[data-go]');
@@ -75,7 +79,17 @@ async function importZips(page, files) {
 }
 const byAcc = (list, a) => list.filter(r => r.a === a);
 const countKinds = list => list.reduce((m, r) => ((m[r.k] = (m[r.k] || 0) + 1), m), {});
+// Inventaire du dernier import d'un compte pour un fichier
+function latestInv(d, acc, end) {
+  const imp = d.imports.filter(i => i.acc === acc).sort((x, y) => y.at - x.at)[0];
+  return d.inv.find(r => r.s === imp.id && r.p.endsWith(end));
+}
 const check = (name, fn) => { fn(); console.log('ok', name); };
+const setKV = (page, k, v) => page.evaluate(async ([k, v]) => {
+  const db = await new Promise(r => { const q = indexedDB.open('miroir'); q.onsuccess = () => r(q.result); });
+  await new Promise(r => { const t = db.transaction('kv', 'readwrite'); t.objectStore('kv').put({ k, v }); t.oncomplete = r; });
+  db.close();
+}, [k, v]);
 
 /* ---------- 1. V2 d'origine ---------- */
 const profile = mkdtempSync(join(tmpdir(), 'miroir-profile-'));
@@ -90,77 +104,98 @@ await page.evaluate(async ([k]) => {
   await new Promise(r => { const t = db.transaction(['links', 'tags'], 'readwrite'); t.objectStore('links').put({ k, u: 'emma.m1' }); t.objectStore('tags').put({ k: 'test_public|bob_b', acc: 'test_public', u: 'bob_b', tag: 'keep' }); t.oncomplete = r; });
   db.close();
 }, ['test_public|' + emmaConv.c]);
-check('V2 : comportement d\'origine reproduit (pertes et erreurs connues)', () => {
+check('V2 : comportement d\'origine reproduit', () => {
   assert.equal(byAcc(d2.act, 'test_public').length, EXPECT.actA_v2);
   assert.equal(byAcc(d2.act, 'test_prive').length, EXPECT.actB);
   const kA = countKinds(byAcc(d2.act, 'test_public'));
   assert.equal(kA.saved || 0, 0); assert.equal(kA.story_like, 1);
-  const a = d2.accounts.find(x => x.u === 'test_public');
-  assert.equal(a.name, 'Robin Threads'); // profil Threads lu à la place du profil Instagram
-  assert.equal(a.label, 'Privé');
-  assert.equal(byAcc(d2.ev, 'test_public').filter(e => e.f === 'reels').length, 3); // reels de deux dossiers mélangés
+  assert.equal(d2.accounts.find(x => x.u === 'test_public').name, 'Robin Threads');
 });
 const v2ids = new Set(d2.act.map(r => r.a + '|' + r.id));
 await ctx.close();
 
-/* ---------- 2. Même base ouverte avec la V3 ---------- */
-ROOT = V3;
+/* ---------- 2. La 3.0 (telle que fusionnée dans main) ---------- */
+ROOT = V30;
 ({ ctx, page } = await open(profile));
 await page.goto(URL0);
 await toastWait(page, /mises à jour pour la V3|Mise à jour impossible/, 90000);
+await importZips(page, [zipA, zipB]);
+const d30 = await dump(page);
+check('3.0 : défauts connus reproduits (sans pseudo, faux éléments du compte privé)', () => {
+  assert.equal(byAcc(d30.act, 'test_public').length, EXPECT.actA_v30);
+  assert.equal(byAcc(d30.act, 'test_prive').length, EXPECT.actB_v30);
+  const anon = byAcc(d30.act, 'test_public').filter(r => !r.u).reduce((m, r) => ((m[r.k] = (m[r.k] || 0) + 1), m), {});
+  assert.deepEqual(anon, EXPECT.anonA_v30);
+  assert.ok(d30.act.some(r => r.a === 'test_prive' && !r.ts && /\|0\|#n\d+$/.test(r.id)));
+});
+await setKV(page, 'dirInBackup', true); // l'état constaté sur ton téléphone
+const v30ids = new Set(d30.act.filter(r => r.ts || !/\|0\|#n\d+$/.test(r.id)).map(r => r.a + '|' + r.id));
+await ctx.close();
+
+/* ---------- 3. Version de travail : migration 3.0 → 3.0.1 ---------- */
+ROOT = CUR;
+({ ctx, page } = await open(profile));
+await page.goto(URL0);
+await toastWait(page, /Données mises à jour \(3\.0\.1\)|Mise à jour impossible/, 90000);
+const mtoast = await page.textContent('#toast');
 const d3m = await dump(page);
-check('migration V2 → V3 : base v3, rien de perdu', () => {
-  assert.equal(d3m.version, 3);
-  assert.ok(d3m.stores.includes('dir'));
-  assert.equal(d3m.kv.schema, 3);
-  assert.equal(d3m.act.length, d2.act.length);
-  assert.equal(d3m.msg, d2.msg);
-  assert.equal(d3m.ev.length, d2.ev.length);
+check('migration 3.0 → 3.0.1 : faux éléments retirés, rien d\'autre ne bouge', () => {
+  assert.match(mtoast, /6 faux éléments retirés/);
+  assert.equal(d3m.kv.schema, 4);
+  assert.equal(byAcc(d3m.act, 'test_prive').length, EXPECT.actB);
+  assert.equal(byAcc(d3m.act, 'test_public').length, EXPECT.actA_v30);
+  assert.equal(d3m.kv.dirInBackup, false);
   assert.deepEqual(d3m.links.map(l => l.u), ['emma.m1']);
   assert.equal(d3m.tags.length, 1);
-  const alice = d3m.convs.find(c => c.a === 'test_public' && c.slug === 'alicea');
-  assert.equal(alice.conf, 'sur');
-  assert.equal(d3m.convs.find(c => c.slug === 'instagramuser').st, 'supprime');
-  const a = d3m.accounts.find(x => x.u === 'test_public');
-  assert.equal(a.name, 'Robin Test'); assert.equal(a.label, 'Public'); // corrigé dès la migration, sans réimport
+  assert.equal(d3m.msg, d2.msg);
 });
-await page.screenshot({ path: join(SHOTS, '01-accueil-apres-migration.png') });
 
-/* ---------- 3. Réimport des mêmes archives avec la V3 ---------- */
-await page.click('#nav button[data-v="imports"]');
+/* ---------- 4. Réimport avec la 3.0.1 ---------- */
 await importZips(page, [zipA, zipB]);
 const d3 = await dump(page);
-check('réimport V3 : tout est lu, aucun doublon, empreintes V2 intactes', () => {
-  const actA = byAcc(d3.act, 'test_public');
-  assert.equal(actA.length, EXPECT.actA_v3, 'activité A');
+const actA = byAcc(d3.act, 'test_public');
+check('réimport : structures réelles lues (Propriétaire › Nom de profil), aucun doublon', () => {
+  assert.equal(actA.length, EXPECT.actA_v301, 'activité A');
   assert.deepEqual(countKinds(actA), EXPECT.actA);
-  const anon = actA.filter(r => !r.u).reduce((m, r) => ((m[r.k] = (m[r.k] || 0) + 1), m), {});
-  assert.deepEqual(anon, EXPECT.anonA);
-  assert.equal(byAcc(d3.act, 'test_prive').length, EXPECT.actB);
+  assert.deepEqual(actA.filter(r => !r.u).reduce((m, r) => ((m[r.k] = (m[r.k] || 0) + 1), m), {}), EXPECT.anonA);
+  for (const [sc, u] of Object.entries(EXPECT.owners)) { const r = actA.find(x => x.h.includes(sc)); assert.ok(r, sc); assert.equal(r.u, u, sc); }
+  assert.ok(actA.filter(r => r.k === 'story' && r.h === '' && r.u === 'bob_b').length >= 2, 'sondages au format réel');
   for (const k of v2ids) assert.ok(d3.act.some(r => r.a + '|' + r.id === k), 'empreinte V2 perdue : ' + k);
-  const polls = actA.filter(r => r.k === 'story' && r.id.includes('polls'));
-  assert.ok(polls.every(r => r.u === 'alice_a'), 'réponses de sondage prises pour des pseudos');
+  for (const k of v30ids) assert.ok(d3.act.some(r => r.a + '|' + r.id === k), 'empreinte 3.0 perdue : ' + k);
   assert.equal(d3.msg, d2.msg);
 });
-check('réimport V3 : journaux rangés par chemin, copies V2 retirées', () => {
-  const evA = byAcc(d3.ev, 'test_public'), f = x => evA.filter(e => e.f === x).length;
-  assert.equal(f('reels'), 1); assert.equal(f('subscriptions/reels'), 2);
-  assert.equal(f('threads/followers'), 2); assert.equal(f('followers'), 0);
-  assert.equal(f('story_reaction_sticker_reactions'), 0); assert.equal(f('hype'), 0);
-  assert.equal(f('ads_viewed'), 5); assert.equal(f('login_activity'), 5);
+check('élément unique : 1 curseur émoji et 1 réaction au lieu de 4 et 2', () => {
+  const B3 = byAcc(d3.act, 'test_prive');
+  assert.equal(B3.length, EXPECT.actB_v301);
+  assert.ok(B3.some(r => r.k === 'story' && r.u === 'hugo_h' && r.ts));
+  assert.equal(latestInv(d3, 'test_prive', 'emoji_sliders.json').count, 1);
 });
-check('réimport V3 : profil Instagram (pas Threads), rapport de lecture cohérent', () => {
-  const a = d3.accounts.find(x => x.u === 'test_public');
-  assert.equal(a.name, 'Robin Test'); assert.equal(a.label, 'Public');
-  const imps = d3.inv.filter(r => r.rd && r.p.endsWith('liked_posts.json') && r.s.startsWith('test_public'));
-  const lp = imps[imps.length - 1];
-  assert.equal(lp.count, 14); assert.equal(lp.rd.kept, 14); assert.equal(lp.rd.anon, 3); assert.ok(lp.skel);
-  const cat = d3.inv.filter(r => r.rd && r.p.endsWith('other_categories_used_to_reach_you.json') && r.s.startsWith('test_public')).pop();
-  assert.equal(cat.count, 3);
-  for (const r of d3.inv.filter(x => x.rd && x.kind === 'act')) assert.equal(r.rd.kept, r.count, r.p);
+check('commentaires aimés : collision gardée, doublon exact écarté', () => {
+  const lc = latestInv(d3, 'test_public', 'liked_comments.json');
+  assert.equal(lc.rd.coll, 1); assert.equal(lc.rd.dup, 1); assert.equal(lc.rd.kept, 8);
+});
+check('relations sans emballage : amis proches, bloqués, demandes, désabonnés, favoris', () => {
+  const snapA = d3.rels.filter(r => r.s.startsWith('test_public|'));
+  const has = (c, u) => snapA.some(r => r.c === c && r.u === u);
+  assert.ok(has('close', 'alice_a') && has('close', 'bob_b'));
+  assert.ok(has('blocked', 'troll_t') && has('req_sent', 'star_s') && has('unfollowed', 'ex_ami') && has('favorites', 'alice_a'));
+  const evA = byAcc(d3.ev, 'test_public');
+  assert.equal(evA.filter(e => /^(close_friends|blocked_profiles|pending_follow_requests|recently_unfollowed_profiles|profiles_you've_favorited)$/.test(e.f)).length, 0);
+  const imp = d3.imports.filter(i => i.acc === 'test_public').sort((x, y) => y.at - x.at)[0];
+  assert.equal(imp.moved, 6);
+  assert.ok(imp.added.ev >= 0);
+});
+check('journaux : statistiques séparées de tes stories, dates rangées dans les médias', () => {
+  const evA = byAcc(d3.ev, 'test_public'), f = x => evA.filter(e => e.f === x).length;
+  assert.equal(f('stories'), 2); assert.equal(f('insights/stories'), 2); assert.equal(f('posts_1'), 3);
+  assert.ok(evA.filter(e => e.f === 'posts_1').every(e => e.ts > 0));
+  assert.equal(latestInv(d3, 'test_public', 'advertisers_using_your_activity_or_information.json').count, 5);
+  assert.equal(latestInv(d3, 'test_public', 'other_categories_used_to_reach_you.json').count, 3);
+  const imp = d3.imports.filter(i => i.acc === 'test_public').sort((x, y) => y.at - x.at)[0];
+  for (const r of d3.inv.filter(x => x.s === imp.id && x.rd && x.kind === 'act')) assert.equal(r.rd.kept + (r.rd.dup || 0), r.count, r.p);
 });
 
-/* ---------- 4. Annuaire local ---------- */
+/* ---------- 5. Annuaire, validation en lot, onglet Données ---------- */
 await page.click('#nav button[data-v="donnees"]');
 await page.waitForSelector('#dir-card');
 await page.setInputFiles('#dir-file', dirFile);
@@ -168,75 +203,88 @@ await page.waitForSelector('.modal .btn.pri');
 await page.click('.modal .btn.pri');
 await toastWait(page, /Annuaire importé/);
 const d4 = await dump(page);
-check('annuaire : liens sûrs, probables, ambigus, supprimés, entre comptes', () => {
-  assert.equal(d4.dir.length, Object.keys(ANNUAIRE).length);
+check('annuaire : liens attendus, exclu des sauvegardes par défaut', () => {
   for (const [acc, exp] of Object.entries(EXPECT.links)) for (const [slug, [st, au]] of Object.entries(exp)) {
     const c = d4.convs.find(x => x.a === acc && x.slug === slug);
     assert.ok(c, acc + ' ' + slug);
     assert.deepEqual([c.st || c.conf, c.au], [st, au], acc + ' / ' + slug);
   }
-  assert.ok(!d4.convs.some(c => c.group && c.conf), 'groupe relié');
+  assert.equal(d4.kv.dirInBackup, false);
 });
-await page.evaluate(() => { document.querySelector('#main').scrollTop = 0; });
-await page.screenshot({ path: join(SHOTS, '02-donnees.png') });
 await page.click('#switch button[data-acc="test_public"]');
-await page.waitForTimeout(400);
-await page.screenshot({ path: join(SHOTS, '03-donnees-public.png'), fullPage: false });
-// Captures de la page entière, par tranches
-const tall = await page.evaluate(() => document.querySelector('#main').scrollHeight);
-for (let y = 0, i = 0; y < tall && i < 8; y += 700, i++) {
+await page.waitForTimeout(600);
+const dataText = await page.evaluate(() => document.querySelector('#main').innerText);
+check('onglet Données : annonceurs, pubs vues, contacts, interrupteur de l\'annuaire', () => {
+  assert.match(dataText, /4 annonceurs te ciblent/);
+  assert.match(dataText, /2 annonceurs différents/);
+  assert.match(dataText, /Marque Alpha/);
+  assert.match(dataText, /3 contacts synchronisés/);
+  assert.match(dataText, /Actuellement : exclu/);
+});
+for (let y = 0, i = 0; i < 8; y += 700, i++) {
   await page.evaluate(v => { document.querySelector('#main').scrollTop = v; }, y);
-  await page.waitForTimeout(150);
-  await page.screenshot({ path: join(SHOTS, `04-donnees-${i}.png`) });
+  await page.waitForTimeout(120);
+  await page.screenshot({ path: join(SHOTS, `10-donnees-${i}.png`) });
 }
 await page.evaluate(() => { document.querySelector('#main').scrollTop = 0; });
-await page.click('[data-act="report"]');
-await page.waitForTimeout(500);
-await page.screenshot({ path: join(SHOTS, '05-rapport.png') });
-const rep = await page.evaluate(() => document.querySelector('.sheet.on .body').innerText);
-assert.ok(/sans pseudo/.test(rep));
-await page.click('.sheet.on [data-skel]');
-await page.waitForTimeout(500);
-await page.screenshot({ path: join(SHOTS, '06-structure.png') });
-await page.keyboard.press('Escape');
-await page.goBack().catch(() => {}); await page.goBack().catch(() => {});
+await page.click('[data-act="adv"]');
 await page.waitForTimeout(400);
-await page.click('#nav button[data-v="donnees"]');
-await page.waitForSelector('[data-act="triage"]');
-await page.click('[data-act="triage"]');
-await page.waitForSelector('#tri-card');
-await page.waitForTimeout(400);
-await page.screenshot({ path: join(SHOTS, '07-relier-en-serie.png') });
-// Valider la 1re suggestion de la 1re carte (Léa, lien probable), puis annuler
-const before = await page.evaluate(() => document.querySelector('#tri-card .n').textContent);
-await page.click('[data-tri="ok"]');
-await page.waitForTimeout(600);
-const d5 = await dump(page);
-check('liaison en série : validation enregistrée comme lien manuel', () => {
-  assert.ok(d5.links.some(l => l.u === 'lea.dpt'), JSON.stringify(d5.links) + ' ' + before);
+await page.screenshot({ path: join(SHOTS, '11-annonceurs.png') });
+await page.goBack().catch(() => {}); await page.waitForTimeout(400);
+await page.click('[data-act="batch"]');
+await page.waitForSelector('.brow');
+await page.waitForTimeout(300);
+await page.screenshot({ path: join(SHOTS, '12-validation-en-lot.png') });
+const rows = await page.$$eval('.brow', els => els.map(e => [e.innerText, e.querySelector('input').checked]));
+check('validation en lot : noms identiques pré-cochés, noms simplifiés non', () => {
+  assert.equal(rows.length, 2, JSON.stringify(rows));
+  assert.ok(rows.some(([t, c]) => /lea\.dpt/.test(t) && c));
+  assert.ok(rows.some(([t, c]) => /thomas_x/.test(t) && !c));
 });
-await page.click('[data-tri="undo"]');
-await page.waitForTimeout(600);
+await page.click('[data-b="go"]');
+await page.waitForSelector('[data-b="undo"]');
+const d5 = await dump(page);
+check('validation en lot : seuls les liens cochés sont enregistrés', () => {
+  assert.ok(d5.links.some(l => l.u === 'lea.dpt'));
+  assert.ok(!d5.links.some(l => l.u === 'thomas_x'));
+});
+await page.click('[data-b="undo"]');
+await page.waitForTimeout(500);
 const d6 = await dump(page);
-check('liaison en série : « Annuler » rétablit l\'état précédent', () => assert.ok(!d6.links.some(l => l.u === 'lea.dpt')));
-await page.screenshot({ path: join(SHOTS, '08-apres-annulation.png') });
+check('validation en lot : « Annuler » retire les liens validés', () => assert.ok(!d6.links.some(l => l.u === 'lea.dpt')));
+await page.goBack().catch(() => {}); await page.waitForTimeout(400);
+await page.click('#nav button[data-v="relations"]');
+await page.waitForTimeout(400);
+const chips = await page.$$eval('#rcats .chip', els => els.map(e => e.textContent));
+check('onglet Relations : nouvelles catégories visibles', () => {
+  for (const c of ['Amis proches', 'Bloqués', 'Demandes envoyées', 'Désabonnés récemment', 'Favoris']) assert.ok(chips.some(t => t.startsWith(c)), c + ' / ' + chips.join(', '));
+});
+await page.screenshot({ path: join(SHOTS, '13-relations.png') });
+await page.click('#nav button[data-v="accueil"]');
+await page.waitForTimeout(300);
+await page.screenshot({ path: join(SHOTS, '14-accueil.png') });
 await ctx.close();
 
-/* ---------- 5. Installation neuve de la V3 ---------- */
+/* ---------- 6. Installation neuve ---------- */
 const fresh = mkdtempSync(join(tmpdir(), 'miroir-fresh-'));
 ({ ctx, page } = await open(fresh));
 await page.goto(URL0);
 await page.waitForSelector('[data-act="pick"]');
 await importZips(page, [zipA, zipB]);
 const f1 = await dump(page);
-check('installation neuve : mêmes chiffres qu\'après migration + réimport', () => {
-  assert.equal(f1.kv.schema, 3);
-  assert.equal(byAcc(f1.act, 'test_public').length, EXPECT.actA_v3);
-  assert.deepEqual(new Set(f1.act.map(r => r.a + '|' + r.id)), new Set(d3.act.map(r => r.a + '|' + r.id)));
+check('installation neuve : mêmes éléments que la chaîne V2 → 3.0 → 3.0.1', () => {
+  assert.equal(f1.kv.schema, 4);
+  assert.deepEqual(new Set(f1.act.map(r => r.a + '|' + r.id + '|' + r.u)), new Set(d3.act.map(r => r.a + '|' + r.id + '|' + r.u)));
 });
-await page.click('#nav button[data-v="activite"]');
-await page.waitForTimeout(500);
-await page.screenshot({ path: join(SHOTS, '09-activite.png') });
+await ctx.close();
+
+/* ---------- 7. Interface et moteur de versions différentes ---------- */
+MIX = true;
+({ ctx, page } = await open(mkdtempSync(join(tmpdir(), 'miroir-mix-'))));
+await page.goto(URL0);
+await page.waitForTimeout(800);
+const mixText = await page.evaluate(() => document.querySelector('#main').innerText);
+check('versions mélangées : détectées, aucune migration lancée', () => assert.match(mixText, /Mise à jour incomplète/));
 await ctx.close();
 server.close();
 

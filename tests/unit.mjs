@@ -121,4 +121,74 @@ ok('un homonyme ne relie jamais automatiquement, même avec un indice de relatio
   assert.notEqual(A.convs[0].conf, 'sur');
 });
 
+// ---------- 3.0.1 : structures réelles des exports de décembre 2026 ----------
+const proprio = (u, name) => ({ title: 'Propriétaire', dict: [{ title: '', dict: [{ label: 'URL', value: 'https://linktr.ee/x' }, { label: 'Nom', value: name }, ...(u ? [{ label: 'Nom de profil', value: u }] : [])] }] });
+const partner = u => ({ title: 'Partenaire de marque', dict: u ? [{ title: '', dict: [{ label: 'Nom de profil', value: u }] }] : [] });
+const post = (owner, p2) => ({ timestamp: 1735689600, media: [], label_values: [{ label: 'URL', value: 'https://www.instagram.com/reel/AB12/', href: 'https://www.instagram.com/reel/AB12/' }, { label: 'Légende', value: 'x' }, { label: 'Titre', value: '' }, { title: 'Hashtags', dict: [{ label: 'Nom', value: '#a' }] }, owner, partner(p2)] });
+
+ok('blocs « title » : le titre entre dans le chemin des libellés', () => {
+  const keys = E.lvPairs(post(proprio('hugo_h', 'Hugo H'))).map(p => p.k + '=' + p.v);
+  assert.ok(keys.includes('Propriétaire › Nom de profil=hugo_h'), keys.join(' | '));
+  assert.ok(keys.includes('Propriétaire › Nom=Hugo H'));
+  assert.ok(keys.includes('Hashtags › Nom=#a'));
+  const ts = E.lvPairs({ label_values: [{ label: 'Heure de fin', timestamp_value: 1735689600 }] });
+  assert.equal(ts[0].k, 'Heure de fin'); assert.equal(ts[0].v, 1735689600);
+});
+
+ok('ownerOf : Nom de profil du propriétaire, jamais son nom affiché ni le partenaire', () => {
+  assert.equal(E.ownerOfV2(post(proprio('hugo_h', 'Hugo H')), 'like'), null); // la V2 ne le trouvait pas
+  assert.equal(E.ownerOf(post(proprio('hugo_h', 'Hugo H')), 'like'), 'hugo_h');
+  assert.equal(E.ownerOf(post(proprio('nina_n', 'Robin')), 'like'), 'nina_n');
+  assert.equal(E.ownerOf(post(proprio(null, 'Robin')), 'like'), null);
+  assert.equal(E.ownerOf(post(proprio(null, 'Zed'), 'marque_x'), 'like'), null);
+  assert.equal(E.ownerOf(post(proprio('iris_i', 'Iris I'), 'marque_x'), 'saved'), 'iris_i');
+  const poll = { timestamp: 1, media: [], label_values: [{ label: 'Option 1', value: 'Oui' }, { label: 'Ta réponse', value: 'Oui' }, proprio('bob_b', 'Bob B')] };
+  assert.equal(E.ownerOf(poll, 'story'), 'bob_b');
+});
+
+ok('fichier à élément unique : un seul élément, pas un par libellé', () => {
+  const one = { timestamp: 5, media: [], label_values: [{ label: 'Question', value: 'Ça va ?' }, { label: 'Ta réponse', value: '0.8' }, proprio('hugo_h', 'Hugo H')] };
+  assert.equal(E.recordsOf(one).length, 1);
+  assert.equal(E.recordsOf({ likes: [1, 2, 3] }).length, 3);
+  assert.equal(E.recordsOf([1, 2]).length, 2);
+  assert.equal(E.realCount(one, 3), 1);
+  const adv = { media: [], label_values: [{ label: 'liste', vec: [{ value: 'A' }, { value: 'B' }, { value: 'C' }] }, { label: 'interactions', vec: [{ value: 'A' }, { value: 'D' }] }, { label: 'boutique', vec: [] }] };
+  assert.equal(E.realCount(adv, 3), 5);
+  assert.equal(E.realCount({ media: [], label_values: [{ label: 'Nom', vec: [{ value: 'x' }, { value: 'y' }] }] }, 1), 2);
+});
+
+ok('journaux : date rangée dans le premier média', () => {
+  assert.equal(E.tsOfEv({ media: [{ uri: 'a.jpg', creation_timestamp: 1735689600 }], title: 'x' }), 1735689600);
+  assert.equal(E.tsOfEv({ label_values: [{ label: 'Heure de création', timestamp_value: 1735689600 }] }), 1735689600);
+  assert.equal(E.evKey('logged_information/past_instagram_insights/stories.json'), 'insights/stories');
+  assert.equal(E.evKey('your_instagram_activity/media/stories.json'), 'stories');
+});
+
+ok('squelette : tous les libellés, titres de blocs gardés, aucune valeur', () => {
+  const sk = E.skeleton(post(proprio('hugo_h', 'Hugo Secret')));
+  const txt = JSON.stringify(sk);
+  assert.ok(txt.includes('"Propriétaire"') && txt.includes('"Nom de profil"') && txt.includes('"Partenaire de marque"'), txt);
+  assert.ok(!/hugo_h|Hugo Secret|AB12/.test(txt), txt);
+  assert.equal(sk.label_values.length, 6);
+  // « title » d'un ancien élément = pseudo : anonymisé
+  assert.ok(!JSON.stringify(E.skeleton({ title: 'alice_a', string_list_data: [] })).includes('alice_a'));
+});
+
+ok('inventaire des libellés : chemins et types, sans valeurs', () => {
+  const inv = E.labelInventory([post(proprio('hugo_h', 'Hugo H')), post(proprio(null, 'Zed'))]);
+  const m = new Map(inv.labs.map(([k, n, t]) => [k, [n, t]]));
+  assert.deepEqual(m.get('Propriétaire › Nom de profil'), [1, 'texte (un mot ou un pseudo)']);
+  assert.equal(m.get('Propriétaire › Nom')[0], 2);
+  assert.ok(!JSON.stringify(inv).includes('hugo_h'));
+});
+
+ok('relations sans emballage : reconnues par le nom du fichier', () => {
+  assert.equal(E.relFileCat("profiles_you've_favorited"), 'favorites');
+  assert.equal(E.relFileCat('close_friends'), 'close');
+  const rl = E.relLists([{ title: '', string_list_data: [{ href: 'https://www.instagram.com/alice_a', value: 'alice_a', timestamp: 9 }] }], 'close_friends');
+  assert.equal(rl[0][0], 'close');
+  assert.equal(E.relItem({ timestamp: 9, media: [], label_values: [{ label: 'URL', value: 'https://www.instagram.com/troll_t' }, { label: 'Nom de profil', value: 'troll_t' }] }).u, 'troll_t');
+  assert.equal(E.relLists([{}], 'followers_1')[0][0], 'followers');
+});
+
 console.log(`\n${n} groupes de tests réussis`);

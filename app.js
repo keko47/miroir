@@ -1,7 +1,7 @@
 /* Miroir — interface (V3 : lecteur fiable, rapport de lecture, liaison des conversations avec annuaire local) */
 (() => {
   'use strict';
-  const APP_VERSION = '3.0.0';
+  const APP_VERSION = '3.0.1';
   const E = engineMain();
 
   /* ================= Outils ================= */
@@ -59,7 +59,7 @@
     db: null, accounts: [], A: {}, sel: null, view: 'accueil',
     rel: { cat: 'notBack', sort: 'recent', q: '', tag: 'all' },
     act: { tab: 'inter', kind: 'all', words: 'mine', emo: 'mine', q: '' },
-    links: new Map(), linkRev: 0, tags: new Map(), inv: {}, corpus: {}, busy: null, lastImport: null, lastBackup: null,
+    links: new Map(), linkRev: 0, adv: {}, tags: new Map(), inv: {}, corpus: {}, busy: null, lastImport: null, lastBackup: null,
     dir: new Map(), dirInfo: { size: 0, homonyms: 0, styled: 0, own: [] }, dirInBackup: false,
     installEvt: null, waiting: null, updating: false, scoreCache: null,
   };
@@ -154,6 +154,9 @@
     ['restricted', 'Restreints', 'Restreint le'],
     ['blocked', 'Bloqués', 'Bloqué le'],
     ['unfollowed', 'Désabonnés récemment', 'Désabonné le'],
+    ['favorites', 'Favoris', 'Favori depuis'],
+    ['req_recent', 'Demandes récentes', 'Demande le'],
+    ['dismissed', 'Suggestions retirées', 'Retirée le'],
   ];
   function catItems(x, cat) {
     const F = x.F, G = x.G, out = [];
@@ -684,7 +687,7 @@
   }
   const STATUS = [
     ['close', 'Ami proche', 'acc'], ['req_sent', 'Demande envoyée', 'warn'], ['req_received', 'Demande reçue', 'warn'],
-    ['hide_story', 'Stories masquées', ''], ['restricted', 'Restreint', 'drop'], ['blocked', 'Bloqué', 'drop'], ['unfollowed', 'Désabonné récemment', ''],
+    ['hide_story', 'Stories masquées', ''], ['restricted', 'Restreint', 'drop'], ['blocked', 'Bloqué', 'drop'], ['unfollowed', 'Désabonné récemment', ''], ['favorites', 'Favori', 'acc'],
   ];
   const CONF = {
     sur: ['Relié automatiquement', 'acc'], moi: ['Entre tes comptes', 'acc'], manuel: ['Relié à la main', 'keep'],
@@ -1089,10 +1092,36 @@
     const OWN = /author|auteur|annonceur|advertiser|owner|propri/i;
     let p = ps.find(q => OWN.test(q.k) && /(^|› )(name|nom)$/i.test(q.k) && isPlain(q.v));
     if (!p) p = ps.find(q => /author|auteur|annonceur|advertiser/i.test(q.k) && isPlain(q.v));
-    if (!p) p = ps.find(q => OWN.test(q.k) && /user ?name|nom d.?utilisateur|pseudo/i.test(q.k) && isPlain(q.v));
+    if (!p) p = ps.find(q => OWN.test(q.k) && /user ?name|nom d.?utilisateur|nom de profil|pseudo/i.test(q.k) && isPlain(q.v));
     if (p) return String(p.v).trim();
     for (const q of ps) if (OWN.test(q.k)) { const u = E.userFromUrl(q.h); if (u) return '@' + u; }
     return null;
+  }
+  // Titre court d'une liste d'annonceurs (les libellés de Meta font deux lignes)
+  function advShort(l) {
+    if (/consult|store visit|boutique dont/i.test(l)) return 'Boutique que tu as consultée';
+    if (/interaction|site web|application|website|app\b/i.test(l)) return "D'après tes interactions avec leur site, appli ou boutique";
+    if (/liste|list|fichier|file/i.test(l)) return 'Liste de clients contenant tes coordonnées';
+    return l.length > 60 ? l.slice(0, 57) + '…' : l || 'Annonceurs';
+  }
+  function advSheet(acc) {
+    const A = S.adv[acc];
+    if (!A) return;
+    const sh = sheet('Annonceurs qui te ciblent');
+    let cat = -1;
+    const draw = () => {
+      const q = E.nameKey(($('input', sh.body) || {}).value || '');
+      const pool = cat < 0 ? [...A.all.keys()] : [...new Set(A.cats[cat].names)];
+      const rows = pool.filter(nm => !q || E.nameKey(nm).includes(q)).sort((x, y) => x.localeCompare(y, 'fr'));
+      $('.plist', sh.body).innerHTML = rows.slice(0, 300).map(nm => `<div class="prow">${avatar(nm)}<div class="main"><div class="t">${esc(nm)}</div>${A.all.get(nm) > 1 ? `<div class="s">dans ${n(A.all.get(nm))} listes</div>` : ''}</div></div>`).join('') + (rows.length > 300 ? `<p class="hint">${pl(rows.length - 300, 'autre marque', 'autres marques')} : affine la recherche.</p>` : '') || '<p class="empty">Aucune marque.</p>';
+      $('#advn', sh.body).textContent = pl(rows.length, 'marque', 'marques');
+    };
+    sh.body.innerHTML = `<label class="search">${ICON.search}<input type="search" placeholder="Chercher une marque" autocomplete="off"></label>
+      <div class="chips small"><button class="chip on" data-advcat="-1">Toutes</button>${A.cats.map((c, i) => `<button class="chip" data-advcat="${i}">${esc(c.short)} · ${n(c.names.length)}</button>`).join('')}</div>
+      <p class="faint" id="advn"></p><div class="plist"></div>`;
+    $('input', sh.body).addEventListener('input', draw);
+    sh.body.addEventListener('click', e => { const b = e.target.closest('[data-advcat]'); if (!b) return; cat = +b.dataset.advcat; $$('[data-advcat]', sh.body).forEach(z => z.classList.toggle('on', z === b)); draw(); });
+    draw();
   }
   async function knowsCards(x) {
     const a = x.a.u, ev = (x.agg && x.agg.ev) || {};
@@ -1107,13 +1136,19 @@
     if (blocks.length) {
       h += `<div class="card"><h2>Centres d'intérêt et catégories</h2><p class="faint">Comment Instagram te range pour choisir ce qu'il te montre et les pubs qu'il t'adresse.</p>${blocks.map(b => `<h3 class="sec">${esc(b.t)} · ${n(b.vals.length)}</h3><div class="words">${b.vals.slice(0, 120).map(t => `<span class="word">${esc(t)}</span>`).join('')}</div>`).join('')}</div>`;
     }
-    // Annonceurs : plusieurs structures possibles selon la date de l'export
-    const adv = [];
+    // Annonceurs. Export récent : un seul bloc, chaque libellé (liste de clients, interactions, boutique) porte une liste vec de marques.
+    const adv = [], advCats = [];
     let advRecs = 0;
     for (const r of await rawFile(a, /^advertisers_using_your_activity_or_information$/)) {
-      const items = Array.isArray(r.j) ? r.j : Object.values(r.j).find(Array.isArray) || [];
-      for (const it of items) {
+      for (const it of E.recordsOf(r.j)) {
         if (!it || typeof it !== 'object') continue;
+        if (Array.isArray(it.label_values) && it.label_values.some(x => x && Array.isArray(x.vec))) {
+          for (const lv of it.label_values) if (lv && Array.isArray(lv.vec)) {
+            const names = lv.vec.map(v => (v && typeof v === 'object' ? (E.lvPairs(v).find(q => isPlain(q.v)) || {}).v : v)).filter(isPlain).map(v => String(v).trim());
+            advCats.push({ label: String(lv.label || 'Annonceurs'), short: advShort(String(lv.label || '')), names });
+          }
+          continue;
+        }
         advRecs++;
         const ps = E.lvPairs(it);
         let name = typeof it.advertiser_name === 'string' ? it.advertiser_name : null;
@@ -1123,12 +1158,26 @@
         if (name) adv.push({ name, list: !!it.has_data_file_custom_audience || flag(/liste|list|fichier|file/i), re: !!it.has_remarketing_custom_audience || flag(/recibl|remarket|interact/i), shop: !!it.has_in_person_store_visit || flag(/magasin|store|visit/i) });
       }
     }
+    if (advCats.length) {
+      const all = new Map();
+      for (const c of advCats) for (const nm of new Set(c.names)) all.set(nm, (all.get(nm) || 0) + 1);
+      S.adv[a] = { cats: advCats, all };
+      const multi2 = [...all.values()].filter(v => v > 1).length;
+      h += `<div class="card"><h2>${pl(all.size, 'annonceur te cible', 'annonceurs te ciblent')}</h2><p class="faint">Marques qui ont transmis à Meta une liste de personnes où tu figures. Chacune peut apparaître dans plusieurs listes.</p>
+        <div class="plist">${advCats.map(c => `<div class="frow"><div class="main"><div class="t">${esc(c.short)}</div><div class="faint">${esc(c.label)}</div></div><div class="end num">${n(c.names.length)}</div></div>`).join('')}</div>
+        ${multi2 ? `<p class="faint">${pl(multi2, 'marque figure', 'marques figurent')} dans plusieurs listes.</p>` : ''}<div class="actions"><button class="btn sm" data-act="adv" data-acc="${esc(a)}">Voir et chercher les marques</button></div></div>`;
+    }
     if (adv.length) {
       const nl = adv.filter(v => v.list).length;
       h += `<div class="card"><h2>${pl(adv.length, 'annonceur te cible', 'annonceurs te ciblent')}</h2><p class="faint">${n(nl)} avec une liste de clients contenant tes coordonnées (fichier envoyé à Meta), les autres d'après ton activité sur leur site ou leur appli (reciblage).</p>
         <div class="plist">${adv.slice(0, 60).map(v => `<div class="prow">${avatar(v.name)}<div class="main"><div class="t">${esc(v.name)}</div><div class="status">${v.list ? '<span class="badge warn">liste de clients</span>' : ''}${v.re ? '<span class="badge">reciblage</span>' : ''}${v.shop ? '<span class="badge">visite en magasin</span>' : ''}</div></div></div>`).join('')}</div>${adv.length > 60 ? `<p class="hint">… et ${n(adv.length - 60)} autres.</p>` : ''}</div>`;
     } else if (advRecs) {
       h += `<div class="card"><h2>${pl(advRecs, 'entrée sur les annonceurs', 'entrées sur les annonceurs')}</h2><p class="faint">Miroir n'a pas su y lire de nom de marque. Ouvre le fichier dans la liste plus bas, ou copie son squelette depuis le rapport de lecture pour me le montrer.</p></div>`;
+    }
+    // Contacts du téléphone transmis à Instagram
+    for (const r of await rawFile(a, /^synced_contacts$/)) {
+      const nb = E.recordsOf(r.j).length;
+      if (nb) h += `<div class="card"><h2>${pl(nb, 'contact synchronisé', 'contacts synchronisés')}</h2><p class="faint">Contacts de ton téléphone transmis à Instagram pour te suggérer des comptes. La synchronisation se coupe dans les réglages d'Instagram (« Synchronisation des contacts »).</p></div>`;
     }
     // Publicités vues
     if (ev.ads_viewed) {
@@ -1183,14 +1232,15 @@
     const r = f.rd;
     if (!r) return '';
     if (f.kind === 'ev') return r.kept ? pl(r.kept, 'entrée datée', 'entrées datées') : '';
-    if (r.nodate) return 'sans dates : gardé tel quel';
+    if (r.nodate) return 'sans dates : ' + (f.raw === false ? 'trop gros pour être gardé' : 'copie brute consultable');
     const bits = [pl(r.kept, 'gardé', 'gardés') + ' sur ' + n(r.n)];
     if (r.anon) bits.push(n(r.anon) + ' sans pseudo');
     if (r.rej) bits.push(n(r.rej) + ' rejetés');
-    if (r.dup) bits.push(n(r.dup) + ' en double');
+    if (r.coll) bits.push(n(r.coll) + ' distincts malgré la même seconde');
+    if (r.dup) bits.push(n(r.dup) + ' doublons exacts écartés');
     return bits.join(' · ');
   }
-  const rdWarn = f => !!(f.rd && (f.rd.rej || f.rd.dup || (f.kind === 'act' && f.rd.anon && f.rd.anon === f.rd.kept)));
+  const rdWarn = f => !!(f.rd && (f.rd.rej || (f.kind === 'act' && f.rd.anon && f.rd.anon === f.rd.kept)));
 
   // Liaison : résumé par compte
   function convStats(x) {
@@ -1210,7 +1260,8 @@
     return `<div class="card" id="dir-card"><h2>Annuaire local</h2>
       <p class="faint">Ton fichier « pseudo → nom affiché » sert d'indice pour relier les conversations. Il reste dans la base de ce téléphone (aucune connexion possible), ${S.dirInBackup ? 'et il est inclus dans tes sauvegardes.' : "et n'est pas mis dans tes sauvegardes."}</p>
       ${d.size ? `<div class="kv"><div><b>${n(d.size)}</b><span>pseudos</span></div><div><b>${n(d.homonyms)}</b><span>noms partagés par plusieurs pseudos</span></div><div><b>${n(d.styled)}</b><span>noms en police stylisée</span></div></div>${d.own.length ? `<p class="faint">Tes comptes repérés et mis de côté : ${d.own.map(u => '@' + esc(u)).join(', ')}.</p>` : ''}` : '<p class="faint">Aucun annuaire importé.</p>'}
-      <div class="actions"><button class="btn sm${d.size ? '' : ' pri'}" data-act="dir-pick">${d.size ? 'Remplacer' : "Importer l'annuaire"}</button>${d.size ? '<button class="btn sm" data-act="dir-backup">' + (S.dirInBackup ? 'Exclure des sauvegardes' : 'Inclure dans les sauvegardes') + '</button><button class="btn sm danger" data-act="dir-del">Supprimer</button>' : ''}</div></div>`;
+      ${d.size ? `<label class="tri-opt"><input type="checkbox" data-dirbk${S.dirInBackup ? ' checked' : ''}> Inclure l'annuaire dans les sauvegardes</label><p class="faint">Actuellement : ${S.dirInBackup ? '<b>inclus</b>' : '<b>exclu</b>'}.</p>` : ''}
+      <div class="actions"><button class="btn sm${d.size ? '' : ' pri'}" data-act="dir-pick">${d.size ? 'Remplacer' : "Importer l'annuaire"}</button>${d.size ? '<button class="btn sm danger" data-act="dir-del">Supprimer</button>' : ''}</div></div>`;
   }
   async function viewData() {
     if (!S.accounts.length) return emptyView("Importe une archive pour voir ce qu'elle contient.");
@@ -1225,7 +1276,7 @@
         h += `<div class="card"><h2>Conversations et pseudos</h2><p class="faint">Les conversations sont enregistrées par nom affiché, pas par pseudo. Un lien n'est posé tout seul que sur une preuve qui ne désigne qu'une personne ; le reste t'est proposé.</p>
           <div class="kv"><div><b>${n(s.linked)}</b><span>reliées</span></div><div><b>${n(s.probable)}</b><span>liens probables</span></div><div><b>${n(s.ambigu)}</b><span>plusieurs pistes</span></div><div><b>${n(s.none)}</b><span>sans piste</span></div><div><b>${n(s.supprime)}</b><span>comptes supprimés</span></div><div><b>${n(s.moi)}</b><span>entre tes comptes</span></div></div>
           <p class="faint">${pl(s.todo, 'conversation à traiter', 'conversations à traiter')}${s.small ? `, plus ${pl(s.small, 'petit échange', 'petits échanges')} (3 messages ou moins)` : ''} · ${pl(s.groups, 'groupe', 'groupes')}.</p>
-          <div class="actions">${s.todo + s.small ? `<button class="btn sm pri" data-act="triage" data-acc="${esc(x.a.u)}">Relier en série</button>` : ''}<button class="btn sm" data-act="threads" data-acc="${esc(x.a.u)}">Toutes les conversations</button></div></div>`;
+          <div class="actions">${s.probable ? `<button class="btn sm pri" data-act="batch" data-acc="${esc(x.a.u)}">Valider en lot (${n(s.probable)})</button>` : ''}${s.todo + s.small ? `<button class="btn sm${s.probable ? '' : ' pri'}" data-act="triage" data-acc="${esc(x.a.u)}">Relier en série</button>` : ''}<button class="btn sm" data-act="threads" data-acc="${esc(x.a.u)}">Toutes les conversations</button></div></div>`;
       }
       const imp = latestImport(x);
       if (imp) {
@@ -1265,7 +1316,8 @@
   }
 
   /* ---------- Rapport de lecture ---------- */
-  const KIND_FR = { act: 'activité', rel: 'relations', ev: 'journal', autre: 'gardé tel quel' };
+  const KIND_FR = { act: 'activité', rel: 'relations', ev: 'journal', autre: 'non traité' };
+  const labsText = f => (f.labs && f.labs.labs.length ? [`  libellés (sur ${f.labs.of} élément${f.labs.of > 1 ? 's' : ''}${f.labs.total > f.labs.of ? ' parmi ' + f.labs.total : ''}) :`, ...f.labs.labs.slice(0, 30).map(([k, c, t]) => `    · ${k} : ${c} · ${t}`)] : []);
   async function invOf(id) { if (!S.inv[id]) S.inv[id] = await E.getAll(S.db, 'inv', E.snapRange(id)); return S.inv[id]; }
   function reportText(x, imp, inv) {
     const lines = [`Miroir ${APP_VERSION} · rapport de lecture · compte ${x.a.label || 'sans étiquette'} · export du ${imp.date}${imp.mode === 'partial' ? ' (période partielle)' : ''}`,
@@ -1275,10 +1327,12 @@
     for (const f of inv.filter(g => g.kind !== 'msg').sort((p, q) => p.p.localeCompare(q.p))) {
       const r = f.rd;
       let l = `- ${f.p} [${KIND_FR[f.kind] || f.kind}] éléments ${f.count != null ? f.count : '?'}`;
-      if (r) l += ` · lus ${r.n} · gardés ${r.kept}` + (r.anon ? ` · sans pseudo ${r.anon}` : '') + (r.rej ? ` · rejetés ${r.rej}` : '') + (r.dup ? ` · en double ${r.dup}` : '') + (r.nodate ? ` · sans date ${r.nodate}` : '');
+      if (r) l += ` · lus ${r.n} · gardés ${r.kept}` + (r.anon ? ` · sans pseudo ${r.anon}` : '') + (r.rej ? ` · rejetés ${r.rej}` : '') + (r.coll ? ` · distincts même seconde ${r.coll}` : '') + (r.dup ? ` · doublons exacts ${r.dup}` : '') + (r.nodate ? ` · sans date ${r.nodate}` : '');
+      if (f.kind === 'autre') l += f.raw === false ? ' · trop gros pour être gardé' : ' · copie brute';
       if (!E.describe(f.p).title) l += ' · non documenté';
       lines.push(l);
       if ((f.kind === 'act' || f.kind === 'rel') && f.skel) lines.push('  structure du 1er élément : ' + JSON.stringify(f.skel));
+      lines.push(...labsText(f));
       if (f.skelAnon) lines.push('  1er élément sans pseudo : ' + JSON.stringify(f.skelAnon));
       if (f.skelRej) lines.push('  1er élément rejeté : ' + JSON.stringify(f.skelRej));
     }
@@ -1309,11 +1363,12 @@
     const d = E.describe(p);
     const sh = sheet('Structure : ' + (d.title || d.base));
     const block = (t, s) => (s ? `<h3 class="sec">${esc(t)}</h3><pre class="pre">${esc(JSON.stringify(s, null, 1))}</pre>` : '');
-    const txt = [p, f && f.skel && '1er élément : ' + JSON.stringify(f.skel), f && f.skelAnon && '1er sans pseudo : ' + JSON.stringify(f.skelAnon), f && f.skelRej && '1er rejeté : ' + JSON.stringify(f.skelRej)].filter(Boolean).join('\n');
+    const txt = [p, f && f.skel && '1er élément : ' + JSON.stringify(f.skel), f && f.skelAnon && '1er sans pseudo : ' + JSON.stringify(f.skelAnon), f && f.skelRej && '1er rejeté : ' + JSON.stringify(f.skelRej), ...(f ? labsText(f) : [])].filter(Boolean).join('\n');
     sh.copyText = txt;
     sh.body.innerHTML = `<p class="mono">${esc(p)}</p><p class="faint">Noms de champs et libellés de Meta ; chaque valeur est remplacée par son type (texte, date, lien /reel/…).${f && f.rd ? ' ' + esc(rdShort(f)) + '.' : ''}</p>
       <div class="actions"><button class="btn sm" data-act="copy-skel">Copier la structure</button></div>
-      ${f ? block('Premier élément', f.skel) + block('Premier élément sans pseudo', f.skelAnon) + block('Premier élément rejeté', f.skelRej) : '<p class="faint">Pas de structure enregistrée : réimporte l\'archive avec la V3.</p>'}`;
+      ${f && f.labs && f.labs.labs.length ? `<h3 class="sec">Libellés · sur ${n(f.labs.of)} élément${f.labs.of > 1 ? 's' : ''}${f.labs.total > f.labs.of ? ' parmi ' + n(f.labs.total) : ''}</h3><div class="plist">${f.labs.labs.map(([k, c, t]) => `<div class="frow"><div class="main"><div class="t mono">${esc(k)}</div><div class="faint">${esc(t)}</div></div><div class="end num">${n(c)}</div></div>`).join('')}</div>` : ''}
+      ${f ? block('Premier élément', f.skel) + block('Premier élément sans pseudo', f.skelAnon) + block('Premier élément rejeté', f.skelRej) : '<p class="faint">Pas de structure enregistrée : réimporte l\'archive.</p>'}`;
   }
 
   /* ---------- Conversations : liste et liaison en série ---------- */
@@ -1338,7 +1393,7 @@
     const draw = () => {
       const rows = x.convs.filter(keep).sort((a, b) => (b.n || 0) - (a.n || 0));
       sh.body.innerHTML = `<p class="faint">Tes liens manuels sont rattachés à la conversation elle-même : ils suivent même si son dossier change d'un export à l'autre.</p>
-        <div class="actions"><button class="btn sm pri" data-act="triage" data-acc="${esc(acc)}">Relier en série</button></div>
+        <div class="actions"><button class="btn sm pri" data-act="triage" data-acc="${esc(acc)}">Relier en série</button>${x.convs.some(c => !c.group && !c._u && c._conf === 'probable') ? `<button class="btn sm" data-act="batch" data-acc="${esc(acc)}">Valider en lot</button>` : ''}</div>
         <div class="chips small">${F.map(([k, l]) => `<button class="chip${filt === k ? ' on' : ''}" data-f="${k}">${l}</button>`).join('')}</div>
         <div class="plist" data-pick>${rows.map(c => { const [cl, cc] = CONF[c._conf] || ['Non reliée', 'drop']; return `<button class="prow" data-c="${esc(c.c)}">${avatar(c.other || c.c)}<div class="main"><div class="t">${esc(c.title || c.other)}</div><div class="s">${pl(c.n || 0, 'message', 'messages')}${c._u ? ' · @' + esc(c._u) : c._sug ? ' · @' + esc(c._sug) + ' ?' : ''} · ${esc(c.box === 'message_requests' ? 'demandes de message' : 'boîte de réception')}</div></div><span class="badge ${cc}">${esc(cl)}</span></button>`; }).join('') || '<p class="empty">Rien à afficher.</p>'}</div>`;
     };
@@ -1454,6 +1509,71 @@
     draw();
   }
 
+  // Validation en lot des liens probables : un seul indice chacun, donc c'est toi qui coches. Les noms identiques
+  // à l'annuaire sont pré-cochés, les noms simplifiés (polices stylisées, accents) ou les autres indices non.
+  function batchSheet(onlyAcc) {
+    const sh = sheet('Valider en lot');
+    const accs = onlyAcc ? [onlyAcc] : scope().map(x => x.a.u);
+    const sel = new Map();
+    let filt = 'all', last = null;
+    const items = () => {
+      const out = [];
+      for (const acc of accs) for (const c of S.A[acc].convs) {
+        if (c.group || c._u || c._conf !== 'probable' || !c._sug) continue;
+        const sg = (c.sugg || []).find(z => z.u === c._sug) || { ev: [] };
+        out.push({ k: acc + '|' + c.c, acc, c, u: c._sug, ev: sg.ev, exact: sg.ev.includes('nom') && !sg.ev.includes('pris') });
+      }
+      return out.sort((x, y) => (y.c.n || 0) - (x.c.n || 0));
+    };
+    let list = items();
+    for (const it of list) sel.set(it.k, it.exact);
+    const shown = () => list.filter(it => filt === 'all' || (filt === 'exact' ? it.exact : !it.exact));
+    const draw = () => {
+      const rows = shown(), nSel = list.filter(it => sel.get(it.k)).length, nEx = list.filter(it => it.exact).length;
+      sh.body.innerHTML = `<p class="faint">Chaque lien probable repose sur un seul indice (souvent le même nom dans l'annuaire). Coche ceux que tu reconnais : les noms identiques à l'annuaire sont pré-cochés, les autres non. Rien n'est enregistré avant « Valider ».</p>
+        ${last ? `<div class="res">${pl(last.length, 'lien validé', 'liens validés')}. <button class="btn sm" data-b="undo">Annuler cette validation</button></div>` : ''}
+        ${list.length ? `<div class="chips small"><button class="chip${filt === 'all' ? ' on' : ''}" data-b="f-all">Tous · ${n(list.length)}</button><button class="chip${filt === 'exact' ? ' on' : ''}" data-b="f-exact">Nom identique · ${n(nEx)}</button><button class="chip${filt === 'other' ? ' on' : ''}" data-b="f-other">Autres indices · ${n(list.length - nEx)}</button></div>
+        <div class="actions"><button class="btn sm" data-b="all">Tout cocher</button><button class="btn sm" data-b="none">Tout décocher</button></div>
+        <div class="plist">${rows.map(it => `<label class="prow brow"><input type="checkbox" data-k="${esc(it.k)}"${sel.get(it.k) ? ' checked' : ''}>${avatar(it.u)}<div class="main"><div class="t">${esc(it.c.otherName || it.c.title || it.c.other)} → @${esc(it.u)}</div><div class="s">${S.dir.get(it.u) ? 'annuaire : ' + esc(S.dir.get(it.u)) + ' · ' : ''}${pl(it.c.n || 0, 'message', 'messages')}${multi() ? ' · ' + esc(accLabel(it.acc)) : ''}</div><div class="status">${evChips(it.ev)}</div></div></label>`).join('')}</div>
+        <div class="actions sticky-act"><button class="btn pri" data-b="go"${nSel ? '' : ' disabled'}>Valider la sélection (${n(nSel)})</button></div>` : '<p class="empty">Plus aucun lien probable à valider.</p>'}`;
+    };
+    sh.refresh = draw;
+    sh.onClose = () => refreshBehind();
+    sh.body.addEventListener('change', e => { const k = e.target.dataset && e.target.dataset.k; if (!k) return; sel.set(k, e.target.checked); const b = $('[data-b="go"]', sh.body); const nSel = list.filter(it => sel.get(it.k)).length; if (b) { b.textContent = `Valider la sélection (${n(nSel)})`; b.disabled = !nSel; } });
+    sh.body.addEventListener('click', async e => {
+      const b = e.target.closest('[data-b]');
+      if (!b) return;
+      const t = b.dataset.b;
+      if (t.startsWith('f-')) { filt = t.slice(2); return draw(); }
+      if (t === 'all' || t === 'none') { for (const it of shown()) sel.set(it.k, t === 'all'); return draw(); }
+      if (t === 'go') {
+        const pick = list.filter(it => sel.get(it.k));
+        if (!pick.length) return;
+        const prev = pick.map(it => ({ k: it.k, rec: S.links.get(it.k) ? Object.assign({}, S.links.get(it.k)) : null }));
+        const tx = S.db.transaction('links', 'readwrite');
+        for (const it of pick) { const old = S.links.get(it.k) || {}; const rec = { k: it.k, u: it.u }; if (old.not && old.not.length) rec.not = old.not.filter(x => x !== it.u); tx.objectStore('links').put(rec); }
+        await E.txDone(tx);
+        await relink();
+        last = prev;
+        list = items();
+        toast(pl(pick.length, 'lien validé', 'liens validés'));
+        return draw();
+      }
+      if (t === 'undo' && last) {
+        const tx = S.db.transaction('links', 'readwrite');
+        for (const p of last) { if (p.rec) tx.objectStore('links').put(p.rec); else tx.objectStore('links').delete(p.k); }
+        await E.txDone(tx);
+        await relink();
+        toast('Validation annulée');
+        last = null;
+        list = items();
+        for (const it of list) if (!sel.has(it.k)) sel.set(it.k, it.exact);
+        return draw();
+      }
+    });
+    draw();
+  }
+
   async function rawSheet(acc, p) {
     const rec = await E.getOne(S.db, 'rawx', [acc, p]);
     const dsc = E.describe(p);
@@ -1544,6 +1664,7 @@
       if (ad.act + ad.msg + ad.ev + kn.act + kn.msg + kn.ev) lines.push(`Ajoutés : ${n(ad.act)} interactions, ${n(ad.msg)} messages, ${n(ad.ev)} entrées d'historique · déjà connus : ${n(kn.act + kn.msg + kn.ev)}`);
       if (x.older) lines.push('Export plus ancien que le dernier importé : rien de remplacé, seuls les éléments manquants ont été ajoutés');
       if (x.renamed) lines.push(`${pl(x.renamed, 'conversation retrouvée', 'conversations retrouvées')} malgré un changement de dossier`);
+      if (x.moved) lines.push(`${pl(x.moved, 'entrée déplacée', 'entrées déplacées')} des historiques vers l'activité ou les relations (rien de perdu)`);
       const an = Object.values(x.anon || {}).reduce((t2, v) => t2 + v, 0);
       if (an) lines.push(`${pl(an, 'élément gardé', 'éléments gardés')} sans pseudo (auteur inconnu) : détail dans le rapport de lecture (onglet Données)`);
       if (x.errors) lines.push(pl(x.errors, 'fichier illisible', 'fichiers illisibles'));
@@ -1781,7 +1902,14 @@
     const act = t.closest('[data-act]');
     if (!act) return;
     const a = act.dataset.act;
-    if (a === 'pick') return $('#file').click();
+    if (a === 'pick') {
+      if (S.waiting) {
+        const go = await dialog({ title: 'Nouvelle version prête', text: "Installe-la avant d'importer : sinon l'import tournera avec l'ancienne version.", buttons: [{ label: 'Installer maintenant', value: 'up', cls: 'pri' }, { label: 'Importer quand même', value: 'go' }, { label: 'Annuler', value: null }] });
+        if (go === 'up') { S.updating = true; S.waiting.postMessage('skip'); return; }
+        if (!go) return;
+      }
+      return $('#file').click();
+    }
     if (a === 'sort') { const k = Object.keys(SORTS); S.rel.sort = k[(k.indexOf(S.rel.sort) + 1) % k.length]; $('#rsort').textContent = SORTS[S.rel.sort]; return refreshList(); }
     if (a === 'copy') { if (S.vl) copyText(S.vl.items.map(i => '@' + i.u).join('\n'), `Liste de ${pl(S.vl.items.length, 'pseudo', 'pseudos')}`); return; }
     if (a === 'threads') return threadsSheet(act.dataset.acc);
@@ -1790,7 +1918,8 @@
     if (a === 'copy-report') { const x = S.A[act.dataset.acc], imp = x.imports.find(i => i.id === act.dataset.imp); return copyText(reportText(x, imp, await invOf(imp.id)), 'Rapport'); }
     if (a === 'copy-skel') { const sh = sheets[sheets.length - 1]; if (sh && sh.copyText) copyText(sh.copyText, 'Structure'); return; }
     if (a === 'dir-pick') return $('#dir-file').click();
-    if (a === 'dir-backup') { S.dirInBackup = !S.dirInBackup; await E.kvSet(S.db, 'dirInBackup', S.dirInBackup); toast(S.dirInBackup ? 'Annuaire inclus dans les sauvegardes' : 'Annuaire exclu des sauvegardes'); return viewData(); }
+    if (a === 'adv') return advSheet(act.dataset.acc);
+    if (a === 'batch') return batchSheet(act.dataset.acc);
     if (a === 'dir-del') {
       const ok = await dialog({ title: "Supprimer l'annuaire ?", text: "Il est effacé de ce téléphone. Tes liens déjà confirmés restent ; les suggestions qui reposaient sur lui disparaissent.", buttons: [{ label: 'Supprimer', value: true, cls: 'danger' }, { label: 'Annuler', value: false }] });
       if (!ok) return;
@@ -1838,6 +1967,13 @@
     if (a === 'unlink') { if (act.dataset.u) await excludeLink(act.dataset.acc, act.dataset.c, act.dataset.u); else await saveLink(act.dataset.acc, act.dataset.c, ''); toast('Noté : ce n\'est pas cette personne'); return refreshBehind(); }
     if (a === 'confirm') { await saveLink(act.dataset.acc, act.dataset.c, act.dataset.u); toast('Lien confirmé'); return refreshBehind(); }
   });
+  main.addEventListener('change', async e => {
+    if (!e.target.matches('[data-dirbk]')) return;
+    S.dirInBackup = e.target.checked;
+    await E.kvSet(S.db, 'dirInBackup', S.dirInBackup);
+    toast(S.dirInBackup ? 'Annuaire inclus dans les sauvegardes' : 'Annuaire exclu des sauvegardes');
+    viewData();
+  });
   main.addEventListener('input', e => {
     if (e.target.id === 'rq') { S.rel.q = e.target.value; refreshList(); }
     if (e.target.id === 'mq') { clearTimeout(searchT); const v = e.target.value; searchT = setTimeout(() => runSearch(v), 250); }
@@ -1879,7 +2015,8 @@
     if (!(location.protocol === 'https:' || /^(localhost|127\.0\.0\.1)$/.test(location.hostname))) return;
     navigator.serviceWorker.register('./sw.js').then(reg => {
       const show = w => { S.waiting = w; $('#update').classList.remove('hidden'); };
-      if (reg.waiting && navigator.serviceWorker.controller) show(reg.waiting);
+      // Une version en attente depuis la dernière fois s'installe tout de suite, tant que rien ne tourne
+      if (reg.waiting && navigator.serviceWorker.controller) { if (!S.busy) { S.updating = true; reg.waiting.postMessage('skip'); } else show(reg.waiting); }
       reg.addEventListener('updatefound', () => {
         const w = reg.installing;
         if (w) w.addEventListener('statechange', () => { if (w.state === 'installed' && navigator.serviceWorker.controller) show(w); });
@@ -1889,19 +2026,35 @@
     navigator.serviceWorker.addEventListener('controllerchange', () => { if (S.updating) location.reload(); });
   }
 
+  // Moteur et interface doivent venir de la même version. Sinon (cache mélangé pendant un déploiement),
+  // le script hors ligne recharge ses fichiers puis la page se relance, une seule fois.
+  function versionMismatch() {
+    if (E.VERSION === APP_VERSION) return false;
+    let tried = false;
+    try { tried = sessionStorage.getItem('miroir-fix') === APP_VERSION; sessionStorage.setItem('miroir-fix', APP_VERSION); } catch (_) { /* ignoré */ }
+    main.innerHTML = `<div class="view"><div class="card"><h2>Mise à jour incomplète</h2><p class="faint">L'interface (${esc(APP_VERSION)}) et le moteur (${esc(E.VERSION || 'ancien')}) ne viennent pas de la même version. ${tried ? "Ferme complètement l'appli puis rouvre-la ; si ça persiste, attends quelques minutes (le site met parfois du temps à se mettre à jour partout)." : 'Réparation en cours…'}</p></div></div>`;
+    if (!tried && navigator.serviceWorker && navigator.serviceWorker.controller) {
+      navigator.serviceWorker.addEventListener('message', ev => { if (ev.data === 'refreshed') location.reload(); });
+      navigator.serviceWorker.controller.postMessage('refresh');
+      setTimeout(() => location.reload(), 8000);
+    }
+    return true;
+  }
+
   (async function init() {
+    if (versionMismatch()) return;
     try { S.db = await E.openDB(); } catch (e) {
       main.innerHTML = `<div class="empty"><p>Stockage local indisponible : ${esc(e.message || e)}</p><p class="faint">La navigation privée bloque souvent ce stockage. Ouvre l'appli dans un onglet normal.</p></div>`;
       return;
     }
-    // Mise à jour automatique d'une base V1 ou V2 : rien n'est effacé, statistiques et liens sont recalculés
+    // Mise à jour automatique d'une base plus ancienne : rien n'est effacé, statistiques et liens sont recalculés
     if ((await E.kvGet(S.db, 'schema')) !== E.SCHEMA) {
       const legacy = E.LEGACY.every(nm => S.db.objectStoreNames.contains(nm));
       const hasData = (await E.countOf(S.db, 'accounts')) > 0 || (legacy && (await E.countOf(S.db, 'snaps')) > 0);
       if (hasData) {
-        main.innerHTML = '<div class="view"><div class="card"><h2>Mise à jour de tes données pour la V3</h2><p class="faint">Statistiques et liens des conversations recalculés. Tes instantanés, ton activité, tes étiquettes et tes liens manuels sont conservés.</p><div id="mig"></div></div></div>';
+        main.innerHTML = `<div class="view"><div class="card"><h2>Mise à jour de tes données (${APP_VERSION})</h2><p class="faint">Statistiques et liens des conversations recalculés. Tes instantanés, ton activité, tes étiquettes et tes liens manuels sont conservés.</p><div id="mig"></div></div></div>`;
         const r = await runTask('migrate', {}, { phase: 'migrate', show: false });
-        toast(r && r.error ? 'Mise à jour impossible : ' + r.error : r && r.res && r.res.migrated ? `Données converties : ${n(r.res.msgs)} messages, ${n(r.res.acts)} interactions` : 'Données mises à jour pour la V3');
+        toast(r && r.error ? 'Mise à jour impossible : ' + r.error : r && r.res && r.res.migrated ? `Données converties : ${n(r.res.msgs)} messages, ${n(r.res.acts)} interactions` : `Données mises à jour (${APP_VERSION})${r && r.res && r.res.cleaned ? ` · ${pl(r.res.cleaned, 'faux élément retiré', 'faux éléments retirés')}` : ''}`);
       } else await E.kvSet(S.db, 'schema', E.SCHEMA);
     }
     await loadAll();

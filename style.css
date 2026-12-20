@@ -283,3 +283,7 @@ mark { background: rgba(167, 123, 255, .35); color: var(--ink); border-radius: 3
 .tri-opt input { width: 20px; height: 20px; accent-color: var(--acc2); }
 .tri-msgs { margin-top: 8px; }
 .tri-card .btn:not(.pri) { background: var(--s3); }
+/* 3.0.1 : validation en lot */
+.brow { cursor: pointer; }
+.brow input { width: 22px; height: 22px; flex: none; accent-color: var(--acc2); margin-right: 4px; }
+.sticky-act { position: sticky; bottom: 0; padding: 12px 0 4px; background: linear-gradient(transparent, var(--s1) 30%); }

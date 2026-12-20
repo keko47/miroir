@@ -16,7 +16,7 @@ function engineMain() {
   const IS_WORKER = typeof WorkerGlobalScope !== 'undefined' && self instanceof WorkerGlobalScope;
 
   /* ---------- Base de données locale (IndexedDB) ---------- */
-  const DB_NAME = 'miroir', DB_VERSION = 3, SCHEMA = 3;
+  const DB_NAME = 'miroir', DB_VERSION = 3, SCHEMA = 4, VERSION = '3.0.1';
   const STORES = {
     accounts: { keyPath: 'u' },
     imports: { keyPath: 'id', idx: [['acc', 'acc']] },
@@ -211,6 +211,14 @@ function engineMain() {
     relationships_dismissed_suggested_users: 'dismissed', relationships_following_hashtags: 'hashtags',
     relationships_feed_favorites: 'favorites',
   };
+  // Listes de relations rangées sans l'emballage « relationships_… » dans les exports récents : reconnues par leur nom de fichier
+  const REL_FILES = [
+    [/^close_friends$/, 'close'], [/^blocked_profiles$/, 'blocked'], [/^restricted_profiles$/, 'restricted'],
+    [/^pending_follow_requests$/, 'req_sent'], [/^recent_follow_requests$/, 'req_recent'], [/^follow_requests_you.ve_received$/, 'req_received'],
+    [/^hide_story_from$/, 'hide_story'], [/^recently_unfollowed_profiles$/, 'unfollowed'], [/^removed_suggestions$/, 'dismissed'],
+    [/^profiles_you.ve_favorited$/, 'favorites'], [/^following_hashtags$/, 'hashtags'],
+  ];
+  const relFileCat = base => { for (const [re, c] of REL_FILES) if (re.test(base)) return c; return null; };
   function relLists(json, base) {
     const out = [];
     if (Array.isArray(json)) {
@@ -219,13 +227,15 @@ function engineMain() {
     } else if (json && typeof json === 'object') {
       for (const k of Object.keys(json)) if (k.startsWith('relationships_') && Array.isArray(json[k])) out.push([REL_KEYS[k] || k.slice(14), json[k]]);
     }
+    if (!out.length) { const c = relFileCat(base); if (c) { const recs = recordsOf(json); if (recs.length) out.push([c, recs]); } }
     return out;
   }
   function relItem(it) {
     if (!it || typeof it !== 'object') return null;
     const s = (it.string_list_data || [])[0] || {};
-    const u = looksUser(s.value) ? s.value : looksUser(it.title) ? it.title : fromHref(s.href);
-    return u ? { u, ts: normTs(s.timestamp) || normTs(it.timestamp) } : null;
+    // Lecture V2 d'abord (mêmes résultats qu'avant), puis libellés et liens des formats récents
+    const u = (looksUser(s.value) ? s.value : looksUser(it.title) ? it.title : fromHref(s.href)) || ownerOf(it, 'rel');
+    return u ? { u, ts: normTs(s.timestamp) || normTs(it.timestamp) || tsOf(it) } : null;
   }
   const ACT_FILES = [
     [/^liked_posts$/, 'like'], [/^liked_comments$/, 'like_c'],
@@ -261,8 +271,9 @@ function engineMain() {
     return null;
   }
 
-  /* Lecteur unique des éléments Meta : chaque valeur avec le chemin de ses libellés (« Owner › Username »),
-     quelle que soit la profondeur des sous-blocs dict et des listes vec. Rien n'est perdu en route. */
+  /* Lecteur unique des éléments Meta : chaque valeur avec le chemin de ses libellés (« Propriétaire › Nom de profil »),
+     quelle que soit la profondeur. Trois formes de libellés existent : { label, value | dict | vec | timestamp_value },
+     les blocs { title, dict } sans « label » (Propriétaire, Hashtags, Partenaire de marque…) et les clés de string_map_data. */
   function lvPairs(r) {
     const out = [];
     const add = (path, v, h) => {
@@ -274,9 +285,17 @@ function engineMain() {
       if (o == null || depth > 14) return;
       if (Array.isArray(o)) { for (const x of o) walk(x, path, depth + 1); return; }
       if (typeof o !== 'object') { add(path, o); return; }
-      if (typeof o.label === 'string' && ('value' in o || 'dict' in o || 'vec' in o || 'href' in o)) {
+      if (typeof o.label === 'string' && ('value' in o || 'dict' in o || 'vec' in o || 'href' in o || 'timestamp_value' in o)) {
         const p = o.label ? path.concat(o.label) : path;
         if (o.value !== undefined || o.href) add(p, o.value, o.href);
+        if (o.timestamp_value !== undefined) add(p, o.timestamp_value);
+        if (o.dict) walk(o.dict, p, depth + 1);
+        if (o.vec) walk(o.vec, p, depth + 1);
+        return;
+      }
+      // Bloc nommé par « title » (pas de « label ») : le titre devient un élément du chemin
+      if (!('label' in o) && typeof o.title === 'string' && (Array.isArray(o.dict) || Array.isArray(o.vec))) {
+        const p = o.title ? path.concat(o.title) : path;
         if (o.dict) walk(o.dict, p, depth + 1);
         if (o.vec) walk(o.vec, p, depth + 1);
         return;
@@ -322,7 +341,12 @@ function engineMain() {
   }
   const cleanUser = v => { if (typeof v !== 'string') return null; const s = v.trim().replace(/^@/, ''); return looksUser(s) ? s : null; };
   const OWNER_SEG = /owner|propri|author|auteur|cr[ée]at|account|compte/i;
-  const USER_SEG = /user ?name|nom d.?utilisateur|pseudo|identifiant/i;
+  // Libellé d'un pseudo. « Nom de profil » est celui des exports récents en français.
+  const USER_SEG = /user ?name|nom d.?utilisateur|nom de profil|profile ?name|pseudo|identifiant/i;
+  // Nom affiché : jamais pris pour un pseudo, même s'il ressemble à un mot
+  const NAME_SEG = /^(nom|name|nom complet|full name|nom affich[ée])$/i;
+  // Blocs qui parlent d'autres comptes que l'auteur : partenaire de marque, personnes identifiées, hashtags, mentions
+  const OTHER_SEG = /partenaire|partner|collab|identifi[ée]|tagged|mention|hashtag|co-?auteur|coauthor/i;
   function ownerOf(r, kind) {
     if (!r || typeof r !== 'object') return null;
     // Dans les réponses aux stories (sondage, question…), « value » est la réponse, jamais un pseudo
@@ -330,9 +354,17 @@ function engineMain() {
     if (!story) { const v2 = ownerOfV2(r, kind); if (v2) return v2; }
     else if (looksUser(r.title)) return r.title;
     const pairs = lvPairs(r);
-    for (const p of pairs) if (USER_SEG.test(p.path[p.path.length - 1] || '')) { const u = cleanUser(p.v); if (u) return u; }
-    for (const p of pairs) if (p.path.some(s => OWNER_SEG.test(s))) { const u = cleanUser(p.v) || userFromUrl(p.h); if (u) return u; }
-    for (const p of pairs) { const u = userFromUrl(p.h); if (u) return u; }
+    const last = p => p.path[p.path.length - 1] || '';
+    const other = p => p.path.slice(0, -1).some(s => OTHER_SEG.test(s));
+    const owned = p => p.path.slice(0, -1).some(s => OWNER_SEG.test(s)) || OWNER_SEG.test(last(p));
+    // 1. Propriétaire › Nom de profil (ou Owner › Username)
+    for (const p of pairs) if (owned(p) && !other(p) && USER_SEG.test(last(p))) { const u = cleanUser(p.v); if (u) return u; }
+    // 2. Pseudo libellé ailleurs, hors blocs qui parlent d'autres comptes
+    for (const p of pairs) if (!other(p) && USER_SEG.test(last(p))) { const u = cleanUser(p.v); if (u) return u; }
+    // 3. Valeur ou lien de profil Instagram rangé sous le propriétaire (jamais son nom affiché)
+    for (const p of pairs) if (owned(p) && !other(p) && !NAME_SEG.test(last(p))) { const u = (!/^url$/i.test(last(p)) && cleanUser(p.v)) || userFromUrl(p.h); if (u) return u; }
+    // 4. Lien Instagram qui contient un pseudo (stories, /pseudo/reel/…)
+    for (const p of pairs) if (!other(p)) { const u = userFromUrl(p.h); if (u) return u; }
     return null;
   }
   function tsOf(r) {
@@ -409,19 +441,56 @@ function engineMain() {
     return JSON.stringify(v);
   }
 
-  // Nombre réel d'éléments : certains fichiers emballent leur liste dans un seul bloc (label_values › vec)
+  // Éléments d'un fichier. Meta écrit un fichier à élément unique sans liste autour ({ timestamp, media, label_values } directement) :
+  // sans cette précaution, ses libellés seraient pris pour autant d'éléments.
+  const isRecord = o => !!o && typeof o === 'object' && !Array.isArray(o) &&
+    ('label_values' in o || 'string_map_data' in o || 'string_list_data' in o || ('media' in o && ('timestamp' in o || 'title' in o)));
+  function recordsOf(json) {
+    if (Array.isArray(json)) return json;
+    if (isRecord(json)) return [json];
+    return mainArrays(json).flat();
+  }
+  // Nombre réel d'éléments : certaines listes sont emballées dans un seul bloc (label_values › vec)
   function realCount(json, count) {
-    const arrs = mainArrays(json);
-    if (arrs.length === 1 && arrs[0].length && arrs[0].length <= 3 && arrs[0].every(x => x && typeof x === 'object' && typeof x.label === 'string')) {
-      const vec = arrs[0].reduce((t, x) => t + (Array.isArray(x.vec) ? x.vec.length : 0), 0);
-      if (vec > count) return vec;
+    const recs = recordsOf(json);
+    if (recs.length === 1 && Array.isArray(recs[0].label_values)) {
+      const lv = recs[0].label_values;
+      if (lv.length && lv.length <= 4 && lv.every(x => x && typeof x === 'object' && Array.isArray(x.vec))) return lv.reduce((t, x) => t + x.vec.length, 0);
     }
+    if (recs.length && recs.length !== count && recs.every(isRecord)) return recs.length;
     return count;
   }
   function firstRecord(json) {
-    const arrs = mainArrays(json);
-    for (const a of arrs) if (a.length) return a[0];
+    const recs = recordsOf(json);
+    if (recs.length) return recs[0];
     return json && typeof json === 'object' && !Array.isArray(json) ? json : undefined;
+  }
+  // Date d'un journal : aussi dans les sous-blocs (timestamp_value, date du premier média), pour tes publications, stories…
+  function tsOfEv(r) {
+    const t = tsOf(r);
+    if (t) return t;
+    const m = Array.isArray(r.media) && r.media[0];
+    if (m && typeof m === 'object') { const mt = normTs(m.creation_timestamp) || normTs(m.timestamp); if (mt) return mt; }
+    for (const p of lvPairs(r)) if (/time|date|heure|cr[ée]ation/i.test(p.k)) { const v = normTs(p.v); if (v > 946684800 && v < 4102444800) return v; }
+    return 0;
+  }
+  // Inventaire des libellés d'un fichier (sur un échantillon) : chemin du libellé, sur combien d'éléments, type de valeur.
+  // Les chemins sont faits des libellés et clés de Meta ; les valeurs sont remplacées par leur type.
+  function labelInventory(recs, max) {
+    const m = new Map();
+    const sample = recs.slice(0, max || 500);
+    for (const r of sample) {
+      if (!r || typeof r !== 'object') continue;
+      const seen = new Set();
+      for (const p of lvPairs(r)) {
+        const key = p.path.map(s => (String(s).length > 60 ? String(s).slice(0, 57) + '…' : s)).join(' › ') || '(racine)';
+        let e = m.get(key);
+        if (!e) { e = { n: 0, t: new Set() }; m.set(key, e); }
+        if (!seen.has(key)) { e.n++; seen.add(key); }
+        if (e.t.size < 3) e.t.add(skelValue(p.v, String(p.path[p.path.length - 1] || '')));
+      }
+    }
+    return { of: sample.length, total: recs.length, labs: [...m.entries()].sort((a, b) => b[1].n - a[1].n).slice(0, 40).map(([k, e]) => [k, e.n, [...e.t].join(' / ')]) };
   }
 
   /* Squelette anonymisé d'un élément : noms de champs, libellés de Meta et type de chaque valeur, jamais la valeur.
@@ -458,13 +527,19 @@ function engineMain() {
     if (depth > 9) return '…';
     if (Array.isArray(v)) {
       if (!v.length) return [];
-      // Listes de libellés : tous montrés (c'est la structure) ; autres listes : le premier élément suffit
-      if (v.every(x => x && typeof x === 'object' && typeof x.label === 'string')) return v.slice(0, 20).map(x => skeleton(x, k, depth + 1)).concat(v.length > 20 ? [`… ${v.length} éléments`] : []);
+      // Listes de libellés ou de blocs nommés : tous montrés (c'est la structure) ; autres listes : le premier élément suffit
+      if (v.some(x => x && typeof x === 'object' && (typeof x.label === 'string' || (typeof x.title === 'string' && (x.dict || x.vec))))) {
+        return v.slice(0, 25).map(x => skeleton(x, k, depth + 1)).concat(v.length > 25 ? [`… ${v.length} éléments`] : []);
+      }
       return v.length > 1 ? [skeleton(v[0], k, depth + 1), `… ${v.length} éléments`] : [skeleton(v[0], k, depth + 1)];
     }
     if (v && typeof v === 'object') {
       const o = {};
-      for (const kk of Object.keys(v).slice(0, 40)) o[kk] = kk === 'label' && typeof v[kk] === 'string' && v[kk].length <= 60 ? v[kk] : skeleton(v[kk], kk, depth + 1);
+      // Le titre d'un bloc nommé (Propriétaire, Hashtags…) est un libellé de Meta ; ailleurs, « title » peut être un pseudo
+      const named = typeof v.title === 'string' && (Array.isArray(v.dict) || Array.isArray(v.vec)) && !('label' in v);
+      for (const kk of Object.keys(v).slice(0, 40)) {
+        o[kk] = (kk === 'label' || (kk === 'title' && named)) && typeof v[kk] === 'string' && v[kk].length <= 60 ? v[kk] || '(vide)' : skeleton(v[kk], kk, depth + 1);
+      }
       return o;
     }
     return skelValue(v, k);
@@ -509,9 +584,13 @@ function engineMain() {
     const seg = p.split('/'), base = baseOf(p), parent = seg[seg.length - 2] || '';
     if (isThreadsPath(p)) return 'threads/' + base;
     if (parent === 'subscriptions') return 'subscriptions/' + base;
+    if (parent === 'past_instagram_insights') return 'insights/' + base; // statistiques passées ≠ tes publications et stories
     return base;
   }
   const MOVED_TO_ACT = /^(story_reaction_sticker_reactions|hype)$/;
+  // Journaux qu'une version précédente remplissait et qui partent vers l'activité ou les relations
+  const MOVED_BASES = ['story_reaction_sticker_reactions', 'hype', 'close_friends', 'blocked_profiles', 'restricted_profiles', 'pending_follow_requests',
+    'recent_follow_requests', "follow_requests_you've_received", 'hide_story_from', 'recently_unfollowed_profiles', 'removed_suggestions', "profiles_you've_favorited", 'following_hashtags'];
 
   /* ---------- Texte des messages : mots, emojis, messages automatiques ---------- */
   const STOP = new Set(('les des une est pas que qui dans pour sur avec par plus mais ont ses aux son ces tout tous toute toutes elle elles ils nous vous leur leurs lui moi toi mon ton mes tes nos vos votre notre cette cet comme ete etre avoir fait faire bien tres aussi alors donc car quand suis sont etait avait vais vas fais peux peut veux veut dit dis non oui bah ben hein ouais quoi rien encore deja juste trop meme sans sous chez avant apres moins puis ici faut vraiment fois bon sais cest jsp the and you for that this with are was have not https http www com instagram reel').split(' '));
@@ -546,6 +625,9 @@ function engineMain() {
     [/(^|\/)threads\/liked_threads\.json$/i, 'Threads : publications aimées', 'Les threads que tu as aimés.'],
     [/(^|\/)threads\/threads_and_replies\.json$/i, 'Threads : tes publications et réponses', 'Ce que tu as publié ou répondu sur Threads.'],
     [/(^|\/)threads\/threads_viewed\.json$/i, 'Threads : publications vues', 'Les threads qui te sont passés sous les yeux.'],
+    [/(^|\/)(past_instagram_)?insights\/posts\.json$/i, 'Statistiques : tes publications', 'Ce qu’Instagram mesurait de tes publications (portée, interactions).'],
+    [/(^|\/)(past_instagram_)?insights\/stories\.json$/i, 'Statistiques : tes stories', 'Ce qu’Instagram mesurait de tes stories (vues, réponses).'],
+    [/(^|\/)(past_instagram_)?insights\/reels\.json$/i, 'Statistiques : tes reels', 'Ce qu’Instagram mesurait de tes reels.'],
     [/(^|\/)subscriptions\/reels\.json$/i, 'Abonnements payants : reels', 'Reels liés aux abonnements payants à des créateurs (à confirmer en lisant le fichier).'],
   ];
   const DESCR = [
@@ -632,6 +714,33 @@ function engineMain() {
     [/^your_ownership_of_digital_items$/, 'Objets numériques possédés', 'Objets numériques rattachés à ton compte (à confirmer en lisant le fichier).'],
     [/^checkout_payment_information$/, 'Infos de paiement (achats)', 'Moyens de paiement enregistrés pour les achats. Sensible : garde ce fichier pour toi.'],
     [/^recently_viewed_items$/, 'Articles consultés récemment', 'Produits vus dans la partie Shopping.'],
+    [/^synced_contacts$/, 'Contacts synchronisés', 'Les contacts de ton téléphone transmis à Instagram pour te suggérer des comptes.'],
+    [/^custom_lists$/, 'Listes personnalisées', 'Les listes de comptes que tu as créées.'],
+    [/^profiles_you.ve_favorited$/, 'Profils favoris', 'Les comptes de ta liste « Favoris » (affichés en priorité dans le fil).'],
+    [/^your_activity_off_meta_technologies_settings$/, "Réglages de l'activité hors Meta", "Ce que tu as autorisé ou coupé pour l'activité transmise par d'autres sites et applis."],
+    [/^expired_apps$/, 'Applis expirées', 'Applis et sites connectés à ton compte dont l’accès a expiré.'],
+    [/^your_link_history_settings$/, "Réglages de l'historique des liens", "Si Instagram garde ou non la liste des liens que tu ouvres."],
+    [/^your_meta_account_password_information$/, 'Mot de passe du compte Meta', 'Informations sur le mot de passe (dates de changement), jamais le mot de passe lui-même.'],
+    [/^advanced_protection$/, 'Protection avancée', 'Réglages de protection renforcée du compte.'],
+    [/^confirmed_emails$/, 'E-mails confirmés', 'Les adresses e-mail confirmées sur ton compte.'],
+    [/^confirmed_mobile_numbers$/, 'Numéros de mobile confirmés', 'Les numéros de téléphone confirmés sur ton compte.'],
+    [/^instagram_friend_map$/, 'Carte des amis', 'Réglages et partages de la Carte des amis (position partagée avec des amis).'],
+    [/^instagram_profile_information$/, 'Informations du profil Instagram', 'Détails du profil : catégorie, liens, réglages d’affichage…'],
+    [/^meta_account$/, 'Compte Meta', 'Le compte Meta auquel ton compte Instagram est rattaché.'],
+    [/^note_and_repost_interactions$/, 'Interactions avec les notes et republications', 'Réactions et réponses autour des notes (petits statuts) et des republications.'],
+    [/^consents$/, 'Consentements', 'Les autorisations que tu as données ou refusées (cookies, traitements…).'],
+    [/^see_less_topics$/, 'Sujets à voir moins', 'Les sujets publicitaires que tu as demandé à voir moins.'],
+    [/^notification_preferences$/, 'Préférences de notification', 'Les notifications activées ou coupées.'],
+    [/^profile_activity$/, 'Activité du profil', 'Événements du compte : changements, connexions à des services, actions sensibles.'],
+    [/^profile_privacy_changes$/, 'Changements de confidentialité', 'Passages du compte entre public et privé.'],
+    [/^profile_searches$/, 'Recherches de profils', 'Les profils que tu as cherchés.'],
+    [/^autofill_information$/, 'Infos de saisie automatique', 'Ce que Meta garde pour préremplir les formulaires (adresse, téléphone…). Sensible.'],
+    [/^device_camera_effects_support$/, 'Effets caméra pris en charge', 'Ce que la caméra de ton appareil peut faire dans Instagram.'],
+    [/^two-factor_authentication$/, 'Double authentification', 'Réglages de la validation en deux étapes. Sensible.'],
+    [/^audience_insights$/, 'Statistiques : audience', 'Ce qu’Instagram mesurait de ton audience (âge, villes, heures…).'],
+    [/^content_interactions$/, 'Statistiques : interactions', 'Interactions mesurées sur tes contenus.'],
+    [/^live_videos$/, 'Statistiques : lives', 'Mesures de tes vidéos en direct.'],
+    [/^profiles_reached$/, 'Statistiques : comptes touchés', 'Le nombre de comptes que tes contenus ont atteints.'],
   ];
   function describe(path) {
     const base = baseOf(path);
@@ -678,7 +787,8 @@ function engineMain() {
           for (const k of dels[s] || []) st.delete(k);
           const keep = this.insertOnly && (s === 'act' || s === 'msg' || s === 'ev' || s === 'relx');
           for (const r of buf[s] || []) {
-            if (keep) { const q = st.add(r); q.onerror = ev => { ev.preventDefault(); ev.stopPropagation(); }; } else st.put(r);
+            // Un élément sans pseudo n'écrase jamais le même élément déjà connu, qui a peut-être son auteur
+            if (keep || (s === 'act' && !r.u)) { const q = st.add(r); q.onerror = ev => { ev.preventDefault(); ev.stopPropagation(); }; } else st.put(r);
           }
         }
         return txDone(t);
@@ -867,6 +977,9 @@ function engineMain() {
     const rawdates = (await kvGet(db, 'rawdate|' + acc)) || {};
     const count3 = async () => ({ act: await countOf(db, 'act', prefix(acc)), msg: await countOf(db, 'msg', prefix(acc)), ev: await countOf(db, 'ev', prefix(acc)) });
     const before = await count3();
+    // Entrées de journal que cet import va déplacer vers l'activité ou les relations : comptées à part, ce ne sont pas des pertes
+    const movedNow = async () => { let t = 0; for (const b of MOVED_BASES) t += await countOf(db, 'ev', prefix(acc, b)); return t; };
+    const movedBefore = await movedNow();
     const st = {
       acc, mode, snapId, older, date, relSeen: new Set(), occ: new Map(), threads: new Map(), claimed: new Set(),
       byC, byFolder, bySig, rawdates, rawChanged: false, renamed: 0, hasRels: false, hasActs: false, hasMsgs: false, relx: 0, anon: {},
@@ -940,10 +1053,11 @@ function engineMain() {
     if (st.rawChanged) await kvSet(db, 'rawdate|' + acc, rawdates);
 
     const after = await count3();
-    const added = { act: after.act - before.act, msg: after.msg - before.msg, ev: after.ev - before.ev };
+    const moved = movedBefore - (await movedNow());
+    const added = { act: after.act - before.act, msg: after.msg - before.msg, ev: after.ev - before.ev + moved };
     const seen = { act: sink.done.act || 0, msg: sink.done.msg || 0, ev: sink.done.ev || 0 };
     Object.assign(imp, {
-      complete: true, snap: snapId, added, seen, relx: st.relx, renamed: st.renamed, self, anon: st.anon,
+      complete: true, snap: snapId, added, seen, relx: st.relx, renamed: st.renamed, self, anon: st.anon, moved,
       kind: st.hasRels ? (st.hasActs || st.hasMsgs ? 'complet' : 'relations') : st.hasActs || st.hasMsgs ? 'activite' : 'autre',
     });
     await putOne(db, 'imports', imp);
@@ -951,7 +1065,7 @@ function engineMain() {
     return {
       acc, date, mode, older, parts: imp.parts.length, kind: imp.kind, snap: !!snapId, followers: sn ? sn.stats.followers : null,
       following: sn ? sn.stats.following : null, added, known: { act: seen.act - added.act, msg: seen.msg - added.msg, ev: seen.ev - added.ev },
-      relx: st.relx, renamed: st.renamed, errors: imp.errors.length, anon: st.anon,
+      relx: st.relx, renamed: st.renamed, errors: imp.errors.length, anon: st.anon, moved,
     };
   }
 
@@ -968,6 +1082,7 @@ function engineMain() {
       sink.add('rawx', { a, p, j: json, date: st.date });
       st.rawdates[p] = st.date; st.rawChanged = true;
     }
+    if (e.usize <= 700000) inv.raw = true; // copie brute consultable dans le lecteur
     // Les fichiers de Threads (appli séparée) ne sont jamais mêlés aux relations ni à l'activité Instagram
     const rl = thr ? [] : relLists(json, base);
     if (rl.length) {
@@ -987,6 +1102,9 @@ function engineMain() {
           else { sink.add('relx', { a, c, u: r.u, ts: r.ts, date: st.date }); st.relx++; }
         }
       }
+      inv.labs = labelInventory(rl[0][1]);
+      // Liste que les versions précédentes rangeaient en journal : l'ancienne copie est retirée
+      if (relFileCat(base)) sink.delRange('ev', prefix(a, base));
       inv.rd = rd;
       sink.add('inv', inv);
       return;
@@ -996,9 +1114,10 @@ function engineMain() {
       inv.kind = 'act';
       st.hasActs = true;
       const sub = kind === 'story' ? base : base === 'hype' ? 'hype' : '';
-      const rd = { n: 0, kept: 0, anon: 0, rej: 0, dup: 0 };
-      const ids = new Set();
-      for (const arr of mainArrays(json)) for (const r of arr) {
+      const rd = { n: 0, kept: 0, anon: 0, rej: 0, dup: 0, coll: 0 };
+      const firstById = new Map(), collN = new Map();
+      const recs = recordsOf(json);
+      for (const r of recs) {
         rd.n++;
         if (!r || typeof r !== 'object') { rd.rej++; continue; }
         // Rien n'est plus jeté : sans pseudo, l'élément est gardé avec un auteur inconnu.
@@ -1015,7 +1134,15 @@ function engineMain() {
           st.occ.set(ck, o + 1);
           id = ok + (v2 ? '|#' : '|#n') + o;
         }
-        if (ids.has(id)) rd.dup++; else ids.add(id);
+        // Même publication, même seconde : doublon exact écarté, sinon deux likes distincts (deux commentaires du même reel)
+        const prev = firstById.get(id);
+        if (prev) {
+          if (canon(prev) === canon(r)) { rd.dup++; continue; }
+          const k = (collN.get(id) || 0) + 1;
+          collN.set(id, k);
+          id += '|#c' + k;
+          rd.coll++;
+        } else firstById.set(id, r);
         rd.kept++;
         if (!u) { rd.anon++; st.anon[kind] = (st.anon[kind] || 0) + 1; if (!inv.skelAnon) inv.skelAnon = skeleton(r); }
         const rec = { a, id, k: kind, u, ts };
@@ -1024,6 +1151,7 @@ function engineMain() {
         if (sub) rec.sub = sub;
         sink.add('act', rec);
       }
+      inv.labs = labelInventory(recs);
       // Fichiers que la V2 rangeait comme simples journaux : l'ancienne copie est retirée
       if (MOVED_TO_ACT.test(base)) sink.delRange('ev', prefix(a, base));
       inv.rd = rd;
@@ -1032,19 +1160,20 @@ function engineMain() {
     }
     // Journaux horodatés (connexions, publicités vues, recherches…) : empreinte du contenu, car ils ne changent jamais
     if (base !== 'personal_information') {
-      const recs = mainArrays(json).flat().filter(r => r && typeof r === 'object');
-      const dated = recs.filter(r => tsOf(r)).length;
+      const recs = recordsOf(json).filter(r => r && typeof r === 'object');
+      const dated = recs.filter(r => tsOfEv(r)).length;
       if (recs.length && dated >= recs.length / 2) {
         inv.kind = 'ev';
-        // Rangés par chemin quand deux fichiers portent le même nom (threads/followers, subscriptions/reels…)
+        // Rangés par chemin quand deux fichiers portent le même nom (threads/, subscriptions/, statistiques passées…)
         const f = evKey(p);
         inv.f = f;
         for (const r of recs) {
           const id = h53(canon(r));
-          sink.add('ev', { a, f, id, ts: tsOf(r), j: r });
-          if (f !== base) sink.del('ev', [a, base, id]); // copie rangée sous le seul nom de fichier par la V2
+          sink.add('ev', { a, f, id, ts: tsOfEv(r), j: r });
+          if (f !== base) sink.del('ev', [a, base, id]); // copie rangée sous le seul nom de fichier par une version précédente
         }
         inv.rd = { n: recs.length, kept: recs.length };
+        inv.labs = labelInventory(recs);
       } else if (recs.length) inv.rd = { n: recs.length, kept: 0, nodate: recs.length - dated };
     }
     sink.add('inv', inv);
@@ -1414,10 +1543,12 @@ function engineMain() {
   async function migrate(io) {
     const r1 = await migrateV1(io);
     const db = await openDB();
-    if ((await kvGet(db, 'schema')) === SCHEMA) { db.close(); return Object.assign({ v3: false }, r1); }
-    const accs = (await getAll(db, 'accounts')).map(a => a.u);
-    io && io.progress({ phase: 'migrate', text: 'Passage à la V3 : recalcul des statistiques et des liens', done: 0, total: 1, bytes: 0, totalBytes: 1 });
-    for (const acct of await getAll(db, 'accounts')) {
+    const sc = await kvGet(db, 'schema');
+    if (sc === SCHEMA) { db.close(); return Object.assign({ upgraded: false }, r1); }
+    const accs = await getAll(db, 'accounts');
+    io && io.progress({ phase: 'migrate', text: 'Mise à jour de la base (' + VERSION + ') : recalcul des statistiques et des liens', done: 0, total: 1, bytes: 0, totalBytes: 1 });
+    // V2 → V3 : nom et Public/Privé relus dans le profil Instagram gardé en brut (la V2 lisait parfois celui de Threads)
+    if (!(sc >= 3)) for (const acct of accs) {
       const raw = (await getAll(db, 'rawx', prefix(acct.u))).filter(r => /personal_information\/personal_information\.json$/i.test(r.p) && !isThreadsPath(r.p))
         .sort((x, y) => String(y.date).localeCompare(String(x.date)))[0];
       const info = raw ? personalInfo(raw.j) : null;
@@ -1426,12 +1557,21 @@ function engineMain() {
       if (info.priv !== null) { acct.priv = info.priv; if (!acct.labelManual) acct.label = info.priv ? 'Privé' : 'Public'; }
       await putOne(db, 'accounts', acct);
     }
-    if (!r1.migrated) for (const a of accs) await aggregate(db, a, io);
+    // 3.0 → 3.0.1 : la 3.0 prenait les libellés d'un fichier à élément unique pour autant d'éléments (sans date, rang « #n »)
+    let cleaned = 0;
+    if (sc === 3) for (const a of accs) {
+      const bad = (await getAll(db, 'act', prefix(a.u))).filter(r => !r.ts && /\|0\|#n\d+$/.test(r.id)).map(r => [r.a, r.id]);
+      if (bad.length) { await delKeys(db, 'act', bad); cleaned += bad.length; }
+    }
+    // L'annuaire ne va dans les sauvegardes que si tu le choisis toi-même
+    if (!(sc >= 4)) await kvSet(db, 'dirInBackup', false);
+    if (!r1.migrated) for (const a of accs) await aggregate(db, a.u, io);
     const links = await computeLinksAll(db);
     await kvSet(db, 'schema', SCHEMA);
     db.close();
-    return Object.assign({ v3: true, accounts: accs.length, links }, r1);
+    return Object.assign({ upgraded: true, accounts: accs.length, links, cleaned }, r1);
   }
+
 
   /* ---------- Sauvegarde et restauration ---------- */
   const b64 = u8 => { let s = ''; for (let i = 0; i < u8.length; i++) s += String.fromCharCode(u8[i]); return btoa(s); };
@@ -1542,7 +1682,7 @@ function engineMain() {
     openDB, getAll, getOne, putOne, putMany, delKeys, countOf, kvGet, kvSet, prefix, snapRange, reqP, txDone,
     deleteImport, clearActivity, deleteAccount, readHeader,
     readZipIndex, readEntryText, fixMoji, personalInfo, relLists, relItem, ownerOf, ownerOfV2, tsOf, textOf, hrefOf, shortcode,
-    actKind, scanStats, realCount, norm, normText, looksUser, describe, folderOf, eachWord, eachEmoji, h53, canon, STORES, LEGACY, SCHEMA,
+    actKind, scanStats, realCount, recordsOf, tsOfEv, labelInventory, relFileCat, VERSION, norm, normText, looksUser, describe, folderOf, eachWord, eachEmoji, h53, canon, STORES, LEGACY, SCHEMA,
     lvPairs, userFromUrl, uaInfo, nameExact, nameKey, skeleton, evKey, isThreadsPath, buildDir, linkAll, computeLinksAll,
   };
 }

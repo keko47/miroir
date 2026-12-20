@@ -21,6 +21,15 @@ function metaJSON(obj) {
 
 const sld = (href, value, ts) => ({ title: '', string_list_data: [Object.assign({}, href ? { href } : {}, value != null ? { value } : {}, { timestamp: ts })] });
 const ownerBlock = (fields) => ({ label: 'Owner', dict: [{ dict: fields, title: '' }] });
+// Format réel (export de décembre 2026) : { title: 'Propriétaire', dict: [{ title: '', dict: [URL externe, Nom, Nom de profil] }] }
+const proprio = (u, name) => ({ title: 'Propriétaire', dict: [{ title: '', dict: [{ label: 'URL', value: 'https://linktr.ee/' + (u || 'x'), href: 'https://linktr.ee/' + (u || 'x') }, { label: 'Nom', value: name }, ...(u ? [{ label: 'Nom de profil', value: u }] : [])] }] });
+const partenaire = u => ({ title: 'Partenaire de marque', dict: u ? [{ title: '', dict: [{ label: 'Nom', value: 'Marque X' }, { label: 'Nom de profil', value: u }] }] : [] });
+const realPost = (path, sc, ts, owner, partner, short) => ({ timestamp: ts, media: [], label_values: [
+  { label: 'URL', value: `https://www.instagram.com/${path}/${sc}/`, href: `https://www.instagram.com/${path}/${sc}/` },
+  { label: 'Légende', value: 'Une légende #fun' }, { label: 'Titre', value: '' },
+  ...(short ? [] : [{ title: 'Hashtags', dict: [{ label: 'Nom', value: '#fun' }, { label: 'Nom', value: '#ete' }] }]),
+  owner, ...(short ? [] : [partenaire(partner)]),
+] });
 const msg = (from, d, h, text, extra) => Object.assign({ sender_name: from, timestamp_ms: at(d, h) * 1000, content: text, is_geoblocked_for_viewer: false }, extra || {});
 const conv = (title, parts, messages) => ({ participants: parts.map(name => ({ name })), messages: messages.slice().sort((a, b) => b.timestamp_ms - a.timestamp_ms), title, is_still_participant: true, thread_path: 'inbox/x' });
 
@@ -50,14 +59,25 @@ export function exportA() {
     ] },
     // lien de la forme /<pseudo>/reel/<code>/ : jeté par la V2
     { timestamp: at(14), media: [], label_values: [{ label: 'URL', value: 'https://www.instagram.com/carol_c/reel/SCR00001/', href: 'https://www.instagram.com/carol_c/reel/SCR00001/' }] },
+    // format réel : Propriétaire › Nom de profil (jeté par la V2, « sans pseudo » en 3.0)
+    realPost('reel', 'RP000001', at(15), proprio('hugo_h', 'Hugo H')),
+    realPost('reel', 'RP000002', at(16), proprio('nina_n', 'Robin')), // nom affiché d'un seul mot : jamais pris pour un pseudo
+    realPost('p', 'RP000003', at(17), proprio(null, 'Zed'), 'marque_x'), // pas de pseudo du propriétaire ; celui du partenaire ne compte pas
+    realPost('reel', 'RP000004', at(18), proprio('iris_i', 'Iris I'), 'marque_x'),
   ] };
   const likedComments = { likes_comment_likes: ['alice_a', 'bob_b', 'bob_b', 'carol_c', 'dave_d', 'erin_e'].map((u, i) =>
     ({ title: u, string_list_data: [{ href: `https://www.instagram.com/p/SCC0000${i}/c/11${i}/`, value: '👍', timestamp: at(20 + i) }] })) };
+  // Deux commentaires aimés sous le même reel dans la même seconde (collision), puis un doublon exact
+  likedComments.likes_comment_likes.push(
+    { title: 'alice_a', string_list_data: [{ href: 'https://www.instagram.com/reel/SCX00001/', value: '👍', timestamp: at(27) }] },
+    { title: 'bob_b', string_list_data: [{ href: 'https://www.instagram.com/reel/SCX00001/', value: '👍', timestamp: at(27) }] },
+    { title: 'alice_a', string_list_data: [{ href: 'https://www.instagram.com/p/SCC00000/c/110/', value: '👍', timestamp: at(20) }] },
+  );
   const saved = { saved_saved_media: [
-    ...[1, 2, 3, 4].map(i => ({ timestamp: at(30 + i), media: [], label_values: [
-      { label: 'URL', value: `https://www.instagram.com/reel/SVD0000${i}/`, href: `https://www.instagram.com/reel/SVD0000${i}/` },
-      { label: 'Collection', value: 'Tous les éléments' },
-    ] })),
+    realPost('reel', 'SVD00001', at(31), proprio('alice_a', 'Alice A')),
+    realPost('reel', 'SVD00002', at(32), proprio('bob_b', 'Bob B')),
+    realPost('reel', 'SVD00003', at(33), proprio('carol_c', 'Carol C'), null, true), // 4 libellés seulement, comme l'élément #3 réel
+    realPost('reel', 'SVD00004', at(34), proprio(null, 'Compte sans pseudo'), null, true),
     ...[5, 6].map(i => ({ timestamp: at(30 + i), media: [], label_values: [
       { label: 'URL', value: `https://www.instagram.com/gina_g/reel/SVO0000${i}/`, href: `https://www.instagram.com/gina_g/reel/SVO0000${i}/` },
     ] })),
@@ -75,6 +95,8 @@ export function exportA() {
     sld('https://www.instagram.com/stories/alice_a/4001/', 'Oui', at(50)),
     sld('https://www.instagram.com/stories/alice_a/4002/', 'Non', at(51)),
     sld('https://www.instagram.com/stories/alice_a/4003/', 'Peut-être', at(52)),
+    // format réel : options, réponse et bloc Propriétaire
+    ...[0, 1].map(i => ({ timestamp: at(52, 14 + i), media: [], label_values: [{ label: 'Option 1', value: 'Oui' }, { label: 'Option 2', value: 'Non' }, { label: 'Ta réponse', value: 'Oui' }, proprio('bob_b', 'Bob B')] })),
   ] };
   const stickers = { story_activities_reaction_sticker_reactions: [
     { title: 'bob_b', string_list_data: [{ value: '😍', timestamp: at(53) }] },
@@ -82,14 +104,16 @@ export function exportA() {
   ] };
   const hype = [1, 2].map(i => ({ string_map_data: { Comment: { value: 'Trop bien ' + i }, 'Media Owner': { value: 'alice_a' }, Time: { timestamp: at(55 + i) } } }));
   const comments = [1, 2].map(i => ({ string_map_data: { Comment: { value: 'Joli ' + i }, 'Media Owner': { value: 'bob_b' }, Time: { timestamp: at(58 + i) } } }));
-  const adsViewed = { impressions_history_ads_seen: [
-    ...[0, 1, 2].map(i => ({ timestamp: at(60 + i), label_values: [ownerBlock([{ label: 'Name', value: 'Marque Alpha' }, { label: 'Username', value: 'marque_alpha' }])] })),
-    ...[3, 4].map(i => ({ timestamp: at(60 + i), label_values: [ownerBlock([{ label: 'Name', value: 'Marque Beta' }, { label: 'Username', value: 'marque_beta' }])] })),
+  // Format réel : lien de la bibliothèque publicitaire + bloc Propriétaire (3.0 : « 0 annonceur différent »)
+  const adsViewed = { impressions_history_ads_seen: [['Marque Alpha', 'marque_alpha', 0], ['Marque Alpha', 'marque_alpha', 1], ['Marque Alpha', 'marque_alpha', 2], ['Marque Beta', 'marque_beta', 3], ['Marque Beta', 'marque_beta', 4]]
+    .map(([nm, u, i]) => ({ timestamp: at(60 + i), media: [], label_values: [{ label: 'URL publique de la bibliothèque publicitaire', value: 'https://www.facebook.com/ads/library/?id=' + i, href: 'https://www.facebook.com/ads/library/?id=' + i }, proprio(u, nm)] })) };
+  // Format réel : fichier à élément unique, sans liste autour ; chaque libellé porte une liste vec de marques
+  const advertisers = { media: [], label_values: [
+    { label: 'Annonceurs qui ont importé une liste d’audience contenant des entrées correspondant à votre profil Instagram', vec: [{ value: 'Marque Beta' }, { value: 'Marque Gamma' }, { value: 'Marque Delta' }] },
+    { label: 'Annonceurs qui ont importé une liste d’audience correspondant à votre profil en fonction des interactions que vous avez pu avoir avec leur site Web, leur application ou leur boutique', vec: [{ value: 'Marque Beta' }, { value: 'Marque Epsilon' }] },
+    { label: 'Annonceurs dont vous avez consulté la boutique', vec: [] },
   ] };
-  const advertisers = { label_values: ['Marque Beta', 'Marque Gamma', 'Marque Delta'].map((n, i) => ({ label: 'Annonceur', dict: [{ dict: [
-    { label: 'Nom', value: n }, { label: 'A importé une liste de clients contenant tes infos', value: i === 0 ? 'Vrai' : 'Faux' },
-  ], title: '' }] })) };
-  const categories = { label_values: [{ label: 'Nom', vec: [{ value: 'Jeux vidéo' }, { value: 'Mécanique automobile' }, { value: 'Pêche en eau douce' }] }] };
+  const categories = { media: [], label_values: [{ label: 'Nom', vec: [{ value: 'Jeux vidéo' }, { value: 'Mécanique automobile' }, { value: 'Pêche en eau douce' }] }] };
   const ua = {
     a431: 'Instagram 431.0.0.37.103 Android (34/14; 480dpi; 1080x2400; samsung; SM-A546B; a54x; s5e8835; fr_FR; 652000001)',
     a440: 'Instagram 440.0.0.12.90 Android (34/14; 480dpi; 1080x2400; samsung; SM-A546B; a54x; s5e8835; fr_FR; 652000002)',
@@ -105,6 +129,16 @@ export function exportA() {
   const myReels = { ig_reels_media: [{ creation_timestamp: at(83), title: 'Mon reel', media: [{ uri: 'media/reels/1.mp4', creation_timestamp: at(83) }] }] };
   const threadsFollowers = { text_post_app_text_post_app_followers: [sld('https://www.threads.net/@zed_z', 'zed_z', at(84)), sld('https://www.threads.net/@yan_y', 'yan_y', at(85))] };
   const inApp = { in_app_message: [{ string_map_data: { Message: { value: 'Découvre les Instants' }, Time: { timestamp: at(86) } } }] };
+  const relArr = list => list.map(([u, d]) => ({ title: '', media_list_data: [], string_list_data: [{ href: 'https://www.instagram.com/' + u, value: u, timestamp: at(d) }] }));
+  const closeFriends = relArr([['alice_a', -50], ['bob_b', -49]]);
+  const blocked = [{ timestamp: at(-40), media: [], label_values: [{ label: 'URL', value: 'https://www.instagram.com/troll_t', href: 'https://www.instagram.com/troll_t' }, { label: 'Nom de profil', value: 'troll_t' }] }];
+  const pending = relArr([['star_s', -30]]);
+  const unfollowed = relArr([['ex_ami', -20]]);
+  const favorites = relArr([['alice_a', -10]]);
+  const insightsStories = [1, 2].map(i => ({ string_map_data: { 'Impressions': { value: String(100 * i) }, 'Heure de création': { timestamp: at(90 + i) } } }));
+  const myStories = { ig_stories: [1, 2].map(i => ({ uri: 'media/stories/' + i + '.jpg', creation_timestamp: at(90 + i), title: '' })) };
+  const posts1 = [1, 2, 3].map(i => ({ media: [{ uri: 'media/posts/' + i + '.jpg', creation_timestamp: at(95 + i), title: '' }], title: 'Publication ' + i }));
+  const contacts = { contacts_contact_info: [1, 2, 3].map(i => ({ string_map_data: { 'First Name': { value: 'Contact ' + i }, 'Contact Information': { value: '06000000' + i } } })) };
   const followers = ['alice_a', 'bob_b', 'erin_e', 'lea.dpt', 'mathis.k', 'emma.m1'].map((u, i) => sld('https://www.instagram.com/' + u, u, at(-300 + i)));
   const following = { relationships_following: ['alice_a', 'bob_b', 'carol_c', 'thomas_x'].map((u, i) => ({ title: u, string_list_data: [{ href: 'https://www.instagram.com/_u/' + u, timestamp: at(-200 + i) }] })) };
   const M = ME_A;
@@ -131,6 +165,15 @@ export function exportA() {
     ['your_instagram_activity/subscriptions/reels.json', subsReels],
     ['your_instagram_activity/media/reels.json', myReels],
     ['your_instagram_activity/threads/followers.json', threadsFollowers],
+    ['connections/followers_and_following/close_friends.json', closeFriends],
+    ['connections/followers_and_following/blocked_profiles.json', blocked],
+    ['connections/followers_and_following/pending_follow_requests.json', pending],
+    ['connections/followers_and_following/recently_unfollowed_profiles.json', unfollowed],
+    ["connections/followers_and_following/profiles_you've_favorited.json", favorites],
+    ['logged_information/past_instagram_insights/stories.json', insightsStories],
+    ['your_instagram_activity/media/stories.json', myStories],
+    ['your_instagram_activity/media/posts_1.json', posts1],
+    ['connections/contacts/synced_contacts.json', contacts],
     [inbox + 'alicea_1000000001/message_1.json', conv('Alice A', ['Alice A', M], [msg('Alice A', 100, 10, 'Salut tu viens samedi'), msg(M, 100, 11, 'Oui carrément'), msg('Alice A', 101, 9, 'Top'), msg(M, 101, 10, 'A plus')])],
     [inbox + 'instagramuser_1000000002/message_1.json', conv('Utilisateur Instagram', ['Utilisateur Instagram', M], [1, 2, 3, 4, 5].map(i => msg(i % 2 ? 'Utilisateur Instagram' : M, 110 + i, 10, 'Vieux message ' + i)))],
     [inbox + 'user_1000000003/message_1.json', conv('ℳ𝒶𝓉𝒽𝒾𝓈 🌙', ['ℳ𝒶𝓉𝒽𝒾𝓈 🌙', M], [
@@ -161,6 +204,11 @@ export function exportB() {
     ['connections/followers_and_following/following.json', { relationships_following: ['alice_a', 'hugo_h'].map((u, i) => ({ title: u, string_list_data: [{ href: 'https://www.instagram.com/' + u, timestamp: at(-90 + i) }] })) }],
     ['your_instagram_activity/likes/liked_posts.json', { likes_media_likes: ['alice_a', 'hugo_h', 'hugo_h', 'alice_a'].map((u, i) => ({ title: u, string_list_data: [{ href: `https://www.instagram.com/p/SCB0000${i}/`, value: '👍', timestamp: at(200 + i) }] })) }],
     ['your_instagram_activity/story_interactions/story_likes.json', { story_activities_story_likes: ['hugo_h', 'alice_a'].map((u, i) => ({ title: u, string_list_data: [{ timestamp: at(210 + i) }] })) }],
+    ['your_instagram_activity/story_interactions/emoji_sliders.json', { timestamp: at(212), media: [], label_values: [
+      { label: 'Question', value: 'Ça va ?' }, { label: 'Ta réponse', value: '0.8' },
+      { label: 'URL', value: 'https://www.instagram.com/stories/hugo_h/999/', href: 'https://www.instagram.com/stories/hugo_h/999/' }, proprio('hugo_h', 'Hugo H')] }],
+    ['your_instagram_activity/story_interactions/story_reaction_sticker_reactions.json', { timestamp: at(213), media: [], label_values: [
+      { label: 'Emoji', value: '🔥' }, { label: 'URL', value: 'https://www.instagram.com/stories/alice_a/77/', href: 'https://www.instagram.com/stories/alice_a/77/' }] }],
     [inbox + 'robintest_2000000001/message_1.json', conv(ME_A, [ME_A, M], [1, 2, 3].map(i => msg(i % 2 ? ME_A : M, 220 + i, 10, 'Test entre comptes ' + i)))],
     [inbox + 'u_2000000002/message_1.json', conv('ℳ𝒶𝓉𝒽𝒾𝓈 🌙', ['ℳ𝒶𝓉𝒽𝒾𝓈 🌙', M], [1, 2, 3].map(i => msg(i % 2 ? 'ℳ𝒶𝓉𝒽𝒾𝓈 🌙' : M, 230 + i, 10, 'Message privé ' + i)))],
     [inbox + 'hugoh_2000000003/message_1.json', conv('Hugo H', ['Hugo H', M], [1, 2, 3, 4].map(i => msg(i % 2 ? 'Hugo H' : M, 240 + i, 10, 'Hey ' + i)))],
@@ -179,9 +227,11 @@ export const ANNUAIRE = {
 
 // Ce que la V3 doit obtenir après réimport (V2 entre parenthèses dans les commentaires)
 export const EXPECT = {
-  actA: { like: 14, like_c: 6, saved: 6, story_like: 6, story: 5, comment: 4 }, // V2 : 9, 6, 0, 1, 2, 2
-  actA_v2: 20, actA_v3: 41, anonA: { like: 3, saved: 4, story_like: 1 },
-  actB: 6,
+  // 3.0.1 après réimport (V2 : like 9, like_c 7, saved 0, story_like 1, story 2, comment 2)
+  actA: { like: 18, like_c: 8, saved: 6, story_like: 6, story: 7, comment: 4 },
+  actA_v2: 21, actA_v30: 48, actA_v301: 49, anonA: { like: 4, saved: 1, story_like: 1 }, anonA_v30: { like: 7, saved: 4, story_like: 1, story: 2 },
+  actB: 6, actB_v30: 12, actB_v301: 8,
+  owners: { RP000001: 'hugo_h', RP000002: 'nina_n', RP000003: '', RP000004: 'iris_i', SVD00001: 'alice_a', SVD00003: 'carol_c', SVD00004: '' },
   links: {
     test_public: { alicea: ['sur', 'alice_a'], instagramuser: ['supprime', null], user: ['sur', 'mathis.k'], emma: ['ambigu', null],
       lea: ['probable', 'lea.dpt'], zoe: [null, null], robinprive: ['moi', 'test_prive'], thomas: ['probable', 'thomas_x'], carolc: ['sur', 'carol_c'] },
