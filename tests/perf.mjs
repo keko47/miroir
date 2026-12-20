@@ -1,10 +1,14 @@
 // Mesure de temps sur un gros export synthétique (~130 000 likes, ~120 000 messages), puis bilan annuel,
-// onglet Messages (analyse complète), recherche et Anecdotes : node tests/perf.mjs
+// onglet Messages (analyse complète), recherche et Anecdotes ; 5.0 : « Voir les X autres › » sur les 400 conversations,
+// puis un historique YouTube massif (100 000 entrées, dans un ZIP avec une vidéo à ignorer) : import, accueil,
+// classements, fiche artiste, activité, anecdotes, recherche : node tests/perf.mjs
 import http from 'node:http';
 import { readFileSync, writeFileSync, mkdtempSync, existsSync } from 'node:fs';
 import { join, extname, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { makeZip } from './zip.mjs';
+import { ytMassive } from './fixtures-yt.mjs';
+import assert from 'node:assert/strict';
 
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || '/opt/npm-tools/node_modules/playwright/index.mjs');
 const ROOT = resolve(process.env.MIROIR_ROOT || new URL('..', import.meta.url).pathname);
@@ -96,5 +100,77 @@ if (await page.$('#nav button[data-v="anecdotes"]')) {
     await Promise.all([page.waitForEvent('download'), page.click('[data-act="anec-share"]')]);
     console.log('image de partage :', ((Date.now() - t0) / 1000).toFixed(1), 's');
   }
+}
+// 5.0 : la liste des 400 conversations ne montre plus « 385 autres conversations : filtre par nom » mais un bouton qui déplie
+if (await page.$('#btn-plat')) {
+  await page.click('#nav button[data-v="activite"]');
+  await page.click('[data-atab="msg"]');
+  await page.waitForSelector('#clist .more');
+  const c0 = await page.$$eval('#clist > .prow', e => e.length), b0 = await page.$$eval('#clist .more', e => e.map(x => x.textContent));
+  t0 = Date.now();
+  await page.click('#clist .more[data-mv="next"]');
+  const c1 = await page.$$eval('#clist > .prow', e => e.length);
+  console.log('Voir les autres conversations :', Date.now() - t0, 'ms ·', b0.join(' / '), '→', c1, 'lignes');
+  await page.click('#btn-discreet');
+  const blur = await page.$$eval('#clist [data-mx] .pii', e => e.every(x => getComputedStyle(x).filter.includes('blur')));
+  await page.click('#btn-discreet');
+  await page.click('#clist [data-mx]');
+  await page.waitForSelector('.sheet .msgs');
+  await page.goBack(); await page.waitForTimeout(400);
+  assert.deepEqual([c0, b0, c1, blur], [15, ['Voir les 385 autres ›', 'Tout afficher'], 40, true]);
+  console.log('  lignes dépliées cliquables et floutées en mode discret : ok');
+
+  // YouTube massif
+  const Y = ytMassive(100000), yzip = join(work, Y.name);
+  writeFileSync(yzip, Y.buf);
+  console.log(`YouTube : historique de ${(Y.size / 1e6).toFixed(1)} Mo (non compressé) dans un ZIP de ${(Y.buf.length / 1e6).toFixed(1)} Mo avec une vidéo de 2 Mo`);
+  await page.click('#btn-settings');
+  await page.evaluate(() => { document.querySelector('#toast').innerHTML = ''; });
+  t0 = Date.now();
+  await page.setInputFiles('#file', [yzip]);
+  await page.waitForFunction(() => /Import terminé|interrompu|Rien/.test(document.querySelector('#toast').textContent), null, { timeout: 600000 });
+  const tImp = (Date.now() - t0) / 1000;
+  console.log('import YouTube (100 000 entrées) :', tImp.toFixed(1), 's ·', ((await page.innerText('#import-card')).match(/YouTube et YouTube Music · [^\n]*\n[^\n]*/) || [''])[0].replace(/\n/, ' · '));
+  const yc = await page.evaluate(async () => { const db = await new Promise(r => { const q = indexedDB.open('miroir'); q.onsuccess = () => r(q.result); }); const c = s => new Promise(r => { const q = db.transaction(s).objectStore(s).count(); q.onsuccess = () => r(q.result); }); const o = { ytw: await c('ytw'), act: await c('act'), msg: await c('msg') }; db.close(); return o; });
+  console.log('éléments :', yc);
+  assert.equal(yc.ytw, 100000);
+  await page.click('[data-back]');
+  t0 = Date.now();
+  if (!(await page.$('#switch [data-pf]'))) { await page.click('#btn-plat'); await page.click('.sheet [data-plat="youtube"]'); }
+  await page.click('#nav button[data-v="accueil"]');
+  await page.waitForSelector('.yt .hero .big');
+  console.log('accueil YouTube :', Date.now() - t0, 'ms ·', await page.textContent('.yt .hero .big'), 'lectures');
+  for (const pf of ['music', 'video', 'all']) { t0 = Date.now(); await page.click(`#switch [data-pf="${pf}"]`); await page.waitForFunction(p => document.querySelector(`#switch [data-pf="${p}"]`).classList.contains('on') && document.querySelector('.yt .hero .big'), pf); console.log(`  filtre ${pf} :`, Date.now() - t0, 'ms ·', await page.textContent('.yt .hero .big')); }
+  t0 = Date.now();
+  await page.click('#nav button[data-v="relations"]');
+  await page.waitForSelector('#yranks .rk');
+  console.log('Chaînes & Artistes :', Date.now() - t0, 'ms');
+  t0 = Date.now();
+  await page.click('#yranks .rk');
+  await page.waitForSelector('.sheet #ent-m svg');
+  console.log('fiche artiste (lectures lues par l\'index) :', Date.now() - t0, 'ms');
+  await page.goBack(); await page.waitForTimeout(400);
+  t0 = Date.now();
+  await page.click('#nav button[data-v="activite"]');
+  await page.waitForSelector('#y-horloge .hours');
+  console.log('Activité YouTube :', Date.now() - t0, 'ms');
+  t0 = Date.now();
+  await page.click('#nav button[data-v="anecdotes"]');
+  await page.waitForSelector('#anec .mascot');
+  console.log('Anecdotes YouTube :', Date.now() - t0, 'ms ·', await page.textContent('#anec .anec-nav .faint').catch(() => ''));
+  t0 = Date.now();
+  await page.click('#btn-search');
+  await page.waitForSelector('#ysres .hint');
+  console.log('recherche YouTube, ouverture (texte chargé) :', Date.now() - t0, 'ms');
+  await page.fill('#ysq', 'morceau 7');
+  await page.waitForSelector('#ysres .search-count');
+  console.log('recherche YouTube « morceau 7 » :', await page.textContent('#ysres .search-count'));
+  await page.goBack(); await page.waitForTimeout(400);
+  const t2 = Date.now();
+  await page.click('#nav button[data-v="accueil"]');
+  await page.click('#yotd [data-yotd="-1"]');
+  const dk = await page.$('#yotd [data-yday]');
+  if (dk) { await dk.click(); await page.waitForSelector('.sheet.day-sheet .drow'); console.log('journée exacte :', Date.now() - t2, 'ms'); }
+  assert.ok(tImp < 120, 'import YouTube trop lent : ' + tImp);
 }
 await ctx.close(); server.close();

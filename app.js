@@ -2575,7 +2575,6 @@
       <p>Sélectionne toutes les parties d'un même export d'un coup (ou plus tard : elles se complètent).</p></div>
       <div id="progress">${busy ? progressHTML(busy) : ''}</div>${!busy && S.lastImport ? resultsHTML(S.lastImport) : ''}</div>`;
     h += platCard();
-    for (const ui of Object.values(UIS)) { try { h += ui.settingsHTML(); } catch (_) { /* module sans réglages */ } }
     for (const a of S.accounts) {
       const x = S.A[a.u];
       h += `<div class="card"><h2>${PLAT_ICON.instagram ? `<span class="h-ic">${PLAT_ICON.instagram}</span>` : ''}<span class="pii">@${esc(a.u)}</span></h2><p class="faint"><span class="pii">${a.name ? esc(a.name) : ''}</span>${a.name ? ' · ' : ''}${pl(x.imports.length, 'import', 'imports')} · ${pl(x.snaps.length, 'instantané', 'instantanés')} d'abonnés</p>
@@ -2592,6 +2591,7 @@
         <div class="actions"><button class="btn sm danger" data-act="clearact" data-acc="${esc(a.u)}">Effacer l'activité</button><button class="btn sm danger" data-act="delacc" data-acc="${esc(a.u)}">Supprimer ce compte</button></div></details>
       </div>`;
     }
+    for (const ui of Object.values(UIS)) { try { h += ui.settingsHTML(); } catch (_) { /* module sans réglages */ } }
     h += `<div class="set-group">Protection</div>` + settingsCard();
     h += `<div class="card" id="backup-card"><h2>Sauvegarde</h2><p class="faint">${lb ? `Dernière sauvegarde : ${fdt(lb.at / 1000)} (${size(lb.size)}${lb.enc ? ', protégée par mot de passe' : ''}).` : 'Aucune sauvegarde pour l\'instant.'} Un fichier enregistré dans tes téléchargements : toute ta base (historique fusionné, étiquettes, liens), compressée et, si tu veux, chiffrée.</p>
       ${inPreview ? '<p class="faint">Indisponible dans l\'aperçu : fonctionne dans l\'appli installée.</p>' : `<div class="actions"><button class="btn sm pri" data-act="backup"${busy ? ' disabled' : ''}>${ICON.save}Sauvegarder</button><button class="btn sm" data-act="restore"${busy ? ' disabled' : ''}>Restaurer une sauvegarde</button></div>`}</div>`;
@@ -3894,7 +3894,8 @@
     if (E.VERSION === APP_VERSION && modsOk()) return false;
     let tried = false;
     try { tried = sessionStorage.getItem('miroir-fix') === APP_VERSION; sessionStorage.setItem('miroir-fix', APP_VERSION); } catch (_) { /* ignoré */ }
-    main.innerHTML = `<div class="view"><div class="card"><h2>Mise à jour incomplète</h2><p class="faint">L'interface (${esc(APP_VERSION)}) et le moteur (${esc(E.VERSION || 'ancien')}) ne viennent pas de la même version. ${tried ? "Ferme complètement l'appli puis rouvre-la ; si ça persiste, attends quelques minutes (le site met parfois du temps à se mettre à jour partout)." : 'Réparation en cours…'}</p></div></div>`;
+    const what = E.VERSION !== APP_VERSION ? `L'interface (${esc(APP_VERSION)}) et le moteur (${esc(E.VERSION || 'ancien')}) ne viennent pas de la même version.` : 'Un module de plateforme (YouTube) ne vient pas de la même version que l\'appli, ou manque.';
+    main.innerHTML = `<div class="view"><div class="card"><h2>Mise à jour incomplète</h2><p class="faint">${what} ${tried ? "Ferme complètement l'appli puis rouvre-la ; si ça persiste, attends quelques minutes (le site met parfois du temps à se mettre à jour partout)." : 'Réparation en cours…'}</p></div></div>`;
     if (!tried && navigator.serviceWorker && navigator.serviceWorker.controller) {
       navigator.serviceWorker.addEventListener('message', ev => { if (ev.data === 'refreshed') location.reload(); });
       navigator.serviceWorker.controller.postMessage('refresh');

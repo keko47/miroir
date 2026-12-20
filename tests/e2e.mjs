@@ -1489,6 +1489,33 @@ check('choix retenus (plateforme, filtre) ; Instagram intact après la bascule',
   assert.deepEqual(kept, { on: 'Musique', lab: 'Chaînes & Artistes' });
   assert.equal(y12.act.length, ig12.act.length); assert.equal(y12.msg, ig12.msg); assert.deepEqual(y12.convs, ig12.convs);
 });
+// iPhone : barre d'accueil simulée (marge de sécurité basse de 34 px, haute de 47 px) : rien ne passe dessous
+await page.evaluate(() => { const r = document.documentElement.style; r.setProperty('--safe-b', '34px'); r.setProperty('--safe-t', '47px'); });
+await page.click('#nav button[data-v="relations"]');
+await page.click('#yranks .rk');
+await page.waitForSelector('.sheet.on .ent-head');
+await page.waitForTimeout(400);
+const safe = await page.evaluate(() => {
+  const px = (el, k) => parseFloat(getComputedStyle(el)[k]);
+  const nav = document.querySelector('#nav'), labs = [...nav.querySelectorAll('.lab')], sh = [...document.querySelectorAll('.sheet.on')].pop();
+  const body = sh.querySelector('.body');
+  body.scrollTop = body.scrollHeight;
+  const lastEl = [...body.querySelectorAll('.actions, .frow, .plist')].pop();
+  const w = document.createElement('div'); w.className = 'modal-wrap'; document.body.append(w);
+  const o = { navPad: px(nav, 'paddingBottom'), navGap: Math.round(nav.getBoundingClientRect().bottom - Math.max(...labs.map(l => l.getBoundingClientRect().bottom))),
+    bodyPad: px(body, 'paddingBottom'), lastGap: Math.round(innerHeight - lastEl.getBoundingClientRect().bottom), sheetTop: Math.round(sh.getBoundingClientRect().top),
+    toastBottom: px(document.querySelector('#toast'), 'bottom'), modalPad: px(w, 'paddingBottom'), topPad: px(document.querySelector('#top'), 'paddingTop') };
+  w.remove();
+  return o;
+});
+await closeSheet();
+await page.evaluate(() => { const r = document.documentElement.style; r.removeProperty('--safe-b'); r.removeProperty('--safe-t'); });
+check('iPhone : marges de sécurité (barre d\'accueil, encoche) sur la barre d\'onglets, les fenêtres glissantes, les dialogues et les messages', () => {
+  assert.equal(safe.navPad, 40); assert.ok(safe.navGap >= 34, 'onglets au-dessus de la barre d\'accueil : ' + safe.navGap);
+  assert.equal(safe.bodyPad, 62); assert.ok(safe.lastGap >= 34, 'fin de la fenêtre glissante visible : ' + safe.lastGap);
+  assert.ok(safe.sheetTop >= 47, 'fenêtre glissante sous l\'encoche : ' + safe.sheetTop);
+  assert.equal(safe.toastBottom, 118); assert.equal(safe.modalPad, 50); assert.equal(safe.topPad, 53);
+});
 // Guide de démarrage : choisir YouTube dès le premier écran, instructions exactes pour Google Takeout
 await page.click('#btn-settings');
 await page.click('[data-act="guide"]');
