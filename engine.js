@@ -16,7 +16,7 @@ function engineMain() {
   const IS_WORKER = typeof WorkerGlobalScope !== 'undefined' && self instanceof WorkerGlobalScope;
 
   /* ---------- Base de données locale (IndexedDB) ---------- */
-  const DB_NAME = 'miroir', DB_VERSION = 3, SCHEMA = 4, VERSION = '3.0.1';
+  const DB_NAME = 'miroir', DB_VERSION = 3, SCHEMA = 4, VERSION = '3.1.0';
   const STORES = {
     accounts: { keyPath: 'u' },
     imports: { keyPath: 'id', idx: [['acc', 'acc']] },
@@ -483,7 +483,7 @@ function engineMain() {
       if (!r || typeof r !== 'object') continue;
       const seen = new Set();
       for (const p of lvPairs(r)) {
-        const key = p.path.map(s => (String(s).length > 60 ? String(s).slice(0, 57) + '…' : s)).join(' › ') || '(racine)';
+        const key = p.path.map(s => labSeg(String(s), null)).map(s => (s.length > 60 ? s.slice(0, 57) + '…' : s)).join(' › ') || '(racine)';
         let e = m.get(key);
         if (!e) { e = { n: 0, t: new Set() }; m.set(key, e); }
         if (!seen.has(key)) { e.n++; seen.add(key); }
@@ -495,18 +495,40 @@ function engineMain() {
 
   /* Squelette anonymisé d'un élément : noms de champs, libellés de Meta et type de chaque valeur, jamais la valeur.
      Sert au rapport de lecture, et peut être copié pour signaler un format inconnu sans rien dévoiler. */
+  // Plateformes dont le nom de domaine ne dit rien de toi ; tout autre domaine devient « lien externe »
+  const PLATFORMS = ['instagram.com', 'cdninstagram.com', 'facebook.com', 'fb.com', 'fb.me', 'fb.watch', 'fbcdn.net', 'fbsbx.com', 'messenger.com',
+    'meta.com', 'threads.net', 'threads.com', 'whatsapp.com', 'whatsapp.net', 'wa.me', 'giphy.com', 'tenor.com', 'youtube.com', 'youtu.be',
+    'spotify.com', 'deezer.com', 'soundcloud.com', 'tiktok.com', 'twitter.com', 'x.com', 'google.com', 'apple.com', 'snapchat.com',
+    'pinterest.com', 'linkedin.com', 'twitch.tv', 'netflix.com'];
+  function platformOf(host) {
+    const h = String(host || '').toLowerCase().replace(/^www\./, '').replace(/\.$/, '');
+    for (const p of PLATFORMS) if (h === p || h.endsWith('.' + p)) return p;
+    return null;
+  }
+  // Segments d'adresse Instagram qui ne sont pas des pseudos
+  const IG_ROUTES = new Set([...NOT_USER, 's', 'graphql', 'api', 'ads', 'business', 'data', 'download', 'terms', 'about-us']);
   function linkKind(s) {
-    const m = s.match(/^https?:\/\/(?:www\.)?([^/?#]+)\/?([^?#]*)/i);
+    const m = String(s).match(/^https?:\/\/(?:[^@/?#]*@)?([^/?#:]+)(?::\d+)?\/?([^?#]*)/i);
     if (!m) return 'lien';
-    const host = m[1].toLowerCase(), seg = m[2].split('/').filter(Boolean);
-    if (!/instagram\.com$/.test(host)) return 'lien ' + host;
+    const pf = platformOf(m[1]), seg = m[2].split('/').filter(Boolean);
+    if (pf !== 'instagram.com') return pf ? 'lien ' + pf : 'lien externe';
     if (!seg.length) return 'lien instagram.com';
-    if (/^(p|reel|reels|tv)$/.test(seg[0])) return `lien /${seg[0]}/…`;
-    if (seg[0] === 'stories') return 'lien /stories/<pseudo>/…';
-    if (seg[0] === '_u') return 'lien /_u/<pseudo>';
-    if (seg.length === 1) return 'lien de profil';
-    if (/^(p|reel|reels|tv)$/.test(seg[1])) return `lien /<pseudo>/${seg[1]}/…`;
-    return 'lien instagram.com/' + (seg[0].length <= 12 && /^[a-z_]+$/.test(seg[0]) ? seg[0] : '…') + '/…';
+    const s0 = seg[0].toLowerCase();
+    if (/^(p|reel|reels|tv)$/.test(s0)) return `lien /${s0}/…`;
+    if (s0 === 'stories') return 'lien /stories/<pseudo>/…';
+    if (s0 === '_u') return 'lien /_u/<pseudo>';
+    if (seg.length === 1) return IG_ROUTES.has(s0) ? `lien /${s0}` : 'lien de profil';
+    if (/^(p|reel|reels|tv)$/i.test(seg[1])) return `lien /<pseudo>/${seg[1].toLowerCase()}/…`;
+    return IG_ROUTES.has(s0) ? `lien /${s0}/…` : 'lien /<pseudo>/…';
+  }
+  // Description de lien enregistrée par une version précédente (« lien monsite.fr », « lien instagram.com/xxx/… »)
+  function scrubLinkDesc(d) {
+    let m = d.match(/^lien instagram\.com\/([^/]+)\/…$/);
+    if (m) return IG_ROUTES.has(m[1]) ? `lien /${m[1]}/…` : 'lien /<pseudo>/…';
+    m = d.match(/^lien (?!de profil$|externe$)([^\s/<>]+\.[^\s/<>]+)$/);
+    if (m) { const pf = platformOf(m[1]); return pf ? 'lien ' + pf : 'lien externe'; }
+    if (/^lien( |$)/.test(d) && /^lien( instagram\.com| externe| de profil| \/[a-z_]+(\/…)?| \/<pseudo>\/[a-z]+\/…| \/stories\/<pseudo>\/…| \/_u\/<pseudo>| \/<pseudo>\/…| [a-z0-9.-]+)?$/.test(d)) return d;
+    return 'lien';
   }
   function skelValue(v, k) {
     if (v === null) return 'null';
@@ -521,6 +543,132 @@ function engineMain() {
       return 'texte';
     }
     return typeof v;
+  }
+
+  /* Masquage des libellés qui sont en fait des données. Meta prend parfois un identifiant, ton nom ou un pseudo
+     comme libellé (« Services partagés » de meta_account.json, par exemple) : le rapport ne doit jamais les montrer.
+     Règles sans contexte (chiffres, @, adresses, pseudos, noms propres), plus les noms et pseudos connus de l'appli
+     quand on les fournit (K = scrubKeys(...)). Appliqué à la création et, de nouveau, à l'affichage et à la copie,
+     ce qui couvre les rapports enregistrés par les versions précédentes sans réimport. */
+  const FIELD_WORDS = new Set((
+    'nom noms prenom date dates heure heures adresse adresses url lien liens externe externes profil profils utilisateur utilisateurs identifiant identifiants ' +
+    'compte comptes appareil appareils pays ville region langue langues service services partage partages partagee partagees statut type types valeur valeurs ' +
+    'titre titres description proprietaire proprietaires partenaire partenaires marque marques hashtag hashtags media medias publication publications story ' +
+    'stories reel reels commentaire commentaires message messages contact contacts email emails mail mails telephone numero numeros mot mots passe connexion ' +
+    'connexions deconnexion session sessions cookie cookies ip navigateur navigateurs application applications appli version versions source sources cible ' +
+    'categorie categories centre centres interet interets annonceur annonceurs publicite publicites pub pubs achat achats paiement paiements montant devise ' +
+    'produit produits boutique boutiques commande commandes evenement evenements inscription creation modification suppression demande demandes abonne abonnes ' +
+    'abonnement abonnements ami amis proche proches bloque bloques restreint restreints favori favoris recherche recherches historique activite activites ' +
+    'parametre parametres confidentialite securite notification notifications position localisation lieu lieux latitude longitude duree nombre total oui non ' +
+    'vrai faux actif active inactif prive privee public publique page pages groupe groupes meta facebook instagram threads messenger whatsapp avatar photo ' +
+    'photos video videos audio son sons musique texte textes legende filtre filtres effet effets sticker autocollant sondage quiz question questions reponse ' +
+    'reponses emoji emojis curseur mention mentions identification identifications collaboration collaborateur collaborateurs coauteur auteur auteurs createur ' +
+    'createurs sponsorise contenu contenus sujet sujets cle code codes jeton raison motif resultat etat niveau score taille format largeur hauteur origine ' +
+    'destination envoye envoyes recu recus lu lus ouvert ferme valide verifie confirme accepte refuse annule ajoute supprime modifie cree mis jour jours ' +
+    'information informations personnelle personnelles donnees fichier fichiers telechargement export synchronise synchronises ancien ancienne nouveau ' +
+    'nouvelle premier premiere dernier derniere debut fin mois annee semaine minute seconde vue vues vu aime aimes enregistre enregistrements partenariat ' +
+    'espace espaces centre lie lies liee liees associe associes associee connecte connectes portefeuille carte cartes facturation abonnes disponible ' +
+    'name names first last user username usernames profile account accounts id ids time timestamp address phone number link links external owner owners cookie ' +
+    'device devices country city language service shared status value title description partner brand post posts comment comments contact password login ' +
+    'logout browser app version source target category interest interests advertiser advertisers ad ads purchase payment amount currency product shop order ' +
+    'event events signup created updated deleted request requests follower followers following friend friends close blocked restricted favorite favorites ' +
+    'search history activity setting settings privacy security notification location place duration count yes no true false active private public group ' +
+    'groups text caption filter effect poll answer slider tag tags collaborator author creator sponsored content topic topics key token reason result state ' +
+    'level size width height origin sent received read open valid verified confirmed accepted declined cancelled added removed new old start end month day ' +
+    'year week hour second view views like likes saved information personal data file download synced linked connected center accounts wallet card billing ' +
+    'de du des la le les l d un une et ou a au aux en par pour sur avec sans dans ton ta tes votre vos ce cette ces qui que est of the and or in on for by to from with your'
+  ).split(/\s+/));
+  // Clés de structure de Meta : jamais des données
+  const KNOWN_KEYS = new Set(['string_list_data', 'string_map_data', 'media_list_data', 'media_map_data', 'label_values', 'timestamp', 'timestamp_ms',
+    'creation_timestamp', 'value', 'href', 'title', 'label', 'dict', 'vec', 'uri', 'name', 'media', 'fbid', 'ent_field_name', 'timestamp_value',
+    'participants', 'messages', 'sender_name', 'content', 'share', 'link', 'photos', 'videos', 'reactions', 'reaction', 'actor', 'is_still_participant',
+    'thread_path', 'magic_words', 'joinable_mode', 'image_versions2', 'cross_post_source', 'source_app', 'data', 'type', 'text', 'owner', 'url']);
+  const TYPE_RE = /^(null|vrai\/faux|nombre|date|texte|\(vide\)|date \(texte\)|vrai\/faux \(texte\)|texte \(@pseudo \?\)|texte \(un mot ou un pseudo\)|object|undefined|function|bigint|symbol|…|… \d+ éléments|‹[^›]{1,40}›)$/;
+  const lowerUser = s => String(s || '').toLowerCase().replace(/^@/, '').replace(/^\.+|\.+$/g, '');
+  // Pseudos et noms connus (comptes, abonnés, annuaire, conversations) pour masquer ceux qui servent de libellé
+  function scrubKeys(users, names) {
+    const u = new Set(), n = new Set(), t = new Set();
+    for (const x of users || []) { const k = lowerUser(x); if (k.length >= 3 && !FIELD_WORDS.has(k)) u.add(k); }
+    for (const x of names || []) {
+      const k = nameKey(x);
+      if (k.length < 3) continue;
+      n.add(k);
+      for (const w of k.split(' ')) if (w.length >= 3 && !FIELD_WORDS.has(w) && !/^\d+$/.test(w)) t.add(w);
+    }
+    return { u, n, t };
+  }
+  // kind : 'label' (libellé ou titre de Meta), 'key' (nom de champ), 'seg' (dossier d'un chemin)
+  function scrubText(s, K, kind) {
+    if (typeof s !== 'string' || !s) return s;
+    const str = s.trim();
+    if (!str) return s;
+    if (kind === 'key' && KNOWN_KEYS.has(str)) return s;
+    if (/^‹[^›]{1,40}›$/.test(str)) return s;
+    if (/^https?:\/\//i.test(str)) return linkKind(str);
+    if (/[^\s@]+@[^\s@]+\.[a-z]{2,}/i.test(str)) return '‹e-mail›';
+    if (/^@[A-Za-z0-9._]{1,30}$/.test(str)) return '‹@pseudo›';
+    if (str.includes('@')) return '‹texte avec @›';
+    if (/^\+?[\d\s().-]{8,}$/.test(str) && (str.match(/\d/g) || []).length >= 7) return /^\d+$/.test(str) ? '‹identifiant›' : '‹numéro›';
+    if (/\d{5,}/.test(str)) return /^\d+$/.test(str) ? '‹identifiant›' : '‹texte avec identifiant›';
+    // Domaine sans http (monsite.fr) : seules les plateformes connues restent
+    const dm = str.match(/^(?:www\.)?((?:[a-z0-9-]+\.)+[a-z]{2,24})(?:\/\S*)?$/i);
+    if (dm && platformOf(dm[1])) return s;
+    if (K) {
+      for (const tok of str.split(/[^\p{L}\p{N}._]+/u)) { const k = lowerUser(tok); if (k && K.u.has(k)) return '‹pseudo›'; }
+      const nk = nameKey(str);
+      if (nk && K.n.has(nk)) return '‹nom›';
+      if (nk) for (const w of nk.split(' ')) if (K.t.has(w)) return '‹contient un nom›';
+    }
+    if (dm || /^[A-Za-z0-9._]{2,30}$/.test(str) && (/[._]/.test(str) && /[a-z]/i.test(str) || /\d/.test(str) && /[a-z]/i.test(str))) {
+      // Clé de structure en snake_case (relationships_followers…) : gardée ; pseudo ou domaine : masqué
+      if (kind === 'key' && /^[a-z]+(_[a-z]+)+$/.test(str)) return s;
+      return '‹pseudo ou domaine›';
+    }
+    // Un seul mot en minuscules, inconnu : peut-être un pseudo (les libellés de Meta commencent par une majuscule)
+    if (kind !== 'key' && /^[a-z0-9]{3,30}$/.test(str) && /[a-z]/.test(str) && !FIELD_WORDS.has(str)) return '‹mot ou pseudo›';
+    // Deux mots à majuscule à la suite, sans mot de champ (« Robin Tabanon », « Jules & John ») : un nom propre
+    const words = str.match(/[\p{L}][\p{L}'’-]*/gu) || [];
+    let run = 0, best = 0;
+    for (const w of words) { run = /^\p{Lu}/u.test(w) && !FIELD_WORDS.has(nameKey(w).split(' ')[0]) ? run + 1 : 0; if (run > best) best = run; }
+    if (best >= 2) return words.length === best ? '‹nom ?›' : '‹contient un nom ?›';
+    return s;
+  }
+  // Valeur d'un squelette : un type (« texte », « date », « lien … ») ou, sous label/title, un libellé de Meta
+  function scrubSkel(v, K, k) {
+    if (Array.isArray(v)) return v.map(x => scrubSkel(x, K, k));
+    if (v && typeof v === 'object') {
+      const o = {};
+      for (const kk of Object.keys(v)) {
+        let nk = scrubText(kk, K, 'key');
+        while (nk !== kk && nk in o) nk += '′';
+        o[nk] = scrubSkel(v[kk], K, kk);
+      }
+      return o;
+    }
+    if (typeof v !== 'string') return v;
+    if (/^lien( |$)/.test(v)) return scrubLinkDesc(v);
+    if (k !== 'label' && k !== 'title' && TYPE_RE.test(v)) return v;
+    return scrubText(v, K, 'label');
+  }
+  const labSeg = (seg, K) => (KNOWN_KEYS.has(seg) ? seg : scrubText(seg, K, 'label'));
+  // Inventaire des libellés : chaque segment du chemin est un libellé, chaque type peut être une description de lien
+  function scrubLabs(labs, K) {
+    if (!labs || !Array.isArray(labs.labs)) return labs;
+    return Object.assign({}, labs, {
+      labs: labs.labs.map(([path, c, t]) => [
+        String(path).split(' › ').map(seg => (seg === '(racine)' ? seg : labSeg(seg, K))).join(' › '), c,
+        String(t || '').split(' / ').map(x => (/^lien( |$)/.test(x) ? scrubLinkDesc(x) : TYPE_RE.test(x) ? x : scrubText(x, K, 'label'))).join(' / '),
+      ]),
+    });
+  }
+  // Chemin de fichier : un dossier qui porte un identifiant ou un pseudo connu est masqué
+  function scrubPath(p, K) {
+    return String(p).split('/').map((seg, i, all) => {
+      if (i === all.length - 1) return /\d{6,}/.test(seg) ? seg.replace(/\d{6,}/g, '‹n›') : seg;
+      if (/\d{6,}/.test(seg)) return '‹dossier›';
+      if (K) for (const tok of seg.split(/[^\p{L}\p{N}._]+/u)) if (K.u.has(lowerUser(tok))) return '‹dossier›';
+      return seg;
+    }).join('/');
   }
   function skeleton(v, k, depth) {
     depth = depth || 0;
@@ -538,7 +686,9 @@ function engineMain() {
       // Le titre d'un bloc nommé (Propriétaire, Hashtags…) est un libellé de Meta ; ailleurs, « title » peut être un pseudo
       const named = typeof v.title === 'string' && (Array.isArray(v.dict) || Array.isArray(v.vec)) && !('label' in v);
       for (const kk of Object.keys(v).slice(0, 40)) {
-        o[kk] = (kk === 'label' || (kk === 'title' && named)) && typeof v[kk] === 'string' && v[kk].length <= 60 ? v[kk] || '(vide)' : skeleton(v[kk], kk, depth + 1);
+        let key = scrubText(kk, null, 'key');
+        while (key !== kk && key in o) key += '′';
+        o[key] = (kk === 'label' || (kk === 'title' && named)) && typeof v[kk] === 'string' && v[kk].length <= 60 ? (v[kk] ? scrubText(v[kk], null, 'label') : '(vide)') : skeleton(v[kk], kk, depth + 1);
       }
       return o;
     }
@@ -624,6 +774,9 @@ function engineMain() {
     [/(^|\/)threads\/recently_unfollowed_profiles\.json$/i, 'Threads : désabonnements récents', "Les comptes dont tu t'es désabonné sur Threads."],
     [/(^|\/)threads\/liked_threads\.json$/i, 'Threads : publications aimées', 'Les threads que tu as aimés.'],
     [/(^|\/)threads\/threads_and_replies\.json$/i, 'Threads : tes publications et réponses', 'Ce que tu as publié ou répondu sur Threads.'],
+    [/(^|\/)threads\/follow_requests_you.ve_received\.json$/i, "Threads : demandes d'abonnement reçues", 'Les personnes qui demandent à te suivre sur Threads.'],
+    [/(^|\/)threads\/pending_follow_requests\.json$/i, "Threads : demandes d'abonnement envoyées", "Comptes privés à qui tu as demandé à t'abonner sur Threads, sans réponse."],
+    [/(^|\/)threads\/saved_threads\.json$/i, 'Threads : publications enregistrées', 'Les threads que tu as enregistrés.'],
     [/(^|\/)threads\/threads_viewed\.json$/i, 'Threads : publications vues', 'Les threads qui te sont passés sous les yeux.'],
     [/(^|\/)(past_instagram_)?insights\/posts\.json$/i, 'Statistiques : tes publications', 'Ce qu’Instagram mesurait de tes publications (portée, interactions).'],
     [/(^|\/)(past_instagram_)?insights\/stories\.json$/i, 'Statistiques : tes stories', 'Ce qu’Instagram mesurait de tes stories (vues, réponses).'],
@@ -745,7 +898,11 @@ function engineMain() {
   function describe(path) {
     const base = baseOf(path);
     for (const [re, title, text] of PDESCR) if (re.test(path)) return { title, text, base };
-    if (isThreadsPath(path)) return { title: 'Threads : ' + base.replace(/_/g, ' '), text: 'Fichier de Threads (appli séparée), pas encore décrit.', base };
+    if (isThreadsPath(path)) {
+      // Fichier Threads sans description propre : celle du fichier Instagram du même nom, ou un titre neutre
+      for (const [re, title, text] of DESCR) if (re.test(base)) return { title: 'Threads : ' + title.charAt(0).toLowerCase() + title.slice(1), text: 'Sur Threads (appli séparée) : ' + text.charAt(0).toLowerCase() + text.slice(1), base };
+      return { title: 'Threads : fichier non décrit', text: 'Fichier de Threads (appli séparée), pas encore décrit.', base };
+    }
     for (const [re, title, text] of DESCR) if (re.test(base)) return { title, text, base };
     return { title: null, text: null, base };
   }
@@ -1678,11 +1835,131 @@ function engineMain() {
     };
   }
 
+  /* ---------- Historique entre instantanés ----------
+   * Un instantané = la liste exacte de tes abonnés et abonnements à la date d'un export complet.
+   * Entre deux instantanés on ne sait pas tout : un départ a eu lieu « entre les deux » ; une arrivée a la date
+   * d'abonnement donnée par Instagram si elle existe. Rien n'est inventé : la courbe a des points exacts aux
+   * instantanés et, entre eux, une fourchette [certain, possible]. Avant le premier instantané, seul un minimum
+   * est connu (les départs d'avant sont invisibles). */
+  const DAY = 86400;
+  // Midi UTC : la date affichée reste celle de l'export partout de UTC−11 à UTC+11 ; une date d'abonnement plus tardive le même jour est ramenée à l'instantané
+  const snapTime = d => { const [y, m, dd] = String(d).split('-').map(Number); return Date.UTC(y, (m || 1) - 1, dd || 1, 12) / 1000; };
+  // snaps : [{ id, date, F: Map(pseudo → date), G: Map(pseudo → date), unf: Map(pseudo → date de désabonnement) }]
+  function relHistory(snaps) {
+    const list = (snaps || []).filter(s => s && s.date).slice().sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+    const T = list.map(s => snapTime(s.date));
+    return {
+      dates: list.map(s => s.date), ids: list.map(s => s.id), T,
+      sets: list.map(s => ({ F: s.F || new Map(), G: s.G || new Map() })),
+      cats: { followers: histCat(list, T, 'F', null), following: histCat(list, T, 'G', list.map(s => s.unf)) },
+    };
+  }
+  function histCat(list, T, key, unfs) {
+    const N = list.length;
+    const ends = new Map();
+    if (unfs) for (const m of unfs) if (m) for (const [u, ts] of m) if (ts) { const a = ends.get(u) || []; if (!a.includes(ts)) a.push(ts); ends.set(u, a); }
+    const stints = new Map(), open = new Map(), counts = [], steps = [];
+    const push = (u, st) => { const a = stints.get(u); if (a) a.push(st); else stints.set(u, [st]); };
+    for (let i = 0; i < N; i++) {
+      const M = list[i][key] || new Map();
+      counts.push(M.size);
+      const step = i ? { from: list[i - 1].date, to: list[i].date, plus: [], minus: [], refollow: [] } : null;
+      if (i) for (const [u, st] of [...open]) {
+        if (M.has(u)) continue;
+        // Parti entre les deux instantanés ; date exacte si Instagram l'a notée (désabonnements récents)
+        const ex = (ends.get(u) || []).filter(t => t > T[i - 1] - DAY && t <= T[i]).sort((a, b) => b - a)[0];
+        if (ex) { st.eLo = Math.max(ex, T[i - 1]); st.eHi = st.eLo + 1; st.exactEnd = true; } else { st.eLo = T[i - 1]; st.eHi = T[i]; }
+        st.open = false;
+        open.delete(u);
+        step.minus.push({ u, lo: st.eLo, hi: st.eHi, exact: !!st.exactEnd, since: st.sHi, sinceExact: st.sLo === st.sHi - 1 });
+      }
+      for (const [u, ts0] of M) {
+        const ts = ts0 || 0;
+        let st = open.get(u);
+        // Encore là, mais avec une date d'abonnement postérieure à l'instantané précédent : parti puis revenu entre les deux
+        if (st && i && ts && ts > T[i - 1] + DAY && st.ts !== ts) {
+          st.eLo = T[i - 1]; st.eHi = Math.min(ts, T[i]); st.open = false;
+          open.delete(u);
+          step.refollow.push({ u, ts });
+          st = null;
+        }
+        if (st) { st.eLo = T[i]; if (ts) st.ts = ts; continue; }
+        const before = stints.has(u);
+        let sLo, sHi, kind;
+        if (ts && (!i || ts > T[i - 1])) { sHi = Math.min(ts, T[i]); sLo = sHi - 1; kind = before ? 'back' : 'new'; }
+        else if (i) { sLo = T[i - 1]; sHi = T[i]; kind = before || ts ? 'back' : 'new'; }
+        else { sLo = -Infinity; sHi = T[0]; kind = 'new'; }
+        const ns = { sLo, sHi, eLo: T[i], eHi: Infinity, open: true, ts };
+        push(u, ns);
+        open.set(u, ns);
+        if (step && !step.refollow.some(r => r.u === u)) step.plus.push({ u, ts, kind });
+      }
+      if (step) steps.push(step);
+    }
+    return { counts, steps, stints, curve: histCurve(stints, T) };
+  }
+  // Fourchette du nombre de personnes présentes : début de chaque mois et chaque instantané
+  function histCurve(stints, T) {
+    const N = T.length;
+    if (!N) return [];
+    const all = [];
+    let t0 = T[0];
+    for (const arr of stints.values()) for (const st of arr) { all.push(st); if (isFinite(st.sLo) && st.sHi < t0) t0 = st.sHi; }
+    const times = new Set(T);
+    const d0 = new Date(t0 * 1000), d1 = new Date(T[N - 1] * 1000);
+    for (let y = d0.getUTCFullYear(), m = d0.getUTCMonth() + 1; ; m === 11 ? (y++, m = 0) : m++) {
+      const t = Date.UTC(y, m, 1) / 1000;
+      if (t > T[N - 1] || y > d1.getUTCFullYear() + 1) break;
+      times.add(t);
+    }
+    // Début de la courbe : juste avant la première arrivée connue
+    if (t0 < T[0]) times.add(t0);
+    const pts = [];
+    for (const t of [...times].sort((a, b) => a - b)) {
+      let lo = 0, hi = 0;
+      for (const st of all) { if (st.sHi <= t && t <= st.eLo) lo++; if (st.sLo < t && t < st.eHi) hi++; }
+      const si = T.indexOf(t);
+      pts.push({ t, lo, hi: t < T[0] ? null : hi, snap: si >= 0 ? si : -1 });
+    }
+    return pts;
+  }
+  // Arrivées et départs entre deux instantanés quelconques
+  function snapDiff(A, B) {
+    const plus = [], minus = [];
+    for (const [u, ts] of B) if (!A.has(u)) plus.push({ u, ts });
+    for (const [u, ts] of A) if (!B.has(u)) minus.push({ u, ts });
+    return { plus, minus };
+  }
+  // Titres distincts quand deux fichiers partagent la même description (posts.json et posts_1.json, par exemple)
+  function uniqueTitles(paths) {
+    const out = new Map(), by = new Map();
+    for (const p of paths) {
+      const d = describe(String(p).endsWith('.json') ? p : p + '.json');
+      const t = d.title || d.base.replace(/_/g, ' ');
+      out.set(p, t);
+      if (!by.has(t)) by.set(t, []);
+      by.get(t).push(p);
+    }
+    for (const [t, ps] of by) {
+      if (ps.length < 2) continue;
+      const bases = ps.map(p => baseOf(String(p).endsWith('.json') ? p : p + '.json'));
+      ps.forEach((p, i) => {
+        const b = bases[i], m = b.match(/_(\d+)$/);
+        let suf;
+        if (bases.filter(x => x === b).length > 1) { const seg = String(p).split('/'); suf = 'dossier ' + (seg[seg.length - 2] || '?').replace(/_/g, ' '); }
+        else suf = m ? 'partie ' + m[1] : 'fichier ' + b + '.json';
+        out.set(p, t + ' · ' + suf);
+      });
+    }
+    return out;
+  }
+
   return {
     openDB, getAll, getOne, putOne, putMany, delKeys, countOf, kvGet, kvSet, prefix, snapRange, reqP, txDone,
     deleteImport, clearActivity, deleteAccount, readHeader,
     readZipIndex, readEntryText, fixMoji, personalInfo, relLists, relItem, ownerOf, ownerOfV2, tsOf, textOf, hrefOf, shortcode,
     actKind, scanStats, realCount, recordsOf, tsOfEv, labelInventory, relFileCat, VERSION, norm, normText, looksUser, describe, folderOf, eachWord, eachEmoji, h53, canon, STORES, LEGACY, SCHEMA,
     lvPairs, userFromUrl, uaInfo, nameExact, nameKey, skeleton, evKey, isThreadsPath, buildDir, linkAll, computeLinksAll,
+    linkKind, platformOf, scrubKeys, scrubText, scrubSkel, scrubLabs, scrubPath, relHistory, snapDiff, snapTime, uniqueTitles,
   };
 }

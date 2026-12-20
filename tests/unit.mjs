@@ -191,4 +191,113 @@ ok('relations sans emballage : reconnues par le nom du fichier', () => {
   assert.equal(E.relLists([{}], 'followers_1')[0][0], 'followers');
 });
 
+/* ---------- 3.1 ---------- */
+const eq = (a, b) => assert.equal(JSON.stringify(a), JSON.stringify(b));
+// meta_account.json : « Services partagés » dont les libellés sont tes identifiants, ton nom et tes pseudos
+const metaAccount = {
+  timestamp: 1735689600, media: [], label_values: [
+    { label: 'Identifiant du compte', value: '17841400000000001' },
+    { title: 'Services partagés', dict: [
+      { label: '17841400000000001', value: 'Instagram' },
+      { label: '1000123456789', value: 'Facebook' },
+      { label: 'Robin Tabanon', value: 'Facebook' },
+      { label: 'rob.tbn', value: 'Instagram' },
+      { label: 'rob.tbn.pv', value: 'Instagram' },
+      { label: 'robintabanon', value: 'Threads' },
+    ] },
+    { label: 'Site web', value: 'https://www.jules-et-john-gravure.fr/contact', href: 'https://www.jules-et-john-gravure.fr/contact' },
+    { label: 'Lien Facebook', value: 'https://www.facebook.com/robin.tabanon' },
+    { label: 'Profil', value: 'https://www.instagram.com/robintabanon/' },
+  ],
+};
+const SECRETS = /17841400000000001|1000123456789|Robin Tabanon|rob\.tbn|robintabanon|jules-et-john|robin\.tabanon/i;
+
+ok('rapport : libellés-données masqués dès la création (sans contexte)', () => {
+  const sk = JSON.stringify(E.skeleton(metaAccount));
+  assert.ok(!SECRETS.test(sk), sk);
+  assert.ok(sk.includes('"Services partagés"') && sk.includes('"Identifiant du compte"') && sk.includes('lien externe') && sk.includes('lien facebook.com') && sk.includes('lien de profil'), sk);
+  const inv = JSON.stringify(E.labelInventory([metaAccount]));
+  assert.ok(!SECRETS.test(inv), inv);
+  assert.ok(inv.includes('Services partagés › ‹identifiant›'), inv);
+});
+
+ok('rapport : une structure enregistrée par la 3.0.1 est masquée à l\'affichage (sans réimport)', () => {
+  // Ce que la 3.0.1 enregistrait : libellés en clair, domaine externe, segment de pseudo dans un lien Instagram
+  const old = { label_values: [{ title: 'Services partagés', dict: [{ label: '17841400000000001', value: 'texte' }, { label: 'Robin Tabanon', value: 'texte' }, { label: 'rob.tbn', value: 'texte' }, { label: 'Robin', value: 'texte' }] },
+    { label: 'Site web', value: 'lien www.jules-et-john-gravure.fr', href: 'lien jules-et-john-gravure.fr' }, { label: 'Profil', value: 'lien instagram.com/robintabanon/…' }, { label: 'Explorer', value: 'lien instagram.com/explore/…' }] };
+  const oldLabs = { of: 1, total: 1, labs: [['Services partagés › Robin Tabanon', 1, 'texte'], ['Services partagés › 17841400000000001', 1, 'texte'], ['Site web', 1, 'lien jules-et-john-gravure.fr / texte']] };
+  const K = E.scrubKeys(['rob.tbn', 'rob.tbn.pv', 'robintabanon'], ['Robin Tabanon']);
+  const s1 = JSON.stringify(E.scrubSkel(old, K)), s2 = JSON.stringify(E.scrubLabs(oldLabs, K));
+  assert.ok(!SECRETS.test(s1) && !/"Robin"/.test(s1), s1);
+  assert.ok(!SECRETS.test(s2), s2);
+  assert.ok(s1.includes('lien /explore/…') && s1.includes('lien /<pseudo>/…') && s1.includes('lien externe'), s1);
+  assert.ok(s1.includes('"Services partagés"') && s1.includes('"Site web"'), s1);
+  assert.equal(E.scrubPath('your_instagram_activity/messages/inbox/rob.tbn_1784140000/message_1.json', K), 'your_instagram_activity/messages/inbox/‹dossier›/message_1.json');
+});
+
+ok('rapport : les vrais libellés de Meta restent lisibles', () => {
+  for (const l of ['Propriétaire', 'Nom de profil', 'URL externe', 'Partenaire de marque', 'Hashtags', 'Media Owner', 'Cookie Name', 'Date de création', 'Heure', 'Adresse IP', 'Identifiant du compte', 'Compte Instagram', 'Services partagés'])
+    assert.equal(E.scrubText(l, null, 'label'), l, l);
+  for (const [l, want] of [['robin@exemple.fr', '‹e-mail›'], ['@rob.tbn', '‹@pseudo›'], ['+33 6 12 34 56 78', '‹numéro›'], ['Jules & John', '‹nom ?›'], ['Page de Robin Tabanon', '‹contient un nom ?›'], ['monsite.fr', '‹pseudo ou domaine›'], ['facebook.com', 'facebook.com']])
+    assert.equal(E.scrubText(l, null, 'label'), want, l);
+});
+
+ok('liens : domaines externes masqués, plateformes connues gardées, aucun segment de pseudo', () => {
+  assert.equal(E.linkKind('https://www.monsite-perso.fr/robin'), 'lien externe');
+  assert.equal(E.linkKind('https://l.facebook.com/l.php?u=x'), 'lien facebook.com');
+  assert.equal(E.linkKind('https://www.threads.net/@zed_z'), 'lien threads.net');
+  assert.equal(E.linkKind('https://www.instagram.com/robtbn/'), 'lien de profil');
+  assert.equal(E.linkKind('https://www.instagram.com/robtbn/saved/'), 'lien /<pseudo>/…');
+  assert.equal(E.linkKind('https://www.instagram.com/explore/tags/peche/'), 'lien /explore/…');
+  assert.equal(E.linkKind('https://www.instagram.com/p/AB12/'), 'lien /p/…');
+});
+
+ok('titres : Threads en français, deux fichiers jamais sous le même titre', () => {
+  assert.equal(E.describe("your_instagram_activity/threads/follow_requests_you've_received.json").title, "Threads : demandes d'abonnement reçues");
+  assert.equal(E.describe('threads/blocked_profiles.json').title, 'Threads : comptes bloqués');
+  assert.ok(!/[a-z]_[a-z]/.test(E.describe('threads/some_new_file.json').title));
+  const t = E.uniqueTitles(['posts', 'posts_1', 'liked_posts']);
+  assert.notEqual(t.get('posts'), t.get('posts_1'));
+  assert.equal(t.get('posts_1'), 'Tes publications · partie 1');
+  assert.equal(t.get('liked_posts'), 'Publications aimées');
+  const t2 = E.uniqueTitles(['a/x/stories.json', 'b/y/stories.json']);
+  assert.notEqual(t2.get('a/x/stories.json'), t2.get('b/y/stories.json'));
+});
+
+ok('historique : arrivées, départs, retours, points exacts et fourchette entre les instantanés', () => {
+  const D = s => Date.UTC(...s.split('-').map((x, i) => (i === 1 ? x - 1 : +x))) / 1000;
+  const M = o => new Map(Object.entries(o).map(([u, d]) => [u, d ? D(d) : 0]));
+  const H = E.relHistory([
+    { id: 'c', date: '2026-12-01', F: M({ ana: '2025-03-01', bob: '2025-06-01', eve: '2026-02-01', fay: 0 }), G: M({ ana: '2025-01-01' }) },
+    { id: 'a', date: '2026-01-10', F: M({ ana: '2025-03-01', bob: '2025-06-01', cid: 0, dan: '2025-12-01' }), G: M({ ana: '2025-01-01', zed: '2024-01-01' }) },
+    { id: 'b', date: '2026-06-10', F: M({ ana: '2025-03-01', cid: 0, dan: '2026-04-01', eve: '2026-02-01' }), G: M({ ana: '2025-01-01' }), unf: M({ zed: '2026-03-05' }) },
+  ]);
+  eq([...H.dates], ['2026-01-10', '2026-06-10', '2026-12-01']);
+  const f = H.cats.followers, [s1, s2] = f.steps;
+  eq(s1.plus.map(p => p.u), ['eve']);
+  eq(s1.minus.map(p => p.u), ['bob']);
+  eq(s1.refollow.map(p => p.u), ['dan']); // date d'abonnement postérieure au premier export : parti puis revenu
+  eq(s2.plus.map(p => p.u + ':' + p.kind), ['bob:back', 'fay:new']);
+  eq(s2.minus.map(p => p.u).sort(), ['cid', 'dan']);
+  assert.equal(f.stints.get('bob').length, 2);
+  // Aux instantanés : compte exact ; entre eux : minimum ≤ maximum ; avant le premier : minimum seul
+  for (const p of f.curve) {
+    if (p.snap >= 0) { assert.equal(p.lo, f.counts[p.snap]); assert.equal(p.hi, p.lo); }
+    else if (p.t < H.T[0]) assert.equal(p.hi, null);
+    else assert.ok(p.lo <= p.hi);
+  }
+  assert.ok(f.curve.some(p => p.hi > p.lo));
+  // Désabonnement noté par Instagram : date exacte
+  const z = H.cats.following.steps[0].minus.find(m => m.u === 'zed');
+  assert.ok(z.exact && z.lo === D('2026-03-05'));
+  // Un seul instantané : une courbe minimale honnête
+  const H1 = E.relHistory([{ id: 'x', date: '2026-12-01', F: M({ a: '2026-01-01', b: 0 }), G: new Map() }]);
+  const last = H1.cats.followers.curve[H1.cats.followers.curve.length - 1];
+  assert.equal(last.lo, 2); assert.equal(last.hi, 2);
+  assert.ok(H1.cats.followers.curve.filter(p => p.snap < 0).every(p => p.hi === null && p.lo <= 1));
+  const df = E.snapDiff(H.sets[0].F, H.sets[2].F);
+  eq(df.plus.map(p => p.u).sort(), ['eve', 'fay']);
+  eq(df.minus.map(p => p.u).sort(), ['cid', 'dan']);
+});
+
 console.log(`\n${n} groupes de tests réussis`);

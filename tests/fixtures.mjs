@@ -143,7 +143,19 @@ export function exportA() {
   const following = { relationships_following: ['alice_a', 'bob_b', 'carol_c', 'thomas_x'].map((u, i) => ({ title: u, string_list_data: [{ href: 'https://www.instagram.com/_u/' + u, timestamp: at(-200 + i) }] })) };
   const M = ME_A;
   const inbox = 'your_instagram_activity/messages/inbox/';
+  // 3.1 : compte Meta dont les libellés sont des données (identifiants, nom, pseudos) et lien vers un site perso
+  const metaAccount = { timestamp: at(700), media: [], label_values: [
+    { label: 'Identifiant du compte', value: '17841400000000001' },
+    { title: 'Services partagés', dict: [
+      { label: '17841400000000001', value: 'Instagram' }, { label: '100012345678901', value: 'Facebook' },
+      { label: 'Robin Test', value: 'Facebook' }, { label: 'test_public', value: 'Instagram' }, { label: 'test_prive', value: 'Instagram' }] },
+    { label: 'Site web', value: 'https://www.robin-gravure-perso.fr/', href: 'https://www.robin-gravure-perso.fr/' },
+    { label: 'Page Facebook', value: 'https://www.facebook.com/robin.test.perso', href: 'https://www.facebook.com/robin.test.perso' },
+  ] };
   const files = [
+    ['personal_information/personal_information/meta_account.json', metaAccount],
+    ["your_instagram_activity/threads/follow_requests_you've_received.json", relArr([['yan_y', 600], ['zed_z', 601]])],
+    ['your_instagram_activity/media/archived/posts.json', [1, 2].map(i => ({ media: [{ uri: 'media/archived/' + i + '.jpg', creation_timestamp: at(97 + i), title: '' }], title: 'Archivée ' + i }))],
     // Le profil Threads arrive en premier dans le sommaire : piège pour le choix du profil
     ['your_instagram_activity/threads/personal_information.json', { text_post_app_profile: [{ string_map_data: { Username: { value: 'test_public' }, Name: { value: 'Robin Threads' }, 'Private Account': { value: 'True' } } }] }],
     ['personal_information/personal_information/personal_information.json', { profile_user: [{ string_map_data: { Username: { value: 'test_public' }, Name: { value: M }, 'Private Account': { value: 'False' } } }] }],
@@ -216,6 +228,31 @@ export function exportB() {
   return { name: 'instagram-test_prive-2026-11-20-def456.zip', buf: makeZip(files.map(([p, j]) => [p, metaJSON(j)])) };
 }
 
+// 3.1 : exports « abonnés et abonnements » du compte public à d'autres dates, pour l'historique entre instantanés.
+// 2026-06-01 (avant l'export A du 2026-12-01) : zoe_z et paul_p partiront, old_follow sera retiré des abonnements.
+// 2026-12-15 (après) : nina_n arrive, zoe_z revient (nouvelle date), lea.dpt part, bob_b est parti puis revenu
+// (date d'abonnement postérieure à l'export A), thomas_x est retiré avec une date exacte (désabonnements récents).
+function relExport(date, followers, following, extra) {
+  const files = [
+    ['personal_information/personal_information/personal_information.json', { profile_user: [{ string_map_data: { Username: { value: 'test_public' }, Name: { value: ME_A }, 'Private Account': { value: 'False' } } }] }],
+    ['connections/followers_and_following/followers_1.json', followers.map(([u, d]) => sld('https://www.instagram.com/' + u, u, at(d)))],
+    ['connections/followers_and_following/following.json', { relationships_following: following.map(([u, d]) => ({ title: u, string_list_data: [{ href: 'https://www.instagram.com/_u/' + u, timestamp: at(d) }] })) }],
+    ...(extra || []),
+  ];
+  return { name: `instagram-test_public-${date}-rel.zip`, buf: makeZip(files.map(([p, j]) => [`instagram-test_public-${date}/` + p, metaJSON(j)])) };
+}
+const FA = [['alice_a', -300], ['bob_b', -299], ['erin_e', -298], ['lea.dpt', -297], ['mathis.k', -296], ['emma.m1', -295]];
+const GA = [['alice_a', -200], ['bob_b', -199], ['carol_c', -198], ['thomas_x', -197]];
+export function exportA0() {
+  return relExport('2026-06-01', [...FA, ['zoe_z', -310], ['paul_p', -305]], [...GA, ['old_follow', -250]]);
+}
+export function exportA3() {
+  const F = FA.filter(([u]) => u !== 'lea.dpt' && u !== 'bob_b').concat([['bob_b', 708], ['zoe_z', 709], ['nina_n', 710]]);
+  const G = GA.filter(([u]) => u !== 'thomas_x').concat([['nina_n', 711]]);
+  const unf = [{ title: '', media_list_data: [], string_list_data: [{ href: 'https://www.instagram.com/thomas_x', value: 'thomas_x', timestamp: at(705) }] }];
+  return relExport('2026-12-15', F, G, [['connections/followers_and_following/recently_unfollowed_profiles.json', unf]]);
+}
+
 // Annuaire local synthétique : homonymes exacts, polices stylisées, accents décomposés, émojis, propres comptes
 export const ANNUAIRE = {
   alice_a: 'Alice A', bob_b: 'Bob B', carol_c: 'Carol C',
@@ -231,6 +268,9 @@ export const EXPECT = {
   actA: { like: 18, like_c: 8, saved: 6, story_like: 6, story: 7, comment: 4 },
   actA_v2: 21, actA_v30: 48, actA_v301: 49, anonA: { like: 4, saved: 1, story_like: 1 }, anonA_v30: { like: 7, saved: 4, story_like: 1, story: 2 },
   actB: 6, actB_v30: 12, actB_v301: 8,
+  // Historique du compte public : 2026-06-01 → 2026-12-01 → 2026-12-15
+  hist: { a0a: { minusF: ['paul_p', 'zoe_z'], plusF: [], minusG: ['old_follow'] }, aa3: { plusF: ['nina_n:new', 'zoe_z:back'], minusF: ['lea.dpt'], refollowF: ['bob_b'], exactG: 'thomas_x', plusG: ['nina_n'] } },
+  secrets: /17841400000000001|100012345678901|Robin Test|test_public|test_prive|robin-gravure-perso|robin\.test\.perso/,
   owners: { RP000001: 'hugo_h', RP000002: 'nina_n', RP000003: '', RP000004: 'iris_i', SVD00001: 'alice_a', SVD00003: 'carol_c', SVD00004: '' },
   links: {
     test_public: { alicea: ['sur', 'alice_a'], instagramuser: ['supprime', null], user: ['sur', 'mathis.k'], emma: ['ambigu', null],

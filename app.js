@@ -1,7 +1,7 @@
-/* Miroir — interface (V3 : lecteur fiable, rapport de lecture, liaison des conversations avec annuaire local) */
+/* Miroir — interface (V3 : lecteur fiable, rapport de lecture, liaison des conversations, historique et comparaison des comptes) */
 (() => {
   'use strict';
-  const APP_VERSION = '3.0.1';
+  const APP_VERSION = '3.1.0';
   const E = engineMain();
 
   /* ================= Outils ================= */
@@ -14,6 +14,7 @@
   const DTF = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
   const DAYF = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
   const MF = new Intl.DateTimeFormat('fr-FR', { month: 'long', year: 'numeric' });
+  const MSF = new Intl.DateTimeFormat('fr-FR', { month: 'short', year: 'numeric' });
   const fd = ts => (ts ? DF.format(new Date(ts * 1000)) : 'date inconnue');
   const fdt = ts => (ts ? DTF.format(new Date(ts * 1000)) : 'date inconnue');
   const fday = s => (s ? DF.format(new Date(s + 'T12:00:00')) : '—');
@@ -39,7 +40,11 @@
     for (const [g, c] of A) inter += Math.min(c, B.get(g) || 0);
     return (2 * inter) / (a.length - 1 + b.length - 1);
   }
-  const applyWidths = root => $$('[data-w]', root).forEach(e => { e.style.width = Math.max(0, Math.min(100, +e.dataset.w)) + '%'; });
+  // Largeurs posées en JavaScript : la politique de sécurité interdit les attributs style dans le HTML
+  const applyWidths = root => {
+    $$('[data-w]', root).forEach(e => { e.style.width = Math.max(0, Math.min(100, +e.dataset.w)) + '%'; });
+    $$('[data-grow]', root).forEach(e => { e.style.flexGrow = String(+e.dataset.grow || 0); });
+  };
   const vibrate = ms => { try { navigator.vibrate && navigator.vibrate(ms); } catch (_) { /* ignoré */ } };
   const inPreview = window.top !== window;
   // Un emoji d'un seul caractère s'affiche parfois en noir et blanc : on force la version couleur
@@ -61,7 +66,7 @@
     act: { tab: 'inter', kind: 'all', words: 'mine', emo: 'mine', q: '' },
     links: new Map(), linkRev: 0, adv: {}, tags: new Map(), inv: {}, corpus: {}, busy: null, lastImport: null, lastBackup: null,
     dir: new Map(), dirInfo: { size: 0, homonyms: 0, styled: 0, own: [] }, dirInBackup: false,
-    installEvt: null, waiting: null, updating: false, scoreCache: null,
+    installEvt: null, waiting: null, updating: false, scoreCache: null, prof: {}, pk: null,
   };
   const main = $('#main');
   const byDate = (a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : b.at - a.at);
@@ -78,6 +83,7 @@
     S.lastBackup = await E.kvGet(db, 'lastBackup');
     S.A = {};
     S.corpus = {};
+    S.prof = {};
     for (const a of S.accounts) {
       const sn = snaps.filter(s => s.acc === a.u).sort(byDate);
       const relSnap = sn[0] || null, prevSnap = sn[1] || null;
@@ -188,6 +194,11 @@
     const sc = forAll ? S.accounts.map(a => S.A[a.u]) : scope();
     const key = (forAll ? 'ALL' : S.sel) + '|' + S.linkRev;
     if (!forAll && S.scoreCache && S.scoreCache.key === key) return S.scoreCache.list;
+    const list = scoresOf(sc);
+    if (!forAll) S.scoreCache = { key, list };
+    return list;
+  }
+  function scoresOf(sc) {
     const M = new Map(), own = ownNames();
     const get = u => { let s = M.get(u); if (!s) { s = { u, like: 0, comment: 0, story: 0, saved: 0, view: 0, msgs: 0, last: 0, mutual: false }; M.set(u, s); } return s; };
     for (const x of sc) {
@@ -214,7 +225,6 @@
     const max = Math.max(1, ...list.map(s => s.raw));
     for (const s of list) s.score = Math.round((100 * s.raw) / max);
     list.sort((a, b) => b.raw - a.raw);
-    if (!forAll) S.scoreCache = { key, list };
     return list;
   }
   function scoreLine(s) {
@@ -283,12 +293,10 @@
     if (S.sel === 'all') {
       for (const x of sc) h += accSummary(x);
       if (sc.length === 2) {
-        const [a, b] = sc;
-        let cf = 0, cg = 0;
-        for (const u of a.F.keys()) if (b.F.has(u)) cf++;
-        for (const u of a.G.keys()) if (b.G.has(u)) cg++;
-        h += `<div class="card"><h2>En commun entre tes comptes</h2><p class="faint">La comparaison détaillée arrive en V3.</p>
-          <div class="kv"><div><b>${n(cf)}</b><span>abonnés communs</span></div><div><b>${n(cg)}</b><span>abonnements communs</span></div><div><b>${n(a.F.size + b.F.size - cf)}</b><span>abonnés au total, sans doublon</span></div></div></div>`;
+        const [a, b] = sc, la = accLabel(a.a.u), lb = accLabel(b.a.u);
+        h += `<div class="card"><h2>Tes deux comptes comparés</h2><p class="faint">Qui suit quoi, d'après le dernier instantané de chaque compte. Appuie sur une couleur pour voir la liste.</p>
+          ${ovlHTML('Abonnés', 'F', a.F, b.F, la, lb)}${ovlHTML('Abonnements', 'G', a.G, b.G, la, lb)}
+          <div class="actions"><button class="btn sm pri" data-act="compare">Comparer en détail</button><button class="btn sm" data-act="hist">Historique</button></div></div>`;
       }
     } else {
       const x = sc[0], st = x.relSnap ? x.relSnap.stats : null;
@@ -301,7 +309,9 @@
         }
         const req = x.rels.req_sent ? x.rels.req_sent.size : 0;
         h += `<div class="row2">${tile('mutual', 'Mutuels', st.mutual, 'vous vous suivez')}${tile('notBack', 'Ne te suivent pas en retour', st.notBack, 'tu les suis')}${tile('fans', 'Tu ne les suis pas', st.fans, 'ils te suivent')}${tile('req_sent', 'Demandes en attente', req, 'envoyées, sans réponse')}</div>`;
-        h += `<div class="card"><h2>Tes abonnés actuels, par date d'abonnement</h2><p class="faint">Seuls les abonnés présents dans le dernier instantané figurent ici : ceux qui sont partis n'y apparaissent pas.</p><div class="chart" id="growth"></div></div>`;
+        const ns = x.snaps.length;
+        h += `<div class="card"><h2>Tes abonnés au fil du temps</h2><p class="faint">${ns > 1 ? `Points : compte exact à chacun de tes ${ns} instantanés. Entre deux, la zone claire va du minimum certain au maximum possible. Avant le premier, seul un minimum est connu.` : `Un seul instantané pour l'instant (le ${fday(x.relSnap.date)}) : avant cette date, la courbe ne montre que les abonnés encore là ; ceux partis avant n'y figurent pas. Chaque nouvel export complet ajoute un point exact.`}</p><div class="chart" id="growth"></div>
+          <div class="actions"><button class="btn sm" data-act="hist" data-acc="${esc(x.a.u)}">Historique détaillé</button></div></div>`;
       } else {
         h += `<p class="muted">Importe un export « Depuis le début » contenant tes abonnés pour créer le premier instantané.</p></div>`;
       }
@@ -312,7 +322,10 @@
     main.innerHTML = h;
     applyWidths(main);
     const g = $('#growth');
-    if (g && sc.length === 1) drawLine(g, sc[0].relSnap.stats.growth);
+    if (g && sc.length === 1) {
+      const x = sc[0];
+      loadHist(x.a.u).then(H => { if (H && g.isConnected) drawHist(g, H.cats.followers.curve, H.dates, 'abonnés'); }).catch(() => drawLine(g, x.relSnap.stats.growth));
+    }
   }
   const tile = (cat, label, v, d) => `<button class="tile" data-cat="${cat}"><span class="l">${esc(label)}</span><span class="v">${n(v)}</span><span class="d">${esc(d)}</span></button>`;
   function accSummary(x) {
@@ -400,6 +413,8 @@
     const y0 = new Date(t0).getFullYear(), y1 = new Date(t1).getFullYear();
     const every = Math.max(1, Math.ceil((y1 - y0 + 1) / Math.max(2, Math.floor(right / 64))));
     for (let y = y0 + 1; y <= y1; y += every) { const x = X(new Date(y, 0, 1).getTime()); if (x > 20 && x < right - 10) s += `<text x="${x}" y="${H - 6}" text-anchor="middle">${y}</text>`; }
+    // Période courte, sans 1er janvier visible : premier et dernier mois, pour situer l'axe
+    if (!s && t1 > t0) s = `<text x="${X(t0)}" y="${H - 6}" text-anchor="start">${MSF.format(new Date(t0))}</text><text x="${X(t1)}" y="${H - 6}" text-anchor="end">${MSF.format(new Date(t1))}</text>`;
     return s;
   }
   function bindTip(box, show, hide) {
@@ -459,6 +474,130 @@
     new ResizeObserver(draw).observe(box);
     draw();
   }
+  // Couleurs des deux comptes (validées sur la surface sombre, daltonisme compris) et de leur partie commune
+  const COL = { a: '#a77bff', b: '#e76624', both: '#00a888' };
+  const MFU = new Intl.DateTimeFormat('fr-FR', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+  // Date d'une borne d'historique : celle de l'instantané quand c'en est un, sinon la date elle-même
+  const ht = (H, t) => { const i = H.T.indexOf(t); return i >= 0 ? fday(H.dates[i]) : fd(t); };
+  // Courbe d'historique : points exacts aux instantanés, fourchette [certain, possible] entre eux, minimum avant le premier
+  function drawHist(box, curve, dates, unit) {
+    if (!curve || !curve.length) { box.innerHTML = '<p class="faint">Pas encore d\'instantané.</p>'; return; }
+    if (curve.length < 2) { box.innerHTML = `<p class="faint">Un seul point pour l'instant : ${n(curve[0].lo)} ${esc(unit)} le ${fday(dates[0])}.</p>`; return; }
+    const pts = curve.map(p => Object.assign({}, p, { label: p.snap >= 0 ? fday(dates[p.snap]) + ' (instantané)' : MFU.format(new Date(p.t * 1000)) }));
+    const iFirst = pts.findIndex(p => p.snap === 0);
+    box.innerHTML = `<svg role="img" aria-label="Nombre d'${esc(unit)} au fil du temps : points exacts aux instantanés, fourchette entre eux"></svg><div class="tip"></div>`;
+    const svg = box.firstChild, tip = box.lastChild;
+    let geo = null;
+    const draw = () => {
+      const W = box.clientWidth || 320, H = 200, pl_ = 4, pr = 46, pt = 16, pb = 24;
+      const t0 = pts[0].t, t1 = pts[pts.length - 1].t;
+      const vmax = Math.max(1, ...pts.map(p => (p.hi != null ? p.hi : p.lo)));
+      const step = Math.pow(10, Math.floor(Math.log10(vmax)));
+      const top = Math.ceil(vmax / step) * step;
+      const X = t => pl_ + ((t - t0) / Math.max(1, t1 - t0)) * (W - pl_ - pr);
+      const Y = v => pt + (1 - v / top) * (H - pt - pb);
+      const path = (list, key) => list.map((p, i) => (i ? 'L' : 'M') + X(p.t).toFixed(1) + ' ' + Y(p[key]).toFixed(1)).join('');
+      const known = pts.slice(Math.max(0, iFirst)), early = iFirst > 0 ? pts.slice(0, iFirst + 1) : [];
+      let band = '';
+      if (known.length > 1 && known.some(p => p.hi > p.lo)) {
+        band = `<path d="${path(known, 'hi')}${known.slice().reverse().map(p => 'L' + X(p.t).toFixed(1) + ' ' + Y(p.lo).toFixed(1)).join('')}Z" fill="${COL.a}" fill-opacity=".16"/>`
+          + `<path d="${path(known, 'hi')}" fill="none" stroke="${COL.a}" stroke-opacity=".55" stroke-width="1"/>`;
+      }
+      let grid = '';
+      for (const v of [0, top / 2, top]) grid += `<line x1="${pl_}" x2="${W - pr}" y1="${Y(v)}" y2="${Y(v)}" stroke="#221f2c" stroke-width="1"/><text x="${W - pr + 8}" y="${Y(v) + 4}">${n(v)}</text>`;
+      grid += yearTicks(t0 * 1000, t1 * 1000, t => X(t / 1000), W - pr, H);
+      const lines = (early.length > 1 ? `<path d="${path(early, 'lo')}" fill="none" stroke="${COL.a}" stroke-opacity=".5" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>` : '')
+        + (known.length > 1 ? `<path d="${path(known, 'lo')}" fill="none" stroke="${COL.a}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>` : '');
+      const dots = pts.filter(p => p.snap >= 0).map(p => `<circle cx="${X(p.t)}" cy="${Y(p.lo)}" r="6" fill="#0d0c12"/><circle cx="${X(p.t)}" cy="${Y(p.lo)}" r="4" fill="${COL.a}"/>`).join('');
+      svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+      svg.setAttribute('height', H);
+      svg.innerHTML = grid + band + lines + dots + `<g class="cross" visibility="hidden"><line y1="${pt}" y2="${H - pb}" stroke="#7d778b" stroke-width="1"/></g>`;
+      geo = { X };
+    };
+    const show = e => {
+      if (!geo) return;
+      const r = box.getBoundingClientRect(), x = e.clientX - r.left;
+      let best = pts[0], bd = Infinity;
+      for (const p of pts) { const dd = Math.abs(geo.X(p.t) - x) - (p.snap >= 0 ? 6 : 0); if (dd < bd) { bd = dd; best = p; } }
+      const g = svg.querySelector('.cross'), cx = geo.X(best.t);
+      g.setAttribute('visibility', 'visible');
+      g.firstElementChild.setAttribute('x1', cx); g.firstElementChild.setAttribute('x2', cx);
+      tip.textContent = best.snap >= 0 ? `${best.label} : ${n(best.lo)} ${unit}, compte exact`
+        : best.hi == null ? `${best.label} : au moins ${n(best.lo)}` : best.hi > best.lo ? `${best.label} : entre ${n(best.lo)} et ${n(best.hi)}` : `${best.label} : ${n(best.lo)}`;
+      tip.style.left = Math.max(90, Math.min(r.width - 90, cx)) + 'px';
+      tip.style.top = '-30px';
+      tip.classList.add('on');
+    };
+    bindTip(box, show, () => { const g = svg.querySelector('.cross'); if (g) g.setAttribute('visibility', 'hidden'); });
+    new ResizeObserver(draw).observe(box);
+    draw();
+  }
+  // Deux séries mensuelles sur un seul axe : légende, nom en bout de courbe, curseur commun
+  function drawMulti(box, series, unit) {
+    const keys = [...new Set(series.flatMap(s => Object.keys(s.months)))].sort();
+    if (!keys.length) { box.innerHTML = '<p class="faint">Rien à afficher.</p>'; return; }
+    const [y0, m0] = keys[0].split('-').map(Number), [y1, m1] = keys[keys.length - 1].split('-').map(Number);
+    const months = [];
+    for (let y = y0, m = m0; y < y1 || (y === y1 && m <= m1); m === 12 ? (y++, m = 1) : m++) months.push([y + '-' + String(m).padStart(2, '0'), new Date(y, m - 1, 15).getTime()]);
+    const legend = `<div class="lgd">${series.map(s => `<span><i class="${s.cls}"></i>${esc(s.name)}</span>`).join('')}</div>`;
+    box.innerHTML = legend + `<svg role="img" aria-label="${esc(unit)} par mois, ${esc(series.map(s => s.name).join(' et '))}"></svg><div class="tip"></div>`;
+    const svg = box.querySelector('svg'), tip = box.querySelector('.tip');
+    if (months.length < 2) { svg.remove(); box.insertAdjacentHTML('beforeend', `<p class="faint">${series.map(s => `${esc(s.name)} : ${n(s.months[keys[0]] || 0)}`).join(' · ')} (un seul mois).</p>`); return; }
+    let geo = null;
+    const draw = () => {
+      const W = box.clientWidth || 320, H = 180, pl_ = 4, pr = 46, pt = 22, pb = 24;
+      const t0 = months[0][1], t1 = months[months.length - 1][1];
+      const vmax = Math.max(1, ...series.flatMap(s => months.map(([k]) => s.months[k] || 0)));
+      const step = Math.pow(10, Math.floor(Math.log10(vmax)));
+      const top = Math.ceil(vmax / step) * step;
+      const X = t => pl_ + ((t - t0) / Math.max(1, t1 - t0)) * (W - pl_ - pr);
+      const Y = v => pt + (1 - v / top) * (H - pt - pb);
+      let g = '';
+      for (const v of [0, top / 2, top]) g += `<line x1="${pl_}" x2="${W - pr}" y1="${Y(v)}" y2="${Y(v)}" stroke="#221f2c" stroke-width="1"/><text x="${W - pr + 8}" y="${Y(v) + 4}">${n(v)}</text>`;
+      g += yearTicks(t0, t1, X, W - pr, H);
+      let lines = '', ends = '';
+      const lastY = series.map(s => Y(s.months[months[months.length - 1][0]] || 0));
+      series.forEach((s, si) => {
+        const d = months.map(([k, t], i) => (i ? 'L' : 'M') + X(t).toFixed(1) + ' ' + Y(s.months[k] || 0).toFixed(1)).join('');
+        lines += `<path d="${d}" fill="none" stroke="${s.color}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
+        const ex = X(t1), ey = lastY[si];
+        ends += `<circle cx="${ex}" cy="${ey}" r="6" fill="#0d0c12"/><circle cx="${ex}" cy="${ey}" r="4" fill="${s.color}"/>`;
+      });
+      // Noms en bout de courbe seulement s'ils ne se chevauchent pas (la légende reste au-dessus)
+      if (series.length === 2 && Math.abs(lastY[0] - lastY[1]) >= 14) series.forEach((s, si) => { ends += `<text class="dl" x="${X(t1) - 8}" y="${lastY[si] - 8}" text-anchor="end">${esc(s.name)}</text>`; });
+      svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+      svg.setAttribute('height', H);
+      svg.innerHTML = g + lines + ends + `<g class="cross" visibility="hidden"><line y1="${pt}" y2="${H - pb}" stroke="#7d778b" stroke-width="1"/></g>`;
+      geo = { X };
+    };
+    const show = e => {
+      if (!geo) return;
+      const r = svg.getBoundingClientRect(), x = e.clientX - r.left;
+      let bi = 0, bd = Infinity;
+      months.forEach(([, t], i) => { const dd = Math.abs(geo.X(t) - x); if (dd < bd) { bd = dd; bi = i; } });
+      const [k, t] = months[bi], cx = geo.X(t);
+      const g = svg.querySelector('.cross');
+      g.setAttribute('visibility', 'visible');
+      g.firstElementChild.setAttribute('x1', cx); g.firstElementChild.setAttribute('x2', cx);
+      tip.textContent = `${MF.format(new Date(t))} · ` + series.map(s => `${s.name} ${n(s.months[k] || 0)}`).join(' · ');
+      tip.style.left = Math.max(100, Math.min(box.clientWidth - 100, cx)) + 'px';
+      tip.style.top = (svg.offsetTop - 30) + 'px';
+      tip.classList.add('on');
+    };
+    bindTip(box, show, () => { const g = svg.querySelector('.cross'); if (g) g.setAttribute('visibility', 'hidden'); });
+    new ResizeObserver(draw).observe(box);
+    draw();
+  }
+  // Barre de recouvrement : seulement A | commun | seulement B, avec légende chiffrée (chaque part s'ouvre en liste)
+  function ovlHTML(title, kind, A, B, la, lb) {
+    let both = 0;
+    for (const u of A.keys()) if (B.has(u)) both++;
+    const oa = A.size - both, ob = B.size - both, tot = Math.max(1, oa + both + ob);
+    const seg = (v, cls, k) => (v ? `<button class="${cls}" data-act="cmplist" data-k="${kind}:${k}" data-grow="${(v / tot).toFixed(4)}" aria-label="${esc(k)} : ${n(v)}"></button>` : '');
+    return `<div class="ovl"><div class="ovt"><b>${esc(title)}</b><span class="faint">${n(oa + both + ob)} sans doublon</span></div>
+      <div class="ovbar">${seg(oa, 'sa', 'a')}${seg(both, 'sc', 'c')}${seg(ob, 'sb', 'b')}</div>
+      <div class="ovleg"><button data-act="cmplist" data-k="${kind}:a"><i class="sa"></i>Seulement ${esc(la)} <b>${n(oa)}</b></button><button data-act="cmplist" data-k="${kind}:c"><i class="sc"></i>Les deux <b>${n(both)}</b></button><button data-act="cmplist" data-k="${kind}:b"><i class="sb"></i>Seulement ${esc(lb)} <b>${n(ob)}</b></button></div></div>`;
+  }
   // Carte jour × heure : une seule teinte, du sombre (peu) au clair (beaucoup)
   const DAYS = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi', 'Dimanche'];
   function heatHTML(arr, id, unit) {
@@ -506,7 +645,7 @@
         <div class="chips" id="rcats">${chips}</div>
       </div>
       <div class="chips small">${TAGS.map(([t, l]) => `<button class="chip${R.tag === t ? ' on' : ''}" data-rtag="${t}">${esc(l)}</button>`).join('')}</div>
-      <div class="listbar"><span id="rcount"></span><span><button class="btn sm" data-act="sort">${ICON.sort}<span id="rsort">${SORTS[R.sort]}</span></button> <button class="btn sm" data-act="copy" aria-label="Copier la liste">${ICON.copy}</button></span></div>
+      <div class="listbar"><span id="rcount"></span><span><button class="btn sm" data-act="hist">Historique</button> <button class="btn sm" data-act="sort">${ICON.sort}<span id="rsort">${SORTS[R.sort]}</span></button> <button class="btn sm" data-act="copy" aria-label="Copier la liste">${ICON.copy}</button></span></div>
       <div class="vlist" id="vl"></div>
       <p class="hint">Balaye une ligne vers la droite : « à garder », vers la gauche : « à désabonner ». Appuie pour ouvrir la fiche.</p>
     </div>`;
@@ -568,7 +707,8 @@
     const out = [];
     for (const a of S.accounts) {
       const x = S.A[a.u];
-      if (x.F.has(u) || x.G.has(u) || Object.values(x.rels).some(m => m.has(u)) || x.people[u] || x.byUser.has(u) || (x.prevF && x.prevF.has(u))) out.push(a.u);
+      const past = x.hist && (x.hist.H.cats.followers.stints.has(u) || x.hist.H.cats.following.stints.has(u));
+      if (x.F.has(u) || x.G.has(u) || Object.values(x.rels).some(m => m.has(u)) || x.people[u] || x.byUser.has(u) || (x.prevF && x.prevF.has(u)) || past) out.push(a.u);
     }
     return out;
   }
@@ -614,6 +754,281 @@
   };
   main.addEventListener('pointerup', endSwipe);
   main.addEventListener('pointercancel', e => { if (sw && sw.lock === 'h') endSwipe(e); else sw = null; });
+
+  /* ================= Historique entre exports ================= */
+  // Tous les instantanés d'un compte (abonnés, abonnements, désabonnements notés par Instagram), lus à la demande
+  async function loadHist(acc) {
+    const x = S.A[acc];
+    if (!x || !x.snaps.length) return null;
+    const key = x.snaps.map(s => s.id).join(',');
+    if (x.hist && x.hist.key === key) return x.hist.H;
+    const snaps = [], unf = new Map();
+    for (const s of x.snaps) {
+      const F = new Map(), G = new Map();
+      for (const r of await E.getAll(S.db, 'rels', E.snapRange(s.id))) {
+        if (r.c === 'followers') F.set(r.u, r.ts);
+        else if (r.c === 'following') G.set(r.u, r.ts);
+        else if (r.c === 'unfollowed' && r.ts && !(unf.get(r.u) >= r.ts)) unf.set(r.u, r.ts);
+      }
+      snaps.push({ id: s.id, date: s.date, F, G, unf: null });
+    }
+    for (const r of await E.getAll(S.db, 'relx', E.prefix(acc))) if (r.c === 'unfollowed' && r.ts && !(unf.get(r.u) >= r.ts)) unf.set(r.u, r.ts);
+    snaps[0].unf = unf;
+    const H = E.relHistory(snaps);
+    H.unf = unf;
+    x.hist = { key, H };
+    return H;
+  }
+  // Une période de présence, en clair
+  function stintText(st, H, cat) {
+    const who = cat === 'followers' ? ['Te suit', 'Te suivait'] : ['Tu le suis', 'Tu le suivais'];
+    const start = st.sLo === st.sHi - 1 ? `depuis le ${fd(st.sHi)}` : !isFinite(st.sLo) ? `déjà le cas le ${ht(H, st.sHi)}` : `début entre le ${ht(H, st.sLo)} et le ${ht(H, st.sHi)}`;
+    const end = st.open ? `toujours le cas le ${fday(H.dates[H.dates.length - 1])}` : st.exactEnd ? `fin le ${fd(st.eLo)}` : `fin entre le ${ht(H, st.eLo)} et le ${ht(H, st.eHi)}`;
+    return `${st.open ? who[0] : who[1]} : ${start} → ${end}`;
+  }
+  // Désabonnements : la liste d'Instagram (date exacte) et les abonnements disparus entre deux instantanés
+  function recentUnfollows(H) {
+    const out = new Map();
+    for (const [u, ts] of H.unf) out.set(u, { u, ts, when: ts });
+    for (const st of H.cats.following.steps) for (const m of st.minus) if (!out.has(m.u)) out.set(m.u, m.exact ? { u: m.u, ts: m.lo, when: m.lo } : { u: m.u, lo: m.lo, hi: m.hi, when: m.hi });
+    return [...out.values()].sort((a, b) => b.when - a.when);
+  }
+  const SNAP_LIST = 30;
+  function userRows(items, sub) {
+    return items.slice(0, SNAP_LIST).map(it => `<button class="prow" data-u="${esc(it.u)}">${avatar(it.u)}<div class="main"><div class="t">@${esc(it.u)}</div>${sub ? `<div class="s">${esc(sub(it))}</div>` : ''}</div></button>`).join('');
+  }
+  // Liste de pseudos dans une feuille, avec filtre (les grandes listes restent fluides)
+  function userListSheet(title, items, sub) {
+    const sh = sheet(title);
+    sh.body.innerHTML = `<label class="search">${ICON.search}<input type="search" placeholder="Filtrer par pseudo" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+      <div class="listbar"><span class="cnt"></span><button class="btn sm" data-copyl aria-label="Copier la liste">${ICON.copy}</button></div><div class="plist"></div>`;
+    const draw = () => {
+      const q = ($('input', sh.body).value || '').toLowerCase().replace(/^@/, '');
+      const rows = q ? items.filter(i => i.u.toLowerCase().includes(q)) : items;
+      $('.cnt', sh.body).textContent = pl(rows.length, 'compte', 'comptes');
+      $('.plist', sh.body).innerHTML = rows.slice(0, 300).map(it => `<button class="prow" data-u="${esc(it.u)}">${avatar(it.u)}<div class="main"><div class="t">@${esc(it.u)}</div>${sub ? `<div class="s">${esc(sub(it))}</div>` : ''}</div></button>`).join('')
+        + (rows.length > 300 ? `<p class="hint">${pl(rows.length - 300, 'autre compte', 'autres comptes')} : affine le filtre.</p>` : '') || '<p class="empty">Personne ici.</p>';
+    };
+    $('input', sh.body).addEventListener('input', draw);
+    $('[data-copyl]', sh.body).addEventListener('click', () => copyText(items.map(i => '@' + i.u).join('\n'), `Liste de ${pl(items.length, 'pseudo', 'pseudos')}`));
+    draw();
+    return sh;
+  }
+  async function histSheet(acc0) {
+    const accs = S.accounts.filter(a => S.A[a.u].snaps.length).map(a => a.u);
+    if (!accs.length) return toast("Aucun instantané d'abonnés pour l'instant.");
+    const sh = sheet('Historique des relations');
+    const st = { acc: accs.includes(acc0) ? acc0 : accs[0], cat: 'followers', from: null, to: null };
+    const delta = (a, b) => (a || b ? ` (<b class="plus">+${n(a)}</b> / <b class="minus">−${n(b)}</b>)` : '');
+    const draw = async () => {
+      sh.body.innerHTML = '<p class="hint">Lecture des instantanés…</p>';
+      const x = S.A[st.acc], H = await loadHist(st.acc);
+      if (sh.closed || !H) return;
+      const N = H.dates.length, last = N - 1;
+      if (st.from == null || st.to > last) { st.from = Math.max(0, N - 2); st.to = last; }
+      const unit = st.cat === 'followers' ? 'abonnés' : 'abonnements';
+      const C = H.cats;
+      st.lists = {};
+      const snapRows = H.dates.map((d, i) => {
+        const sf = i ? C.followers.steps[i - 1] : null, sg = i ? C.following.steps[i - 1] : null;
+        return `<div class="frow"><div class="main"><div class="t">${fday(d)}</div><div class="faint">${n(C.followers.counts[i])} abonnés${sf ? delta(sf.plus.length + sf.refollow.length, sf.minus.length + sf.refollow.length) : ''} · ${n(C.following.counts[i])} abonnements${sg ? delta(sg.plus.length + sg.refollow.length, sg.minus.length + sg.refollow.length) : ''}</div></div></div>`;
+      }).reverse().join('');
+      let cmp = '';
+      if (N > 1) {
+        const [i, j] = st.from <= st.to ? [st.from, st.to] : [st.to, st.from];
+        const opts = sel => H.dates.map((d, k) => `<option value="${k}"${k === sel ? ' selected' : ''}>${fday(d)}</option>`).join('');
+        const parts = [];
+        for (const [key, label] of [['F', 'abonnés'], ['G', 'abonnements']]) {
+          const A = H.sets[i][key], B = H.sets[j][key], df = E.snapDiff(A, B);
+          const back = [];
+          for (const [u, ts] of B) if (A.has(u) && ts && ts > H.T[i] + 86400 && A.get(u) !== ts) back.push({ u, ts });
+          parts.push([key, label, df, back]);
+        }
+        const grp = (title, k, items, sub) => `<h3 class="sec">${esc(title)} · ${n(items.length)}</h3>${items.length ? `<div class="plist">${userRows(items, sub)}</div>${items.length > SNAP_LIST ? `<button class="btn sm full" data-hlist="${k}">Tout afficher (${n(items.length)})</button>` : ''}` : '<p class="faint">Personne.</p>'}`;
+        let body = '';
+        for (const [key, label, df, back] of parts) {
+          const plusT = key === 'F' ? 'Nouveaux abonnés' : 'Abonnements ajoutés', minusT = key === 'F' ? 'Abonnés partis' : 'Abonnements retirés';
+          const ps = df.plus.sort((p, q) => (q.ts || 0) - (p.ts || 0)), ms = df.minus.sort((p, q) => (q.ts || 0) - (p.ts || 0));
+          st.lists[key + '+'] = [plusT, ps, it => (it.ts ? (key === 'F' ? 'Abonné le ' : 'Suivi le ') + fd(it.ts) : 'date inconnue')];
+          st.lists[key + '-'] = [minusT, ms, it => (key === 'F' ? 'Te suivait depuis ' : 'Suivi depuis ') + fd(it.ts)];
+          body += grp(plusT, key + '+', ps, st.lists[key + '+'][2]) + grp(minusT, key + '-', ms, st.lists[key + '-'][2]);
+          if (back.length) { st.lists[key + 'r'] = ['Partis puis revenus', back, it => 'De retour le ' + fd(it.ts)]; body += grp(`Partis puis revenus (${label})`, key + 'r', back, st.lists[key + 'r'][2]); }
+        }
+        cmp = `<div class="card"><h2>Comparer deux instantanés</h2>
+          <div class="pair"><label>Du<select data-hfrom>${opts(st.from)}</select></label><label>Au<select data-hto>${opts(st.to)}</select></label></div>
+          ${i === j ? '<p class="faint">Choisis deux dates différentes.</p>' : `<p class="faint">Entre le ${fday(H.dates[i])} et le ${fday(H.dates[j])} : arrivées et départs. Un départ a eu lieu entre ces deux dates, sans plus de précision.</p>${body}`}</div>`;
+      } else {
+        cmp = `<div class="card"><h2>Comparer deux instantanés</h2><p class="faint">Il faut au moins deux instantanés. Réimporte un export complet plus tard : l'ancien instantané reste, le nouveau s'ajoute, et les arrivées et départs apparaîtront ici.</p></div>`;
+      }
+      const unf = recentUnfollows(H), Fl = H.sets[last].F, Gl = H.sets[last].G;
+      st.lists.unf = ['Tes désabonnements', unf, it => (it.ts ? 'Désabonné le ' + fd(it.ts) : `Désabonné entre le ${ht(H, it.lo)} et le ${ht(H, it.hi)}`) + (Gl.has(it.u) ? ' · suivi à nouveau' : Fl.has(it.u) ? ' · te suit toujours' : '')];
+      sh.body.innerHTML = `${accs.length > 1 ? `<div class="seg2">${accs.map(a => `<button data-hacc="${esc(a)}" class="${a === st.acc ? 'on' : ''}">${esc(accLabel(a))}</button>`).join('')}</div>` : ''}
+        <p class="faint">${N > 1 ? `${N} instantanés, du ${fday(H.dates[0])} au ${fday(H.dates[last])}.` : `Un seul instantané, le ${fday(H.dates[0])}.`} Un instantané est la liste exacte de tes abonnés et abonnements à la date d'un export complet.</p>
+        <div class="card"><h2>Au fil du temps</h2><div class="chips small"><button class="chip${st.cat === 'followers' ? ' on' : ''}" data-hcat="followers">Abonnés</button><button class="chip${st.cat === 'following' ? ' on' : ''}" data-hcat="following">Abonnements</button></div>
+          <div class="chart" id="hchart"></div>
+          <p class="faint">Points : compte exact à chaque instantané. Trait : minimum certain.${N > 1 ? ' Zone claire entre deux instantanés : maximum possible (départs sans date précise, arrivées sans date).' : ''} Avant le premier instantané, seul un minimum est connu : les ${unit} partis avant n'apparaissent pas. Les allers-retours rapides entre deux exports sont invisibles.</p></div>
+        <div class="card"><h2>Instantanés</h2><div class="plist">${snapRows}</div></div>
+        ${cmp}
+        <div class="card"><h2>Tes désabonnements</h2><p class="faint">D'après la liste « désabonnements récents » d'Instagram (date exacte) et les abonnements disparus entre deux instantanés.</p>${unf.length ? `<div class="plist">${userRows(unf, st.lists.unf[2])}</div>${unf.length > SNAP_LIST ? `<button class="btn sm full" data-hlist="unf">Tout afficher (${n(unf.length)})</button>` : ''}` : '<p class="faint">Aucun désabonnement connu.</p>'}</div>`;
+      drawHist($('#hchart', sh.body), C[st.cat].curve, H.dates, unit);
+    };
+    sh.body.addEventListener('click', e => {
+      const a = e.target.closest('[data-hacc]');
+      if (a) { st.acc = a.dataset.hacc; st.from = st.to = null; return draw(); }
+      const c = e.target.closest('[data-hcat]');
+      if (c) { st.cat = c.dataset.hcat; return draw(); }
+      const l = e.target.closest('[data-hlist]');
+      if (l && st.lists && st.lists[l.dataset.hlist]) { const [t, items, sub] = st.lists[l.dataset.hlist]; userListSheet(t, items, sub); }
+    });
+    sh.body.addEventListener('change', e => {
+      if (e.target.matches('[data-hfrom]')) { st.from = +e.target.value; draw(); }
+      if (e.target.matches('[data-hto]')) { st.to = +e.target.value; draw(); }
+    });
+    sh.refresh = draw;
+    draw();
+  }
+
+  /* ================= Comparaison des deux comptes ================= */
+  // Ce qu'Instagram sait de toi côté pub, réutilisé par « Ce qu'Instagram sait » et par la comparaison
+  async function adProfile(a) {
+    if (S.prof[a]) return S.prof[a];
+    const isPlainV = v => typeof v === 'string' && v.trim() && !/^https?:\/\//i.test(v) && !/^\d{9,13}$/.test(v) && !/^(true|false|vrai|faux|oui|non)$/i.test(v.trim());
+    const blocks = [];
+    for (const r of await rawFile(a, /^(your_topics|recommended_topics|other_categories_used_to_reach_you)$/)) {
+      const vals = new Set();
+      for (const p of E.lvPairs(r.j)) if (isPlainV(p.v) && String(p.v).length <= 80) vals.add(String(p.v).trim());
+      if (vals.size) blocks.push({ t: E.describe(r.p).title, vals: [...vals] });
+    }
+    const adv = [], advCats = [];
+    let advRecs = 0;
+    for (const r of await rawFile(a, /^advertisers_using_your_activity_or_information$/)) {
+      for (const it of E.recordsOf(r.j)) {
+        if (!it || typeof it !== 'object') continue;
+        if (Array.isArray(it.label_values) && it.label_values.some(x => x && Array.isArray(x.vec))) {
+          for (const lv of it.label_values) if (lv && Array.isArray(lv.vec)) {
+            const names = lv.vec.map(v => (v && typeof v === 'object' ? (E.lvPairs(v).find(q => isPlainV(q.v)) || {}).v : v)).filter(isPlainV).map(v => String(v).trim());
+            advCats.push({ label: String(lv.label || 'Annonceurs'), short: advShort(String(lv.label || '')), names });
+          }
+          continue;
+        }
+        advRecs++;
+        const ps = E.lvPairs(it);
+        let name = typeof it.advertiser_name === 'string' ? it.advertiser_name : null;
+        if (!name) { const p = ps.find(q => /advertiser|annonceur/i.test(q.k) && isPlainV(q.v)) || ps.find(q => /(^|› )(name|nom)$/i.test(q.k) && isPlainV(q.v)); if (p) name = String(p.v); }
+        if (!name && typeof it.title === 'string' && it.title.trim()) name = it.title;
+        const flag = re => ps.some(q => re.test(q.k) && /^(true|vrai|oui|yes|1)$/i.test(String(q.v).trim()));
+        if (name) adv.push({ name, list: !!it.has_data_file_custom_audience || flag(/liste|list|fichier|file/i), re: !!it.has_remarketing_custom_audience || flag(/recibl|remarket|interact/i), shop: !!it.has_in_person_store_visit || flag(/magasin|store|visit/i) });
+      }
+    }
+    const interests = new Set(blocks.flatMap(b => b.vals));
+    const advertisers = new Set([...advCats.flatMap(c => c.names), ...adv.map(v => v.name)]);
+    const adsMonths = {};
+    const ads = (S.A[a].agg && S.A[a].agg.ev && S.A[a].agg.ev.ads_viewed) ? await E.getAll(S.db, 'ev', E.prefix(a, 'ads_viewed')) : [];
+    for (const r of ads) if (r.ts) { const d = new Date(r.ts * 1000), k = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); adsMonths[k] = (adsMonths[k] || 0) + 1; }
+    S.prof[a] = { blocks, advCats, adv, advRecs, interests, advertisers, adsMonths, adsN: ads.length };
+    return S.prof[a];
+  }
+  const inter = (A, B) => { const o = []; for (const k of A) if (B.has(k)) o.push(k); return o; };
+  const minus = (A, B) => { const o = []; for (const k of A) if (!B.has(k)) o.push(k); return o; };
+  const mutualSet = x => { const m = new Map(); for (const [u, ts] of x.F) if (x.G.has(u)) m.set(u, ts); return m; };
+  // Listes ouvertes depuis la comparaison : clé « F:a » = abonnés seulement du premier compte, etc.
+  function cmpSets() {
+    const [A, B] = S.accounts.map(a => S.A[a.u]);
+    const la = accLabel(A.a.u), lb = accLabel(B.a.u);
+    const MA = mutualSet(A), MB = mutualSet(B);
+    const pick = (k, MA2, MB2, what) => {
+      const s = k === 'a' ? minus(MA2.keys(), MB2) : k === 'b' ? minus(MB2.keys(), MA2) : inter(MA2.keys(), MB2);
+      const who = k === 'a' ? 'seulement ' + la : k === 'b' ? 'seulement ' + lb : 'sur tes deux comptes';
+      return [`${what} ${who}`, s];
+    };
+    return {
+      la, lb, A, B, MA, MB,
+      get(key) {
+        const [kind, k] = key.split(':');
+        if (kind === 'F') return pick(k, A.F, B.F, 'Abonnés');
+        if (kind === 'G') return pick(k, A.G, B.G, 'Abonnements');
+        if (kind === 'M') return pick(k, MA, MB, 'Mutuels');
+        if (kind === 'X') return k === 'a' ? [`Te suivent sur ${la}, suivis seulement depuis ${lb}`, [...A.F.keys()].filter(u => !A.G.has(u) && B.G.has(u))]
+          : [`Te suivent sur ${lb}, suivis seulement depuis ${la}`, [...B.F.keys()].filter(u => !B.G.has(u) && A.G.has(u))];
+        return ['', []];
+      },
+    };
+  }
+  function cmpList(key) {
+    if (S.accounts.length < 2) return;
+    const C = cmpSets(), [title, us] = C.get(key);
+    userListSheet(title, us.sort((p, q) => p.localeCompare(q)).map(u => ({ u })));
+  }
+  function nameListSheet(title, names) {
+    const sh = sheet(title);
+    sh.body.innerHTML = `<label class="search">${ICON.search}<input type="search" placeholder="Chercher" autocomplete="off"></label><p class="faint cnt"></p><div class="plist"></div>`;
+    const draw = () => {
+      const q = E.nameKey($('input', sh.body).value || '');
+      const rows = names.filter(nm => !q || E.nameKey(nm).includes(q));
+      $('.cnt', sh.body).textContent = pl(rows.length, 'élément', 'éléments');
+      $('.plist', sh.body).innerHTML = rows.slice(0, 300).map(nm => `<div class="prow">${avatar(nm)}<div class="main"><div class="t">${esc(nm)}</div></div></div>`).join('') + (rows.length > 300 ? `<p class="hint">${pl(rows.length - 300, 'autre', 'autres')} : affine la recherche.</p>` : '') || '<p class="empty">Rien ici.</p>';
+    };
+    $('input', sh.body).addEventListener('input', draw);
+    draw();
+  }
+  async function compareSheet() {
+    if (S.accounts.length < 2) return;
+    const sh = sheet('Tes deux comptes comparés');
+    sh.body.innerHTML = '<p class="hint">Lecture…</p>';
+    const C = cmpSets(), { A, B, la, lb, MA, MB } = C;
+    const PA = await adProfile(A.a.u), PB = await adProfile(B.a.u);
+    if (sh.closed) return;
+    const st = { serie: 'inter' };
+    const ta = sumTotals([A]), tb = sumTotals([B]);
+    const row = (label, va, vb) => `<tr><th>${esc(label)}</th><td class="num">${n(va)}</td><td class="num">${n(vb)}</td></tr>`;
+    const xa = C.get('X:a')[1].length, xb = C.get('X:b')[1].length;
+    const circ = x => scoresOf([x]).slice(0, 8);
+    const ca = circ(A), cb = circ(B), inB = new Set(cb.map(s => s.u)), inA = new Set(ca.map(s => s.u));
+    const circHTML = (list, other, label) => `<h3 class="sec">${esc(label)}</h3><div class="plist">${list.map(s => `<button class="prow" data-u="${esc(s.u)}">${avatar(s.u)}<div class="main"><div class="t">@${esc(s.u)}</div><div class="s">${esc(scoreLine(s))}</div></div>${other.has(s.u) ? '<span class="badge acc">dans les deux</span>' : ''}</button>`).join('') || '<p class="faint">Aucune interaction.</p>'}</div>`;
+    const iC = inter(PA.interests, PB.interests), iA = minus(PA.interests, PB.interests), iB = minus(PB.interests, PA.interests);
+    const aC = inter(PA.advertisers, PB.advertisers), aA = minus(PA.advertisers, PB.advertisers), aB = minus(PB.advertisers, PA.advertisers);
+    st.names = { iC: ["Centres d'intérêt communs", iC], iA: [`Centres d'intérêt seulement ${la}`, iA], iB: [`Centres d'intérêt seulement ${lb}`, iB], aC: ['Annonceurs communs', aC], aA: [`Annonceurs seulement ${la}`, aA], aB: [`Annonceurs seulement ${lb}`, aB] };
+    const trio = (p, c, a, b, unit) => `<div class="kv"><button data-nl="${p}C"><b>${n(c.length)}</b><span>${unit} communs</span></button><button data-nl="${p}A"><b>${n(a.length)}</b><span>seulement ${esc(la)}</span></button><button data-nl="${p}B"><b>${n(b.length)}</b><span>seulement ${esc(lb)}</span></button></div>`;
+    const hasAds = PA.interests.size + PB.interests.size + PA.advertisers.size + PB.advertisers.size + PA.adsN + PB.adsN > 0;
+    sh.body.innerHTML = `<p class="faint">${esc(la)} (@${esc(A.a.u)}) et ${esc(lb)} (@${esc(B.a.u)}), d'après le dernier instantané de chacun et toute l'activité fusionnée.</p>
+      <div class="card"><h2>Relations</h2>
+        ${ovlHTML('Abonnés', 'F', A.F, B.F, la, lb)}${ovlHTML('Abonnements', 'G', A.G, B.G, la, lb)}${ovlHTML('Mutuels', 'M', MA, MB, la, lb)}
+        <p class="faint">Appuie sur une couleur ou un chiffre pour voir la liste.</p>
+        <div class="plist"><button class="frow" data-act="cmplist" data-k="X:a"><div class="main"><div class="t">Te suivent sur ${esc(la)}, suivis seulement depuis ${esc(lb)}</div><div class="faint">Tu les suis, mais pas depuis le compte qui les a comme abonnés.</div></div><div class="end num">${n(xa)}</div></button>
+        <button class="frow" data-act="cmplist" data-k="X:b"><div class="main"><div class="t">Te suivent sur ${esc(lb)}, suivis seulement depuis ${esc(la)}</div></div><div class="end num">${n(xb)}</div></button></div></div>
+      <div class="card"><h2>Usage</h2>
+        <table class="tbl"><thead><tr><th></th><th><i class="sw sa"></i>${esc(la)}</th><th><i class="sw sb"></i>${esc(lb)}</th></tr></thead><tbody>
+        ${row('Likes donnés', ta.like, tb.like)}${row('Commentaires', ta.comment, tb.comment)}${row('Réactions aux stories', ta.story, tb.story)}${row('Enregistrements', ta.saved, tb.saved)}${row('Conversations', ta.threads, tb.threads)}${row('Messages', ta.msgs, tb.msgs)}${row('Messages envoyés', ta.mine, tb.mine)}${row('Publicités vues', PA.adsN, PB.adsN)}</tbody></table>
+        <h3 class="sec">Mois par mois</h3><div class="chips small"><button class="chip on" data-cser="inter">Interactions</button><button class="chip" data-cser="msg">Messages</button>${PA.adsN + PB.adsN ? '<button class="chip" data-cser="ads">Pubs vues</button>' : ''}</div><div class="chart" id="cmp-m"></div>
+        <h3 class="sec">Quand tu es actif · ${esc(la)}</h3>${heatHTML((A.agg && A.agg.heat) || new Array(168).fill(0), 'heat-ca', 'interactions')}
+        <h3 class="sec">Quand tu es actif · ${esc(lb)}</h3>${heatHTML((B.agg && B.agg.heat) || new Array(168).fill(0), 'heat-cb', 'interactions')}
+        <p class="faint">Chaque carte a sa propre échelle : on compare les habitudes, pas les volumes.</p></div>
+      <div class="card"><h2>Cercles</h2><p class="faint">Les 8 personnes les plus proches sur chaque compte (même score que « Ton cercle réel »).</p>${circHTML(ca, inB, la)}${circHTML(cb, inA, lb)}</div>
+      <div class="card"><h2>Profils publicitaires</h2>${hasAds ? `<h3 class="sec">Centres d'intérêt et catégories</h3>${trio('i', iC, iA, iB, 'centres')}
+        ${iC.length ? `<div class="words">${iC.slice(0, 40).map(t => `<span class="word">${esc(t)}</span>`).join('')}</div>` : ''}
+        <h3 class="sec">Annonceurs qui te ciblent</h3>${trio('a', aC, aA, aB, 'annonceurs')}
+        <p class="faint">Une marque commune a une liste où figurent tes deux comptes (même e-mail ou même téléphone, le plus souvent).</p>` : '<p class="faint">Aucune donnée publicitaire dans les exports importés.</p>'}</div>`;
+    applyWidths(sh.body);
+    placeHourLabels(sh.body);
+    const drawM = () => {
+      const pick = x => {
+        if (st.serie === 'ads') return x === A ? PA.adsMonths : PB.adsMonths;
+        const out = {};
+        if (!x.agg) return out;
+        if (st.serie === 'msg') { for (const [k, v] of Object.entries(x.agg.msg.months)) out[k] = v[0] + v[1]; return out; }
+        for (const [k, mo] of Object.entries(x.agg.monthly)) out[k] = Object.entries(mo).reduce((s, [kk, vv]) => s + (kk === 'view' ? 0 : vv), 0);
+        return out;
+      };
+      drawMulti($('#cmp-m', sh.body), [{ name: la, color: COL.a, cls: 'sa', months: pick(A) }, { name: lb, color: COL.b, cls: 'sb', months: pick(B) }], st.serie === 'msg' ? 'messages' : st.serie === 'ads' ? 'publicités vues' : 'interactions');
+    };
+    sh.body.addEventListener('click', e => {
+      const c = e.target.closest('[data-cser]');
+      if (c) { st.serie = c.dataset.cser; $$('[data-cser]', sh.body).forEach(z => z.classList.toggle('on', z === c)); return drawM(); }
+      const nl = e.target.closest('[data-nl]');
+      if (nl) { const [t, list] = st.names[nl.dataset.nl]; nameListSheet(t, list.slice().sort((p, q) => p.localeCompare(q, 'fr'))); }
+    });
+    drawM();
+  }
 
   /* ================= Feuilles, dialogues, messages ================= */
   const sheets = [];
@@ -703,6 +1118,8 @@
   }
   async function renderPerson(sh, u) {
     const accs = S.accounts.map(a => a.u).sort((a, b) => (a === S.sel ? -1 : b === S.sel ? 1 : 0));
+    const hists = {};
+    for (const acc of accs) hists[acc] = await loadHist(acc).catch(() => null);
     const rel = relevantAccs(u);
     const all = scores(true).find(x => x.u === u) || null;
     const ev = [], many = S.accounts.length > 1;
@@ -715,6 +1132,17 @@
       if (x.G.has(u)) { badges.push([`Tu le suis depuis ${fd(x.G.get(u))}`, '']); ev.push([x.G.get(u), 'Tu as commencé à le suivre' + L]); }
       if (x.prevF && x.prevF.has(u) && !x.F.has(u)) badges.push([`Ne te suit plus (parti entre le ${fday(x.prevSnap.date)} et le ${fday(x.relSnap.date)})`, 'drop']);
       for (const [c, label, cls] of STATUS) if (x.rels[c] && x.rels[c].has(u)) { badges.push([label, cls]); if (x.rels[c].get(u)) ev.push([x.rels[c].get(u), label + L]); }
+      // Périodes de présence d'un instantané à l'autre (départs, retours)
+      const H = hists[acc], periods = [];
+      if (H) for (const cat of ['followers', 'following']) {
+        const sts = H.cats[cat].stints.get(u);
+        if (!sts || (H.dates.length < 2 && sts.every(z => z.open))) continue;
+        for (const z of sts) {
+          periods.push(stintText(z, H, cat));
+          if (!z.open) ev.push([z.exactEnd ? z.eLo : z.eHi, (cat === 'followers' ? 'Ne te suivait plus' : 'Tu ne le suivais plus') + (z.exactEnd ? '' : ` (constaté le ${ht(H, z.eHi)})`) + L]);
+          if (z.open && z.sLo !== z.sHi - 1 && isFinite(z.sLo)) ev.push([z.sHi, (cat === 'followers' ? 'Te suit (arrivé depuis l\'instantané précédent)' : 'Tu le suis (depuis l\'instantané précédent)') + L]);
+        }
+      }
       const acts = await E.getAll(S.db, 'act', IDBKeyRange.only([acc, u]), 'au');
       const cnt = {};
       for (const a of acts) { cnt[a.k] = (cnt[a.k] || 0) + 1; if (a.k !== 'view') ev.push([a.ts, ACT_TXT[a.k] + (a.x ? ' : « ' + a.x + ' »' : '') + L, a.h]); }
@@ -744,6 +1172,7 @@
       }).join('');
       cards += `<div class="card"><h2>${esc(x.a.label || 'Compte')} <span class="faint">@${esc(acc)}</span></h2>
         ${has ? `<div class="status">${badges.map(([t, c]) => `<span class="badge ${c}">${esc(t)}</span>`).join('') || '<span class="faint">Aucune relation dans le dernier instantané</span>'}</div>` : `<p class="faint">Aucune trace de @${esc(u)} sur ce compte.</p>`}
+        ${periods.length ? `<h3 class="sec">Périodes</h3><div class="periods">${periods.map(t2 => `<div class="faint">${esc(t2)}</div>`).join('')}</div>` : ''}
         ${has && acts.length ? `<div class="kv">${kv}</div>` : ''}
         ${x.convs.length ? `<h3 class="sec">Messages</h3>${thHtml || '<p class="faint">Aucune conversation reliée à ce pseudo.</p>'}<div class="actions"><button class="btn sm" data-act="linkthread" data-acc="${esc(acc)}" data-u="${esc(u)}">Relier une conversation</button></div>` : ''}
       </div>`;
@@ -1126,37 +1555,11 @@
   async function knowsCards(x) {
     const a = x.a.u, ev = (x.agg && x.agg.ev) || {};
     let h = '';
-    // Centres d'intérêt et catégories de ciblage (toutes les sources connues, listes emballées comprises)
-    const blocks = [];
-    for (const r of await rawFile(a, /^(your_topics|recommended_topics|other_categories_used_to_reach_you)$/)) {
-      const vals = new Set();
-      for (const p of E.lvPairs(r.j)) if (isPlain(p.v) && String(p.v).length <= 80) vals.add(String(p.v).trim());
-      if (vals.size) blocks.push({ t: E.describe(r.p).title, vals: [...vals] });
-    }
+    // Centres d'intérêt, catégories de ciblage et annonceurs (lus une fois, partagés avec la comparaison des comptes)
+    const P = await adProfile(a);
+    const blocks = P.blocks, advCats = P.advCats, adv = P.adv, advRecs = P.advRecs;
     if (blocks.length) {
       h += `<div class="card"><h2>Centres d'intérêt et catégories</h2><p class="faint">Comment Instagram te range pour choisir ce qu'il te montre et les pubs qu'il t'adresse.</p>${blocks.map(b => `<h3 class="sec">${esc(b.t)} · ${n(b.vals.length)}</h3><div class="words">${b.vals.slice(0, 120).map(t => `<span class="word">${esc(t)}</span>`).join('')}</div>`).join('')}</div>`;
-    }
-    // Annonceurs. Export récent : un seul bloc, chaque libellé (liste de clients, interactions, boutique) porte une liste vec de marques.
-    const adv = [], advCats = [];
-    let advRecs = 0;
-    for (const r of await rawFile(a, /^advertisers_using_your_activity_or_information$/)) {
-      for (const it of E.recordsOf(r.j)) {
-        if (!it || typeof it !== 'object') continue;
-        if (Array.isArray(it.label_values) && it.label_values.some(x => x && Array.isArray(x.vec))) {
-          for (const lv of it.label_values) if (lv && Array.isArray(lv.vec)) {
-            const names = lv.vec.map(v => (v && typeof v === 'object' ? (E.lvPairs(v).find(q => isPlain(q.v)) || {}).v : v)).filter(isPlain).map(v => String(v).trim());
-            advCats.push({ label: String(lv.label || 'Annonceurs'), short: advShort(String(lv.label || '')), names });
-          }
-          continue;
-        }
-        advRecs++;
-        const ps = E.lvPairs(it);
-        let name = typeof it.advertiser_name === 'string' ? it.advertiser_name : null;
-        if (!name) { const p = ps.find(q => /advertiser|annonceur/i.test(q.k) && isPlain(q.v)) || ps.find(q => /(^|› )(name|nom)$/i.test(q.k) && isPlain(q.v)); if (p) name = String(p.v); }
-        if (!name && typeof it.title === 'string' && it.title.trim()) name = it.title;
-        const flag = re => ps.some(q => re.test(q.k) && /^(true|vrai|oui|yes|1)$/i.test(String(q.v).trim()));
-        if (name) adv.push({ name, list: !!it.has_data_file_custom_audience || flag(/liste|list|fichier|file/i), re: !!it.has_remarketing_custom_audience || flag(/recibl|remarket|interact/i), shop: !!it.has_in_person_store_visit || flag(/magasin|store|visit/i) });
-      }
     }
     if (advCats.length) {
       const all = new Map();
@@ -1214,13 +1617,14 @@
     // Autres historiques horodatés
     const others = Object.entries(ev).filter(([f]) => !['ads_viewed', 'login_activity'].includes(f)).sort((p, q) => q[1].n - p[1].n);
     if (others.length) {
-      h += `<div class="card"><h2>Autres historiques</h2><p class="faint">Journaux horodatés de l'export, fusionnés d'un export à l'autre sans doublon.</p>${others.map(([f, e]) => { const d = E.describe(f + '.json'); return `<button class="frow" data-evf="${esc(f)}" data-acc="${esc(a)}"><div class="main"><div class="t">${esc(d.title || f.replace(/_/g, ' '))}</div><div class="faint">${esc(d.text || '')}</div><div class="mono">${esc(f)}.json</div></div><div class="end">${pl(e.n, 'entrée', 'entrées')}<br>${fd(e.tmin)}<br>→ ${fd(e.tmax)}</div></button>`; }).join('')}</div>`;
+      const titles = E.uniqueTitles(others.map(([f]) => f));
+      h += `<div class="card"><h2>Autres historiques</h2><p class="faint">Journaux horodatés de l'export, fusionnés d'un export à l'autre sans doublon.</p>${others.map(([f, e]) => { const d = E.describe(f + '.json'); return `<button class="frow" data-evf="${esc(f)}" data-acc="${esc(a)}"><div class="main"><div class="t">${esc(titles.get(f))}</div><div class="faint">${esc(d.text || '')}</div><div class="mono">${esc(f)}.json</div></div><div class="end">${pl(e.n, 'entrée', 'entrées')}<br>${fd(e.tmin)}<br>→ ${fd(e.tmax)}</div></button>`; }).join('')}</div>`;
     }
     return h || '<p class="faint">Aucune donnée de ce type dans les exports importés.</p>';
   }
   async function evSheet(a, f) {
     const d = E.describe(f + '.json');
-    const sh = sheet(d.title || f);
+    const sh = sheet(E.uniqueTitles(Object.keys((S.A[a].agg && S.A[a].agg.ev) || {}).concat(f)).get(f) || d.title || f);
     const recs = (await E.getAll(S.db, 'ev', E.prefix(a, f))).sort((p, q) => q.ts - p.ts);
     sh.body.innerHTML = `<p class="faint">${esc(d.text || '')} ${pl(recs.length, 'entrée', 'entrées')}, les 200 plus récentes affichées.</p>
       <ul class="tl">${recs.slice(0, 200).map(r => `<li><span class="when">${fd(r.ts)}</span><span class="what">${E.lvPairs(r.j).filter(q => !/time|heure|timestamp|date/i.test(q.k)).slice(0, 6).map(q => `<span class="k">${esc(keyFr(q.k))} :</span> ${esc(String(q.v))}`).join('<br>')}</span></li>`).join('')}</ul>`;
@@ -1300,9 +1704,10 @@
         if (msgFiles) h += `<div class="frow"><div class="main"><div class="t">Conversations privées</div><div class="faint">${pl(msgFiles, 'fichier', 'fichiers')} message_N.json</div></div><div class="end">${pl(msgCount, 'message', 'messages')}</div></div>`;
         for (const [key, g] of [...groups.entries()].sort((p, q) => (p[0] === 'threads') - (q[0] === 'threads') || p[1].title.localeCompare(q[1].title))) {
           g.files.sort((p, q) => p.p.localeCompare(q.p));
+          const titles = E.uniqueTitles(g.files.map(f => f.p));
           h += `<details class="fold"><summary><b>${esc(g.title)}</b> <span class="badge">${n(g.files.length)}</span>${g.files.some(rdWarn) ? ' <span class="badge warn">à vérifier</span>' : ''}</summary>${key === 'threads' ? '<p class="faint">Threads est une appli séparée : ces fichiers ne comptent jamais dans tes chiffres Instagram.</p>' : ''}${g.files.map(f => {
             const dsc = E.describe(f.p), rd = rdShort(f);
-            return `<button class="frow" data-raw="${esc(f.p)}" data-acc="${esc(x.a.u)}"><div class="main"><div class="t">${esc(dsc.title || dsc.base.replace(/_/g, ' '))}</div><div class="faint">${esc(dsc.text || 'Fichier non documenté.')}</div>${rd ? `<div class="faint">${rdWarn(f) ? '<span class="badge warn">à vérifier</span> ' : ''}${esc(rd)}</div>` : ''}<div class="mono">${esc(f.p)}</div></div><div class="end">${f.count != null ? pl(f.count, 'élément', 'éléments') : ''}${f.tmax ? `<br>${fd(f.tmin)}<br>→ ${fd(f.tmax)}` : ''}</div></button>`;
+            return `<button class="frow" data-raw="${esc(f.p)}" data-acc="${esc(x.a.u)}"><div class="main"><div class="t">${esc(titles.get(f.p))}</div><div class="faint">${esc(dsc.text || 'Fichier non documenté.')}</div>${rd ? `<div class="faint">${rdWarn(f) ? '<span class="badge warn">à vérifier</span> ' : ''}${esc(rd)}</div>` : ''}<div class="mono">${esc(f.p)}</div></div><div class="end">${f.count != null ? pl(f.count, 'élément', 'éléments') : ''}${f.tmax ? `<br>${fd(f.tmin)}<br>→ ${fd(f.tmax)}` : ''}</div></button>`;
           }).join('')}</details>`;
         }
         h += '</div>';
@@ -1317,19 +1722,52 @@
 
   /* ---------- Rapport de lecture ---------- */
   const KIND_FR = { act: 'activité', rel: 'relations', ev: 'journal', autre: 'non traité' };
+  // Pseudos et noms connus de l'appli : masqués s'ils servent de libellé dans une structure copiée
+  function privacyKeys() {
+    if (S.pk && S.pk.rev === S.linkRev) return S.pk.K;
+    const users = [], names = [];
+    for (const a of S.accounts) {
+      users.push(a.u);
+      if (a.name) names.push(a.name);
+      for (const nme of a.selfNames || []) names.push(nme);
+      const x = S.A[a.u];
+      if (!x) continue;
+      for (const m of Object.values(x.rels)) for (const u of m.keys()) users.push(u);
+      if (x.prevF) for (const u of x.prevF.keys()) users.push(u);
+      for (const u of Object.keys(x.people)) users.push(u);
+      for (const c of x.convs) {
+        if (c.au) users.push(c.au);
+        if (!c.group && c.title) names.push(c.title);
+        for (const nme of c.parts || []) names.push(nme);
+      }
+    }
+    for (const [k, nme] of S.dir) { users.push(k); names.push(nme); }
+    const K = E.scrubKeys(users, names);
+    S.pk = { rev: S.linkRev, K };
+    return K;
+  }
+  // Version sûre d'un inventaire de fichier : libellés-données, domaines et dossiers à pseudo masqués
+  function safeInv(f) {
+    const K = privacyKeys();
+    return Object.assign({}, f, {
+      p: E.scrubPath(f.p, K), skel: f.skel && E.scrubSkel(f.skel, K), skelAnon: f.skelAnon && E.scrubSkel(f.skelAnon, K),
+      skelRej: f.skelRej && E.scrubSkel(f.skelRej, K), labs: f.labs && E.scrubLabs(f.labs, K),
+    });
+  }
   const labsText = f => (f.labs && f.labs.labs.length ? [`  libellés (sur ${f.labs.of} élément${f.labs.of > 1 ? 's' : ''}${f.labs.total > f.labs.of ? ' parmi ' + f.labs.total : ''}) :`, ...f.labs.labs.slice(0, 30).map(([k, c, t]) => `    · ${k} : ${c} · ${t}`)] : []);
   async function invOf(id) { if (!S.inv[id]) S.inv[id] = await E.getAll(S.db, 'inv', E.snapRange(id)); return S.inv[id]; }
   function reportText(x, imp, inv) {
     const lines = [`Miroir ${APP_VERSION} · rapport de lecture · compte ${x.a.label || 'sans étiquette'} · export du ${imp.date}${imp.mode === 'partial' ? ' (période partielle)' : ''}`,
-      'Aucune valeur : seulement des chemins de fichiers, des nombres et des structures anonymisées.', ''];
+      'Aucune valeur : seulement des chemins de fichiers, des nombres et des structures anonymisées.',
+      'Les libellés qui ressemblent à des données (identifiants, noms, pseudos, e-mails, domaines) sont remplacés par ‹…›.', ''];
     const msgs = inv.filter(f => f.kind === 'msg');
     lines.push(`Conversations : ${msgs.length} fichiers, ${msgs.reduce((t, f) => t + (f.count || 0), 0)} messages`);
-    for (const f of inv.filter(g => g.kind !== 'msg').sort((p, q) => p.p.localeCompare(q.p))) {
-      const r = f.rd;
+    for (const f0 of inv.filter(g => g.kind !== 'msg').sort((p, q) => p.p.localeCompare(q.p))) {
+      const f = safeInv(f0), r = f.rd;
       let l = `- ${f.p} [${KIND_FR[f.kind] || f.kind}] éléments ${f.count != null ? f.count : '?'}`;
       if (r) l += ` · lus ${r.n} · gardés ${r.kept}` + (r.anon ? ` · sans pseudo ${r.anon}` : '') + (r.rej ? ` · rejetés ${r.rej}` : '') + (r.coll ? ` · distincts même seconde ${r.coll}` : '') + (r.dup ? ` · doublons exacts ${r.dup}` : '') + (r.nodate ? ` · sans date ${r.nodate}` : '');
       if (f.kind === 'autre') l += f.raw === false ? ' · trop gros pour être gardé' : ' · copie brute';
-      if (!E.describe(f.p).title) l += ' · non documenté';
+      if (!E.describe(f0.p).title) l += ' · non documenté';
       lines.push(l);
       if ((f.kind === 'act' || f.kind === 'rel') && f.skel) lines.push('  structure du 1er élément : ' + JSON.stringify(f.skel));
       lines.push(...labsText(f));
@@ -1359,13 +1797,13 @@
       ${undoc.length ? `<h3 class="sec">Non documentés · ${n(undoc.length)}</h3><div class="plist">${rows(undoc)}</div>` : ''}`;
   }
   async function skelSheet(acc, id, p) {
-    const f = (await invOf(id)).find(g => g.p === p);
+    const f0 = (await invOf(id)).find(g => g.p === p), f = f0 && safeInv(f0);
     const d = E.describe(p);
     const sh = sheet('Structure : ' + (d.title || d.base));
     const block = (t, s) => (s ? `<h3 class="sec">${esc(t)}</h3><pre class="pre">${esc(JSON.stringify(s, null, 1))}</pre>` : '');
-    const txt = [p, f && f.skel && '1er élément : ' + JSON.stringify(f.skel), f && f.skelAnon && '1er sans pseudo : ' + JSON.stringify(f.skelAnon), f && f.skelRej && '1er rejeté : ' + JSON.stringify(f.skelRej), ...(f ? labsText(f) : [])].filter(Boolean).join('\n');
+    const txt = [f ? f.p : E.scrubPath(p, privacyKeys()), f && f.skel && '1er élément : ' + JSON.stringify(f.skel), f && f.skelAnon && '1er sans pseudo : ' + JSON.stringify(f.skelAnon), f && f.skelRej && '1er rejeté : ' + JSON.stringify(f.skelRej), ...(f ? labsText(f) : [])].filter(Boolean).join('\n');
     sh.copyText = txt;
-    sh.body.innerHTML = `<p class="mono">${esc(p)}</p><p class="faint">Noms de champs et libellés de Meta ; chaque valeur est remplacée par son type (texte, date, lien /reel/…).${f && f.rd ? ' ' + esc(rdShort(f)) + '.' : ''}</p>
+    sh.body.innerHTML = `<p class="mono">${esc(p)}</p><p class="faint">Noms de champs et libellés de Meta ; chaque valeur est remplacée par son type (texte, date, lien /reel/…), et un libellé qui ressemble à une donnée (identifiant, nom, pseudo, domaine) devient ‹…›.${f && f.rd ? ' ' + esc(rdShort(f)) + '.' : ''}</p>
       <div class="actions"><button class="btn sm" data-act="copy-skel">Copier la structure</button></div>
       ${f && f.labs && f.labs.labs.length ? `<h3 class="sec">Libellés · sur ${n(f.labs.of)} élément${f.labs.of > 1 ? 's' : ''}${f.labs.total > f.labs.of ? ' parmi ' + n(f.labs.total) : ''}</h3><div class="plist">${f.labs.labs.map(([k, c, t]) => `<div class="frow"><div class="main"><div class="t mono">${esc(k)}</div><div class="faint">${esc(t)}</div></div><div class="end num">${n(c)}</div></div>`).join('')}</div>` : ''}
       ${f ? block('Premier élément', f.skel) + block('Premier élément sans pseudo', f.skelAnon) + block('Premier élément rejeté', f.skelRej) : '<p class="faint">Pas de structure enregistrée : réimporte l\'archive.</p>'}`;
@@ -1581,7 +2019,7 @@
     if (!rec) {
       // Trop gros pour être gardé en entier : on montre la structure enregistrée au dernier import
       let f = null, impId = null;
-      for (const i of S.A[acc].imports) { const inv = await invOf(i.id); f = inv.find(g => g.p === p && g.skel); if (f) { impId = i.id; break; } }
+      for (const i of S.A[acc].imports) { const inv = await invOf(i.id); f = inv.find(g => g.p === p && g.skel); if (f) { impId = i.id; f = safeInv(f); break; } }
       sh.body.innerHTML = `<p class="faint">Fichier trop volumineux pour être gardé en entier (plus de 700 Ko).${f ? ' Voici la structure de son premier élément : noms de champs et libellés, chaque valeur remplacée par son type.' : ' Réimporte l\'archive avec la V3 pour voir sa structure.'}</p><p class="mono">${esc(p)}</p>
         ${f ? `<div class="actions"><button class="btn sm" data-skel="${esc(p)}" data-imp="${esc(impId)}" data-acc="${esc(acc)}">Structure détaillée et copie</button></div><pre class="pre">${esc(JSON.stringify(f.skel, null, 1))}</pre>` : ''}`;
       return;
@@ -1605,9 +2043,10 @@
       }
       return `<div class="kvl"><span class="k">${key(k)} :</span> ${val(v, k)}</div>`;
     };
-    sh.copyText = p + '\n' + JSON.stringify(E.skeleton(rec.j));
+    const K = privacyKeys(), sk = E.scrubSkel(E.skeleton(rec.j), K);
+    sh.copyText = E.scrubPath(p, K) + '\n' + JSON.stringify(sk);
     sh.body.innerHTML = `<p class="faint">${esc(dsc.text || '')} Version de l'export du ${fday(rec.date)}.</p><p class="mono">${esc(p)}</p>
-      <details class="fold"><summary class="faint">Structure anonymisée (pour me la montrer)</summary><div class="actions"><button class="btn sm" data-act="copy-skel">Copier la structure</button></div><pre class="pre">${esc(JSON.stringify(E.skeleton(rec.j), null, 1))}</pre></details>
+      <details class="fold"><summary class="faint">Structure anonymisée (pour me la montrer)</summary><div class="actions"><button class="btn sm" data-act="copy-skel">Copier la structure</button></div><pre class="pre">${esc(JSON.stringify(sk, null, 1))}</pre></details>
       <div class="tree">${node(rec.j, '', 0)}</div>${budget <= 0 ? '<p class="faint">Aperçu limité pour rester fluide.</p>' : ''}`;
   }
 
@@ -1913,6 +2352,9 @@
     if (a === 'sort') { const k = Object.keys(SORTS); S.rel.sort = k[(k.indexOf(S.rel.sort) + 1) % k.length]; $('#rsort').textContent = SORTS[S.rel.sort]; return refreshList(); }
     if (a === 'copy') { if (S.vl) copyText(S.vl.items.map(i => '@' + i.u).join('\n'), `Liste de ${pl(S.vl.items.length, 'pseudo', 'pseudos')}`); return; }
     if (a === 'threads') return threadsSheet(act.dataset.acc);
+    if (a === 'hist') return histSheet(act.dataset.acc || (S.sel !== 'all' ? S.sel : null));
+    if (a === 'compare') return compareSheet();
+    if (a === 'cmplist') return cmpList(act.dataset.k);
     if (a === 'triage') return triageSheet(act.dataset.acc);
     if (a === 'report') return reportSheet(act.dataset.acc, act.dataset.imp);
     if (a === 'copy-report') { const x = S.A[act.dataset.acc], imp = x.imports.find(i => i.id === act.dataset.imp); return copyText(reportText(x, imp, await invOf(imp.id)), 'Rapport'); }

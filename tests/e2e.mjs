@@ -3,21 +3,23 @@
 //  2. même base ouverte avec la 3.0 (migration + réimport, qui crée les faux éléments connus) ;
 //  3. même base ouverte avec la version de travail → migration 3.0 → 3.0.1 (nettoyage) ;
 //  4. réimport → structures réelles lues, aucun doublon, relations, collisions, journaux par chemin ;
-//  5. annuaire, validation en lot, cartes de l'onglet Données ; 6. installation neuve ; 7. versions mélangées.
-// Lancement : node tests/e2e.mjs <dossier V2> <dossier 3.0> [dossier des captures]
+//  5. annuaire, validation en lot, cartes de l'onglet Données ; 6. installation neuve ; 7. versions mélangées ;
+//  8. base remplie par la 3.0.1 (deux instantanés) ouverte avec la version de travail, SANS réimport :
+//     historique, fiche personne, comparaison des comptes, rapport et structure copiés sans fuite ; puis 3e instantané.
+// Lancement : node tests/e2e.mjs <dossier V2> <dossier 3.0> <dossier 3.0.1> [dossier des captures]
 import http from 'node:http';
 import { readFileSync, writeFileSync, mkdtempSync, mkdirSync, existsSync } from 'node:fs';
 import { join, extname, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import assert from 'node:assert/strict';
-import { exportA, exportB, ANNUAIRE, EXPECT } from './fixtures.mjs';
+import { exportA, exportB, exportA0, exportA3, ANNUAIRE, EXPECT } from './fixtures.mjs';
 
 const PW = process.env.PLAYWRIGHT_MODULE || '/opt/npm-tools/node_modules/playwright/index.mjs';
 const { chromium } = await import(PW);
 const CUR = resolve(new URL('..', import.meta.url).pathname);
-const V2 = resolve(process.argv[2] || ''), V30 = resolve(process.argv[3] || '');
-const SHOTS = process.argv[4] || join(tmpdir(), 'miroir-shots');
-for (const d of [V2, V30]) if (!existsSync(join(d, 'engine.js'))) { console.error('Usage : node tests/e2e.mjs <dossier V2> <dossier 3.0> [captures]'); process.exit(2); }
+const V2 = resolve(process.argv[2] || ''), V30 = resolve(process.argv[3] || ''), V301 = resolve(process.argv[4] || '');
+const SHOTS = process.argv[5] || join(tmpdir(), 'miroir-shots');
+for (const d of [V2, V30, V301]) if (!existsSync(join(d, 'engine.js'))) { console.error('Usage : node tests/e2e.mjs <dossier V2> <dossier 3.0> <dossier 3.0.1> [captures]'); process.exit(2); }
 mkdirSync(SHOTS, { recursive: true });
 
 const work = mkdtempSync(join(tmpdir(), 'miroir-e2e-'));
@@ -132,11 +134,11 @@ await setKV(page, 'dirInBackup', true); // l'état constaté sur ton téléphone
 const v30ids = new Set(d30.act.filter(r => r.ts || !/\|0\|#n\d+$/.test(r.id)).map(r => r.a + '|' + r.id));
 await ctx.close();
 
-/* ---------- 3. Version de travail : migration 3.0 → 3.0.1 ---------- */
+/* ---------- 3. Version de travail : migration 3.0 → version courante (nettoyage de la 3.0.1) ---------- */
 ROOT = CUR;
 ({ ctx, page } = await open(profile));
 await page.goto(URL0);
-await toastWait(page, /Données mises à jour \(3\.0\.1\)|Mise à jour impossible/, 90000);
+await toastWait(page, /Données mises à jour \(3\.1\.0\)|Mise à jour impossible/, 90000);
 const mtoast = await page.textContent('#toast');
 const d3m = await dump(page);
 check('migration 3.0 → 3.0.1 : faux éléments retirés, rien d\'autre ne bouge', () => {
@@ -285,6 +287,203 @@ await page.goto(URL0);
 await page.waitForTimeout(800);
 const mixText = await page.evaluate(() => document.querySelector('#main').innerText);
 check('versions mélangées : détectées, aucune migration lancée', () => assert.match(mixText, /Mise à jour incomplète/));
+await ctx.close();
+
+/* ---------- 8. 3.0.1 → version de travail, sans réimport ---------- */
+MIX = false;
+const A0 = exportA0(), A3 = exportA3();
+const zipA0 = join(work, A0.name), zipA3 = join(work, A3.name);
+writeFileSync(zipA0, A0.buf); writeFileSync(zipA3, A3.buf);
+const prof8 = mkdtempSync(join(tmpdir(), 'miroir-31-'));
+ROOT = V301;
+({ ctx, page } = await open(prof8));
+await page.goto(URL0);
+await page.waitForSelector('[data-act="pick"]');
+await importZips(page, [zipA0, zipA, zipB]);
+const b8 = await dump(page);
+const storedMeta = await page.evaluate(async () => {
+  const db = await new Promise(r => { const q = indexedDB.open('miroir'); q.onsuccess = () => r(q.result); });
+  const all = await new Promise(r => { const q = db.transaction('inv').objectStore('inv').getAll(); q.onsuccess = () => r(q.result); });
+  db.close();
+  return JSON.stringify(all.filter(f => f.p.endsWith('meta_account.json')).map(f => [f.skel, f.labs]));
+});
+check('3.0.1 : le rapport enregistré contient bien les fuites signalées (point de départ)', () => {
+  assert.ok(EXPECT.secrets.test(storedMeta), storedMeta.slice(0, 300));
+  assert.equal(b8.rels.filter(r => r.s.startsWith('test_public|') && r.c === 'followers').length, 14);
+});
+await ctx.close();
+
+ROOT = CUR;
+({ ctx, page } = await open(prof8));
+await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: URL0.replace(/\/$/, '') });
+await page.goto(URL0);
+await page.waitForSelector('#switch button');
+await page.waitForTimeout(900);
+const toast8 = await page.textContent('#toast');
+const a8 = await dump(page);
+check('3.0.1 → 3.1 : aucune migration, aucun réimport demandé, données intactes', () => {
+  assert.ok(!/mises à jour|Mise à jour impossible|incomplète/.test(toast8), toast8);
+  assert.equal(a8.kv.schema, 4);
+  assert.equal(a8.act.length, b8.act.length); assert.equal(a8.rels.length, b8.rels.length);
+  assert.equal(a8.msg, b8.msg); assert.equal(a8.imports.length, b8.imports.length); assert.equal(a8.ev.length, b8.ev.length);
+});
+const sheetText = () => page.evaluate(() => { const s = [...document.querySelectorAll('.sheet')].pop(); return s ? s.innerText : ''; });
+const closeSheet = async () => { await page.goBack().catch(() => {}); await page.waitForTimeout(400); };
+await page.click('#switch button[data-acc="test_public"]');
+await page.waitForSelector('#growth svg');
+await page.waitForTimeout(300);
+const dots8 = await page.$$eval('#growth svg circle[r="4"]', els => els.length);
+const home8 = await page.evaluate(() => document.querySelector('#main').innerText);
+check('accueil : vraie courbe avec un point exact par instantané', () => {
+  assert.equal(dots8, 2);
+  assert.match(home8, /Tes abonnés au fil du temps/);
+  assert.match(home8, /2 instantanés/);
+});
+await page.screenshot({ path: join(SHOTS, '20-accueil-courbe.png') });
+await page.click('[data-act="hist"]');
+await page.waitForSelector('.sheet #hchart svg');
+await page.waitForTimeout(400);
+let ht8 = await sheetText();
+check('historique : deux instantanés, départs et abonnements retirés', () => {
+  assert.match(ht8, /2 instantanés, du 1 juin 2026 au 1 déc\. 2026/);
+  assert.match(ht8, /Abonnés partis · 2/); assert.match(ht8, /@paul_p/); assert.match(ht8, /@zoe_z/);
+  assert.match(ht8, /Nouveaux abonnés · 0/);
+  assert.match(ht8, /Abonnements retirés · 1/); assert.match(ht8, /@old_follow/);
+  assert.match(ht8, /Désabonné entre le 1 juin 2026 et le 1 déc\. 2026/);
+});
+await page.screenshot({ path: join(SHOTS, '21-historique.png') });
+await page.click('.sheet [data-hacc="test_prive"]');
+await page.waitForSelector('.sheet #hchart svg');
+const one8 = await sheetText();
+check('historique d\'un compte à un seul instantané : courbe minimale, explication honnête', () => {
+  assert.match(one8, /Un seul instantané, le 20 nov\. 2026/);
+  assert.match(one8, /Il faut au moins deux instantanés/);
+  assert.match(one8, /Désabonné le|Aucun désabonnement connu/);
+});
+await page.screenshot({ path: join(SHOTS, '21-historique-un-instantane.png') });
+await page.click('.sheet [data-hacc="test_public"]');
+await page.waitForSelector('.sheet #hchart svg');
+await page.waitForTimeout(200);
+await page.evaluate(() => { const s = [...document.querySelectorAll('.sheet')].pop(); s.querySelector('.body').scrollTop = 900; });
+await page.waitForTimeout(200);
+await page.screenshot({ path: join(SHOTS, '22-historique-comparer.png') });
+await page.click('.sheet [data-u="zoe_z"]');
+await page.waitForTimeout(700);
+const zoe = await sheetText();
+check('fiche personne : période de présence et départ entre deux instantanés', () => {
+  assert.match(zoe, /Périodes/);
+  assert.match(zoe, /Te suivait : depuis le .+ → fin entre le 1 juin 2026 et le 1 déc\. 2026/);
+});
+await page.screenshot({ path: join(SHOTS, '23-fiche-periodes.png') });
+await closeSheet(); await closeSheet();
+
+// Rapport copié et structure copiée : aucune donnée, sans réimport
+await page.click('#nav button[data-v="donnees"]');
+await page.waitForSelector('[data-act="report"]');
+await page.waitForTimeout(400);
+const data8 = await page.evaluate(() => document.querySelector('#main').innerText);
+check('titres : Threads en français, deux fichiers distincts', () => {
+  assert.match(data8, /Threads : demandes d'abonnement reçues/);
+  assert.match(data8, /Tes publications · fichier posts\.json/);
+  assert.match(data8, /Tes publications · partie 1/);
+  assert.ok(!/follow requests you/.test(data8));
+});
+await page.click('[data-act="report"]');
+await page.waitForSelector('[data-act="copy-report"]');
+await page.click('[data-act="copy-report"]');
+await page.waitForTimeout(300);
+const rep8 = await page.evaluate(() => navigator.clipboard.readText());
+check('rapport copié : aucun identifiant, nom, pseudo ni domaine perso', () => {
+  assert.ok(rep8.length > 500 && /meta_account\.json/.test(rep8), rep8.slice(0, 200));
+  const m = rep8.match(EXPECT.secrets);
+  assert.ok(!m, 'fuite : ' + (m && m[0]));
+  assert.match(rep8, /Services partagés › ‹identifiant›/);
+  assert.match(rep8, /lien externe/);
+  assert.match(rep8, /Propriétaire › Nom de profil/);
+});
+writeFileSync(join(SHOTS, 'rapport-copie.txt'), rep8);
+await closeSheet();
+await page.evaluate(() => document.querySelector('[data-raw$="meta_account.json"]').click()); // fichier rangé dans un dossier replié
+await page.waitForTimeout(400);
+await page.evaluate(() => [...document.querySelectorAll('.sheet')].pop().querySelector('[data-act="copy-skel"]').click());
+await page.waitForTimeout(300);
+const skel8 = await page.evaluate(() => navigator.clipboard.readText());
+check('structure copiée depuis le fichier : libellés-données masqués', () => {
+  assert.ok(/Services partagés/.test(skel8), skel8);
+  assert.ok(!EXPECT.secrets.test(skel8), skel8);
+});
+await closeSheet();
+
+// Comparaison des deux comptes
+await page.click('#nav button[data-v="accueil"]');
+await page.click('#switch button[data-acc="all"]');
+await page.waitForSelector('[data-act="compare"]');
+const homeAll = await page.evaluate(() => document.querySelector('#main').innerText);
+check('accueil « Les deux » : recouvrement des abonnés et abonnements', () => {
+  assert.match(homeAll, /Tes deux comptes comparés/);
+  assert.match(homeAll, /Seulement Public\s*4/); assert.match(homeAll, /Les deux\s*2/); assert.match(homeAll, /Seulement Privé\s*1/);
+});
+await page.screenshot({ path: join(SHOTS, '24-accueil-deux.png') });
+await page.click('[data-act="compare"]');
+await page.waitForSelector('.sheet #cmp-m svg');
+await page.waitForTimeout(400);
+const cmp8 = await sheetText();
+check('comparaison : relations, usage, cercles, profils publicitaires', () => {
+  for (const t of ['Relations', 'Usage', 'Cercles', 'Profils publicitaires', 'Likes donnés', 'Mois par mois']) assert.ok(cmp8.includes(t), t);
+  assert.match(cmp8, /Annonceurs qui te ciblent/);
+});
+await page.screenshot({ path: join(SHOTS, '25-comparaison.png') });
+await page.evaluate(() => document.querySelector('.sheet #cmp-m').scrollIntoView({ block: 'center' }));
+await page.waitForTimeout(250);
+{
+  const bb = await page.locator('.sheet #cmp-m svg').boundingBox();
+  await page.mouse.move(bb.x + bb.width * 0.3, bb.y + bb.height / 2);
+  await page.waitForTimeout(150);
+  const tipTxt = await page.textContent('.sheet #cmp-m .tip');
+  check('graphique à deux séries : légende et info-bulle avec les deux comptes', () => {
+    assert.match(tipTxt, /Public \d+ · Privé \d+/);
+  });
+  await page.screenshot({ path: join(SHOTS, '25-comparaison-graphe.png') });
+}
+for (const [y, i] of [[700, 1], [1500, 2], [2400, 3]]) {
+  await page.evaluate(v => { [...document.querySelectorAll('.sheet')].pop().querySelector('.body').scrollTop = v; }, y);
+  await page.waitForTimeout(200);
+  await page.screenshot({ path: join(SHOTS, `25-comparaison-${i}.png`) });
+}
+await page.evaluate(() => [...document.querySelectorAll('.sheet')].pop().querySelector('[data-k="F:c"]').click());
+await page.waitForTimeout(400);
+const common = await sheetText();
+check('comparaison : la liste des abonnés communs s\'ouvre', () => {
+  assert.match(common, /2 comptes/); assert.match(common, /@alice_a/); assert.match(common, /@mathis\.k/);
+});
+await closeSheet(); await closeSheet();
+
+// Troisième instantané, importé avec la 3.1
+await importZips(page, [zipA3]);
+await page.click('#nav button[data-v="accueil"]');
+await page.click('#switch button[data-acc="test_public"]');
+await page.waitForSelector('#growth svg');
+await page.waitForTimeout(300);
+await page.screenshot({ path: join(SHOTS, '26-accueil-3-instantanes.png') });
+await page.click('[data-act="hist"]');
+await page.waitForSelector('.sheet #hchart svg');
+await page.waitForTimeout(400);
+ht8 = await sheetText();
+check('3e instantané : arrivée, retour, départ, aller-retour, désabonnement daté', () => {
+  assert.match(ht8, /3 instantanés/);
+  assert.match(ht8, /Nouveaux abonnés · 2/); assert.match(ht8, /@nina_n/);
+  assert.match(ht8, /Abonnés partis · 1/); assert.match(ht8, /@lea\.dpt/);
+  assert.match(ht8, /Partis puis revenus \(abonnés\) · 1/); assert.match(ht8, /De retour le 10 déc\. 2026/);
+  assert.match(ht8, /Abonnements retirés · 1/); assert.match(ht8, /Désabonné le 7 déc\. 2026/);
+});
+await page.screenshot({ path: join(SHOTS, '27-historique-3.png') });
+await page.click('.sheet [data-u="bob_b"]');
+await page.waitForTimeout(700);
+const bob = await sheetText();
+check('fiche personne : deux périodes pour un aller-retour', () => {
+  assert.match(bob, /Te suivait : depuis le .+ → fin entre le 1 déc\. 2026 et le 10 déc\. 2026/);
+  assert.match(bob, /Te suit : depuis le 10 déc\. 2026 → toujours le cas le 15 déc\. 2026/);
+});
 await ctx.close();
 server.close();
 
