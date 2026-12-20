@@ -116,11 +116,15 @@ function snapchatEngine(core) {
     }
     return null;
   }
+  // Médias d'un export (Souvenirs, médias des discussions, stories partagées) : une partie peut ne contenir qu'eux
+  const MEDIA = /(?:^|\/)(?:memories|chat_media|shared_story|spotlight)\/[^/]+\.(?:jpe?g|png|webp|gif|mp4|mov|m4a|aac)$/;
   function detect(z) {
     if (z.single) return classifySingle(z.name, z.head) ? 40 : 0;
-    let s = /^mydata[~_-]?\d/i.test(z.name) ? 30 : 0, hit = 0;
-    for (const e of z.entries) { const c = classify(e.name); if (c) { hit++; s += c.kind === 'html' ? 1 : 3; } }
-    return hit ? s : 0;
+    const named = /^mydata[~_-]?\d/i.test(z.name);
+    let s = named ? 30 : 0, hit = 0, media = 0;
+    for (const e of z.entries) { const c = classify(e.name); if (c) { hit++; s += c.kind === 'html' ? 1 : 3; } else if (media < 20 && MEDIA.test(pathKey(e.name))) media++; }
+    // Partie sans données (seconde partie d'un gros export) : reconnue pour être rangée avec les autres, sans rien lire
+    return hit ? s : media && (named || media >= 3) ? s + media : 0;
   }
 
   /* ---------- Fichiers lus d'un bloc : amis, profil ---------- */

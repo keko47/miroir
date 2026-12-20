@@ -29,6 +29,8 @@ function snapchatUI(U, Sc) {
   const nameOf = u => { const p = st.agg && st.agg.P && st.agg.P[u]; if (p && p.name) return p.name; const f = st.agg && st.agg.friends && st.agg.friends.list.find(x => x[0] === u); return (f && f[1]) || u; };
   const who = (u, name) => { name = name || nameOf(u); return `<div class="t">${P(name)}</div>${name !== u ? `<div class="s"><span class="pii">@${esc(u)}</span></div>` : ''}`; };
   const fmtDur = ms => (ms == null ? '' : U.fmtDur(Math.round(ms / 1000)));
+  // Distances : au kilomètre près au-delà de 10 km, à 100 m près en dessous
+  const km = x => (x >= 10 ? n(Math.round(x)) : String(Math.round(x * 10) / 10).replace('.', ',')) + ' km';
 
   /* ---------- Données ---------- */
   async function load() {
@@ -393,11 +395,11 @@ function snapchatUI(U, Sc) {
     return `<svg class="radar" viewBox="0 0 ${W} ${W}" role="img" aria-label="Lieux de tes Souvenirs autour de ton lieu habituel : distance et direction">${g}${dots}<circle cx="${C}" cy="${C}" r="6" class="home"/></svg>`;
   }
   function placesHTML(Mm) {
-    const far = Mm.far.map(p => `<div class="frow"><div class="main"><div class="t">${n(p[3])} km</div><div class="faint">${pl(p[2], 'Souvenir', 'Souvenirs')} · ${p[4] === p[5] ? 'le ' + fdm(p[4]) : `du ${fdm(p[4])} au ${fdm(p[5])}`} · <span class="pii mono">${p[0]}, ${p[1]}</span></div></div><div class="end">${ext(mapUrl(p[0], p[1]), 'Carte')}</div></div>`);
-    const trips = Mm.trips.map(t => `<button class="frow" data-scday="${esc(t[0])}"><div class="main"><div class="t">${t[0] === t[1] ? 'Le ' + fdk(t[0]) : `Du ${fdk(t[0])} au ${fdk(t[1])}`}</div><div class="faint">${pl(t[3], 'Souvenir', 'Souvenirs')} · jusqu'à ${n(t[4])} km</div></div><div class="end">Journée ›</div></button>`);
+    const far = Mm.far.map(p => `<div class="frow"><div class="main"><div class="t">${km(p[3])}</div><div class="faint">${pl(p[2], 'Souvenir', 'Souvenirs')} · ${p[4] === p[5] ? 'le ' + fdm(p[4]) : `du ${fdm(p[4])} au ${fdm(p[5])}`} · <span class="pii mono">${p[0]}, ${p[1]}</span></div></div><div class="end">${ext(mapUrl(p[0], p[1]), 'Carte')}</div></div>`);
+    const trips = Mm.trips.map(t => `<button class="frow" data-scday="${esc(t[0])}"><div class="main"><div class="t">${t[0] === t[1] ? 'Le ' + fdk(t[0]) : `Du ${fdk(t[0])} au ${fdk(t[1])}`}</div><div class="faint">${pl(t[3], 'Souvenir', 'Souvenirs')} · jusqu'à ${km(t[4])}</div></div><div class="end">Journée ›</div></button>`);
     return `<div class="card" id="sc-lieux"><h2>Lieux de tes Souvenirs</h2><p class="faint">Ton lieu habituel : celui où tu as enregistré des Souvenirs le plus de jours différents (${pl(Mm.home.nd, 'jour', 'jours')}). Autour, chaque point est un lieu, à sa vraie direction ; la distance suit une échelle qui s'élargit (1, 10, 100, 1 000 km).</p>
       <div class="radar-box">${radarSVG(Mm)}</div>
-      <div class="kv"><div><b>${n(Mm.nPlaces)}</b><span>lieux différents (à 2 km près)</span></div><div><b>${n(Mm.maxKm)} km</b><span>le plus loin</span></div><div><b>${n(Mm.nTrips)}</b><span>escapades à plus de 50 km</span></div></div>
+      <div class="kv"><div><b>${n(Mm.nPlaces)}</b><span>lieux différents (à 2 km près)</span></div><div><b>${km(Mm.maxKm)}</b><span>le plus loin</span></div><div><b>${n(Mm.nTrips)}</b><span>escapades à plus de 50 km</span></div></div>
       ${far.length ? `<h3 class="sec">Les plus loin de chez toi</h3><div class="plist">${moreList(far, 4)}</div>` : ''}
       ${trips.length ? `<h3 class="sec">Tes escapades</h3><div class="plist">${moreList(trips, 5)}</div>` : ''}
       <p class="faint">${Mm.noLoc ? `${pl(Mm.noLoc, 'Souvenir', 'Souvenirs')} sans lieu. ` : ''}Les coordonnées ne quittent pas le téléphone ; « Carte » ouvre OpenStreetMap dans ton navigateur, seulement si tu appuies dessus.</p></div>`;

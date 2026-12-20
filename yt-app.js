@@ -456,7 +456,8 @@ function youtubeUI(U, Y) {
     const H = r.html;
     if (H) {
       L.push(`Historique lu dans les pages web de Google (format HTML, celui par défaut) : ${pl(H.w, 'visionnage ou écoute', 'visionnages et écoutes')}${H.s ? `, ${pl(H.s, 'recherche', 'recherches')}` : ''}. Heures à la seconde près`);
-      if (H.shift) { const hh = H.shift / 3600000; L.push(`Fuseau horaire des pages recalé de ${hh > 0 ? '+' : '−'}${String(Math.abs(hh)).replace('.', ',')} h sur tes données déjà importées`); }
+      if (H.local) L.push("Fuseau horaire des pages recalé sur l'heure du téléphone (heure d'été comprise), d'après tes données déjà importées");
+      else if (H.shift) { const hh = H.shift / 3600000; L.push(`Fuseau horaire des pages recalé de ${hh > 0 ? '+' : '−'}${String(Math.abs(hh)).replace('.', ',')} h sur tes données déjà importées`); }
       if (H.guess) L.push(`${pl(H.guess, 'entrée', 'entrées')} sans fuseau lisible : rangée${H.guess > 1 ? 's' : ''} à l'heure du téléphone`);
       if (H.bad) L.push(`${pl(H.bad, 'entrée ignorée', 'entrées ignorées')} : date écrite dans une langue que Miroir ne lit pas encore. Refais l'export en JSON pour les récupérer`);
     }

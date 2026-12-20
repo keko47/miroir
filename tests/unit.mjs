@@ -799,6 +799,19 @@ await (async () => {
     eq(Y.tzShift(H, W0).delta, 0); // fuseau juste : aucun recalage
     eq(Y.tzShift([], W0).delta, 0);
   });
+  // Été et hiver mêlés (« UTC » écrit partout) : seule l'hypothèse « heure du téléphone » explique tout (si le téléphone est à l'heure de Paris)
+  const paris = new Date(2026, 0, 1).getTimezoneOffset() === -60 && new Date(2026, 6, 1).getTimezoneOffset() === -120;
+  if (paris) {
+    const mixed = [];
+    await Y.htmlItems(chunked(ytHtml(W, 'faux'), 2, 5000), async b => { mixed.push(...b); });
+    const MX = mixed.map(it => Y.watchEntry(it)).filter(Boolean);
+    ok('recalage du fuseau : été et hiver mêlés dans la même page, « heure du téléphone » retenue (le décalage suit l\'heure d\'été)', () => {
+      const z = Y.tzShift(MX, W0);
+      eq([z.local, z.delta], [true, 0]);
+      const ok2 = MX.every(r => W0.some(k => k.h === r.h && Math.floor(k.tm / 1000) === Math.floor((r.tm + Y.tzo(r.tm)) / 1000)));
+      assert.ok(ok2, 'chaque entrée retrouve sa jumelle');
+    });
+  }
 })();
 ok('YouTube : pages HTML de l\'historique reconnues (dans le ZIP et seules), plus jamais « ignorées sans être ouvertes »', () => {
   eq([Y.classify('Takeout/YouTube et YouTube Music/historique/watch-history.html').kind, Y.classify('Takeout/YouTube et YouTube Music/historique/watch-history.html').html], ['watch', true]);
@@ -941,6 +954,10 @@ ok('reconnaissance Snapchat : archive JSON, pages HTML seules, fichiers seuls, s
   const z = (names, name) => ({ name: name || 'x.zip', entries: names.map(n0 => ({ name: n0, usize: 1, csize: 1 })) });
   eq(E.detectPlatform(z(['mydata~1/json/chat_history.json', 'mydata~1/json/friends.json', 'mydata~1/memories/a.jpg'], 'mydata~1797780000000.zip')), 'snapchat');
   eq(E.detectPlatform(z(['index.html', 'html/chat_history.html', 'html/friends.html'], 'mydata~1790000000000.zip')), 'snapchat');
+  // Seconde partie d'un gros export, sans fichier de données : rangée avec Snapchat (ou YouTube), jamais lue comme Instagram
+  eq(E.detectPlatform(z(['memories/2025-07-14_bbb-main.mp4', 'memories/2025-07-15_ccc-main.jpg'], 'mydata~1797780000000-2.zip')), 'snapchat');
+  eq(E.detectPlatform(z(['Takeout/YouTube et YouTube Music/vidéos/Ma vidéo.mp4'], 'takeout-20261220T171500Z-003.zip')), 'youtube');
+  eq(E.detectPlatform(z(['photos/a.jpg'], 'vacances.zip')), null);
   eq([Sc.classify('json/chat_history.json').kind, Sc.classify('a/json/memories_history.json').kind, Sc.classify('json/location_history.json').kind, Sc.classify('memories/x.jpg')], ['chat', 'mem', 'other', null]);
   const single = (name, head) => E.detectPlatform({ name, single: true, head, entries: [{ name }] });
   eq(single('friends.json', '{"Friends":[{"Username":"a","Display Name":"A"}]}'), 'snapchat');

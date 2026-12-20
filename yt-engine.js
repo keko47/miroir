@@ -188,26 +188,33 @@ function youtubeEngine(core) {
   }
   // Décalage (multiple d'un quart d'heure, au plus 14 h) qui fait coïncider le plus d'entrées lues « à la seconde » avec
   // celles déjà connues (même empreinte, même seconde une fois décalée). Sert quand le fuseau écrit dans la page ne
-  // concorde pas avec les données déjà là (abréviation ambiguë, compte réglé sur un autre fuseau). 0 si rien de net.
+  // concorde pas avec les données déjà là (abréviation ambiguë, compte réglé sur un autre fuseau). Deux hypothèses :
+  // un décalage fixe, ou « heure du téléphone » (le décalage suit l'heure d'été et d'hiver, entrée par entrée).
+  const tzo = tm => new Date(tm).getTimezoneOffset() * 60000; // ms à ajouter à une heure locale lue comme UTC
   function tzShift(recs, known) {
     const by = new Map();
     for (const e of known) { const s = Math.floor(e.tm / 1000), L = by.get(e.h); if (L) L.push(s); else by.set(e.h, [s]); }
     const votes = new Map();
-    let tot = 0;
+    let tot = 0, loc = 0;
     for (const r of recs) {
       const L = by.get(r.h);
       if (!L) continue;
-      const s = Math.floor(r.tm / 1000);
-      let hit = false;
-      for (const k of L) { const dd = k - s; if (Math.abs(dd) <= 14 * 3600 && dd % 900 === 0) { votes.set(dd, (votes.get(dd) || 0) + 1); hit = true; } }
+      const s = Math.floor(r.tm / 1000), sl = Math.floor((r.tm + tzo(r.tm)) / 1000);
+      let hit = false, hl = false;
+      for (const k of L) { const dd = k - s; if (Math.abs(dd) <= 14 * 3600 && dd % 900 === 0) { votes.set(dd, (votes.get(dd) || 0) + 1); hit = true; } if (k === sl) hl = true; }
       if (hit) tot++;
+      if (hl && sl !== s) loc++;
     }
     let best = 0, bn = 0;
     for (const [dd, v] of votes) if (v > bn) { bn = v; best = dd; }
     const zero = votes.get(0) || 0;
-    return { delta: best !== 0 && bn >= 5 && bn >= 0.3 * tot && bn > 3 * zero ? best * 1000 : 0, evidence: tot };
+    // Décalages bien appuyés (l'heure d'été et d'hiver peuvent en donner deux dans un même paquet)
+    const cands = [...votes].filter(([dd, v]) => dd !== 0 && v >= Math.max(3, 0.1 * tot) && v > zero).sort((x, y) => y[1] - x[1]).map(([dd]) => dd * 1000);
+    const strong = n0 => n0 >= 5 && n0 >= 0.3 * tot && n0 > 3 * zero;
+    // « Heure du téléphone » quand elle explique plus d'entrées que le meilleur décalage fixe
+    if (strong(loc) && loc > bn) return { delta: 0, local: true, evidence: tot, cands };
+    return { delta: strong(bn) && best !== 0 ? best * 1000 : 0, local: false, evidence: tot, cands };
   }
-
   /* ---------- Reconnaissance des fichiers d'un export Takeout ---------- */
   const YT_ROOT = /^youtube(?: (?:et|and|y|e|und|i|og|en) youtube music)?$/;
   // Chemin → genre de fichier utile, ou null (médias, pages web, fichiers sans intérêt : jamais décompressés)
@@ -265,8 +272,13 @@ function youtubeEngine(core) {
   function detect(z) {
     if (z.single) return classifySingle(z.name, z.head) ? 40 : 0;
     let s = 0, root = 0;
-    for (const e of z.entries) { const c = classify(e.name); if (c) { s += c.html ? 1 : 3; if (c.inYT) root = 30; } }
-    return s ? s + root : 0;
+    for (const e of z.entries) {
+      const c = classify(e.name);
+      if (c) { s += c.html ? 1 : 3; if (c.inYT) root = 30; }
+      // 5.1 : partie de Takeout sans fichier de données (vos vidéos seulement) : reconnue grâce à son dossier YouTube
+      else if (!root && pathKey(e.name).replace(/\\/g, '/').split('/').some(sg => YT_ROOT.test(sg.trim()))) root = 30;
+    }
+    return s || root ? s + root : 0;
   }
 
   /* ---------- Tableaux CSV : colonnes reconnues en français et en anglais ---------- */
@@ -367,21 +379,34 @@ function youtubeEngine(core) {
     const ex = await core.getAll(db, store, IDBKeyRange.bound([a, lo - H14 - 1000], [a, hi + H14 + 1000, []]));
     // Données de l'autre format dans la plage : de quoi recaler le fuseau de la page
     const other = ex.filter(e => (html ? !e.x : e.x));
+    let cands = [];
     if (other.length) {
       const z = html ? tzShift(recs, other) : tzShift(other, recs);
-      if (z.delta) st.delta = z.delta;
-      else if (z.evidence >= 5) st.delta = 0;
+      if (z.local) { st.local = true; st.delta = 0; }
+      else if (z.delta) { st.delta = z.delta; st.local = false; }
+      else if (z.evidence >= 5) { st.delta = 0; st.local = false; }
+      cands = z.cands;
     }
-    const D = st.delta || 0;
-    if (html && D) for (const r of recs) r.tm += D;
+    const D = st.delta || 0, fixed = [...new Set([0, D, ...cands])];
+    // Décalages à essayer pour une entrée : fixes, plus « heure du téléphone » si c'est l'hypothèse retenue
+    const shifts = tm => (st.local ? fixed.concat(tzo(tm)) : fixed);
     const key = (tm, h) => Math.floor(tm / 1000) + '|' + h;
-    const idx = new Map();
-    for (const e of ex) idx.set(key(!html && e.x ? e.tm + D : e.tm, e.h), e);
+    const all = new Set(ex.map(e => key(e.tm, e.h))), twins = new Map();
+    if (!html) for (const e of ex) if (e.x) twins.set(key(e.tm, e.h), e);
     const t = db.transaction(store, 'readwrite'), os = t.objectStore(store);
     for (const r of recs) {
-      const e = idx.get(key(r.tm, r.h));
-      if (html) { if (e) continue; }
-      else if (e && e.x) { os.delete([e.a, e.tm, e.h]); idx.delete(key(e.tm + D, e.h)); st.up++; os.put(r); continue; }
+      if (html) {
+        // Déjà connue, à l'heure écrite ou une fois recalée (été comme hiver) : laissée telle quelle
+        if (shifts(r.tm).some(d => all.has(key(r.tm + d, r.h)))) continue;
+        r.tm += st.local ? tzo(r.tm) : D;
+        if (all.has(key(r.tm, r.h))) continue;
+        all.add(key(r.tm, r.h));
+      } else {
+        // Jumelle lue en HTML : remplacée par l'entrée JSON, plus précise
+        let e = null;
+        for (const d of shifts(r.tm)) if ((e = twins.get(key(r.tm - d, r.h)))) break;
+        if (e) { os.delete([e.a, e.tm, e.h]); twins.delete(key(e.tm, e.h)); st.up++; os.put(r); continue; }
+      }
       if (st.older) { const q = os.add(r); q.onerror = ev => { ev.preventDefault(); ev.stopPropagation(); }; } else os.put(r);
     }
     await core.txDone(t);
@@ -419,7 +444,7 @@ function youtubeEngine(core) {
     const before = await count();
     const seen = { w: 0, s: 0, c: 0, ads: 0, gone: 0 }, errors = [], kinds = {};
     // Pages HTML lues : entrées, heures sans fuseau lisible (heure du téléphone), dates illisibles, recalage du fuseau
-    const H = { files: 0, w: 0, s: 0, guess: 0, bad: 0, shift: 0, up: 0 };
+    const H = { files: 0, w: 0, s: 0, guess: 0, bad: 0, shift: 0, local: false, up: 0 };
     for (const x of list) kinds[x.c.kind] = (kinds[x.c.kind] || 0) + 1;
     const streamed = list.filter(x => x.c.kind === 'watch' || x.c.kind === 'search');
     const totalBytes = streamed.reduce((t, x) => t + (x.e.csize || 0), 0) || 1;
@@ -458,7 +483,7 @@ function youtubeEngine(core) {
     streamed.sort((p, q) => (p.c.html ? 1 : 0) - (q.c.html ? 1 : 0));
     for (const x of streamed) {
       const store = x.c.kind === 'watch' ? 'ytw' : 'yts', make = x.c.kind === 'watch' ? watchEntry : searchEntry;
-      const st = { html: !!x.c.html, older, delta: 0, up: 0 };
+      const st = { html: !!x.c.html, older, delta: 0, local: false, up: 0 };
       const onBatch = async items => {
         const recs = [];
         for (const it of items) {
@@ -471,6 +496,7 @@ function youtubeEngine(core) {
         if (st.html) { if (store === 'ytw') H.w += recs.length; else H.s += recs.length; }
         await mergeBatch(db, store, recs, st);
         if (st.html && st.delta) H.shift = st.delta;
+        if (st.html && st.local) H.local = true;
         post((x.c.kind === 'watch' ? 'Historique des vidéos : ' : 'Recherches : ') + x.c.rel);
       };
       try {
@@ -825,7 +851,7 @@ function youtubeEngine(core) {
     rebuiltKv: /^(ytagg|ytcorpus)\|/, detect, importArchives, aggregateAll, task,
     api: {
       VERSION, AGG_V, ACC, cleanTitle, cleanArtist, keyOf, videoId, channelId, watchEntry, searchEntry, commentText, parseTime, classify, classifySingle,
-      takeoutTime, htmlCell, htmlItems, tzShift, mergeBatch, activity, people,
+      takeoutTime, htmlCell, htmlItems, tzShift, tzo, mergeBatch, activity, people,
       readSubs, readComments, mergeComments, readPlaylist, readLibrary, readChannel, playlistName, buildAgg, buildCorpus, obsessions, entDetail, otdItems, anecdotes,
       entRecords, dayRecords, load, loadCorpus, stale, itemKey, dkOf, ymOf,
     },
