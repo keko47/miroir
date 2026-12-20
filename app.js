@@ -1534,6 +1534,7 @@
   const nameS = u => (displayName(u) ? `<span class="pii">@${esc(u)}</span> · ` : '');
   const nameSub = u => (displayName(u) ? `<div class="s"><span class="pii">@${esc(u)}</span></div>` : '');
   const convName = c => (c._u ? displayName(c._u) || '@' + c._u : c.title || c.other || 'Conversation');
+  const convNameOf = c => convName(c);
   // Totaux fusionnés des comptes affichés (les délais médians restent par compte : une médiane ne s'additionne pas)
   function deepOf(sc) {
     const T = { sent: 0, recv: 0, relMe: 0, relThem: 0, wordsMe: 0, wordsThem: 0, lenMe: 0, nLenMe: 0, lenThem: 0, nLenThem: 0, night: 0, nightMe: 0, laughMe: 0, laughThem: 0, fmt: {}, longest: null, streak: null, silence: null, bestDay: null, rt: [] };
@@ -2637,8 +2638,219 @@
   }
 
   /* ================= Anecdotes ================= */
-  function viewAnecdotes() {
-    main.innerHTML = `<div class="view"><h1 class="ttl">Anecdotes</h1><p class="lede">Des faits insolites tirés de tes données arrivent ici.</p></div>`;
+  // Le petit miroir : un dessin vectoriel codé dans la page (aucune image extérieure). Son visage suit l'anecdote.
+  const MOOD_LABEL = { content: "a l'air content", rieur: 'rit', surpris: "a l'air surpris", nuit: 'somnole', fier: "a l'air fier", pensif: "a l'air pensif", nostalgique: "a l'air nostalgique" };
+  const MOOD_SVG = {
+    content: { face: '<ellipse cx="64" cy="78" rx="4" ry="5.5" class="mf"/><ellipse cx="96" cy="78" rx="4" ry="5.5" class="mf"/><path d="M70 98Q80 107 90 98"/>',
+      arms: '<path d="M33 96Q22 106 20 118M127 96Q138 106 140 118"/>', cheeks: true },
+    rieur: { face: '<path d="M58 80Q64 72 70 80M90 80Q96 72 102 80"/><path d="M68 96Q80 114 92 96Z" class="mf"/>',
+      arms: '<path d="M34 82Q20 70 22 52M126 82Q140 70 138 52"/>', extra: '<path class="ma" d="M22 32l-8-6M30 22l-4-9M138 32l8-6M130 22l4-9"/>', cheeks: true },
+    surpris: { face: '<circle cx="64" cy="78" r="7"/><circle cx="96" cy="78" r="7"/><circle cx="64" cy="78" r="2.6" class="mf"/><circle cx="96" cy="78" r="2.6" class="mf"/><path d="M56 63Q64 57 72 63M88 63Q96 57 104 63"/><ellipse cx="80" cy="104" rx="5.5" ry="7.5"/>',
+      arms: '<path d="M33 90L15 80M127 90L145 80"/>', extra: '<path class="ma" d="M80 3v11M61 7l4 9M99 7l-4 9"/>' },
+    nuit: { face: '<path d="M58 78Q64 83 70 78M90 78Q96 83 102 78"/><circle cx="80" cy="100" r="3.5"/>',
+      arms: '<path d="M33 98Q26 110 26 122M127 98Q134 110 134 122"/>',
+      extra: '<path class="mm" d="M27 6A13 13 0 1 0 38 28A10 10 0 1 1 27 6Z"/><text x="116" y="26" class="mz" font-size="14">z</text><text x="130" y="14" class="mz" font-size="19">Z</text>' },
+    fier: { face: '<ellipse cx="64" cy="78" rx="4" ry="5.5" class="mf"/><ellipse cx="96" cy="78" rx="4" ry="5.5" class="mf"/><path d="M56 66L72 65M88 64Q96 58 104 63"/><path d="M70 99Q84 105 92 94"/>',
+      arms: '<path d="M33 92L21 104L33 115M127 92L139 104L127 115"/>', extra: '<path class="mm" d="M134 6L137 16L147 19L137 22L134 32L131 22L121 19L131 16Z"/>', cheeks: true },
+    pensif: { face: '<ellipse cx="67" cy="75" rx="4" ry="5.5" class="mf"/><ellipse cx="99" cy="75" rx="4" ry="5.5" class="mf"/><path d="M90 63Q98 59 106 64"/><path d="M71 101L87 98"/>',
+      arms: '<path d="M33 96Q22 106 20 118"/>',
+      // La main au menton passe devant le miroir
+      extra: '<g class="marm"><path d="M127 96Q131 118 108 114"/><circle cx="105" cy="113" r="4.5" class="mh"/></g><circle cx="124" cy="28" r="2.5" class="mt"/><circle cx="134" cy="18" r="3.5" class="mt"/><circle cx="147" cy="6" r="4.5" class="mt"/>' },
+    nostalgique: { face: '<ellipse cx="64" cy="81" rx="3.5" ry="4.5" class="mf"/><ellipse cx="96" cy="81" rx="3.5" ry="4.5" class="mf"/><path d="M57 67L70 63M103 67L90 63"/><path d="M73 101Q80 105 87 101"/><path class="mm" d="M103 89Q98 97 103 101Q108 97 103 89Z"/>',
+      arms: '<path d="M33 98Q29 112 34 123M127 98Q131 112 126 123"/>' },
+  };
+  function mascot(mood) {
+    const M = MOOD_SVG[mood] || MOOD_SVG.content;
+    return `<svg class="mascot" data-mood="${esc(mood)}" viewBox="0 0 160 192" role="img" aria-label="Le petit miroir ${esc(MOOD_LABEL[mood] || MOOD_LABEL.content)}">
+      <ellipse cx="80" cy="185" rx="28" ry="4" class="msh"/>
+      <rect x="72" y="140" width="16" height="38" rx="8" class="mhd"/><ellipse cx="80" cy="139" rx="11" ry="5" class="mhd"/>
+      <g class="marm">${M.arms}</g>
+      <ellipse cx="80" cy="80" rx="48" ry="56" class="mfr"/>
+      <path d="M46 64Q48 40 66 30" class="mgl"/><path d="M44 76v5" class="mgl"/>
+      ${M.cheeks ? '<circle cx="55" cy="92" r="6" class="mck"/><circle cx="105" cy="92" r="6" class="mck"/>' : ''}
+      <g class="mfc">${M.face}</g>${M.extra || ''}</svg>`;
+  }
+  // Noms à flouter en mode discret : chaque nom de la liste est entouré, sans jamais imbriquer deux masques
+  function markHide(text, hide) {
+    let h = esc(text);
+    const toks = [];
+    for (const s of [...new Set(hide || [])].sort((a, b) => b.length - a.length)) {
+      const e = esc(s);
+      if (!e || !h.includes(e)) continue;
+      h = h.split(e).join('\u0001' + String.fromCharCode(0xe000 + toks.length) + '\u0002');
+      toks.push(e);
+    }
+    return h.replace(/\u0001(.)\u0002/g, (_, c) => `<span class="pii">${toks[c.charCodeAt(0) - 0xe000]}</span>`);
+  }
+  // Ce que les anecdotes peuvent dire : uniquement des chiffres déjà calculés et rangés dans la base
+  function anecInput(sc) {
+    const T = deepOf(sc), d = { deep: T };
+    // Compte supprimé : Instagram n'en garde que « Utilisateur Instagram »
+    const convName = c => { const s = convNameOf(c); return /^(utilisateur instagram|instagram user)$/i.test(s) ? 'un compte supprimé' : s; };
+    const nm = o => { const c = o && o.c ? convOf(o.a, o.c) : null; return c ? convName(c) : ''; };
+    const nightC = sc.flatMap(x => x.convs.filter(c => !c.group && c.deep && c.deep.night)).sort((a, b) => b.deep.night - a.deep.night)[0];
+    d.nightName = nightC ? convName(nightC) : '';
+    d.bestDayName = nm(T.bestDay); d.streakName = nm(T.streak); d.silenceName = nm(T.silence);
+    const rts = T.rt.filter(r => r.me != null && r.them != null && r.nMe && r.nThem).sort((a, b) => b.nMe + b.nThem - (a.nMe + a.nThem));
+    if (rts.length) { d.rtMe = rts[0].me; d.rtThem = rts[0].them; d.rtWho = rts.length > 1 ? accLabel(rts[0].a) : ''; }
+    const merge = key => { const m = new Map(); for (const x of sc) for (const [k, v] of ((x.agg && x.agg.msg && x.agg.msg[key]) || [])) m.set(k, (m.get(k) || 0) + v); return [...m].sort((a, b) => b[1] - a[1])[0] || null; };
+    const emo = merge('emoMine');
+    d.emo = emo ? [emoShow(emo[0]), emo[1]] : null;
+    d.word = merge('wordsMine');
+    const ck = clockArr(sc, 'all'), pi = ck.indexOf(Math.max(...ck));
+    if (ck[pi] > 0) d.peak = { i: pi, n: ck[pi] };
+    const likeMonths = new Map(), act = new Map();
+    for (const x of sc) for (const [k, mo] of Object.entries((x.agg && x.agg.monthly) || {})) {
+      const l = (mo.like || 0) + (mo.like_c || 0);
+      if (l) likeMonths.set(k, (likeMonths.get(k) || 0) + l);
+      act.set(k, (act.get(k) || 0) + l + (mo.comment || 0));
+    }
+    for (const x of sc) for (const [k, v] of Object.entries((x.agg && x.agg.msg && x.agg.msg.months) || {})) act.set(k, (act.get(k) || 0) + v[0]);
+    if (likeMonths.size) {
+      const ks = [...likeMonths.keys()].sort(), [y0, m0] = ks[0].split('-').map(Number), [y1, m1] = ks[ks.length - 1].split('-').map(Number);
+      d.likes = [...likeMonths.values()].reduce((t, v) => t + v, 0);
+      d.likesFrom = new Date(y0, m0 - 1, 1).getTime() / 1000; d.likesTo = new Date(y1, m1, 0, 23, 59).getTime() / 1000;
+    }
+    const bm = [...act].sort((a, b) => b[1] - a[1])[0];
+    if (bm && bm[1] >= 10 && act.size >= 3) d.bestMonth = { label: monthLabel(bm[0]), n: bm[1] };
+    const tl = new Map();
+    for (const x of sc) for (const [u, v] of (x.agg && x.agg.topLike) || []) tl.set(u, (tl.get(u) || 0) + v);
+    const tl0 = [...tl].sort((a, b) => b[1] - a[1])[0];
+    if (tl0) d.topLike = [displayName(tl0[0]) || '@' + tl0[0], tl0[1]];
+    d.ghosts = ghostItems(sc).length;
+    const lost = lostItems(sc)[0];
+    if (lost) { const ref = Math.max(...sc.map(y => (y.agg && y.agg.msg && y.agg.msg.last) || 0)); d.lost = { name: convName(lost.c), n: lost.c.n, since: ref - lost.c.last }; }
+    const ev = f => sc.reduce((o, x) => { const e = x.agg && x.agg.ev && x.agg.ev[f]; if (e) { o.n += e.n; if (e.tmin && (!o.from || e.tmin < o.from)) o.from = e.tmin; } return o; }, { n: 0, from: 0 });
+    const ads = ev('ads_viewed'), lg = ev('login_activity');
+    d.ads = ads.n; d.adsFrom = ads.from; d.logins = lg.n; d.loginsFrom = lg.from;
+    d.advertisers = ev('advertisers_using_your_activity_or_information').n;
+    let old = null;
+    const F = new Map(), mutual = new Set();
+    for (const x of sc) for (const [u, ts] of x.F) {
+      F.set(u, 1);
+      if (x.G.has(u)) mutual.add(u);
+      if (ts && (!old || ts < old.ts)) old = { u, ts };
+    }
+    if (old) d.oldest = { name: displayName(old.u) || '@' + old.u, ts: old.ts };
+    d.followers = F.size; d.mutual = mutual.size;
+    const years = new Map();
+    for (const x of sc) for (const c of x.convs) for (const [k, v] of Object.entries(c.months || {})) {
+      const y = k.slice(0, 4), m = years.get(y) || new Map();
+      m.set(c, (m.get(c) || 0) + v[0] + v[1]); years.set(y, m);
+    }
+    const y0 = [...years.keys()].sort()[0];
+    if (y0 && years.size >= 2) { const top = [...years.get(y0)].sort((a, b) => b[1] - a[1])[0]; if (top && top[1] >= 20) d.epoch = { year: y0, name: convName(top[0]), n: top[1] }; }
+    const first = sc.flatMap(x => x.convs.filter(c => c.first && !c.small)).sort((a, b) => a.first - b.first)[0];
+    if (first) d.firstMsg = { ts: first.first, name: first.group ? '' : convName(first) };
+    return d;
+  }
+  // Tout ce qui porte une date : abonnés, abonnements, tes publications, ton profil, records, débuts de conversation, messages du jour
+  async function dayItems(sc) {
+    const items = [], noon = k => Math.floor(new Date(k + 'T12:00:00').getTime() / 1000);
+    for (const x of sc) {
+      const acc = x.a.u;
+      for (const [u, ts] of x.F) if (ts) items.push({ ts, k: 'follower', u, acc });
+      for (const [u, ts] of x.G) if (ts) items.push({ ts, k: 'following', u, acc });
+      for (const f of Object.keys((x.agg && x.agg.ev) || {})) {
+        if (!E.MOMENT_F.test(f)) continue;
+        for (const r of await E.getAll(S.db, 'ev', E.prefix(acc, f))) { const m = E.momentOf(f, r.j); if (m && r.ts) items.push(Object.assign({ ts: r.ts, acc }, m, { k: m.kind })); }
+      }
+      const D = x.agg && x.agg.deep;
+      if (D) {
+        if (D.bestDay) items.push({ ts: noon(D.bestDay.date), k: 'rec-day', n: D.bestDay.n, c: D.bestDay.c, acc });
+        if (D.streak) items.push({ ts: noon(D.streak.from), k: 'rec-streak', n: D.streak.n, c: D.streak.c, acc });
+        if (D.silence) items.push({ ts: D.silence.to, k: 'rec-silence', s: D.silence.s, c: D.silence.c, me: D.silence.me, acc });
+        if (D.longest) items.push({ ts: D.longest.ts, k: 'rec-long', n: D.longest.n, c: D.longest.c, o: D.longest.o, me: D.longest.me, acc });
+      }
+      for (const c of x.convs) if (!c.group && (c.n || 0) >= 20 && c.first) items.push({ ts: c.first, k: 'debut', c: c.c, n: c.n, acc });
+      for (const [k, v] of Object.entries((x.agg && x.agg.days) || {})) items.push({ ts: noon(k), k: 'msgs', n: v[0], c: v[1], acc });
+    }
+    return items;
+  }
+  const DMF = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'long' });
+  const mdKey = d => d.getMonth() + '-' + d.getDate();
+  function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+  async function viewAnecdotes() {
+    const sc = scope();
+    if (!sc.length) {
+      main.innerHTML = `<div class="view" id="anec"><h1 class="ttl">Anecdotes</h1><section class="anec">${mascot('pensif')}<div class="bubble"><p class="fact">Rien à raconter pour l'instant : importe une archive Instagram, et je te sors des faits tirés de tes propres données.</p></div><div class="anec-nav"><button class="btn pri" data-goto="reglages">Importer une archive</button></div></section></div>`;
+      return;
+    }
+    const key = [S.sel, S.linkRev, S.dir.size, ...sc.map(x => (x.agg && x.agg.at) || 0)].join('|');
+    if (!S.an || S.an.key !== key) {
+      main.innerHTML = `<div class="view" id="anec"><h1 class="ttl">Anecdotes</h1><p class="hint">Lecture de tes données…</p></div>`;
+      const facts = E.anecdotes(anecInput(sc)), items = await dayItems(sc);
+      const md = new Map();
+      for (const it of items) { const d = new Date(it.ts * 1000), k = mdKey(d); if (!md.has(k) || d.getFullYear() < md.get(k)) md.set(k, d.getFullYear()); }
+      S.an = { key, facts, order: shuffle(facts.map((_, i) => i)), pos: 0, items, md, off: S.an ? S.an.off : 0 };
+      if (S.view !== 'anecdotes') return;
+    }
+    main.innerHTML = `<div class="view" id="anec"><h1 class="ttl">Anecdotes</h1>
+      <p class="lede">Des faits tirés de tes propres archives. Rien n'est estimé ni inventé.</p>
+      <section class="anec" aria-live="polite">${factInner()}</section>
+      <div class="card" id="otd">${otdHTML()}</div></div>`;
+  }
+  function factInner() {
+    const A = S.an, f = A.facts[A.order[A.pos]];
+    if (!f) return `${mascot('pensif')}<div class="bubble"><p class="fact">Pas encore assez de données pour une anecdote sur ce compte. Il en faut un peu plus : des messages, des likes ou des abonnés importés.</p></div>`;
+    return `${mascot(f.mood)}<div class="bubble" data-fact="${esc(f.id)}"><p class="fact">${markHide(f.text, f.hide)}</p></div>
+      <div class="anec-nav"><span class="faint num">${n(A.pos + 1)} sur ${n(A.facts.length)}</span>${A.facts.length > 1 ? '<button class="btn pri" data-act="anec-next">Une autre</button>' : ''}</div>`;
+  }
+  function nextFact() {
+    const A = S.an, sec = $('#anec .anec');
+    if (!A || !sec || !A.facts.length) return;
+    A.pos = (A.pos + 1) % A.facts.length;
+    sec.innerHTML = factInner();
+    const m = $('.mascot', sec), b = $('.bubble', sec);
+    if (m) m.classList.add('pop');
+    if (b) b.classList.add('in');
+  }
+  // Ce jour-là : le même jour, les années précédentes ; ‹ › pour changer de jour
+  function otdDay() { const t = new Date(); return new Date(t.getFullYear(), t.getMonth(), t.getDate() + S.an.off, 12); }
+  function nextDayWith(day) {
+    for (let k = 1; k <= 366; k++) {
+      const d = new Date(day.getFullYear(), day.getMonth(), day.getDate() + k, 12), y = S.an.md.get(mdKey(d));
+      if (y !== undefined && y < d.getFullYear()) return k;
+    }
+    return 0;
+  }
+  function otdHTML() {
+    const A = S.an, day = otdDay(), G = E.onThisDay(A.items, day), lab = DMF.format(day);
+    const nk = G.length ? 0 : nextDayWith(day);
+    const nav = `<div class="daynav"><button class="icon-btn" data-otd="-1" aria-label="Jour précédent">‹</button><b>Le ${esc(lab)}</b><button class="icon-btn" data-otd="1" aria-label="Jour suivant">›</button></div>`;
+    const body = G.length ? G.map(g => `<div class="otd-y"><div class="oy">${g.year}<span>il y a ${g.ago > 1 ? n(g.ago) + ' ans' : 'un an'}</span></div><div class="plist">${otdRows(g.list)}</div></div>`).join('')
+      : `<p class="faint otd-empty">Rien de daté un ${esc(lab)}, les années précédentes.</p>${nk ? `<button class="btn sm" data-otd="${nk}">Aller au ${esc(DMF.format(new Date(day.getFullYear(), day.getMonth(), day.getDate() + nk, 12)))}</button>` : ''}`;
+    return `<h2>Ce jour-là</h2><p class="faint">Ce qui s'est passé à cette date les années précédentes : nouveaux abonnés, tes publications, ton profil, tes records et tes conversations.</p>${nav}
+      ${A.off ? '<button class="btn sm" data-otd="0">Revenir à aujourd\'hui</button>' : ''}${body}`;
+  }
+  function otdRows(list) {
+    const rows = [], tagOf = acc => (multi() ? ` · ${esc(accLabel(acc))}` : '');
+    const who = u => `<span class="pii">${esc(displayName(u) || '@' + u)}</span>`;
+    const people = (L, one, many) => {
+      const byAcc = new Map();
+      for (const it of L) { if (!byAcc.has(it.acc)) byAcc.set(it.acc, []); byAcc.get(it.acc).push(it.u); }
+      for (const [acc, us] of byAcc) {
+        if (us.length === 1) rows.push(`<button class="frow" data-u="${esc(us[0])}"><div class="main"><div class="t">${one(who(us[0]))}</div><div class="faint">${tagOf(acc).replace(/^ · /, '')}</div></div><div class="end">Voir ›</div></button>`);
+        else rows.push(`<div class="frow"><div class="main"><div class="t">${many(us.length)}</div><div class="faint">${us.slice(0, 3).map(who).join(', ')}${us.length > 3 ? ` et ${pl(us.length - 3, 'autre', 'autres')}` : ''}${tagOf(acc)}</div></div></div>`);
+      }
+    };
+    people(list.filter(i => i.k === 'follower'), w => `${w} s'est abonné à toi`, k => `${n(k)} nouveaux abonnés`);
+    people(list.filter(i => i.k === 'following'), w => `Tu t'es abonné à ${w}`, k => `Tu t'es abonné à ${n(k)} comptes`);
+    const PUB = { post: 'Publication', reel: 'Reel publié', story: 'Story publiée', archive: 'Publication archivée' };
+    for (const it of list.filter(i => PUB[i.k]).slice(0, 6)) rows.push(`<div class="frow"><div class="main"><div class="t">${PUB[it.k]}</div><div class="faint">${it.caption ? `<span class="pii">« ${esc(it.caption)} »</span>` : 'sans légende'}${tagOf(it.acc)}</div></div></div>`);
+    for (const it of list.filter(i => i.k === 'photo')) rows.push(`<div class="frow"><div class="main"><div class="t">Nouvelle photo de profil</div>${tagOf(it.acc) ? `<div class="faint">${tagOf(it.acc).replace(/^ · /, '')}</div>` : ''}</div></div>`);
+    for (const it of list.filter(i => i.k === 'profil')) rows.push(`<div class="frow"><div class="main"><div class="t">Profil : ${esc(it.field)} modifié${/^(bio|adresse|e-mail)/.test(it.field) ? 'e' : ''}</div>${it.value ? `<div class="faint"><span class="pii">${esc(it.value)}</span>${tagOf(it.acc)}</div>` : ''}</div></div>`);
+    const cn = it => { const c = it.c && convOf(it.acc, it.c); return c ? `<span class="pii">${esc(convName(c))}</span>` : ''; };
+    for (const it of list.filter(i => i.k.startsWith('rec-'))) {
+      const c = cn(it);
+      if (it.k === 'rec-day') rows.push(`<div class="frow"><div class="main"><div class="t">Record : ta journée la plus bavarde</div><div class="faint">${pl(it.n, 'message', 'messages')}${c ? `, surtout avec ${c}` : ''}${tagOf(it.acc)}</div></div></div>`);
+      if (it.k === 'rec-streak') rows.push(`<button class="frow" data-oc="${esc(it.acc)}" data-c="${esc(it.c)}"><div class="main"><div class="t">Début de ta plus longue série</div><div class="faint">${pl(it.n, 'jour de suite', 'jours de suite')}${c ? ` avec ${c}` : ''}${tagOf(it.acc)}</div></div><div class="end">Voir ›</div></button>`);
+      if (it.k === 'rec-silence') rows.push(`<button class="frow" data-ctx="${esc(it.acc)}|${esc(it.c)}|${it.ts}|0"><div class="main"><div class="t">Fin de ton plus long silence</div><div class="faint">${fmtDur(it.s)} sans un mot${c ? ` avec ${c}` : ''}, brisé par ${it.me ? 'toi' : "l'autre"}${tagOf(it.acc)}</div></div><div class="end">Voir ›</div></button>`);
+      if (it.k === 'rec-long') rows.push(`<button class="frow" data-ctx="${esc(it.acc)}|${esc(it.c)}|${it.ts}|${it.o || 0}"><div class="main"><div class="t">${it.me ? 'Ton plus long message' : 'Le plus long message reçu'}</div><div class="faint">${pl(it.n, 'caractère', 'caractères')}${c ? `, avec ${c}` : ''}${tagOf(it.acc)}</div></div><div class="end">Voir ›</div></button>`);
+    }
+    for (const it of list.filter(i => i.k === 'debut')) rows.push(`<button class="frow" data-oc="${esc(it.acc)}" data-c="${esc(it.c)}"><div class="main"><div class="t">Premier message avec ${cn(it) || 'une personne'}</div><div class="faint">${pl(it.n, 'message', 'messages')} depuis${tagOf(it.acc)}</div></div><div class="end">Voir ›</div></button>`);
+    for (const it of list.filter(i => i.k === 'msgs')) { const c = cn(it); rows.push(`<button class="frow" data-oc="${esc(it.acc)}" data-c="${esc(it.c)}"><div class="main"><div class="t">${pl(it.n, 'message échangé', 'messages échangés')}</div><div class="faint">${c ? `surtout avec ${c}` : ''}${tagOf(it.acc)}</div></div><div class="end">Voir ›</div></button>`); }
+    return rows.join('');
   }
 
   /* ================= Bilan annuel ================= */
@@ -3008,6 +3220,8 @@
     if (ctx) { const [a1, c1, ts1, o1] = ctx.dataset.ctx.split('|'); return contextSheet(a1, c1, +ts1, +o1); }
     const sw2 = t.closest('[data-swho]');
     if (sw2) { S.act.swho = sw2.dataset.swho; $$('[data-swho]').forEach(z => z.classList.toggle('on', z === sw2)); return runSearch(S.act.q); }
+    const od = t.closest('[data-otd]');
+    if (od && S.an) { const v = +od.dataset.otd; S.an.off = v === 0 ? 0 : S.an.off + v; const card = $('#otd'); if (card) card.innerHTML = otdHTML(); return; }
     const ck = t.closest('[data-clock]');
     if (ck) { S.act.clock = ck.dataset.clock; const card = $('#clock-card'); if (card) { card.outerHTML = clockCard(scope(), S.act.clock); placeHourLabels(main); } return; }
     const hit = t.closest('[data-oc]');
@@ -3101,6 +3315,7 @@
     }
     if (a === 'lock-now') return lockNow();
     if (a === 'upd-check') return checkUpdate();
+    if (a === 'anec-next') return nextFact();
     if (a === 'upd-install' && S.waiting) { S.updating = true; S.waiting.postMessage('skip'); toast('Installation…'); return; }
     if (a === 'advanced-on') { S.ui.advanced = true; await E.kvSet(S.db, 'ui', S.ui); toast('Mode avancé activé'); return render(); }
     if (a === 'recalc') {

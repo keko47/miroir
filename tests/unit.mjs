@@ -422,4 +422,55 @@ ok('mots-dièse : bloc Hashtags et légende d\'une publication aimée', () => {
   eq(E.tagsOf(r).sort(), ['brochet', 'lot', 'peche']);
 });
 
+ok('anecdotes : uniquement des faits présents dans les données, noms à flouter listés', () => {
+  assert.equal(E.anecdotes({}).length, 0); // aucune donnée, aucune anecdote inventée
+  const day = s => Math.floor(new Date(s).getTime() / 1000);
+  const deep = { sent: 400, recv: 600, laughMe: 12, laughThem: 30, nightMe: 40, wordsMe: 90000, longest: { n: 1200, ts: day('2024-05-02T21:00:00'), me: true },
+    bestDay: { date: '2024-05-02', n: 85 }, streak: { n: 12, from: '2024-04-01', to: '2024-04-12' }, silence: { s: 200 * 86400, from: day('2023-01-01T10:00:00'), to: day('2023-07-20T10:00:00'), me: false },
+    fmt: { vocal: 20, reel: 2 }, relMe: 5, relThem: 9 };
+  const F = E.anecdotes({ deep, nightName: 'Léa', bestDayName: 'Emma', streakName: 'Emma', silenceName: 'Bob', rtMe: 240, rtThem: 1800,
+    emo: ['😂', 50], word: ['barbecue', 9], peak: { i: 6 * 24 + 22, n: 40 }, likes: 3000, likesFrom: day('2022-01-01T00:00:00'), likesTo: day('2022-12-31T23:59:00'),
+    topLike: ['Alice A', 120], ghosts: 4, lost: { name: 'Mathis', n: 340, since: 240 * 86400 }, ads: 900, adsFrom: day('2025-01-01T12:00:00'), advertisers: 3,
+    logins: 40, loginsFrom: day('2024-06-01T12:00:00'), oldest: { name: 'Pierre', ts: day('2019-02-03T12:00:00') }, followers: 200, mutual: 150,
+    epoch: { year: '2021', name: 'Azur', n: 4000 }, bestMonth: { label: 'mars 2024', n: 2100 }, firstMsg: { ts: day('2018-06-01T12:00:00'), name: 'Pierre' } });
+  const by = Object.fromEntries(F.map(f => [f.id, f]));
+  assert.ok(!by.reels, 'reels : moins de 3, pas d\'anecdote');
+  assert.match(by.rires.text, /Tu as ri 12 fois/); assert.match(by.rires.text, /On rit plus avec toi/);
+  assert.match(by.nuit.text, /40 de tes messages .* 10 % de tout ce que tu as envoyé\. Ton complice de nuit : Léa\./); eq(by.nuit.hide, ['Léa']);
+  assert.match(by.pages.text, /90\u202f000 mots .* 360 pages de livre, soit 1,1 roman\./);
+  assert.match(by.long.text, /^Ton plus long message fait 1\u202f200 caractères, le 2 mai 2024/);
+  assert.match(by.delais.text, /tu réponds en 4 min ; on te répond en 30 min\. Tu dégaines plus vite\./);
+  assert.match(by.heure.text, /le dimanche vers 22 h/);
+  assert.match(by.likes.text, /3\u202f000 likes donnés depuis janvier 2022, soit 8,2 par jour/);
+  assert.match(by.mutuels.text, /^75 %/);
+  assert.match(by.silence.text, /on t'a relancé le 20 juillet 2023/);
+  assert.match(by.premier.text, /1 juin 2018, avec Pierre\./);
+  for (const f of F) {
+    assert.ok(['content', 'rieur', 'surpris', 'nuit', 'fier', 'pensif', 'nostalgique'].includes(f.mood), f.id);
+    for (const h of f.hide) assert.ok(f.text.includes(h), f.id + ' : nom à flouter absent du texte');
+  }
+  assert.equal(new Set(F.map(f => f.id)).size, F.length);
+});
+
+ok('ce jour-là : même jour et même mois, années précédentes seulement, le plus récent d\'abord', () => {
+  const ts = s => Math.floor(new Date(s).getTime() / 1000);
+  const items = [{ ts: ts('2024-04-10T09:00:00'), k: 'a' }, { ts: ts('2022-04-10T23:30:00'), k: 'b' }, { ts: ts('2024-04-11T00:30:00'), k: 'c' },
+    { ts: ts('2026-04-10T08:00:00'), k: 'cette année' }, { ts: 0, k: 'sans date' }, { ts: ts('2024-04-10T20:00:00'), k: 'd' }];
+  const R = E.onThisDay(items, new Date('2026-04-10T12:00:00'));
+  eq(R.map(r => [r.year, r.ago, r.list.map(x => x.k)]), [[2024, 2, ['a', 'd']], [2022, 4, ['b']]]);
+});
+
+ok('moments datés : publications, photo et changements de profil (jamais l\'e-mail ni le téléphone)', () => {
+  eq(E.momentOf('posts_1', { media: [{ uri: 'x.jpg', creation_timestamp: 1, title: '' }], title: 'Sortie brochet' }), { kind: 'post', caption: 'Sortie brochet' });
+  eq(E.momentOf('reels', { media: [{ title: 'Soudure du tournebroche' }] }), { kind: 'reel', caption: 'Soudure du tournebroche' });
+  eq(E.momentOf('profile_photos', { media: [] }), { kind: 'photo' });
+  const ch = (field, nv) => ({ string_map_data: { Changed: { value: field }, 'Previous Value': { value: 'ancien' }, 'New Value': { value: nv }, 'Change Date': { timestamp: 1700000000 } } });
+  eq(E.momentOf('profile_changes', ch('Name', 'Robin T.')), { kind: 'profil', field: 'nom', value: 'Robin T.' });
+  eq(E.momentOf('profile_changes', ch('Email', 'robin@exemple.fr')), { kind: 'profil', field: 'adresse e-mail', value: '' });
+  eq(E.momentOf('profile_changes', ch('Phone Number', '0600000000')), { kind: 'profil', field: 'numéro de téléphone', value: '' });
+  assert.equal(E.momentOf('login_activity', {}), null);
+  assert.equal(E.momentOf('insights/stories', {}), null); // statistiques passées : pas une de tes stories
+  assert.ok(E.MOMENT_F.test('posts_12') && !E.MOMENT_F.test('posts_viewed'));
+});
+
 console.log(`\n${n} groupes de tests réussis`);

@@ -893,7 +893,51 @@ check('mode discret : aucun nom, pseudo ni message lisible, sur tous les écrans
 });
 const charts10 = await page.evaluate(() => getComputedStyle(document.querySelector('.kv b')).filter);
 check('mode discret : les chiffres restent lisibles', () => assert.equal(charts10, 'none'));
+// Anecdotes : le petit miroir, des faits tirés des données, « Ce jour-là » (horloge fixée au 10 avril 2026)
+await page.clock.setFixedTime(new Date('2026-04-10T10:00:00'));
+await page.click('#switch button[data-acc="test_public"]');
+await page.click('#nav button[data-v="anecdotes"]');
+await page.waitForSelector('#anec .bubble[data-fact]');
+const anTotal = +(await page.textContent('#anec .anec-nav .faint')).split(' sur ')[1];
+const anFacts = [], anLeaks = [];
+for (let i = 0; i < anTotal; i++) {
+  anFacts.push(await page.evaluate(() => ({ id: document.querySelector('#anec .bubble').dataset.fact, mood: document.querySelector('#anec .mascot').dataset.mood, t: document.querySelector('#anec .fact').innerText })));
+  anLeaks.push(...await leaksOf());
+  if (anTotal > 1) await page.click('[data-act="anec-next"]');
+}
+const otdLeaks = await leaksOf();
+await page.click('[data-otd="-1"]');
+otdLeaks.push(...await leaksOf());
+await page.click('[data-otd="0"]');
+check('mode discret : anecdotes et « Ce jour-là » sans nom lisible', () => { assert.deepEqual(anLeaks, []); assert.deepEqual(otdLeaks, []); });
 await page.click('#btn-discreet');
+const anText = anFacts.map(f => f.t).join('\n');
+check('anecdotes : faits uniques tirés des données, petit miroir dont l\'humeur suit le fait', () => {
+  assert.ok(anTotal >= 8, 'au moins 8 anecdotes : ' + anTotal);
+  assert.equal(new Set(anFacts.map(f => f.id)).size, anTotal);
+  assert.ok(new Set(anFacts.map(f => f.mood)).size >= 4);
+  for (const f of anFacts) assert.ok(['content', 'rieur', 'surpris', 'nuit', 'fier', 'pensif', 'nostalgique'].includes(f.mood), f.mood);
+  assert.match(anText, /Ton mot fétiche : « barbecue »/);
+  assert.match(anText, /Ton plus vieux message conservé date du/);
+  assert.doesNotMatch(anText, /\b1 jours\b|undefined|NaN/);
+});
+const otd0 = await page.innerText('#otd');
+await page.click('[data-otd="-1"]');
+const otd1 = await page.innerText('#otd');
+await page.screenshot({ path: join(SHOTS, '45-ce-jour-la.png') });
+let otdEmpty = '';
+for (let i = 0; i < 60 && !otdEmpty; i++) { await page.click('#otd .daynav [data-otd="1"]'); const tx = await page.innerText('#otd'); if (/Rien de daté/.test(tx)) otdEmpty = tx; }
+let otdNext = '';
+if (otdEmpty && await page.$('#otd .btn.sm[data-otd]:not([data-otd="0"])')) { await page.click('#otd .btn.sm[data-otd]:not([data-otd="0"])'); otdNext = await page.innerText('#otd'); }
+check('ce jour-là : la même date les années précédentes, jour par jour, et le prochain jour qui a un souvenir', () => {
+  assert.match(otd0, /Le 10 avril[\s\S]*2025[\s\S]*il y a un an[\s\S]*Nouvelle photo de profil/);
+  assert.match(otd1, /Le 9 avril[\s\S]*« Publication 3 »/);
+  assert.match(otdEmpty, /Rien de daté un /);
+  assert.match(otdNext, /il y a/);
+});
+await page.click('[data-otd="0"]');
+await page.evaluate(() => { document.querySelector('#main').scrollTop = 0; });
+await page.screenshot({ path: join(SHOTS, '44-anecdotes.png') });
 await ctx.close();
 
 /* ---------- 11. Bouton « Rechercher des mises à jour » (script hors ligne actif) ---------- */

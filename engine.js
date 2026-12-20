@@ -1654,6 +1654,8 @@ function engineMain() {
         bestDay: [...dayAll].reduce((b, [k, g]) => (!b || g.n > b.n ? { date: k, n: g.n, c: g.c, cn: g.cn } : b), null),
         activeDays: dayAll.size,
       }),
+      // Messages par jour (et la conversation la plus active ce jour-là) : pour « Ce jour-là »
+      days: Object.fromEntries([...dayAll].map(([k, g]) => [k, [g.n, g.c]])),
       clock: Object.assign(clock, { msg: mHeat }),
       htags: { top: topN(tagCount, 40), tagged, likes: (totals.like || 0) + (totals.saved || 0) },
       ev,
@@ -2211,6 +2213,88 @@ function engineMain() {
       words: topN(words, 30), emos: topN(emos, 16), first, last, newF: fresh(d.F), newG: fresh(d.G) };
   }
 
+  /* ---------- Anecdotes (4.0) ----------
+   * Faits tirés des statistiques déjà calculées. Chaque anecdote : humeur du petit personnage, texte,
+   * et les noms à flouter en mode discret (hide). Rien n'est estimé : sans la donnée, pas d'anecdote. */
+  const NF0 = new Intl.NumberFormat('fr-FR');
+  const DFL = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
+  const DAYS_FR = ['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche'];
+  const fdl = ts => DFL.format(new Date(ts * 1000));
+  const fdk = k => DFL.format(new Date(k + 'T12:00:00'));
+  const MFL = new Intl.DateTimeFormat('fr-FR', { month: 'long', year: 'numeric' });
+  function durFr(sec) {
+    if (sec < 3600) return Math.max(1, Math.round(sec / 60)) + ' min';
+    if (sec < 86400) return Math.round(sec / 3600) + ' h';
+    const d = Math.round(sec / 86400);
+    if (d < 60) return d + (d > 1 ? ' jours' : ' jour');
+    const m = Math.round(d / 30.44);
+    return m < 24 ? m + ' mois' : (Math.round((m / 12) * 10) / 10).toLocaleString('fr-FR') + ' ans';
+  }
+  function anecdotes(d) {
+    const F = [], add = (id, mood, text, hide) => F.push({ id, mood, text, hide: (hide || []).filter(Boolean) });
+    const T = d.deep || {}, nf = x => NF0.format(Math.round(x || 0));
+    if (T.laughMe >= 3) add('rires', 'rieur', `Tu as ri ${nf(T.laughMe)} fois par écrit (mdr, ptdr, haha, 😂…), contre ${nf(T.laughThem)} fois chez les autres. ${T.laughMe > T.laughThem ? 'Tu ris plus qu\'on ne rit avec toi.' : 'On rit plus avec toi que tu ne ris.'}`);
+    if (T.nightMe >= 5 && T.sent) add('nuit', 'nuit', `${nf(T.nightMe)} de tes messages sont partis entre minuit et 5 h, soit ${nf((100 * T.nightMe) / T.sent)} % de tout ce que tu as envoyé.${d.nightName ? ` Ton complice de nuit : ${d.nightName}.` : ''}`, [d.nightName]);
+    if (T.wordsMe >= 500) { const pages = T.wordsMe / 250, novels = T.wordsMe / 80000; add('pages', 'fier', `Tu as écrit ${nf(T.wordsMe)} mots dans tes messages : de quoi remplir environ ${nf(pages)} pages de livre${novels >= 1 ? `, soit ${(Math.round(novels * 10) / 10).toLocaleString('fr-FR')} roman${novels >= 2 ? 's' : ''}` : ''}.`); }
+    if (T.longest && T.longest.n >= 200) add('long', 'surpris', `${T.longest.me ? 'Ton plus long message' : 'Le plus long message que tu as reçu'} fait ${nf(T.longest.n)} caractères, le ${fdl(T.longest.ts)}. À ce stade, c'est une lettre.`);
+    if (T.bestDay && T.bestDay.n >= 20) add('jour', 'surpris', `Le ${fdk(T.bestDay.date)}, ${nf(T.bestDay.n)} messages en une seule journée${d.bestDayName ? `, surtout avec ${d.bestDayName}` : ''}. Ta journée la plus bavarde.`, [d.bestDayName]);
+    if (T.streak && T.streak.n >= 3) add('serie', 'fier', `${nf(T.streak.n)} jours de suite à échanger avec ${d.streakName || 'la même personne'}, du ${fdk(T.streak.from)} au ${fdk(T.streak.to)}.`, [d.streakName]);
+    if (T.silence && T.silence.s >= 60 * 86400) add('silence', 'nostalgique', `Le plus long silence brisé : ${durFr(T.silence.s)} sans un mot${d.silenceName ? ` avec ${d.silenceName}` : ''}, puis ${T.silence.me ? 'c\'est toi qui as relancé' : 'on t\'a relancé'} le ${fdl(T.silence.to)}.`, [d.silenceName]);
+    if (d.rtMe != null && d.rtThem != null) add('delais', 'pensif', `En médiane, tu réponds en ${durFr(d.rtMe)} ; on te répond en ${durFr(d.rtThem)}. ${d.rtMe < d.rtThem ? 'Tu dégaines plus vite.' : d.rtMe > d.rtThem ? 'Tu prends ton temps.' : 'Même tempo.'}${d.rtWho ? ` (Compte ${d.rtWho}.)` : ''}`, [d.rtWho]);
+    if (d.emo && d.emo[1] >= 3) add('emoji', 'rieur', `Ton émoji fétiche : ${d.emo[0]}, envoyé ${nf(d.emo[1])} fois.`);
+    if (d.word && d.word[1] >= 3) add('mot', 'content', `Ton mot fétiche : « ${d.word[0]} », écrit ${nf(d.word[1])} fois.`, [d.word[0]]);
+    if (d.peak && d.peak.n) add('heure', 'content', `Ton heure de pointe sur Instagram : le ${DAYS_FR[Math.floor(d.peak.i / 24)]} vers ${d.peak.i % 24} h.`);
+    if (d.likes >= 10 && d.likesFrom) { const days = Math.max(1, ((d.likesTo || d.likesFrom) - d.likesFrom) / 86400); add('likes', 'fier', `${nf(d.likes)} likes donnés depuis ${MFL.format(new Date(d.likesFrom * 1000))}, soit ${(Math.round((d.likes / days) * 10) / 10).toLocaleString('fr-FR')} par jour en moyenne.`); }
+    if (d.topLike && d.topLike[1] >= 3) add('fan', 'content', `La personne que tu likes le plus : ${d.topLike[0]}, ${nf(d.topLike[1])} fois.`, [d.topLike[0]]);
+    if (d.ghosts >= 1) add('fantomes', 'pensif', `${nf(d.ghosts)} compte${d.ghosts > 1 ? 's' : ''} suivi${d.ghosts > 1 ? 's' : ''} depuis plus d'un an sans un seul like, commentaire ni message de ta part.`);
+    if (d.lost) add('perdu', 'nostalgique', `${d.lost.name} : ${nf(d.lost.n)} messages échangés, puis plus rien depuis ${durFr(d.lost.since)}.`, [d.lost.name]);
+    if (d.ads >= 5 && d.adsFrom) add('pubs', 'surpris', `${nf(d.ads)} publicités vues, d'après ton archive, depuis le ${fdl(d.adsFrom)}.`);
+    if (d.advertisers >= 1) add('annonceurs', 'surpris', `${nf(d.advertisers)} annonceur${d.advertisers > 1 ? 's ont' : ' a'} utilisé ton activité ou une liste de clients contenant tes coordonnées.`);
+    if (d.logins >= 5 && d.loginsFrom) add('connexions', 'pensif', `${nf(d.logins)} connexions enregistrées par Instagram depuis le ${fdl(d.loginsFrom)}.`);
+    if (d.firstMsg && d.firstMsg.ts) add('premier', 'nostalgique', `Ton plus vieux message conservé date du ${fdl(d.firstMsg.ts)}${d.firstMsg.name ? `, avec ${d.firstMsg.name}` : ''}.`, [d.firstMsg.name]);
+    if (d.oldest) add('ancien', 'fier', `Ton plus ancien abonné encore là : ${d.oldest.name}, depuis le ${fdl(d.oldest.ts)}.`, [d.oldest.name]);
+    if (d.followers >= 10) add('mutuels', 'content', `${nf((100 * d.mutual) / d.followers)} % de tes abonnés sont des mutuels : tu les suis aussi.`);
+    if (d.epoch) add('epoque', 'nostalgique', `En ${d.epoch.year}, ta conversation la plus active était avec ${d.epoch.name} : ${nf(d.epoch.n)} messages cette année-là.`, [d.epoch.name]);
+    if ((T.fmt || {}).vocal >= 3) add('vocaux', 'content', `${nf(T.fmt.vocal)} messages vocaux échangés. Les doigts, eux, se reposent.`);
+    if ((T.fmt || {}).reel >= 3) add('reels', 'rieur', `${nf(T.fmt.reel)} reels partagés en message : autant de « regarde ça ».`);
+    if (T.relMe + T.relThem >= 3) add('relances', 'pensif', `Tu as relancé ${nf(T.relMe)} conversations après au moins 2 jours de silence ; on t'a relancé ${nf(T.relThem)} fois.`);
+    if (d.bestMonth) add('mois', 'surpris', `Ton mois le plus actif de tout l'historique : ${d.bestMonth.label}, avec ${nf(d.bestMonth.n)} likes, commentaires et messages envoyés.`);
+    return F;
+  }
+  // Moments datés de ton propre compte (publications, stories, reels, photo et changements de profil) pour « Ce jour-là »
+  const MOMENT_F = /^(posts(_\d+)?|archived_posts|reels|stories|profile_photos|profile_changes)$/;
+  const PROFILE_FIELD = [[/^(name|nom)$/i, 'nom', true], [/^(username|nom d.utilisateur|pseudo)$/i, 'pseudo', true], [/^(bio|biograph)/i, 'bio', true],
+    [/^(website|site)/i, 'site web', false], [/^(e-?mail|adresse e-?mail)/i, 'adresse e-mail', false], [/(phone|t[ée]l[ée]phone)/i, 'numéro de téléphone', false], [/^(gender|genre)/i, 'genre', false]];
+  function momentOf(f, j) {
+    if (!MOMENT_F.test(f) || !j || typeof j !== 'object') return null;
+    const cap = s => { s = typeof s === 'string' ? s.replace(/\s+/g, ' ').trim() : ''; return s.length > 90 ? s.slice(0, 88) + '…' : s; };
+    const media0 = Array.isArray(j.media) && j.media[0] && typeof j.media[0] === 'object' ? j.media[0] : {};
+    if (f === 'profile_photos') return { kind: 'photo' };
+    if (f === 'profile_changes') {
+      const P = lvPairs(j), get = re => { const q = P.find(x => re.test(x.path[x.path.length - 1] || '') && typeof x.v === 'string'); return q ? q.v : ''; };
+      const ch = get(/^(changed|changement|modifi|élément modifié|champ)/i), nv = get(/^(new value|nouvelle valeur)/i);
+      const fd0 = PROFILE_FIELD.find(([re]) => re.test(ch.trim()));
+      // E-mail, téléphone, site : jamais la valeur, seulement ce qui a changé
+      return { kind: 'profil', field: fd0 ? fd0[1] : ch ? ch.toLowerCase() : 'profil', value: fd0 && fd0[2] ? cap(nv) : '' };
+    }
+    const kind = f === 'reels' ? 'reel' : f === 'stories' ? 'story' : f === 'archived_posts' ? 'archive' : 'post';
+    return { kind, caption: cap(j.title || media0.title || '') };
+  }
+  // Ce jour-là : éléments datés tombant le même jour et le même mois, les années précédentes (heure locale)
+  function onThisDay(items, today) {
+    const t = new Date(today), m = t.getMonth(), dd = t.getDate(), y0 = t.getFullYear();
+    const out = new Map();
+    for (const it of items) {
+      if (!it.ts) continue;
+      const d = new Date(it.ts * 1000);
+      if (d.getMonth() !== m || d.getDate() !== dd || d.getFullYear() >= y0) continue;
+      const y = d.getFullYear();
+      if (!out.has(y)) out.set(y, []);
+      out.get(y).push(it);
+    }
+    return [...out.entries()].sort((a, b) => b[0] - a[0]).map(([year, list]) => ({ year, ago: y0 - year, list }));
+  }
+
   return {
     openDB, getAll, getOne, putOne, putMany, delKeys, countOf, kvGet, kvSet, prefix, snapRange, reqP, txDone,
     deleteImport, clearActivity, deleteAccount, readHeader,
@@ -2219,6 +2303,6 @@ function engineMain() {
     lvPairs, userFromUrl, uaInfo, nameExact, nameKey, skeleton, evKey, isThreadsPath, buildDir, linkAll, computeLinksAll,
     linkKind, platformOf, scrubKeys, scrubText, scrubSkel, scrubLabs, scrubPath, relHistory, snapDiff, snapTime, uniqueTitles,
     pinMake, pinCheck, pinWait, yearStats, ymd, firstRecord,
-    msgClass, fmtOf, convDeep, longestStreak, relationBalance, tagsOf, median, countWords, AGG_V, SILENCE,
+    msgClass, fmtOf, convDeep, longestStreak, relationBalance, tagsOf, median, countWords, AGG_V, SILENCE, anecdotes, onThisDay, momentOf, MOMENT_F,
   };
 }
