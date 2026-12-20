@@ -463,3 +463,6 @@ body.discreet #toast.pii div { filter: blur(7px); user-select: none; }
 .otd-y .oy span { font-size: 14px; font-weight: 400; color: var(--ink3); }
 .otd-empty { margin: 10px 0 14px; }
 #otd > .btn.sm { margin-top: 6px; }
+
+/* Recherche : options sur une ou deux lignes */
+.chips.sopts { flex-wrap: wrap; overflow: visible; }

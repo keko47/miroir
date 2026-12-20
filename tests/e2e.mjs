@@ -10,25 +10,30 @@
 //     bilan annuel, étiquettes, code de verrouillage (écran, erreurs, sortie de l'appli, sauvegarde sans code, code oublié) ;
 // 10. base remplie par la 3.2 ouverte avec la version de travail : statistiques de messages recalculées sur place (sans réimport),
 //     mots filtrés, recherche filtrée avec contexte, dynamique, records, époques, horloge, fiche personne.
-// Lancement : node tests/e2e.mjs <dossier V2> <dossier 3.0> <dossier 3.0.1> <dossier 3.1> <dossier 3.2> [dossier des captures]
+// 10 bis (4.1). même base ouverte d'abord avec la 4.0, puis avec la version de travail : nouveau recalcul local (mots système écartés),
+//     recherche par mot entier, sans accents, « contient », orthographe approchante.
+// Lancement : node tests/e2e.mjs <dossier V2> <dossier 3.0> <dossier 3.0.1> <dossier 3.1> <dossier 3.2> <dossier 4.0> [dossier des captures]
 import http from 'node:http';
 import { readFileSync, writeFileSync, mkdtempSync, mkdirSync, existsSync } from 'node:fs';
 import { join, extname, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import assert from 'node:assert/strict';
-import { exportA, exportB, exportA0, exportA3, ANNUAIRE, EXPECT } from './fixtures.mjs';
+import { exportA, exportB, exportA0, exportA3, exportE, ANNUAIRE, EXPECT } from './fixtures.mjs';
 
 const PW = process.env.PLAYWRIGHT_MODULE || '/opt/npm-tools/node_modules/playwright/index.mjs';
 const { chromium } = await import(PW);
 const CUR = resolve(new URL('..', import.meta.url).pathname);
-const V2 = resolve(process.argv[2] || ''), V30 = resolve(process.argv[3] || ''), V301 = resolve(process.argv[4] || ''), V31 = resolve(process.argv[5] || ''), V32 = resolve(process.argv[6] || '');
-const SHOTS = process.argv[7] || join(tmpdir(), 'miroir-shots');
-for (const d of [V2, V30, V301, V31, V32]) if (!existsSync(join(d, 'engine.js'))) { console.error('Usage : node tests/e2e.mjs <dossier V2> <dossier 3.0> <dossier 3.0.1> <dossier 3.1> <dossier 3.2> [captures]'); process.exit(2); }
+const V2 = resolve(process.argv[2] || ''), V30 = resolve(process.argv[3] || ''), V301 = resolve(process.argv[4] || ''), V31 = resolve(process.argv[5] || ''), V32 = resolve(process.argv[6] || ''), V40 = resolve(process.argv[7] || '');
+const SHOTS = process.argv[8] || join(tmpdir(), 'miroir-shots');
+const CURV = readFileSync(join(CUR, 'app.js'), 'utf8').match(/APP_VERSION = '([^']+)'/)[1];
+for (const d of [V2, V30, V301, V31, V32, V40]) if (!existsSync(join(d, 'engine.js'))) { console.error('Usage : node tests/e2e.mjs <dossier V2> <dossier 3.0> <dossier 3.0.1> <dossier 3.1> <dossier 3.2> <dossier 4.0> [captures]'); process.exit(2); }
 mkdirSync(SHOTS, { recursive: true });
 
 const work = mkdtempSync(join(tmpdir(), 'miroir-e2e-'));
 const A = exportA(), B = exportB();
 const zipA = join(work, A.name), zipB = join(work, B.name), dirFile = join(work, 'annuaire-instagram.json');
+const E1 = exportE(), zipE = join(work, E1.name);
+writeFileSync(zipE, E1.buf);
 writeFileSync(zipA, A.buf); writeFileSync(zipB, B.buf); writeFileSync(dirFile, JSON.stringify(ANNUAIRE, null, 1));
 
 let ROOT = V2, MIX = false, SWTAG = '';
@@ -750,8 +755,20 @@ ROOT = V32;
 ({ ctx, page } = await open(prof10));
 await page.goto(URL0);
 await page.waitForSelector('[data-act="pick"]');
-await importZips(page, [zipA0, zipA, zipB]);
+await importZips(page, [zipA0, zipA, zipB, zipE]);
 const b10 = await dump(page);
+await ctx.close();
+// 4.0 d'abord (le chemin réel 3.2 → 4.0 → 4.1), qui comptait encore « edited » parmi les mots
+ROOT = V40;
+({ ctx, page } = await open(prof10));
+await page.goto(URL0);
+await toastWait(page, /Statistiques de messages calculées|Calcul impossible/, 120000);
+const words40 = await page.evaluate(async () => {
+  const db = await new Promise(r => { const q = indexedDB.open('miroir'); q.onsuccess = () => r(q.result); });
+  const v = await new Promise(r => { const q = db.transaction('kv').objectStore('kv').get('agg|test_public'); q.onsuccess = () => r(q.result.v); });
+  db.close();
+  return v.msg.wordsMine.map(w => w[0]);
+});
 await ctx.close();
 ROOT = CUR;
 ({ ctx, page } = await open(prof10));
@@ -768,13 +785,16 @@ const aggv = await page.evaluate(async () => {
   db.close();
   return o;
 });
-check('3.2 → 4.0 : statistiques de messages recalculées sur place, rien réimporté', () => {
+check('3.2 → 4.0 → version de travail : statistiques de messages recalculées sur place, rien réimporté', () => {
   assert.match(t10, /Statistiques de messages calculées/);
-  assert.equal(aggv.v, 4); assert.ok(aggv.deep); assert.ok(aggv.me);
+  assert.equal(aggv.v, 5); assert.ok(aggv.deep); assert.ok(aggv.me);
   assert.equal(a10.act.length, b10.act.length); assert.equal(a10.msg, b10.msg); assert.equal(a10.imports.length, b10.imports.length);
 });
 check('mots les plus fréquents : ni appels, ni textes automatiques, ni mots courants', () => {
   for (const w of ['audio', 'call', 'ended', 'appel', 'vocal', 'étais', 'avais', 'comment', 'était']) assert.ok(!aggv.words.includes(w), w + ' / ' + aggv.words.join(', '));
+  // 4.1 : la 4.0 comptait « edited » et les textes de réaction ; recalculés sans réimport, ils disparaissent
+  assert.ok(words40.includes('edited') && words40.includes('réaction'), 'la 4.0 les comptait : ' + words40.join(', '));
+  for (const w of ['edited', 'réaction', 'retiré', 'modifié', 'supprimé', 'jointe', 'reacted']) assert.ok(!aggv.words.includes(w), w + ' / ' + aggv.words.join(', '));
   assert.equal(aggv.words[0], 'barbecue');
 });
 await page.click('#switch button[data-acc="test_public"]');
@@ -810,6 +830,52 @@ check('recherche : apparitions comptées, filtres auteur et année', () => {
   assert.match(s4, /^4 apparitions dans 3 messages/); // tout est de 2025
   assert.match(s3, /^0 apparition dans 0 message/); // filtre sur une autre personne
 });
+// 4.1 : mot entier par défaut, accents et cédille facultatifs, « contient », orthographe approchante
+const searchCount = async q => {
+  const prev = await page.evaluate(() => (document.querySelector('#mres') || {}).dataset.q || '');
+  await page.fill('#mq', q);
+  await page.waitForFunction(([q, p]) => { const b = document.querySelector('#mres'); return b && b.dataset.q === q && /apparition/.test(b.textContent); }, [q, prev]);
+  return (await page.textContent('#mres .search-count')).replace(/ ·.*$/, '').trim();
+};
+const sw = {};
+sw.salut = await searchCount('salut');
+sw.garcon = await searchCount('garcon');
+sw.coeur = await searchCount('coeur');
+sw.soireeMaj = await searchCount('SOIRÉE');
+sw.edited = await searchCount('edited');
+sw.barbecu = await searchCount('barbecu');
+const markSoiree = await (async () => { await searchCount('soiree'); return page.$$eval('#mres mark', els => els.map(e => e.textContent)); })();
+await page.click('[data-smode="contains"]');
+await page.waitForFunction(() => document.querySelector('[data-smode="contains"]').classList.contains('on'));
+sw.salutContient = await searchCount('salut ');
+await page.click('[data-smode="word"]');
+await page.click('[data-sfuzzy]');
+sw.barbecuApproche = await searchCount('barbecu ');
+sw.soireeApproche = await searchCount('soiree ');
+await page.screenshot({ path: join(SHOTS, '46-recherche-approchante.png') });
+await page.click('[data-sfuzzy]');
+const uiPref = await page.evaluate(async () => {
+  const db = await new Promise(r => { const q = indexedDB.open('miroir'); q.onsuccess = () => r(q.result); });
+  const v = await new Promise(r => { const q = db.transaction('kv').objectStore('kv').get('ui'); q.onsuccess = () => r(q.result && q.result.v); });
+  db.close(); return v;
+});
+check('recherche : mot entier, majuscules, accents, cédille et ligature facultatifs', () => {
+  assert.equal(sw.salut, '3 apparitions dans 3 messages'); // pas « Salutations »
+  assert.equal(sw.garcon, '1 apparition dans 1 message');
+  assert.equal(sw.coeur, '1 apparition dans 1 message');
+  assert.equal(sw.soireeMaj, '2 apparitions dans 2 messages'); // « soirée » (deux conversations), pas « soirées »
+  assert.equal(sw.edited, '0 apparition dans 0 message'); // ni « (edited) » ni « Edited » : marques d'Instagram
+  assert.equal(sw.barbecu, '0 apparition dans 0 message');
+  assert.deepEqual(markSoiree, ['soirée', 'soirée']); // surligné sur le texte d'origine, accent compris
+});
+check('recherche : « contient » et orthographe approchante en option, choix retenus', () => {
+  assert.equal(sw.salutContient, '4 apparitions dans 4 messages');
+  assert.equal(sw.barbecuApproche, '4 apparitions dans 3 messages');
+  assert.equal(sw.soireeApproche, '3 apparitions dans 3 messages');
+  assert.equal(uiPref.smode, 'word'); assert.equal(uiPref.fuzzy, false);
+});
+await page.fill('#mq', 'barbecue');
+await page.waitForFunction(() => (document.querySelector('#mres') || {}).dataset && document.querySelector('#mres').dataset.q === 'barbecue');
 await page.click('#mres .hit');
 await page.waitForSelector('.sheet .mwrap.focus');
 const ctx10 = await sheetText();
@@ -839,7 +905,7 @@ check('vrais noms en avant : le nom en gros, le @pseudo dessous', () => {
   assert.deepEqual(names10[0][0], 'Alice A'); assert.match(names10[0][1], /^@alice_a · /);
 });
 // Mode discret : chaque nom, pseudo ou extrait de message visible doit être flouté, partout
-const SECRET_LIST = ['alice_a', 'Alice A', 'bob_b', 'Bob B', 'Emma Martin', 'Léa', 'mathis', 'test_public', 'Robin Test', 'Coucou', 'barbecue', 'Carol C'];
+const SECRET_LIST = ['alice_a', 'Alice A', 'bob_b', 'Bob B', 'Emma Martin', 'Léa', 'mathis', 'test_public', 'Robin Test', 'Coucou', 'barbecue', 'Carol C', 'Nora Test', 'Salutations'];
 const leaksOf = () => page.evaluate(list => {
   const out = [];
   const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
@@ -966,9 +1032,9 @@ await ctx.close();
   await pu.waitForTimeout(800);
   const caches1 = await pu.evaluate(async () => (await caches.keys()).join(','));
   check('mises à jour : « déjà à jour », puis nouvelle version trouvée, installée et relancée en un clic', () => {
-    assert.match(u1, /Déjà à jour : Miroir 4\.0\.0/);
+    assert.ok(u1.includes('Déjà à jour : Miroir ' + CURV), u1);
     assert.match(u2, /Nouvelle version prête/);
-    assert.match(caches1, /miroir-4\.0\.0-suivante/);
+    assert.ok(caches1.includes('miroir-' + CURV + '-suivante'), caches1);
   });
   SWTAG = '';
   await ctxU.close();

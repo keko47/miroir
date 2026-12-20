@@ -66,7 +66,7 @@
     rel: { cat: 'notBack', sort: 'recent', q: '', tag: 'all' },
     act: { tab: 'msg', kind: 'all', words: 'mine', emo: 'mine', q: '', sconv: '', syear: '', swho: 'all', clock: 'all' },
     ui: {},
-    links: new Map(), linkRev: 0, adv: {}, tags: new Map(), inv: {}, corpus: {}, busy: null, lastImport: null, lastBackup: null,
+    links: new Map(), linkRev: 0, adv: {}, tags: new Map(), inv: {}, corpus: {}, vocab: {}, busy: null, lastImport: null, lastBackup: null,
     dir: new Map(), dirInfo: { size: 0, homonyms: 0, styled: 0, own: [] }, dirInBackup: false,
     installEvt: null, waiting: null, updating: false, scoreCache: null, prof: {}, pk: null, back: 'accueil',
     labels: { defs: [], by: {}, next: 1 }, lock: null, locked: false, hiddenAt: 0, pickUntil: 0, actCache: {},
@@ -90,6 +90,7 @@
     S.actCache = {};
     S.A = {};
     S.corpus = {};
+    S.vocab = {};
     S.prof = {};
     for (const a of S.accounts) {
       const sn = snaps.filter(s => s.acc === a.u).sort(byDate);
@@ -1221,12 +1222,10 @@
     if (cls === 'systeme' || (cls === 'appel' && m.x)) return `<div class="msg sys">${cls === 'appel' ? '📞 ' : ''}<span class="pii">${esc(m.x || '')}</span> · ${fdt(m.ts)}</div>`;
     const me = self.has(m.f);
     let body = m.x ? esc(m.x) : esc(KIND_TXT[m.k] || '');
+    // Surlignage : les mêmes règles que la recherche (mot entier, accents, variantes), sur le texte d'origine
     if (hl && m.x) {
-      const nx = E.normText(m.x);
-      if (nx.length === m.x.length) {
-        const ranges = [];
-        for (const t of hl) { let i = 0; while (t && (i = nx.indexOf(t, i)) !== -1) { ranges.push([i, i + t.length]); i += t.length; } }
-        ranges.sort((a, b) => a[0] - b[0]);
+      const ranges = E.hlRanges(m.x, hl).sort((a, b) => a[0] - b[0]);
+      if (ranges.length) {
         let out = '', p = 0;
         for (const [a, b] of ranges) { if (a < p) continue; out += esc(m.x.slice(p, a)) + '<mark>' + esc(m.x.slice(a, b)) + '</mark>'; p = b; }
         body = out + esc(m.x.slice(p));
@@ -1439,42 +1438,33 @@
     for (const a of accs) if (!S.corpus[a]) S.corpus[a] = (await E.kvGet(S.db, 'corpus|' + a)) || { text: '', off: new Uint32Array(0), ci: new Uint32Array(0), ts: new Uint32Array(0), o: new Uint16Array(0), convs: [] };
   }
   // Recherche : tous les termes dans le même message ; filtres personne (conversation), année, auteur ; apparitions comptées
+  // Vocabulaire réel d'un compte (mots distincts de ses messages) : sert à l'orthographe approchante
+  function vocabOf(accs) {
+    const v = new Set();
+    for (const a of accs) { if (!S.vocab[a]) S.vocab[a] = E.buildVocab(S.corpus[a].text); for (const w of S.vocab[a]) v.add(w); }
+    return v;
+  }
+  const searchOpts = () => ({ mode: S.ui.smode === 'contains' ? 'contains' : 'word', fuzzy: !!S.ui.fuzzy });
   function searchCorpus(q, accs, f, limit) {
     f = f || {};
-    const terms = E.normText(q).trim().split(' ').filter(Boolean);
-    if (!terms.length) return { total: 0, occ: 0, hits: [], terms };
-    const primary = terms.reduce((a, b) => (b.length > a.length ? b : a)), phrase = terms.join(' ');
+    const opts = searchOpts();
+    const plan = E.searchPlan(q, opts, opts.fuzzy ? vocabOf(accs) : null);
+    if (!plan) return { total: 0, occ: 0, hits: [], plan: null };
     const [ca, cc] = f.conv ? [f.conv.slice(0, f.conv.indexOf('|')), f.conv.slice(f.conv.indexOf('|') + 1)] : [null, null];
-    const t0 = f.year ? new Date(+f.year, 0, 1).getTime() / 1000 : 0, t1 = f.year ? new Date(+f.year + 1, 0, 1).getTime() / 1000 : Infinity;
+    const t0 = f.year ? new Date(+f.year, 0, 1).getTime() / 1000 : null, t1 = f.year ? new Date(+f.year + 1, 0, 1).getTime() / 1000 : null;
     const hits = [];
     let total = 0, occ = 0;
     for (const a of accs) {
       if (ca && a !== ca) continue;
-      const C = S.corpus[a], text = C.text, off = C.off;
-      if (!off.length) continue;
-      const ci0 = cc ? C.convs.indexOf(cc) : -1;
+      const C = S.corpus[a];
+      const ci0 = cc ? C.convs.indexOf(cc) : null;
       if (cc && ci0 < 0) continue;
-      let from = 0, p;
-      while ((p = text.indexOf(primary, from)) !== -1) {
-        let lo = 0, hi = off.length - 1;
-        while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (off[mid] <= p) lo = mid; else hi = mid - 1; }
-        const end = lo + 1 < off.length ? off[lo + 1] - 1 : text.length;
-        from = end + 1;
-        if (cc && C.ci[lo] !== ci0) continue;
-        if (f.year && !(C.ts[lo] >= t0 && C.ts[lo] < t1)) continue;
-        if (f.who === 'me' && !(C.me && C.me[lo])) continue;
-        if (f.who === 'them' && !(C.me && !C.me[lo])) continue;
-        const msg = text.slice(off[lo], end);
-        if (terms.length > 1 && !terms.every(t => msg.includes(t))) continue;
-        total++;
-        // Apparitions : la phrase entière si elle y figure telle quelle, sinon le terme le plus long
-        const needle = msg.includes(phrase) ? phrase : primary;
-        for (let i = msg.indexOf(needle); i !== -1; i = msg.indexOf(needle, i + needle.length)) occ++;
-        hits.push({ a, i: lo, ts: C.ts[lo] });
-      }
+      const r = E.searchIn(C, plan, { ci: ci0, t0, t1, who: f.who });
+      total += r.total; occ += r.occ;
+      for (const h of r.hits) hits.push({ a, i: h.i, ts: h.ts });
     }
     hits.sort((x, y) => y.ts - x.ts);
-    return { total, occ, hits: hits.slice(0, limit || 80), terms };
+    return { total, occ, hits: hits.slice(0, limit || 80), plan };
   }
   let searchT = 0;
   async function runSearch(q) {
@@ -1486,8 +1476,9 @@
     const t0 = performance.now();
     if (accs.some(a => !S.corpus[a])) { box.innerHTML = '<p class="hint">Préparation de la recherche…</p>'; await loadCorpus(accs); }
     const A = S.act;
+    if (S.ui.fuzzy && accs.some(a => !S.vocab[a])) box.innerHTML = '<p class="hint">Préparation de l\'orthographe approchante…</p>';
     const r = searchCorpus(q, accs, { conv: A.sconv, year: A.syear, who: A.swho }, 80);
-    A.terms = r.terms;
+    A.plan = r.plan;
     const ms = Math.round(performance.now() - t0);
     const recs = await Promise.all(r.hits.map(hh => { const C = S.corpus[hh.a]; return E.getOne(S.db, 'msg', [hh.a, C.convs[C.ci[hh.i]], C.ts[hh.i], C.o[hh.i]]).then(m => ({ hh, m, c: C.convs[C.ci[hh.i]] })); }));
     if ($('#mq') && $('#mq').value !== q) return;
@@ -1495,7 +1486,7 @@
     box.innerHTML = `<p class="search-count"><b>${pl(r.occ, 'apparition', 'apparitions')}</b> dans ${pl(r.total, 'message', 'messages')}${r.total > r.hits.length ? ` · ${n(r.hits.length)} plus récents affichés` : ''} <span class="faint">· ${ms} ms</span></p>` +
       recs.filter(z => z.m).map(({ hh, m, c }) => {
         const x = S.A[hh.a], conv = x.convs.find(z => z.c === c) || { title: c };
-        return `<button class="hit" data-ctx="${esc(hh.a)}|${esc(c)}|${m.ts}|${m.o}"><span class="faint pii">${esc(convName(conv))}${multi() ? ' · ' + esc(accLabel(hh.a)) : ''}</span>${msgBubble(m, x.self, true, r.terms, conv.group ? null : conv.other)}</button>`;
+        return `<button class="hit" data-ctx="${esc(hh.a)}|${esc(c)}|${m.ts}|${m.o}"><span class="faint pii">${esc(convName(conv))}${multi() ? ' · ' + esc(accLabel(hh.a)) : ''}</span>${msgBubble(m, x.self, true, r.plan, conv.group ? null : conv.other)}</button>`;
       }).join('');
   }
   function searchCardHTML(sc) {
@@ -1506,6 +1497,8 @@
       <div class="filters"><label class="field">Personne<select data-sf="sconv"${A.sconv ? ' class="pii"' : ''}><option value="">Toutes</option>${convs.map(({ x, c }) => `<option value="${esc(x.a.u + '|' + c.c)}"${A.sconv === x.a.u + '|' + c.c ? ' selected' : ''}>${esc(convName(c))}</option>`).join('')}</select></label>
       <label class="field">Année<select data-sf="syear"><option value="">Toutes</option>${years.map(y => `<option${A.syear === y ? ' selected' : ''}>${y}</option>`).join('')}</select></label></div>
       <div class="chips small">${[['all', 'Tout le monde'], ['me', 'Moi'], ['them', "L'autre"]].map(([k, l]) => `<button class="chip${A.swho === k ? ' on' : ''}" data-swho="${k}">${l}</button>`).join('')}</div>
+      <div class="chips small sopts">${[['word', 'Mot entier'], ['contains', 'Contient']].map(([k, l]) => `<button class="chip${(S.ui.smode === 'contains' ? 'contains' : 'word') === k ? ' on' : ''}" data-smode="${k}">${l}</button>`).join('')}<button class="chip${S.ui.fuzzy ? ' on' : ''}" data-sfuzzy aria-pressed="${!!S.ui.fuzzy}">Orthographe approchante</button></div>
+      <details class="fold"><summary class="faint">Comment la recherche trouve les mots</summary><p class="faint">Majuscules et accents ne comptent pas (« e » trouve « é », « c » trouve « ç »). Mot entier : « ami » ne remonte pas dans « amitié », mais trouve « l'ami ». « Contient » trouve aussi les bouts de mots. Orthographe approchante : pluriels, et une faute de frappe à partir de 5 lettres, parmi les mots de tes propres messages.</p></details>
       <div id="mres"></div></div>`;
   }
 
@@ -1713,7 +1706,7 @@
       </tbody></table>${cs.length > 1 ? '<p class="faint">Plusieurs conversations reliées : délais médians combinés (approximation).</p>' : ''}</details>`;
   }
   // Contexte d'un message trouvé : quelques messages avant et après
-  async function contextSheet(acc, c, ts, o) {
+  async function contextSheet(acc, c, ts, o, hl) {
     const x = S.A[acc], conv = convOf(acc, c);
     if (!conv) return;
     const sh = sheet(convName(conv));
@@ -1721,7 +1714,7 @@
     const key = [acc, c, ts, o];
     const before = (await cursorList('msg', IDBKeyRange.bound([acc, c], key, false, true), 'prev', 6)).reverse();
     const after = await cursorList('msg', IDBKeyRange.bound(key, [acc, c, []]), 'next', 7);
-    sh.body.innerHTML = `<p class="faint">Les messages juste avant et juste après.</p><div class="reader">${before.concat(after).map(m => `<div class="mwrap${m.ts === ts && m.o === o ? ' focus' : ''}">${msgBubble(m, x.self, conv.group, S.act.terms || null, conv.group ? null : conv.other)}</div>`).join('')}</div>
+    sh.body.innerHTML = `<p class="faint">Les messages juste avant et juste après.</p><div class="reader">${before.concat(after).map(m => `<div class="mwrap${m.ts === ts && m.o === o ? ' focus' : ''}">${msgBubble(m, x.self, conv.group, hl || null, conv.group ? null : conv.other)}</div>`).join('')}</div>
       <div class="actions"><button class="btn sm pri" data-oc="${esc(acc)}" data-c="${esc(c)}" data-ts="${ts}" data-o="${o}">Ouvrir la conversation à cet endroit</button></div>`;
   }
 
@@ -3217,7 +3210,11 @@
       return;
     }
     const ctx = t.closest('[data-ctx]');
-    if (ctx) { const [a1, c1, ts1, o1] = ctx.dataset.ctx.split('|'); return contextSheet(a1, c1, +ts1, +o1); }
+    if (ctx) { const [a1, c1, ts1, o1] = ctx.dataset.ctx.split('|'); return contextSheet(a1, c1, +ts1, +o1, ctx.closest('#mres') ? S.act.plan : null); }
+    const smd = t.closest('[data-smode]');
+    if (smd) { S.ui.smode = smd.dataset.smode; $$('[data-smode]').forEach(z => z.classList.toggle('on', z === smd)); await E.kvSet(S.db, 'ui', S.ui); return runSearch(S.act.q); }
+    const sfz = t.closest('[data-sfuzzy]');
+    if (sfz) { S.ui.fuzzy = !S.ui.fuzzy; sfz.classList.toggle('on', S.ui.fuzzy); sfz.setAttribute('aria-pressed', String(S.ui.fuzzy)); await E.kvSet(S.db, 'ui', S.ui); return runSearch(S.act.q); }
     const sw2 = t.closest('[data-swho]');
     if (sw2) { S.act.swho = sw2.dataset.swho; $$('[data-swho]').forEach(z => z.classList.toggle('on', z === sw2)); return runSearch(S.act.q); }
     const od = t.closest('[data-otd]');

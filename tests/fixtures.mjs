@@ -213,7 +213,7 @@ export function exportA() {
     [inbox + 'robinprive_1000000007/message_1.json', conv(ME_B, [ME_B, M], [1, 2, 3].map(i => msg(i % 2 ? ME_B : M, 160 + i, 10, 'Test entre comptes ' + i)))],
     [inbox + 'groupe_1000000008/message_1.json', conv('Les potes', ['Alice A', 'Bob B', M], [1, 2, 3].map(i => msg(['Alice A', 'Bob B', M][i % 3], 170 + i, 10, 'Groupe ' + i)))],
     [inbox + 'thomas_1000000009/message_1.json', conv('ᴛʜᴏᴍᴀs', ['ᴛʜᴏᴍᴀs', M], [1, 2, 3, 4].map(i => msg(i % 2 ? 'ᴛʜᴏᴍᴀs' : M, 180 + i, 10, 'Yo ' + i)))],
-    ['your_instagram_activity/messages/message_requests/carolc_1000000010/message_1.json', conv('Carol C', ['Carol C', M], [msg('Carol C', 190, 10, 'Tu me suis ?'), msg(M, 190, 11, 'Oui'), msg('Carol C', 191, 10, 'Cool'), msg(M, 191, 11, 'Bonne soirée')])],
+    ['your_instagram_activity/messages/message_requests/carolc_1000000010/message_1.json', conv('Carol C', ['Carol C', M], [msg('Carol C', 190, 10, 'Tu me suis ?'), msg(M, 200, 11, 'Oui'), msg('Carol C', 191, 10, 'Cool'), msg(M, 201, 11, 'Bonne soirée')])],
   ];
   return { name: 'instagram-test_public-2026-12-01-abc123.zip', buf: makeZip(files.map(([p, j]) => ['instagram-test_public-2026-12-01/' + p, metaJSON(j)])) };
 }
@@ -262,6 +262,22 @@ export function exportA3() {
   const G = GA.filter(([u]) => u !== 'thomas_x').concat([['nina_n', 711]]);
   const unf = [{ title: '', media_list_data: [], string_list_data: [{ href: 'https://www.instagram.com/thomas_x', value: 'thomas_x', timestamp: at(705) }] }];
   return relExport('2026-12-15', F, G, [['connections/followers_and_following/recently_unfollowed_profiles.json', unf]]);
+}
+
+// 4.1 : export d'activité seule (sans abonnés) : mentions de modification, réactions, suppressions, pièces jointes,
+// et des mots pour la recherche (mot entier, accents, cédille, ligature, pluriel)
+export function exportE() {
+  const M = ME_A, N = 'Nora Test';
+  const files = [
+    ['personal_information/personal_information/personal_information.json', { profile_user: [{ string_map_data: { Username: { value: 'test_public' }, Name: { value: M }, 'Private Account': { value: 'False' } } }] }],
+    ['your_instagram_activity/messages/inbox/noratest_1000000077/message_1.json', conv(N, [N, M], [
+      msg(N, 200, 10, 'Salutations à tous !'), msg(M, 200, 11, 'On se voit demain (edited)'), msg(N, 200, 12, 'Edited'),
+      msg(N, 200, 13, 'Reacted ❤️ to your message'), msg(M, 200, 14, 'Vous avez retiré votre réaction'), msg(N, 200, 15, 'Nora Test a envoyé une pièce jointe.'),
+      msg(M, 201, 20, 'Quelle soirée hier, le garçon du bar était top'), msg(N, 201, 21, "Les soirées d'été, rien de mieux. Mon cœur est en vacances"),
+      msg(M, 201, 22, 'Message supprimé'), msg(N, 202, 9, "Trop bien, j'ai modifié mon planning pour samedi"),
+    ])],
+  ];
+  return { name: 'instagram-test_public-2025-08-01-msg.zip', buf: makeZip(files.map(([p, j]) => ['instagram-test_public-2025-08-01/' + p, metaJSON(j)])) };
 }
 
 // Annuaire local synthétique : homonymes exacts, polices stylisées, accents décomposés, émojis, propres comptes

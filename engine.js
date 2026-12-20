@@ -194,7 +194,9 @@ function engineMain() {
   // Identifiant court d'une publication : stable même si Instagram change les paramètres de l'adresse
   function shortcode(h) { const m = typeof h === 'string' && h.match(/\/(?:p|reel|reels|tv)\/([A-Za-z0-9_-]{4,})/); return m ? m[1] : ''; }
   const norm = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
-  const normText = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[’`]/g, "'").replace(/\s+/g, ' ');
+  // Texte de recherche : minuscules, sans accents ni cédille (é → e, ç → c), ligatures dépliées (œ → oe), apostrophes unifiées
+  const LIG = { 'œ': 'oe', 'æ': 'ae', 'ß': 'ss', 'ﬁ': 'fi', 'ﬂ': 'fl' };
+  const normText = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[œæßﬁﬂ]/g, c => LIG[c]).replace(/[’`ʼ]/g, "'").replace(/\s+/g, ' ');
   function walkLV(node, fn) {
     if (Array.isArray(node)) { for (const x of node) walkLV(x, fn); return; }
     if (!node || typeof node !== 'object') return;
@@ -766,7 +768,9 @@ function engineMain() {
     'toujours jamais souvent peu beaucoup assez mieux plutot enfin ensuite depuis pendant vers contre entre parmi selon malgre ainsi lors tant tellement presque surtout parce pourtant cependant ' +
     'chose choses truc trucs eux soi ' +
     'but all can your just what when where who how why will would could should about from they them their there then than its our out get got ' +
-    'call audio video chat missed ended started joined left message messages sent attachment reacted liked appel vocal termine manque').split(' '));
+    'call audio video chat missed ended started joined left message messages sent attachment reacted liked appel vocal termine manque ' +
+    // 4.1 : mentions d'Instagram liées aux modifications, réactions, suppressions et pièces jointes
+    'edited edit editing unsent unsend deleted removed reaction reactions attachments modifie modifiee modifies reagi jointe jointes').split(' '));
   const WORD = /\p{L}[\p{L}\p{M}'’]*/gu;
   function eachWord(text, fn) {
     for (const m of String(text).toLowerCase().matchAll(WORD)) {
@@ -787,13 +791,28 @@ function engineMain() {
   const CALL = /^(?:(?:audio|video|vocal|vidéo)\s+)?(?:call|chat)\s+ended\.?$|^appel(?:\s+(?:vocal|vidéo))?\s+(?:terminé|manqué)\.?$|^missed\s+(?:audio|video)\s+call\.?$|\b(?:missed|started|joined|left)\s+(?:an?\s+|your\s+|the\s+)?(?:audio\s+|video\s+)?(?:call|chat)\b|\b(?:a|as|avez)\s+(?:manqué|lancé|démarré|rejoint|quitté)\s+(?:un|votre|ton|l['’])\s*appel\b/i;
   // Autres textes générés par Instagram : vie des groupes, surnoms, thèmes, mentions, messages retirés…
   const SYSTEM2 = /^(?:.{1,80}\s)?(?:named the group|a nommé le groupe|changed the group (?:name|photo)|a modifié (?:le nom|la photo) du groupe|added .{1,80} to the group|a ajouté .{1,80} au groupe|left the group|a quitté le groupe|removed .{1,80} from the group|a retiré .{1,80} du groupe|set (?:the|your|his|her|their) nickname|a défini (?:le|votre|ton|son) surnom|changed the (?:chat )?theme|a modifié le thème|set the (?:quick reaction|emoji)|a (?:remplacé|défini) (?:l['’]emoji|la réaction)|mentioned you in (?:their|his|her) story|(?:vous|t['’]) a mentionnée? dans (?:sa|son) story|sent a voice message|a envoyé un message vocal|you are now connected|you can now message|vous pouvez maintenant|this message was unsent|ce message a été (?:retiré|supprimé))/i;
+  // 4.1 : modifications, réactions, suppressions et pièces jointes, en anglais et en français (message entier, auteur facultatif devant)
+  const SYSTEM3 = new RegExp('^(?:.{1,60}\\s)?(?:' + [
+    '(?:you\\s)?edited (?:a|your|their|his|her|the) message', '(?:vous avez |a |as )?modifié (?:un|votre|ton|son|le|ce) message',
+    'reacted(?: .{1,16})? to (?:your|a|their|his|her|the) message', '(?:removed|changed) (?:a |their |your |his |her )?reaction(?: to .{1,40})?', 'liked your message',
+    '(?:vous avez |a |as )?réagi(?: .{1,16})? à (?:votre|ton|un|son|ce|leur) message', '(?:vous avez |a |as )?(?:retiré|supprimé|modifié) (?:une|sa|votre|ta|leur) réaction',
+    'a aimé (?:votre|ton|son) message', '(?:you\\s)?unsent a message', 'this message (?:was|has been) (?:deleted|removed|unsent)',
+    '(?:vous avez |a |as )?(?:annulé l[\'’]envoi d[\'’]un|retiré un|supprimé un) message',
+    '(?:sent|you sent) (?:you )?an? (?:attachment|photo|video|gif|sticker|voice message|audio clip|file)',
+    '(?:vous avez |a |as )?envoyé (?:une pièce jointe|une photo|une vidéo|un gif|un autocollant|un fichier|un message vocal)', 'vous a envoyé (?:une pièce jointe|une photo|une vidéo)',
+  ].join('|') + ')[.!]?$', 'i');
+  // Texte réduit à la marque elle-même : « Edited », « (modifié) », « Message supprimé »…
+  const SYSTEM_BARE = /^(?:\(?(?:edited|modifié|modifie)\)?|message (?:edited|deleted|removed|unavailable|modifié|supprimé|retiré|indisponible))[.!]?$/i;
+  // « (edited) », « · Modifié » en fin de texte : marque d'Instagram, pas un mot de la personne
+  const EDIT_TAIL = /\s*(?:\((?:edited|modifié|modifie)\)|[·•-]\s*(?:edited|modifié|modifie))\s*$/i;
+  const cleanMsgText = x => String(x || '').replace(EDIT_TAIL, '');
   // Classe recalculée à la lecture : les appels et textes automatiques rangés en « texte » par les versions précédentes sont reconnus
   function msgClass(m) {
     if (!m) return 'autre';
     const k = m.k || (m.x ? 'texte' : 'autre');
     if (k === 'texte' && m.x && m.x.length <= 200) {
       if (CALL.test(m.x)) return 'appel';
-      if (SYSTEM.test(m.x) || SYSTEM2.test(m.x)) return 'systeme';
+      if (SYSTEM.test(m.x) || SYSTEM2.test(m.x) || SYSTEM3.test(m.x.trim()) || SYSTEM_BARE.test(m.x.trim())) return 'systeme';
     }
     return k;
   }
@@ -808,7 +827,7 @@ function engineMain() {
     return 'lien';
   }
   const SILENCE = 2 * 86400; // au-delà, le message suivant est une relance, pas une réponse
-  const AGG_V = 4; // version des statistiques calculées : plus ancienne → recalcul local au lancement, sans réimport
+  const AGG_V = 5; // version des statistiques calculées : plus ancienne → recalcul local au lancement, sans réimport
   const LAUGH = /(?<![\p{L}\p{N}])(?:mdr+|ptdr+|xptdr+|lol+|lmao+|jpp+|(?:a?ha){2,}h?|(?:h[eé]){2,}|(?:hi){2,}h?|xd+)(?![\p{L}\p{N}])|😂|🤣|😹|😆/giu;
   const countWords = x => (String(x).match(/[\p{L}\p{N}]+/gu) || []).length;
   const median = a => { if (!a.length) return null; const s = Float64Array.from(a).sort(); const h = s.length >> 1; return s.length % 2 ? s[h] : Math.round((s[h - 1] + s[h]) / 2); };
@@ -852,7 +871,7 @@ function engineMain() {
         prev = { ts: m.ts, me };
       }
       if (cls === 'texte' && m.x && !m.u) {
-        const len = [...m.x].length, w = countWords(m.x);
+        const tx = cleanMsgText(m.x), len = [...tx].length, w = countWords(tx);
         if (me) { D.lenMe += len; D.nLenMe++; D.wordsMe += w; } else { D.lenThem += len; D.nLenThem++; D.wordsThem += w; }
         if (!D.longest || len > D.longest.n) D.longest = { n: len, ts: m.ts, o: m.o, me };
         const lg = (m.x.match(LAUGH) || []).length;
@@ -1600,11 +1619,11 @@ function engineMain() {
         }
         // Mots et émojis : seulement ce qu'une personne a écrit (ni appels, ni textes automatiques, ni légendes partagées)
         if (m.x && cls[j] === 'texte') {
-          eachWord(m.x, w => { inc(wc, w); inc(wAll, w); if (me) inc(wMine, w); });
+          eachWord(cleanMsgText(m.x), w => { inc(wc, w); inc(wAll, w); if (me) inc(wMine, w); });
           eachEmoji(m.x, e => { inc(ec, e); inc(eAll, e); if (me) inc(eMine, e); });
         }
         if (m.x && cls[j] !== 'systeme' && cls[j] !== 'appel') {
-          const t = normText(m.x);
+          const t = normText(cleanMsgText(m.x));
           text.push(t); off.push(pos); ci.push(i); tsA.push(m.ts >>> 0); oA.push(m.o); meA.push(me ? 1 : 0);
           pos += t.length + 1;
         }
@@ -2198,7 +2217,7 @@ function engineMain() {
     for (const m of d.msgs || []) {
       if (!m.ts || yearOf(m.ts) !== year || !self.has(m.f) || msgClass(m) === 'systeme') continue;
       seen(m.ts);
-      if (m.x && msgClass(m) === 'texte') { eachWord(m.x, w => inc(words, w)); eachEmoji(m.x, e => inc(emos, e)); }
+      if (m.x && msgClass(m) === 'texte') { eachWord(cleanMsgText(m.x), w => inc(words, w)); eachEmoji(m.x, e => inc(emos, e)); }
     }
     for (const [key, list] of [['ads', d.ads], ['logins', d.logins]]) for (const ts of list || []) { if (!ts) continue; const y = yearOf(ts); if (y === year) T[key]++; else if (y === year - 1) PT[key]++; }
     const fresh = M => [...(M || new Map())].filter(([u, ts]) => ts && yearOf(ts) === year && !own.has(u)).sort((a, b) => a[1] - b[1]).map(([u, ts]) => ({ u, ts }));
@@ -2295,6 +2314,106 @@ function engineMain() {
     return [...out.entries()].sort((a, b) => b[0] - a[0]).map(([year, list]) => ({ year, ago: y0 - year, list }));
   }
 
+  /* ---------- Recherche dans les messages (4.1) ----------
+   * Sur le texte normalisé (minuscules, sans accents, ligatures dépliées). Mot entier par défaut :
+   * un mot ne remonte plus à l'intérieur d'un autre (« ami » ne trouve pas « amitié », mais trouve « l'ami »).
+   * « Contient » cherche aussi les bouts de mots. « Orthographe approchante » ajoute les pluriels et,
+   * à partir de 5 lettres, les mots du vocabulaire réel à une faute de frappe près. */
+  const WB_L = '(?<![\\p{L}\\p{N}])', WB_R = '(?![\\p{L}\\p{N}])';
+  const reEsc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  // Distance d'au plus une opération : remplacement, ajout, suppression ou inversion de deux lettres voisines
+  function within1(a, b) {
+    if (a === b) return true;
+    const la = a.length, lb = b.length;
+    if (Math.abs(la - lb) > 1) return false;
+    let i = 0;
+    while (i < la && i < lb && a[i] === b[i]) i++;
+    if (la === lb) {
+      if (a.slice(i + 1) === b.slice(i + 1)) return true;
+      return a[i] === b[i + 1] && a[i + 1] === b[i] && a.slice(i + 2) === b.slice(i + 2);
+    }
+    return la > lb ? a.slice(i + 1) === b.slice(i) : a.slice(i) === b.slice(i + 1);
+  }
+  function buildVocab(text) {
+    const v = new Set();
+    for (const m of String(text || '').matchAll(/[\p{L}\p{N}]+/gu)) v.add(m[0]);
+    return v;
+  }
+  function termVariants(t, vocab, fuzzy) {
+    const out = new Set([t]);
+    if (!fuzzy || !vocab || !/^[\p{L}\p{N}]+$/u.test(t)) return [...out];
+    const add = w => { if (vocab.has(w)) out.add(w); };
+    if (t.length >= 3) {
+      add(t + 's'); add(t + 'x'); add(t + 'es');
+      if (/[sx]$/.test(t)) add(t.slice(0, -1));
+      if (/es$/.test(t)) add(t.slice(0, -2));
+      if (/al$/.test(t)) add(t.slice(0, -2) + 'aux');
+      if (/aux$/.test(t)) add(t.slice(0, -3) + 'al');
+    }
+    if (t.length >= 5) for (const w of vocab) {
+      if (out.size >= 40) break;
+      if (w.length >= 4 && Math.abs(w.length - t.length) <= 1 && within1(w, t)) out.add(w);
+    }
+    return [...out];
+  }
+  // Plan de recherche : un motif par terme (ses variantes), le terme le plus long sert au balayage
+  function searchPlan(q, opts, vocab) {
+    opts = opts || {};
+    const terms = normText(q).trim().split(' ').filter(Boolean);
+    if (!terms.length) return null;
+    const whole = opts.mode !== 'contains';
+    const parts = terms.map(t => {
+      const vs = termVariants(t, vocab, !!opts.fuzzy).sort((a, b) => b.length - a.length);
+      return { t, vs, src: (whole ? WB_L : '') + '(?:' + vs.map(reEsc).join('|') + ')' + (whole ? WB_R : '') };
+    });
+    const primary = parts.reduce((a, b) => (b.t.length > a.t.length ? b : a));
+    return { q, terms, parts, primary, whole, fuzzy: !!opts.fuzzy, phrase: parts.length > 1 ? parts.map(p => p.src).join('[^\\p{L}\\p{N}\\n]+') : null };
+  }
+  // Une archive : { text, off, ci, ts, me } ; filtres : ci (conversation), t0/t1 (dates), who ('me' | 'them')
+  function searchIn(C, plan, f) {
+    f = f || {};
+    const out = { total: 0, occ: 0, hits: [] };
+    if (!plan || !C || !C.off || !C.off.length) return out;
+    const text = C.text, off = C.off;
+    const re = new RegExp(plan.primary.src, 'gu');
+    const others = plan.parts.filter(p => p !== plan.primary).map(p => new RegExp(p.src, 'u'));
+    let m;
+    while ((m = re.exec(text))) {
+      const p = m.index;
+      let lo = 0, hi = off.length - 1;
+      while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (off[mid] <= p) lo = mid; else hi = mid - 1; }
+      const end = lo + 1 < off.length ? off[lo + 1] - 1 : text.length;
+      re.lastIndex = end + 1;
+      if (f.ci != null && C.ci[lo] !== f.ci) continue;
+      if (f.t0 != null && !(C.ts[lo] >= f.t0 && C.ts[lo] < f.t1)) continue;
+      if (f.who === 'me' && !(C.me && C.me[lo])) continue;
+      if (f.who === 'them' && !(C.me && !C.me[lo])) continue;
+      const msg = text.slice(off[lo], end);
+      if (others.some(r => !r.test(msg))) continue;
+      out.total++;
+      // Apparitions : la phrase entière si elle y figure, sinon le terme le plus long
+      const ph = plan.phrase ? (msg.match(new RegExp(plan.phrase, 'gu')) || []).length : 0;
+      out.occ += ph || (msg.match(new RegExp(plan.primary.src, 'gu')) || []).length;
+      out.hits.push({ i: lo, ts: C.ts[lo] });
+    }
+    return out;
+  }
+  // Passages à surligner dans le texte d'origine (accents et majuscules conservés à l'affichage)
+  function hlRanges(x, plan) {
+    if (!plan || !x) return [];
+    let s = '';
+    const st = [], en = [];
+    for (let i = 0; i < x.length;) {
+      const ch = String.fromCodePoint(x.codePointAt(i)), n = /\s/.test(ch) ? ' ' : normText(ch);
+      for (let k = 0; k < n.length; k++) { s += n[k]; st.push(i); en.push(i + ch.length); }
+      i += ch.length;
+    }
+    const re = new RegExp(plan.parts.map(p => p.src).join('|'), 'gu'), R = [];
+    let m;
+    while ((m = re.exec(s))) { if (!m[0].length) { re.lastIndex++; continue; } R.push([st[m.index], en[m.index + m[0].length - 1]]); }
+    return R;
+  }
+
   return {
     openDB, getAll, getOne, putOne, putMany, delKeys, countOf, kvGet, kvSet, prefix, snapRange, reqP, txDone,
     deleteImport, clearActivity, deleteAccount, readHeader,
@@ -2304,5 +2423,6 @@ function engineMain() {
     linkKind, platformOf, scrubKeys, scrubText, scrubSkel, scrubLabs, scrubPath, relHistory, snapDiff, snapTime, uniqueTitles,
     pinMake, pinCheck, pinWait, yearStats, ymd, firstRecord,
     msgClass, fmtOf, convDeep, longestStreak, relationBalance, tagsOf, median, countWords, AGG_V, SILENCE, anecdotes, onThisDay, momentOf, MOMENT_F,
+    cleanMsgText, within1, buildVocab, termVariants, searchPlan, searchIn, hlRanges,
   };
 }

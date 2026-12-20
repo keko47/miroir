@@ -473,4 +473,49 @@ ok('moments datés : publications, photo et changements de profil (jamais l\'e-m
   assert.ok(E.MOMENT_F.test('posts_12') && !E.MOMENT_F.test('posts_viewed'));
 });
 
+ok('messages : modifications, réactions, suppressions et pièces jointes écartées (anglais et français)', () => {
+  const sys = x => E.msgClass({ k: 'texte', x });
+  for (const x of ['Edited', '(modifié)', 'Message supprimé', 'You edited a message', 'Léa a modifié un message', 'Vous avez modifié votre message',
+    'Reacted ❤️ to your message', 'Léa a réagi 😂 à votre message', 'Bob removed a reaction', 'Vous avez retiré votre réaction', 'You unsent a message',
+    'Léa a annulé l\u2019envoi d\u2019un message', 'This message was deleted', 'Bob sent a photo', 'Léa a envoyé un autocollant', 'Vous avez envoyé une pièce jointe.'])
+    assert.equal(sys(x), 'systeme', x);
+  for (const x of ["J'ai modifié", 'Message supprimé par erreur ?', "T'as vu ton message ?", 'Je t\u2019ai envoyé une photo hier, tu l\u2019as vue ?', 'Edited à 2 h du mat 😂'])
+    assert.equal(sys(x), 'texte', x);
+  assert.equal(E.cleanMsgText('On se voit demain (edited)'), 'On se voit demain');
+  assert.equal(E.cleanMsgText('Rdv 18 h · Modifié'), 'Rdv 18 h');
+  const words = []; E.eachWord(E.cleanMsgText('Barbecue demain (edited) edited modifié'), w => words.push(w));
+  eq(words, ['barbecue', 'demain']);
+  assert.equal(E.AGG_V, 5);
+});
+
+ok('recherche : mot entier par défaut, accents, cédille et ligatures, « contient » en option', () => {
+  const corpus = msgs => { const text = msgs.map(E.normText); const off = []; let p = 0; for (const t of text) { off.push(p); p += t.length + 1; }
+    return { text: text.join('\n'), off: Uint32Array.from(off), ci: Uint32Array.from(msgs.map(() => 0)), ts: Uint32Array.from(msgs.map((_, i) => 1000 + i)), me: Uint8Array.from(msgs.map((_, i) => i % 2)) }; };
+  const C = corpus(['Notre amitié compte', "Salut l'ami !", 'AMI pour la vie', 'Les amis du lycée', 'Un garçon génial', 'Il était une fois', 'Mon cœur', 'ami ami ami']);
+  const find = (q, o) => { const r = E.searchIn(C, E.searchPlan(q, o, E.buildVocab(C.text)), {}); return [r.total, r.occ, r.hits.map(h => h.i).sort()]; };
+  eq(find('ami'), [3, 5, [1, 2, 7]]); // ni « amitié » ni « amis »
+  eq(find('ami', { mode: 'contains' }), [5, 7, [0, 1, 2, 3, 7]]);
+  eq(find('garcon'), [1, 1, [4]]); // c trouve ç
+  eq(find('ETAIT'), [1, 1, [5]]); // casse et accents
+  eq(find('coeur'), [1, 1, [6]]); // œ
+  eq(find('été'), [0, 0, []]); // mot entier : « été » n'est pas dans « était »
+  eq(find('ami vie'), [1, 1, [2]]); // tous les termes
+  const me = E.searchIn(C, E.searchPlan('ami'), { who: 'me' });
+  eq(me.hits.map(h => h.i).sort(), [1, 7]);
+});
+
+ok('recherche : orthographe approchante (pluriels, une faute à partir de 5 lettres)', () => {
+  assert.ok(E.within1('barbecu', 'barbecue') && E.within1('barbceue', 'barbecue') && E.within1('barbekue', 'barbecue'));
+  assert.ok(!E.within1('barbe', 'barbecue') && !E.within1('brabceue', 'barbecue'));
+  const vocab = E.buildVocab('barbecue barbecues ami amis chat chats cheval chevaux soiree soirees soire');
+  eq(E.termVariants('barbecu', vocab, true).sort(), ['barbecu', 'barbecue', 'barbecues']);
+  eq(E.termVariants('chat', vocab, true).sort(), ['chat', 'chats']); // pluriel oui, faute de frappe non (moins de 5 lettres)
+  eq(E.termVariants('chat', vocab, false), ['chat']); // option désactivée
+  eq(E.termVariants('cheval', vocab, true).sort(), ['cheval', 'chevaux']);
+  const P = E.searchPlan('soirée', { fuzzy: true }, vocab);
+  eq(P.parts[0].vs.sort(), ['soire', 'soiree', 'soirees']);
+  const R = E.hlRanges('La Soirée était top, les soirées aussi', P);
+  eq(R, [[3, 9], [25, 32]]);
+});
+
 console.log(`\n${n} groupes de tests réussis`);
