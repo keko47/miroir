@@ -4,9 +4,10 @@ import vm from 'node:vm';
 import assert from 'node:assert/strict';
 
 const here = new URL('..', import.meta.url);
-const ctx = vm.createContext({ TextDecoder, TextEncoder, console, crypto: globalThis.crypto, btoa, atob });
-vm.runInContext(readFileSync(new URL('engine.js', here), 'utf8') + '\nthis.E = engineMain();', ctx);
-const E = ctx.E;
+const ctx = vm.createContext({ TextDecoder, TextEncoder, TextDecoderStream, ReadableStream, TransformStream, DecompressionStream, Response, Blob, console, crypto: globalThis.crypto, btoa, atob });
+// Moteur commun + module YouTube, comme dans l'appli (engineMain(modules))
+vm.runInContext(readFileSync(new URL('engine.js', here), 'utf8') + '\n' + readFileSync(new URL('yt-engine.js', here), 'utf8') + '\nthis.E = engineMain([youtubeEngine]);', ctx);
+const E = ctx.E, Y = E.MODULES.youtube.api;
 let n = 0;
 const ok = (name, fn) => { fn(); n++; console.log('ok', name); };
 
@@ -516,6 +517,213 @@ ok('recherche : orthographe approchante (pluriels, une faute à partir de 5 lett
   eq(P.parts[0].vs.sort(), ['soire', 'soiree', 'soirees']);
   const R = E.hlRanges('La Soirée était top, les soirées aussi', P);
   eq(R, [[3, 9], [25, 32]]);
+});
+
+
+/* ---------- 5.0 : socle multi-plateformes, lecteur sélectif, YouTube et YouTube Music ---------- */
+const { ytTakeout, ytWatchOnly, snapArchive } = await import(new URL('tests/fixtures-yt.mjs', here));
+const TK = ytTakeout(new Date(2026, 11, 20, 12));
+const W0 = TK.W.map(it => Y.watchEntry(it)).filter(Boolean).sort((a, b) => a.tm - b.tm);
+const S0 = TK.S.map(it => Y.searchEntry(it)).filter(Boolean);
+
+ok('YouTube : titres et artistes nettoyés (préfixes FR et EN, « - Topic », « - Sujet »)', () => {
+  const w = Y.watchEntry({ header: 'YouTube Music', title: 'Vous avez regardé DAMBALLAH', titleUrl: 'https://music.youtube.com/watch?v=abcdef123', subtitles: [{ name: 'Luidji - Topic', url: 'https://www.youtube.com/channel/UCabcdefghijklmn' }], time: '2026-12-20T17:35:36.123Z', products: ['YouTube'] });
+  eq([w.t, w.c, w.k, w.m, w.v, w.cu, w.tm], ['DAMBALLAH', 'Luidji', 'luidji', 1, 'abcdef123', 'UCabcdefghijklmn', Date.parse('2026-12-20T17:35:36.123Z')]);
+  eq(Y.cleanTitle('Watched Lomepal - Trop beau'), 'Lomepal - Trop beau');
+  eq([Y.cleanArtist('Lomepal - Sujet'), Y.cleanArtist('Nekfeu - Topic'), Y.cleanArtist('Topic Records')], ['Lomepal', 'Nekfeu', 'Topic Records']);
+  // La chaîne officielle des clips rejoint l'artiste
+  eq([Y.keyOf('DamsoVEVO'), Y.keyOf('Damso'), Y.keyOf('Élodie')], ['damso', 'damso', 'elodie']);
+});
+ok('YouTube : musique ou vidéo d\'après « header » ou le lien, jamais « products »', () => {
+  const base = { title: 'Vous avez regardé X', subtitles: [{ name: 'A' }], time: '2025-01-01T10:00:00Z', products: ['YouTube'] };
+  eq(Y.watchEntry(Object.assign({}, base, { header: 'YouTube Music', titleUrl: 'https://www.youtube.com/watch?v=aaaaaa1' })).m, 1);
+  eq(Y.watchEntry(Object.assign({}, base, { header: 'YouTube', titleUrl: 'https://music.youtube.com/watch?v=aaaaaa1' })).m, 1);
+  eq(Y.watchEntry(Object.assign({}, base, { header: 'YouTube', titleUrl: 'https://www.youtube.com/watch?v=aaaaaa1', products: ['YouTube Music'] })).m, 0);
+});
+ok('YouTube : vidéos supprimées ou indisponibles gardées sans titre, publicités marquées (FR et EN)', () => {
+  const g1 = Y.watchEntry({ header: 'YouTube', title: 'Vous avez regardé une vidéo qui a été supprimée', time: '2020-04-01T10:00:00Z' });
+  const g2 = Y.watchEntry({ header: 'YouTube', title: 'Watched https://www.youtube.com/watch?v=xyzxyz1', titleUrl: 'https://www.youtube.com/watch?v=xyzxyz1', time: '2020-04-01T10:00:00Z' });
+  eq([g1.g, g1.t, g1.k, g2.g, g2.t], [1, '', '', 1, '']);
+  const a1 = Y.watchEntry({ header: 'YouTube', title: 'Vous avez regardé Promo', titleUrl: 'https://www.youtube.com/watch?v=pubpub1', time: '2025-01-01T10:00:00Z', details: [{ name: 'Issu des annonces Google' }] });
+  const a2 = Y.watchEntry({ header: 'YouTube', title: 'Watched Sale', time: '2025-01-01T10:00:00Z', titleUrl: 'https://www.youtube.com/watch?v=pubpub2', details: [{ name: 'From Google Ads' }] });
+  eq([a1.ad, a2.ad], [1, 1]);
+  eq(Y.watchEntry({ header: 'YouTube', title: 'Vous avez recherché chats', time: '2025-01-01T10:00:00Z' }), null); // une recherche n'est pas un visionnage
+  eq(Y.watchEntry({ header: 'YouTube', title: 'Vous avez regardé X', time: 'pas une date' }), null);
+  eq([W0.length, W0.filter(r => r.ad).length, W0.filter(r => r.g).length], [TK.EXPECT.watch, TK.EXPECT.ads, TK.EXPECT.gone]);
+});
+ok('YouTube : recherches (préfixes FR et EN, lien de recherche, publicités écartées)', () => {
+  eq(S0.length, TK.EXPECT.searches);
+  eq(Y.searchEntry({ header: 'YouTube', title: 'Searched for fouloscopie', time: '2026-01-01T10:00:00Z' }).q, 'fouloscopie');
+  eq(Y.searchEntry({ header: 'YouTube', title: 'Autre chose', titleUrl: 'https://www.youtube.com/results?search_query=relativit%C3%A9+g%C3%A9n%C3%A9rale', time: '2026-01-01T10:00:00Z' }).q, 'relativité générale');
+  eq(S0.find(x => /lomepal/.test(x.q)).m, 1);
+});
+ok('CSV : guillemets, guillemets doublés, retours à la ligne, BOM, point-virgule, tableaux séparés', () => {
+  eq(E.parseCSV('\uFEFFa,b\r\n"x, y","il a dit ""oui"""\r\n"deux\nlignes",3'), [['a', 'b'], ['x, y', 'il a dit "oui"'], ['deux\nlignes', '3']]);
+  eq(E.parseCSV('Titre;Nombre\n"A;B";2\n'), [['Titre', 'Nombre'], ['A;B', '2']]);
+  const T = E.csvTables('Playlist Id,Title\nPL1,Road trip\n\nVideo Id,Time Added\nabc,2022-01-01 10:00:00 UTC\n');
+  eq(T.map(t => [t.head, t.rows]), [[['Playlist Id', 'Title'], [['PL1', 'Road trip']]], [['Video Id', 'Time Added'], [['abc', '2022-01-01 10:00:00 UTC']]]]);
+  eq(Y.parseTime('2023-05-04 18:22:10 UTC'), Date.UTC(2023, 4, 4, 18, 22, 10));
+});
+ok('YouTube : fichiers Takeout reconnus (français et anglais), médias et pages web ignorés', () => {
+  const R = 'Takeout/YouTube et YouTube Music/';
+  const k = p => (Y.classify(p) || {}).kind || null;
+  eq([k(R + 'historique/watch-history.json'), k(R + 'historique/historique-des-vidéos-regardées.json'), k('Takeout/YouTube and YouTube Music/history/search-history.json'), k(R + 'historique/Historique des recherches.json')], ['watch', 'watch', 'search', 'search']);
+  eq([k(R + 'abonnements/abonnements.csv'), k('Takeout/YouTube and YouTube Music/subscriptions/subscriptions.csv'), k(R + 'commentaires/commentaires.csv'), k(R + 'commentaires/commentaires(2).csv'), k('Takeout/YouTube and YouTube Music/comments/comments (1).csv')], ['subs', 'subs', 'comments', 'comments', 'comments']);
+  eq([k(R + 'playlists/Vidéos de Road trip.csv'), k(R + 'playlists/playlists.csv'), k(R + 'music (library and uploads)/music library songs.csv'), k(R + 'chaînes/chaîne.csv'), k('Takeout/YouTube and YouTube Music/channels/channel.csv')], ['playlist', 'plindex', 'library', 'channel', 'channel']);
+  eq([k(R + 'vidéos/Ma vidéo.mp4'), k(R + 'playlists/Road trip.jpg'), k('Takeout/archive_browser.html'), k(R + 'vidéos/Ma vidéo.json'), k(R + 'chaînes/Fonctionnalités de la chaîne.csv'), k(R + 'historique/watch-history.html')], [null, null, null, null, null, 'html']);
+  eq(Y.playlistName('Vidéos de Road trip').name, 'Road trip');
+  eq([Y.playlistName('Watch later-videos').name, Y.playlistName('Watch later-videos').wl], ['À regarder plus tard', true]);
+  eq(Y.playlistName('Ma liste-vidéos').name, 'Ma liste');
+});
+// Fichier simulé qui note chaque lecture (début, fin) : preuve que les médias ne sont jamais lus
+function tracedFile(name, buf) {
+  const reads = [];
+  const f = { name, size: buf.length, reads, slice(a, b) { a = a || 0; b = b == null ? buf.length : b; reads.push([a, b]); return new Blob([buf.subarray(a, b)]); }, stream() { reads.push([0, buf.length]); return new Blob([buf]).stream(); }, text() { reads.push([0, buf.length]); return Promise.resolve(buf.toString('utf8')); } };
+  return f;
+}
+await (async () => {
+  const p1 = TK.parts[0], p2 = TK.parts[1];
+  const f1 = tracedFile(p1.name, p1.buf), f2 = tracedFile(p2.name, p2.buf);
+  const ent1 = await E.readZipIndex(f1), ent2 = await E.readZipIndex(f2);
+  // Le sommaire se lit à la fin de l'archive (qui couvre ici tout le fichier, minuscule) : on ne compte que les lectures suivantes
+  f1.reads.length = 0; f2.reads.length = 0;
+  const useful = ent1.concat(ent2).filter(e => { const c = Y.classify(e.name); return c && c.kind !== 'html'; });
+  const ignored = ent1.concat(ent2).filter(e => !Y.classify(e.name));
+  const watch = ent1.find(e => Y.classify(e.name) && Y.classify(e.name).kind === 'watch');
+  let nb = 0, got = 0, batches = 0;
+  await E.jsonItems(await E.entryStream(f1, watch, b => { nb += b; }), async items => { got += items.length; batches++; }, 25);
+  for (const e of useful.filter(x => Y.classify(x.name).kind !== 'watch' && Y.classify(x.name).kind !== 'search')) await E.entryText(ent1.includes(e) ? f1 : f2, e);
+  // Aucune lecture ne touche les octets d'un média (en-tête local + données compressées)
+  const touched = (f, e) => f.reads.some(([a, b]) => a < e.off + 30 + Buffer.byteLength(e.name) + e.csize && b > e.off + 30);
+  const mediaRead = ignored.filter(e => touched(ent1.includes(e) ? f1 : f2, e)).map(e => e.name);
+  ok('lecteur ZIP sélectif : sommaire seul, puis uniquement les JSON et CSV utiles ; médias jamais lus', () => {
+    eq(useful.length, 10);
+    eq(ignored.length, TK.EXPECT.media);
+    eq(mediaRead, []);
+    eq(nb, watch.csize); // seuls les octets compressés de l'historique ont été lus pour lui
+    eq(got, TK.EXPECT.watch);
+    assert.ok(batches >= 3, 'paquets : ' + batches);
+  });
+})();
+await (async () => {
+  // Liste JSON découpée au hasard (crochets et guillemets dans les chaînes, échappements, accents) : éléments intacts
+  const items = Array.from({ length: 3000 }, (_, i) => ({ title: `Vous avez regardé « ${i} » [x] {y} \\ "z" é`, n: i, a: [1, { b: ']' }] }));
+  const enc = new TextEncoder().encode('\uFEFF  ' + JSON.stringify(items, null, i => 0) + '\n');
+  for (const seed of [1, 2, 3]) {
+    let pos = 0, s = seed;
+    const st = new ReadableStream({ pull(c) { if (pos >= enc.length) return c.close(); s = (s * 9301 + 49297) % 233280; const k = 1 + (s % 997); c.enqueue(enc.slice(pos, pos + k)); pos += k; } });
+    const out = [];
+    const tot = await E.jsonItems(st, async b => { out.push(...b); }, 500);
+    ok(`lecture en flux : liste JSON en morceaux aléatoires (essai ${seed}), éléments intacts`, () => { eq(tot, 3000); assert.deepEqual(JSON.parse(JSON.stringify(out)), items); });
+  }
+  // Fichier qui n'est pas une liste : lu d'un bloc
+  const st2 = new ReadableStream({ start(c) { c.enqueue(new TextEncoder().encode('{"items":[{"a":1},{"a":2}]}')); c.close(); } });
+  const o2 = [];
+  await E.jsonItems(st2, async b => { o2.push(...b); });
+  ok('lecture en flux : objet JSON lu d\'un bloc', () => eq(o2.length, 2));
+})();
+ok('commentaires : fichiers numérotés fusionnés sans doublon, texte JSON de Takeout', () => {
+  const head = 'ID du commentaire,ID de la chaîne,Horodatage de la création du commentaire,Prix,ID du commentaire parent,ID du post,ID de la vidéo,Texte du commentaire\n';
+  const a = Y.readComments(head + 'c1,UC,2022-05-08T20:31:00+00:00,0,,,v1,"{""takeoutSegments"":[{""text"":""Génial, ""},{""text"":""merci 😂""}]}"\nc2,UC,2023-01-02T10:00:00+00:00,0,p0,,v2,"{""text"":""D\'accord""}"\n');
+  const b = Y.readComments(head.replace('Texte du commentaire', 'Texte du commentaire') + 'c2,UC,2023-01-02T10:00:00+00:00,0,p0,,v2,"{""text"":""D\'accord""}"\nc3,UC,2026-06-02 22:15:00 UTC,0,,,v3,Texte brut\n');
+  const m = Y.mergeComments([a, b]);
+  eq(m.map(c => [c.id, c.x, !!c.p]), [['c1', 'Génial, merci 😂', false], ['c2', "D'accord", true], ['c3', 'Texte brut', false]]);
+  const en = Y.readComments('Comment ID,Channel ID,Comment Create Timestamp,Price,Parent Comment ID,Post ID,Video ID,Comment Text\nx9,UC,2024-01-01T00:00:00Z,0,,,v9,"{""text"":""Nice""}"\n');
+  eq([en[0].id, en[0].x, en[0].v], ['x9', 'Nice', 'v9']);
+});
+ok('abonnements, playlists, bibliothèque et chaîne : colonnes françaises et anglaises', () => {
+  const subs = Y.readSubs('\uFEFFID de la chaîne,URL de la chaîne,Titre de la chaîne\nUC1,http://www.youtube.com/channel/UC1,Science Étonnante\n');
+  eq(subs.map(x => [x.id, x.c, x.k]), [['UC1', 'Science Étonnante', 'science etonnante']]);
+  eq(Y.readSubs('Channel Id,Channel Url,Channel Title\nUC2,u,Fouloscopie\n')[0].c, 'Fouloscopie');
+  const pl = Y.readPlaylist('Video ID,Playlist Video Creation Timestamp\nabc123,2025-01-01T10:00:00+00:00\n', 'Watch later-videos');
+  eq([pl.name, pl.wl, pl.items], ['À regarder plus tard', true, [['abc123', Date.UTC(2025, 0, 1, 10)]]]);
+  const old = Y.readPlaylist('Playlist Id,Title\nPL1,Vacances\n\nVideo Id,Time Added\nzz1,2022-01-01 10:00:00 UTC\n', 'Vacances');
+  eq([old.name, old.items.length], ['Vacances', 1]);
+  eq(Y.readLibrary('Song Title,Album Title,Artist Name 1,Artist Name 2\nTrop beau,Jeannine,Lomepal,\n'), [{ t: 'Trop beau', al: 'Jeannine', ar: ['Lomepal'] }]);
+  eq(Y.readChannel('ID de la chaîne,Titre de la chaîne (original),Visibilité\nUCmoi,Robin Test,Public\n').name, 'Robin Test');
+});
+const X0 = { searches: S0, comments: Y.mergeComments([Y.readComments('ID du commentaire,Horodatage de la création du commentaire,ID de la vidéo,Texte du commentaire\nk1,2022-05-08T20:31:00+00:00,' + TK.idOf('Le paradoxe n°5') + ',Bravo\n')]),
+  subs: { date: '2026-12-20', v: Y.readSubs('ID de la chaîne,URL de la chaîne,Titre de la chaîne\nUCscience00000000000001,u,Science Étonnante\nUCnozman000000000000001,u,Dr Nozman\nUCfoulo0000000000000001,u,Fouloscopie\nUCcuisine00000000000001,u,Cuisine Ancienne\nUCoubliee00000000000001,u,Chaîne Oubliée\nUCgrandjd00000000000001,u,Le Grand JD\n') },
+  pl: { date: '2026-12-20', v: [Y.readPlaylist('Video ID,Playlist Video Creation Timestamp\nwl1,2025-01-01T10:00:00Z\nwl2,2025-01-01T10:00:00Z\nwl3,2025-01-01T10:00:00Z\n', 'Watch later-videos')] } };
+const AG = Y.buildAgg(W0, X0);
+ok('statistiques YouTube : totaux par filtre, publicités à part, supprimées hors classements', () => {
+  const real = W0.filter(r => !r.ad);
+  eq([AG.B.all.n, AG.B.music.n, AG.B.video.n, AG.ads.n], [real.length, TK.EXPECT.music, TK.EXPECT.video, TK.EXPECT.ads]);
+  eq(AG.B.all.gone, TK.EXPECT.gone);
+  assert.ok(!AG.B.video.ents.some(e => e[1] === 'Marque Pub'), 'publicité hors classement');
+  assert.ok(!AG.B.all.items.some(i => !i[0]), 'aucun titre vide (vidéos supprimées écartées)');
+  eq([AG.B.video.ents[0][1], AG.B.music.ents[0][1], AG.B.music.items[0][0]], [TK.EXPECT.topChannel, TK.EXPECT.topArtist, TK.EXPECT.topTrack]);
+  eq(Object.values(AG.B.all.years).reduce((a, b) => a + b, 0), AG.B.all.n);
+  eq(AG.B.all.heat.reduce((a, b) => a + b, 0), AG.B.all.n);
+  eq([AG.B.music.oldest.t, AG.B.video.oldest.t], [TK.EXPECT.oldestMusic, TK.EXPECT.oldestVideo]);
+});
+ok('statistiques YouTube : « Damso - Topic » et « DamsoVEVO » regroupés, fiches complètes', () => {
+  eq([AG.E.damso[1], AG.E.damso[2], AG.E.damso[3]], [TK.EXPECT.damso.all, TK.EXPECT.damso.music, TK.EXPECT.damso.video]);
+  const D = Y.entDetail(W0.filter(r => r.k === 'luidji'));
+  eq([D.n, D.first.t, D.top[0].t, D.top[0].n], [27, 'DAMBALLAH', 'DAMBALLAH', 20]);
+  eq(D.bestWeek.n, 14);
+  assert.ok(D.peaks[0][0] === '2024-03');
+});
+ok('phases d\'obsession : 14 écoutes du même morceau en 7 jours, part de la semaine', () => {
+  const ob = AG.B.music.obs[0];
+  eq([ob.t, ob.n, ob.kind, Math.round(ob.share * 100)], [TK.EXPECT.obsession.t, TK.EXPECT.obsession.n, 'morceau', 100]);
+  eq(AG.B.all.obs[0].t, 'DAMBALLAH');
+  // Pas d'obsession sous le seuil
+  eq(Y.obsessions(new Map([['x', [1, 2, 3]]]), [1, 2, 3], 10, () => ({})), []);
+});
+ok('abonnements fantômes : jamais regardés, ou plus depuis un an', () => {
+  eq([AG.subs.n, AG.subs.never, AG.subs.old, AG.subs.watched], [6, 2, 1, 4]);
+  eq(AG.subs.ghosts.map(g => g[0]), ['Chaîne Oubliée', 'Le Grand JD', 'Cuisine Ancienne']);
+});
+ok('recherches, commentaires, playlists : bilans', () => {
+  eq([AG.search.n, AG.search.distinct, AG.search.top[0][0], AG.search.top[0][1]], [7, 4, 'damballah luidji', 3]);
+  eq([AG.comments.n, AG.comments.first.t, AG.comments.chans[0][1]], [1, 'Le paradoxe n°5', 'Science Étonnante']);
+  eq([AG.pl[0].name, AG.pl[0].wl, AG.pl[0].n], ['À regarder plus tard', true, 3]);
+});
+ok('anecdotes YouTube : uniquement des faits présents, noms à flouter, source de chacune', () => {
+  const F = Y.anecdotes(AG, 'all'), ids = F.map(f => f.id);
+  for (const id of ['plus-vieux', 'rejoue', 'obsession', 'fantomes', 'recherche', 'part', 'numero1']) assert.ok(ids.includes(id), id + ' / ' + ids.join(','));
+  const rj = F.find(f => f.id === 'rejoue');
+  assert.match(rj.text, /« DAMBALLAH » de Luidji : ton morceau le plus rejoué, 20 écoutes/);
+  eq(rj.hide, ['DAMBALLAH', 'Luidji']);
+  assert.ok(F.every(f => f.src), 'chaque anecdote a sa source');
+  const FM = Y.anecdotes(AG, 'music').map(f => f.id);
+  assert.ok(!FM.includes('fantomes') && !FM.includes('pubs') && FM.includes('artiste1'));
+  eq(Y.anecdotes({ B: { all: { n: 0 } } }, 'all'), []);
+});
+ok('ce jour-là YouTube : journées et premières lectures à la même date, les années précédentes', () => {
+  const items = Y.otdItems(AG, 'all'), [mo, d] = TK.EXPECT.md;
+  const G = E.onThisDay(items, new Date(2026, mo - 1, d, 12));
+  eq(G.map(g => g.year), [2025, 2024]);
+  const d24 = G[1].list.find(i => i.k === 'day');
+  eq([d24.n, d24.t, d24.tn], [2, 'Ce jour-là, chanson', 2]);
+});
+ok('recherche YouTube : titres, chaînes et artistes, recherches et commentaires, sans accents', () => {
+  W0.vidMap = new Map(W0.filter(r => r.v).map(r => [r.v, { t: r.t, c: r.c }]));
+  const C = Y.buildCorpus(W0, AG, X0);
+  const find = (q, o, f) => { const R = E.searchIn(C, E.searchPlan(q, o || {}, E.buildVocab(C.text)), f || {}); return R.hits.map(h => [C.ci[h.i], h.i]); };
+  const k = (q, o, f) => [...new Set(find(q, o, f).map(x => x[0]))].sort();
+  eq(k('damballah'), [0, 2]); // un titre et une recherche
+  eq(k('science etonnante'), [1]); // une chaîne, accents facultatifs
+  eq(k('BRAVO'), [3]); // un commentaire
+  eq(k('damballah', {}, { ci: 2 }), [2]); // filtre par sorte
+  eq(find('relativ').length, 0); // mot entier
+  assert.ok(find('relativ', { mode: 'contains' }).length >= 2);
+  eq(C.items.find(it => it[0] === 'DAMBALLAH')[4], 20);
+});
+ok('plateformes : Instagram, YouTube, Snapchat (pour la 5.1) et Takeout sans YouTube reconnus', () => {
+  const z = (names, name) => ({ name: name || 'x.zip', entries: names.map(n0 => ({ name: n0, usize: 1, csize: 1 })) });
+  eq(E.platforms().map(p => [p.id, p.ready]), [['instagram', true], ['youtube', true], ['snapchat', false]]);
+  eq(E.detectPlatform(z(['personal_information/personal_information/personal_information.json', 'your_instagram_activity/likes/liked_posts.json'])), 'instagram');
+  eq(E.detectPlatform(z(['Takeout/YouTube et YouTube Music/historique/watch-history.json', 'Takeout/YouTube et YouTube Music/vidéos/a.mp4'])), 'youtube');
+  eq(E.detectPlatform(z(['json/account.json', 'json/chat_history.json', 'chat_media/a.jpg'])), 'snapchat');
+  eq(E.detectPlatform(z(['Takeout/Chrome/Historique.json'])), null);
+  eq(E.detectPlatform({ name: 'watch-history.json', single: true, head: '[{"header":"YouTube","title":"Watched x","titleUrl":"https://www.youtube.com/watch?v=abcdefg"}]', entries: [{ name: 'watch-history.json' }] }), 'youtube');
+  eq(E.detectPlatform({ name: 'export.json', single: true, head: '[{"header":"YouTube","title":"Vous avez recherché x"}]', entries: [{ name: 'export.json' }] }), 'youtube');
+  eq(Y.classifySingle('export.json', '[{"header":"YouTube","title":"Vous avez recherché x"}]').kind, 'search');
+  eq(E.detectPlatform({ name: 'annuaire.json', single: true, head: '{"alice_a":"Alice"}', entries: [{ name: 'annuaire.json' }] }), null);
+  const sn = snapArchive();
+  assert.ok(sn.buf.length > 0);
 });
 
 console.log(`\n${n} groupes de tests réussis`);

@@ -1225,8 +1225,8 @@
   function moreBtns(id) {
     const m = MORE.get(id), rest = m.rows.length - m.shown;
     return (rest > 0 ? `<button class="more" data-more="${id}" data-mv="next">Voir ${rest === 1 ? "l'autre" : `les ${n(rest)} autres`} ›</button>` : '')
-      + (rest > MORE_STEP ? `<button class="more sec" data-more="${id}" data-mv="all">Tout afficher</button>` : '')
-      + (m.shown > m.first ? `<button class="more sec" data-more="${id}" data-mv="fold">Replier</button>` : '');
+      + (rest > MORE_STEP ? `<button class="more alt" data-more="${id}" data-mv="all">Tout afficher</button>` : '')
+      + (m.shown > m.first ? `<button class="more alt" data-more="${id}" data-mv="fold">Replier</button>` : '');
   }
   function moreClick(b) {
     const id = b.dataset.more, m = MORE.get(id), wrap = b.closest('.more-wrap');

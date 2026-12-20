@@ -530,7 +530,7 @@ a.btn { color: var(--ink); text-decoration: none; }
 /* ---------- 5.0 : listes longues dépliables (« Voir les X autres › ») ---------- */
 .more-wrap { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px 0 4px; list-style: none; border-top: 0 !important; }
 .more { height: 40px; padding: 0 16px; border-radius: 20px; border: 1px solid var(--line2); color: var(--acc2); font-weight: 600; font-size: 14px; }
-.more.sec { color: var(--ink2); }
+.more.alt { color: var(--ink2); }
 .more:active { background: var(--s2); }
 .sublist { margin-top: 6px; }
 .srow { display: flex; justify-content: space-between; align-items: center; gap: 12px; width: 100%; text-align: left; padding: 9px 0; border-top: 1px solid var(--line); font-size: 15px; font-weight: 400; }

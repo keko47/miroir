@@ -13,21 +13,28 @@
 //  6 (4.1). guide de démarrage sur base vide, jamais sur base remplie ;
 // 10 bis (4.1). même base ouverte d'abord avec la 4.0, puis avec la version de travail : nouveau recalcul local (mots système écartés),
 //     recherche par mot entier, sans accents, « contient », orthographe approchante.
-// Lancement : node tests/e2e.mjs <dossier V2> <dossier 3.0> <dossier 3.0.1> <dossier 3.1> <dossier 3.2> <dossier 4.0> [dossier des captures]
+// 10 ter (5.0). même base ouverte avec la 4.0, puis la 4.1, puis la version de travail : passage au multi-plateformes
+//     sans réimport ni recalcul (schéma 5, base v4), données Instagram intactes ;
+// 12 (5.0). YouTube et YouTube Music sur cette même base : import d'un Takeout réaliste en deux parties (faux médias ignorés),
+//     puis d'un watch-history.json seul (sans doublon), archive Snapchat refusée poliment, sélecteur de plateforme,
+//     filtres Vidéo / Musique / Les deux, fiches artiste et chaîne, « Ce jour-là », activité, anecdotes cliquables et image,
+//     recherche globale, « Voir les X autres › », mode discret, Instagram intact après la bascule.
+// Lancement : node tests/e2e.mjs <dossier V2> <dossier 3.0> <dossier 3.0.1> <dossier 3.1> <dossier 3.2> <dossier 4.0> <dossier 4.1> [dossier des captures]
 import http from 'node:http';
 import { readFileSync, writeFileSync, mkdtempSync, mkdirSync, existsSync } from 'node:fs';
 import { join, extname, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import assert from 'node:assert/strict';
 import { exportA, exportB, exportA0, exportA3, exportE, ANNUAIRE, EXPECT } from './fixtures.mjs';
+import { ytTakeout, ytWatchOnly, snapArchive } from './fixtures-yt.mjs';
 
 const PW = process.env.PLAYWRIGHT_MODULE || '/opt/npm-tools/node_modules/playwright/index.mjs';
 const { chromium } = await import(PW);
 const CUR = resolve(new URL('..', import.meta.url).pathname);
-const V2 = resolve(process.argv[2] || ''), V30 = resolve(process.argv[3] || ''), V301 = resolve(process.argv[4] || ''), V31 = resolve(process.argv[5] || ''), V32 = resolve(process.argv[6] || ''), V40 = resolve(process.argv[7] || '');
-const SHOTS = process.argv[8] || join(tmpdir(), 'miroir-shots');
+const V2 = resolve(process.argv[2] || ''), V30 = resolve(process.argv[3] || ''), V301 = resolve(process.argv[4] || ''), V31 = resolve(process.argv[5] || ''), V32 = resolve(process.argv[6] || ''), V40 = resolve(process.argv[7] || ''), V41 = resolve(process.argv[8] || '');
+const SHOTS = process.argv[9] || join(tmpdir(), 'miroir-shots');
 const CURV = readFileSync(join(CUR, 'app.js'), 'utf8').match(/APP_VERSION = '([^']+)'/)[1];
-for (const d of [V2, V30, V301, V31, V32, V40]) if (!existsSync(join(d, 'engine.js'))) { console.error('Usage : node tests/e2e.mjs <dossier V2> <dossier 3.0> <dossier 3.0.1> <dossier 3.1> <dossier 3.2> <dossier 4.0> [captures]'); process.exit(2); }
+for (const d of [V2, V30, V301, V31, V32, V40, V41]) if (!existsSync(join(d, 'engine.js'))) { console.error('Usage : node tests/e2e.mjs <dossier V2> <dossier 3.0> <dossier 3.0.1> <dossier 3.1> <dossier 3.2> <dossier 4.0> <dossier 4.1> [captures]'); process.exit(2); }
 mkdirSync(SHOTS, { recursive: true });
 
 const work = mkdtempSync(join(tmpdir(), 'miroir-e2e-'));
@@ -74,7 +81,10 @@ async function dump(page) {
     o.links = await all('links'); o.tags = await all('tags');
     o.rels = (await all('rels')).map(r => ({ s: r.s, c: r.c, u: r.u }));
     o.imports = (await all('imports')).map(i => ({ id: i.id, acc: i.acc, at: i.at, moved: i.moved, added: i.added }));
-    o.kv = Object.fromEntries((await all('kv')).filter(r => !/^(corpus|agg|known|rawdate)\|/.test(r.k)).map(r => [r.k, r.v]));
+    o.kv = Object.fromEntries((await all('kv')).filter(r => !/^(corpus|agg|known|rawdate|ytagg|ytcorpus)\|/.test(r.k)).map(r => [r.k, r.v]));
+    // YouTube (5.0) : compteurs et clés, jamais tout le contenu
+    o.ytw = (await all('ytw')).map(r => ({ tm: r.tm, h: r.h, k: r.k, m: r.m, g: r.g || 0, ad: r.ad || 0, t: r.t }));
+    o.yts = (await all('yts')).length; o.ytc = (await all('ytc')).map(r => r.id); o.ytacc = await all('ytacc');
     o.inv = (await all('inv')).map(r => ({ s: r.s, p: r.p, kind: r.kind, count: r.count, rd: r.rd || null, skel: !!r.skel, labs: !!r.labs, raw: r.raw }));
     o.dir = await all('dir');
     db.close();
@@ -808,11 +818,21 @@ const words40 = await page.evaluate(async () => {
   return v.msg.wordsMine.map(w => w[0]);
 });
 await ctx.close();
+// Puis la 4.1 (le chemin réel 4.0 → 4.1 → 5.0), qui recalcule encore ses statistiques de messages (mots système écartés)
+ROOT = V41;
+({ ctx, page } = await open(prof10));
+await page.goto(URL0);
+await toastWait(page, /Statistiques de messages calculées|Calcul impossible/, 120000);
+const t41 = await page.textContent('#toast');
+await page.waitForSelector('#switch button');
+const b41 = await dump(page);
+await ctx.close();
+// Enfin la version de travail (5.0) : passage au multi-plateformes, sans réimport ni recalcul
 ROOT = CUR;
 ({ ctx, page } = await open(prof10));
 await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: URL0.replace(/\/$/, '') });
 await page.goto(URL0);
-await toastWait(page, /Statistiques de messages calculées|Calcul impossible/, 120000);
+await toastWait(page, /Données mises à jour \(\d+\.\d+\.\d+\)|Mise à jour impossible/, 120000);
 const t10 = await page.textContent('#toast');
 await page.waitForTimeout(500);
 const guide10 = !!(await page.$('#guide'));
@@ -825,11 +845,23 @@ const aggv = await page.evaluate(async () => {
   db.close();
   return o;
 });
-check('3.2 → 4.0 → version de travail : statistiques de messages recalculées sur place, rien réimporté', () => {
-  assert.match(t10, /Statistiques de messages calculées/);
+check('3.2 → 4.0 → 4.1 → version de travail : statistiques de messages recalculées sur place, rien réimporté', () => {
+  assert.match(t41, /Statistiques de messages calculées/);
   assert.ok(!guide10, 'pas de guide sur une base remplie');
   assert.equal(aggv.v, 5); assert.ok(aggv.deep); assert.ok(aggv.me);
   assert.equal(a10.act.length, b10.act.length); assert.equal(a10.msg, b10.msg); assert.equal(a10.imports.length, b10.imports.length);
+});
+check('4.1 → 5.0 : passage au multi-plateformes sans réimport ni recalcul, Instagram intact', () => {
+  assert.match(t10, /Données mises à jour \(5\.\d+\.\d+\)/);
+  assert.equal(b41.kv.schema, 4); assert.equal(b41.version, 3);
+  assert.equal(a10.kv.schema, 5); assert.equal(a10.version, 4);
+  for (const st of ['ytw', 'yts', 'ytc', 'ytacc']) assert.ok(a10.stores.includes(st), 'magasin ' + st);
+  assert.equal(a10.kv.platform, 'instagram');
+  assert.deepEqual(a10.accounts.map(a => [a.u, a.label]).sort(), b41.accounts.map(a => [a.u, a.label]).sort());
+  assert.deepEqual(new Set(a10.act.map(r => r.a + '|' + r.id + '|' + r.u)), new Set(b41.act.map(r => r.a + '|' + r.id + '|' + r.u)));
+  assert.equal(a10.msg, b41.msg); assert.deepEqual(a10.convs, b41.convs); assert.deepEqual(a10.links, b41.links); assert.deepEqual(a10.tags, b41.tags);
+  assert.deepEqual(a10.rels.length, b41.rels.length); assert.equal(a10.imports.length, b41.imports.length);
+  assert.equal(a10.kv['aggv|test_public'], 5);
 });
 check('mots les plus fréquents : ni appels, ni textes automatiques, ni mots courants', () => {
   for (const w of ['audio', 'call', 'ended', 'appel', 'vocal', 'étais', 'avais', 'comment', 'était']) assert.ok(!aggv.words.includes(w), w + ' / ' + aggv.words.join(', '));
@@ -1140,6 +1172,358 @@ check('partager une anecdote : image PNG 1080 × 1350 sur fond noir, petit miroi
 if (await page.$('[data-otd="0"]')) await page.click('[data-otd="0"]');
 await page.evaluate(() => { document.querySelector('#main').scrollTop = 0; });
 await page.screenshot({ path: join(SHOTS, '44-anecdotes.png') });
+await ctx.close();
+
+/* ---------- 12. YouTube et YouTube Music (5.0), sur la base Instagram migrée de la 4.1 ---------- */
+const TK = ytTakeout(new Date(2026, 11, 20, 12));
+const ytFiles = TK.parts.map(p => { const f = join(work, p.name); writeFileSync(f, p.buf); return f; });
+const WO = ytWatchOnly(TK.W), woFile = join(work, WO.name);
+writeFileSync(woFile, WO.buf);
+const SN = snapArchive(), snFile = join(work, SN.name);
+writeFileSync(snFile, SN.buf);
+({ ctx, page } = await open(prof10));
+await page.clock.setFixedTime(new Date('2026-12-20T10:00:00'));
+await page.goto(URL0);
+await page.waitForSelector('#switch button[data-acc]');
+const pill0 = await page.evaluate(() => !document.querySelector('#btn-plat').classList.contains('hidden'));
+const ig12 = await dump(page);
+const importAny = async (files, re = /Import terminé/) => {
+  await page.click('#btn-settings');
+  await page.evaluate(() => { document.querySelector('#toast').innerHTML = ''; }); // le message de l'import précédent ne compte pas
+  await page.setInputFiles('#file', files);
+  await toastWait(page, /Import terminé|Import interrompu|Rien n'a été importé|Import annulé/, 120000);
+  await page.waitForFunction(() => document.querySelector('#iprog').classList.contains('hidden'));
+  const t = await page.textContent('#toast');
+  assert.ok(re.test(t), 'import : ' + t);
+  return page.innerText('#import-card');
+};
+const res1 = await importAny(ytFiles);
+await page.screenshot({ path: join(SHOTS, '60-yt-import.png') });
+const y1 = await dump(page);
+check('YouTube : Takeout en deux parties importé, médias jamais ouverts, Instagram intact', () => {
+  assert.equal(y1.ytw.length, TK.EXPECT.watch);
+  assert.equal(y1.ytw.filter(r => r.ad).length, TK.EXPECT.ads);
+  assert.equal(y1.ytw.filter(r => r.g).length, TK.EXPECT.gone);
+  assert.equal(y1.ytw.filter(r => !r.ad && r.m).length, TK.EXPECT.music);
+  assert.equal(y1.yts, TK.EXPECT.searches);
+  assert.equal(y1.ytc.length, TK.EXPECT.comments, 'commentaires.csv + commentaires(1).csv, doublon fusionné');
+  assert.equal(y1.ytacc[0].name, TK.EXPECT.profile);
+  assert.match(res1, /YouTube et YouTube Music/);
+  assert.match(res1, new RegExp(`${TK.EXPECT.media} fichiers ignorés sans être ouverts`));
+  assert.match(res1, /46 abonnements, 2 playlists, 3 titres de bibliothèque/);
+  assert.ok(y1.ytw.every(r => !/^(Vous avez regardé|Watched) /.test(r.t)), 'préfixes retirés');
+  assert.ok(y1.ytw.every(r => !/ - (Topic|Sujet)$/.test(r.k)), 'suffixes retirés');
+  assert.equal(y1.act.length, ig12.act.length); assert.equal(y1.msg, ig12.msg); assert.deepEqual(y1.accounts, ig12.accounts); assert.deepEqual(y1.links, ig12.links);
+  assert.ok(!pill0, 'pas de sélecteur de plateforme avec une seule plateforme');
+});
+const res2 = await importAny([woFile]);
+const y2 = await dump(page);
+check('YouTube : watch-history.json importé seul, fusionné sans doublon', () => {
+  assert.equal(y2.ytw.length, y1.ytw.length + WO.added);
+  assert.match(res2, new RegExp(`Historique : ${WO.added} visionnages et écoutes ajoutés, ${WO.known} déjà connus`));
+  assert.equal(y2.ytacc[0].imports.length, 2);
+});
+const res3 = await importAny([snFile], /Rien n'a été importé/);
+const y3 = await dump(page);
+check('Snapchat : archive reconnue, rien d\'importé, rendez-vous en 5.1', () => {
+  assert.match(res3, /Archive Snapchat reconnue : son analyse arrive avec Miroir 5\.1/);
+  assert.equal(y3.ytw.length, y2.ytw.length); assert.equal(y3.act.length, ig12.act.length);
+});
+const nAll = y2.ytw.filter(r => !r.ad).length, nMus = y2.ytw.filter(r => !r.ad && r.m).length, nVid = nAll - nMus;
+// Bascule entre plateformes
+await page.click('[data-back]');
+await page.waitForSelector('#btn-plat:not(.hidden)');
+const labs = () => page.$$eval('#nav .lab', e => e.map(x => x.textContent));
+const sws = () => page.$$eval('#switch button', e => e.map(x => x.textContent));
+const navYT = await labs(), swYT = await sws();
+await page.click('#btn-plat');
+await page.waitForSelector('.sheet [data-plat="instagram"]');
+const platTxt = await page.innerText('.sheet .body');
+await page.screenshot({ path: join(SHOTS, '61-plateformes.png') });
+await page.click('.sheet [data-plat="instagram"]');
+await page.waitForSelector('#switch button[data-acc]');
+await page.waitForTimeout(300);
+const navIG = await labs(), swIG = await sws(), homeIG = await page.innerText('#main');
+await page.click('#btn-plat');
+await page.click('.sheet [data-plat="youtube"]');
+await page.waitForSelector('#switch [data-pf]');
+check('sélecteur de plateforme : discret en haut, onglets et filtre au vocabulaire de chaque plateforme', () => {
+  assert.deepEqual(navYT, ['Accueil', 'Chaînes & Artistes', 'Activité', 'Anecdotes']);
+  assert.deepEqual(swYT, ['Les deux', 'Vidéo', 'Musique']);
+  assert.match(platTxt, /Instagram[\s\S]*2 comptes[\s\S]*YouTube & YouTube Music[\s\S]*Snapchat[\s\S]*Miroir 5\.1/);
+  assert.deepEqual(navIG, ['Accueil', 'Relations', 'Activité', 'Anecdotes']);
+  assert.equal(swIG[swIG.length - 1], 'Les deux'); assert.equal(swIG.length, 3);
+  assert.match(homeIG, /abonnés/);
+});
+// Accueil : chiffres clés selon le filtre
+const homeOf = async pf => {
+  await page.click(`#switch [data-pf="${pf}"]`);
+  await page.waitForFunction(p => document.querySelector(`#switch [data-pf="${p}"]`).classList.contains('on'), pf);
+  await page.waitForTimeout(150);
+  return page.evaluate(() => ({ big: document.querySelector('.hero .big').textContent, sub: document.querySelector('.hero .sub').textContent, tiles: [...document.querySelectorAll('.row2 .tile')].map(t => t.innerText.replace(/\s+/g, ' ')) }));
+};
+const nf = x => new Intl.NumberFormat('fr-FR').format(x);
+const hVid = await homeOf('video'), hMus = await homeOf('music'), hAll = await homeOf('all');
+await page.evaluate(() => { document.querySelector('#main').scrollTop = 0; });
+await page.screenshot({ path: join(SHOTS, '62-yt-accueil.png') });
+check('accueil YouTube : total, période, chaîne, artiste et morceau n° 1, filtres Vidéo / Musique / Les deux', () => {
+  assert.equal(hAll.big, nf(nAll)); assert.equal(hMus.big, nf(nMus)); assert.equal(hVid.big, nf(nVid));
+  assert.match(hAll.sub, /visionnages et écoutes · du 3 févr\. 2018 au /);
+  assert.ok(hAll.tiles.some(t => /^Chaîne n° 1 Science Étonnante/.test(t)), hAll.tiles.join(' | '));
+  assert.ok(hAll.tiles.some(t => /^Artiste n° 1 Luidji/.test(t)));
+  assert.ok(hAll.tiles.some(t => /^Morceau n° 1 DAMBALLAH Luidji · 21 écoutes/.test(t)));
+  assert.ok(hVid.tiles.some(t => /^Vidéo la plus revue/.test(t)) && !hVid.tiles.some(t => /Artiste/.test(t)));
+  assert.ok(hMus.tiles.some(t => /^Artiste n° 1 Luidji/.test(t)) && !hMus.tiles.some(t => /Chaîne n° 1/.test(t)));
+  assert.match(hMus.sub, /^écoutes/);
+});
+// « Ce jour-là » (horloge fixée au 20 décembre 2026) et le détail de la journée
+const otdYT = await page.innerText('#yotd');
+await page.click('#yotd [data-yday="2024-12-20"]');
+await page.waitForSelector('.sheet.day-sheet .drow');
+const dayYT = await page.evaluate(() => { const sh = [...document.querySelectorAll('.sheet.on')].pop(); return { title: sh.querySelector('h2').textContent, rows: [...sh.querySelectorAll('.drow .t')].map(e => e.textContent) }; });
+await page.screenshot({ path: join(SHOTS, '63-yt-journee.png') });
+await closeSheet();
+check('ce jour-là YouTube : la même date les années précédentes, et le détail de la journée', () => {
+  assert.match(otdYT, /Le 20 décembre[\s\S]*2025[\s\S]*il y a un an[\s\S]*2024[\s\S]*il y a 2 ans/);
+  assert.match(otdYT, /Ce jour-là, chanson/);
+  assert.equal(dayYT.title, 'Vendredi 20 décembre 2024');
+  assert.deepEqual(dayYT.rows, ['Ce jour-là, chanson', 'Ce jour-là, chanson']);
+});
+// Chaînes & Artistes : classements et fiches
+await page.click('#nav button[data-v="relations"]');
+await page.waitForSelector('#yranks .rk');
+const ranksArt = await page.$$eval('#yranks .rk .t', e => e.map(x => x.textContent));
+await page.click('#yranks [data-yent="luidji"]');
+await page.waitForSelector('.sheet .ent-head');
+await page.waitForSelector('.sheet #ent-m svg');
+const ficheLui = await page.evaluate(() => [...document.querySelectorAll('.sheet.on')].pop().innerText);
+await page.screenshot({ path: join(SHOTS, '64-yt-fiche-artiste.png') });
+await closeSheet();
+await page.fill('#yrq', 'damso');
+await page.click('#yranks [data-yent="damso"]');
+await page.waitForSelector('.sheet .ent-head');
+const ficheDam = await page.evaluate(() => [...document.querySelectorAll('.sheet.on')].pop().innerText);
+await closeSheet();
+await page.click('[data-ytab2="channels"]');
+await page.waitForSelector('#yranks .rk');
+const ranksCh = await page.$$eval('#yranks .rk .t', e => e.map(x => x.textContent));
+await page.click('#yranks .rk');
+await page.waitForSelector('.sheet .ent-head');
+const ficheSci = await page.evaluate(() => { const sh = [...document.querySelectorAll('.sheet.on')].pop(); return { text: sh.innerText, href: (sh.querySelector('a.ext') || {}).href || '' }; });
+await page.screenshot({ path: join(SHOTS, '65-yt-fiche-chaine.png') });
+await closeSheet();
+await page.click('[data-ytab2="tracks"]');
+await page.waitForSelector('#yranks .rk');
+await page.click('#yranks .rk');
+await page.waitForSelector('.sheet #it-m svg');
+const ficheTr = await page.evaluate(() => { const sh = [...document.querySelectorAll('.sheet.on')].pop(); return { text: sh.innerText, href: (sh.querySelector('a.ext') || {}).href || '' }; });
+await closeSheet();
+check('Chaînes & Artistes : classements, fiche artiste (découverte, total, évolution, titres, pics)', () => {
+  assert.equal(ranksArt[0], 'Luidji');
+  assert.match(ficheLui, /28\s*lectures au total/);
+  assert.match(ficheLui, /Découverte\s*Le dimanche 10 mars 2024 à \d\d:\d\d/);
+  assert.match(ficheLui, /Première lecture : « DAMBALLAH »/);
+  assert.match(ficheLui, /Semaine la plus chargée\s*14 lectures/);
+  assert.match(ficheLui, /Année par année[\s\S]*2024[\s\S]*2025[\s\S]*2026/);
+  assert.match(ficheLui, /Ses titres que tu écoutes le plus\s*DAMBALLAH[\s\S]*21/);
+});
+check('regroupement : « Damso - Topic » et « DamsoVEVO » sur une seule fiche ; fiche chaîne et morceau', () => {
+  assert.match(ficheDam, /7\s*lectures au total/); assert.match(ficheDam, /4 écoutes · 3 vidéos/);
+  assert.equal(ranksCh[0], 'Science Étonnante'); assert.match(ficheSci.href, /youtube\.com\/channel\/UCscience/);
+  assert.match(ficheTr.text, /DAMBALLAH[\s\S]*21\s*écoutes/); assert.match(ficheTr.href, /^https:\/\/music\.youtube\.com\/watch\?v=/);
+});
+// Activité : années, horloge, obsessions, fantômes, playlists, recherches, commentaires ; « Voir les X autres › »
+await page.click('#nav button[data-v="activite"]');
+await page.waitForSelector('#y-fantomes');
+const actYT = await page.innerText('#main');
+await page.screenshot({ path: join(SHOTS, '66-yt-activite.png') });
+const ghostRows = () => page.$$eval('#y-fantomes .plist > .frow', e => e.length);
+const ghostBtns = () => page.$$eval('#y-fantomes .more', e => e.map(x => x.textContent));
+const g0 = [await ghostRows(), await ghostBtns()];
+await page.click('#y-fantomes .more[data-mv="next"]');
+const g1 = [await ghostRows(), await ghostBtns()];
+await page.evaluate(() => document.querySelector('#y-fantomes .more-wrap').scrollIntoView({ block: 'center' }));
+await page.screenshot({ path: join(SHOTS, '67-voir-les-autres.png') });
+await page.click('#btn-discreet');
+const blurOpen = await page.$$eval('#y-fantomes [data-mx] .pii', e => e.map(x => getComputedStyle(x).filter));
+await page.click('#btn-discreet');
+await page.click('#y-fantomes .more[data-mv="next"]'); // les 10 dernières
+const g2 = [await ghostRows(), await ghostBtns()];
+await page.click('#y-fantomes [data-mx][data-yent]');
+await page.waitForSelector('.sheet .ent-head');
+const ficheGhost = await page.evaluate(() => [...document.querySelectorAll('.sheet.on')].pop().querySelector('.ent-head').innerText);
+await closeSheet();
+await page.click('#y-fantomes .more[data-mv="fold"]');
+const g3 = [await ghostRows(), await ghostBtns()];
+check('activité YouTube : années, horloge, obsessions, abonnements fantômes, playlists, recherches, commentaires', () => {
+  assert.match(actYT, /Année par année[\s\S]*Ton horloge[\s\S]*Jours de la semaine[\s\S]*Phases d'obsession/);
+  assert.match(actYT, /« DAMBALLAH »[\s\S]*14×/);
+  assert.match(actYT, /Abonnements fantômes[\s\S]*42\s*jamais regardées\s*1\s*plus depuis un an/);
+  assert.match(actYT, /Playlists[\s\S]*À regarder plus tard[\s\S]*4 vidéos[\s\S]*Road trip/);
+  assert.match(actYT, /Tes recherches\s*7 recherches \(4 différentes\)[\s\S]*damballah luidji\s*dernière fois le 12 mars 2024\s*3×/);
+  assert.match(actYT, /Tes commentaires\s*3 commentaires, dont 1 réponse/);
+  assert.match(actYT, /Le premier\s*Génial, merci pour l'explication 😂/);
+});
+check('« Voir les X autres › » : par tranches de 25, « Tout afficher », « Replier », lignes cliquables et floutées en mode discret', () => {
+  assert.deepEqual(g0, [8, ['Voir les 35 autres ›', 'Tout afficher']]);
+  assert.deepEqual(g1, [33, ['Voir les 10 autres ›', 'Replier']]);
+  assert.ok(blurOpen.length >= 25 && blurOpen.every(f => f.includes('blur')), 'lignes dépliées floutées : ' + blurOpen.slice(0, 3).join(','));
+  assert.deepEqual(g2, [43, ['Replier']]);
+  assert.match(ficheGhost, /Cuisine Ancienne/);
+  assert.deepEqual(g3, [8, ['Voir les 35 autres ›', 'Tout afficher']]);
+});
+// Anecdotes : faits YouTube, sources cliquables, image de partage
+await page.click('#nav button[data-v="anecdotes"]');
+await page.waitForSelector('#anec .bubble[data-fact]');
+const ytTotal = +(await page.textContent('#anec .anec-nav .faint')).split(' sur ')[1];
+const ytFacts = [];
+for (let i = 0; i < ytTotal; i++) {
+  ytFacts.push(await page.evaluate(() => ({ id: document.querySelector('#anec .bubble').dataset.fact, t: document.querySelector('#anec .fact').innerText, src: !!document.querySelector('#anec [data-yfsrc]'), mood: document.querySelector('#anec .mascot').dataset.mood })));
+  if (i < ytTotal - 1) await page.click('[data-yanec="next"]');
+}
+const toYtFact = async id => { for (let i = 0; i < ytTotal + 1; i++) { if ((await page.getAttribute('#anec .bubble', 'data-fact')) === id) return; await page.click('[data-yanec="next"]'); } throw new Error('anecdote absente : ' + id); };
+await toYtFact('rejoue');
+await page.screenshot({ path: join(SHOTS, '68-yt-anecdote.png') });
+await page.click('[data-yfsrc]');
+await page.waitForSelector('.sheet #it-m svg');
+const srcRejoue = await page.evaluate(() => [...document.querySelectorAll('.sheet.on')].pop().querySelector('.ent-head').innerText);
+await closeSheet();
+await toYtFact('journee');
+await page.click('[data-yfsrc]');
+await page.waitForSelector('.sheet.day-sheet .drow');
+const srcJour = await page.evaluate(() => [...document.querySelectorAll('.sheet.on')].pop().querySelector('h2').textContent);
+await closeSheet();
+await toYtFact('rejoue');
+const ytPng = async () => {
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.click('[data-yanec="share"]')]);
+  return { name: dl.suggestedFilename(), buf: readFileSync(await dl.path()) };
+};
+const ytImg1 = await ytPng();
+await page.click('#btn-discreet');
+const ytImg2 = await ytPng();
+await page.click('#btn-discreet');
+writeFileSync(join(SHOTS, '69-yt-partage.png'), ytImg1.buf);
+writeFileSync(join(SHOTS, '70-yt-partage-discret.png'), ytImg2.buf);
+const ys1 = await pxStats(ytImg1.buf), ys2 = await pxStats(ytImg2.buf);
+check('anecdotes YouTube : faits tirés de l\'historique, chacun avec sa source cliquable', () => {
+  const ids = ytFacts.map(f => f.id);
+  assert.equal(new Set(ids).size, ids.length);
+  for (const id of ['plus-vieux', 'rejoue', 'journee', 'obsession', 'fantomes', 'recherche', 'commentaires', 'pubs', 'part']) assert.ok(ids.includes(id), id + ' / ' + ids.join(','));
+  assert.ok(ytFacts.every(f => f.src), 'source sur chaque anecdote');
+  assert.match(ytFacts.find(f => f.id === 'plus-vieux').t, /La plus vieille vidéo de ton archive\s*:\s*«\s*La relativité en 5 minutes\s*»/);
+  assert.match(ytFacts.find(f => f.id === 'rejoue').t, /«\s*DAMBALLAH\s*» de Luidji\s*: ton morceau le plus rejoué, 21 écoutes/);
+  assert.match(srcRejoue, /DAMBALLAH/); assert.equal(srcJour, 'Vendredi 14 juillet 2023'); // la journée record
+});
+check('image de partage YouTube : PNG 1080 × 1350, fond noir, petit miroir, noms floutés en mode discret', () => {
+  assert.equal(ytImg1.name, 'miroir-anecdote-yt-rejoue.png');
+  assert.equal(ys1.w, 1080); assert.equal(ys1.h, 1350); assert.deepEqual(ys1.corner, [0, 0, 0]);
+  assert.ok(ys1.violet > 2000 && ys1.white > 3000);
+  assert.ok(ys2.white < ys1.white - 300, 'noms floutés : ' + ys1.white + ' → ' + ys2.white);
+});
+// Recherche globale : même moteur que les messages (mot entier, accents, « contient », orthographe approchante)
+await page.click('#btn-search');
+await page.waitForSelector('#ysq');
+const ysearch = async q => { await page.fill('#ysq', q); await page.waitForFunction(q0 => document.querySelector('#ysq').value === q0 && /résultat/.test((document.querySelector('#ysres .search-count') || {}).textContent || ''), q); await page.waitForTimeout(250); return page.innerText('#ysres'); };
+const sq1 = await ysearch('damballah'), sq2 = await ysearch('science etonnante'), sq3 = await ysearch('INCROYABLE'), sq4 = await ysearch('relativ');
+await page.click('[data-ysmode="contains"]');
+await page.waitForTimeout(300);
+const sq5 = await page.innerText('#ysres');
+await page.click('[data-ysmode="word"]');
+await page.click('[data-ysfuzzy]');
+const sq6 = await ysearch('damballa');
+await page.click('[data-ysfuzzy]');
+await ysearch('damballah');
+await page.screenshot({ path: join(SHOTS, '71-yt-recherche.png') });
+await page.click('#ysres [data-yitem]');
+await page.waitForSelector('.sheet #it-m svg');
+const sqOpen = await page.evaluate(() => [...document.querySelectorAll('.sheet.on')].pop().querySelector('.ent-head').innerText);
+await closeSheet(); await closeSheet();
+check('recherche globale YouTube : titres, chaînes et artistes, recherches, commentaires', () => {
+  assert.match(sq1, /Titres regardés ou écoutés\s*1[\s\S]*DAMBALLAH[\s\S]*Tes recherches\s*1[\s\S]*damballah luidji/);
+  assert.match(sq2, /Chaînes et artistes\s*1[\s\S]*Science Étonnante/);
+  assert.match(sq3, /Tes commentaires\s*1[\s\S]*Incroyable cette vidéo sur les bouchons/);
+  assert.match(sq4, /^0 résultat/);
+  assert.match(sq5, /La relativité en 5 minutes[\s\S]*relativité générale/);
+  assert.match(sq6, /DAMBALLAH/);
+  assert.match(sqOpen, /DAMBALLAH/);
+});
+// Mode discret sur les écrans YouTube : aucun titre, artiste, chaîne, recherche ni commentaire lisible
+const YT_SECRET = ['DAMBALLAH', 'Luidji', 'Science Étonnante', 'Lomepal', 'Robin Test', 'damballah luidji', 'Incroyable cette vidéo', 'Chaîne fantôme', 'Ce jour-là, chanson', 'Road trip'];
+const ytLeaks = () => page.evaluate(list => {
+  const out = [];
+  const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let nd = w.nextNode(); nd; nd = w.nextNode()) {
+    const txt = nd.textContent;
+    if (!txt.trim() || !list.some(x => txt.includes(x))) continue;
+    const el = nd.parentElement;
+    if (!el || el.closest('#toast') || !el.getClientRects().length) continue;
+    let hidden = false, blurred = false;
+    for (let e = el; e; e = e.parentElement) { const cs = getComputedStyle(e); if (cs.visibility === 'hidden' || cs.display === 'none') hidden = true; if (cs.filter && cs.filter.includes('blur')) blurred = true; }
+    if (!hidden && !blurred) out.push(txt.trim().slice(0, 70));
+  }
+  return out;
+}, YT_SECRET);
+await page.click('#btn-discreet');
+const ytLeak = {};
+await page.click('#nav button[data-v="accueil"]'); await page.waitForTimeout(200); ytLeak.accueil = await ytLeaks();
+await page.click('#nav button[data-v="relations"]'); await page.waitForTimeout(200); ytLeak.classements = await ytLeaks();
+await page.click('#yranks .rk'); await page.waitForSelector('.sheet .ent-head'); ytLeak.fiche = await ytLeaks(); await closeSheet();
+await page.click('#nav button[data-v="activite"]'); await page.waitForTimeout(200); ytLeak.activite = await ytLeaks();
+await page.click('#nav button[data-v="anecdotes"]'); await page.waitForTimeout(200); ytLeak.anecdotes = await ytLeaks();
+await page.click('#nav button[data-v="accueil"]'); await page.click('#yotd [data-yday="2024-12-20"]'); await page.waitForSelector('.sheet.day-sheet .drow'); ytLeak.journee = await ytLeaks();
+await page.screenshot({ path: join(SHOTS, '72-yt-mode-discret.png') });
+await closeSheet();
+await page.click('#btn-search'); await page.fill('#ysq', 'damballah'); await page.waitForSelector('#ysres .search-count'); await page.waitForTimeout(300); ytLeak.recherche = await ytLeaks(); await closeSheet();
+await page.click('#btn-discreet');
+check('mode discret YouTube : aucun titre, artiste, chaîne, recherche ni commentaire lisible ; chiffres lisibles', () => {
+  for (const [k, v] of Object.entries(ytLeak)) assert.deepEqual(v, [], k + ' : ' + v.join(' | '));
+});
+// Le filtre et la plateforme sont retenus ; Instagram reste intact après tout ça
+await page.click('#switch [data-pf="music"]');
+await page.waitForFunction(() => new Promise(res => { const q = indexedDB.open('miroir'); q.onsuccess = () => { const db = q.result; const g = db.transaction('kv').objectStore('kv').get('ui'); g.onsuccess = () => { db.close(); res(!!g.result && g.result.v.ytm === 'music'); }; }; }));
+await page.reload();
+await page.waitForSelector('#switch [data-pf]');
+const kept = await page.evaluate(() => ({ on: document.querySelector('#switch .on').textContent, lab: document.querySelector('#nav button[data-v="relations"] .lab').textContent }));
+const y12 = await dump(page);
+check('choix retenus (plateforme, filtre) ; Instagram intact après la bascule', () => {
+  assert.deepEqual(kept, { on: 'Musique', lab: 'Chaînes & Artistes' });
+  assert.equal(y12.act.length, ig12.act.length); assert.equal(y12.msg, ig12.msg); assert.deepEqual(y12.convs, ig12.convs);
+});
+// Guide de démarrage : choisir YouTube dès le premier écran, instructions exactes pour Google Takeout
+await page.click('#btn-settings');
+await page.click('[data-act="guide"]');
+await page.waitForSelector('#guide [data-guide-plat="youtube"]');
+const gy0 = await page.innerText('#guide');
+await page.click('[data-guide-plat="youtube"]');
+await page.screenshot({ path: join(SHOTS, '73-guide-choix.png') });
+const gy = [];
+for (let i = 0; i < 3; i++) { await page.click('[data-guide-next]'); gy.push(await page.evaluate(() => { const g = document.querySelector('#guide'), a = g.querySelector('[data-guide-takeout]'); return { step: g.querySelector('.g-body').dataset.step, text: g.innerText, href: a ? a.href : '', last: !!g.querySelector('[data-guide-import]') }; })); }
+await page.screenshot({ path: join(SHOTS, '74-guide-youtube.png') });
+await page.click('[data-guide-skip]');
+check('guide : choix Instagram ou YouTube dès le premier écran, puis les étapes Google Takeout (JSON, .zip brut)', () => {
+  assert.match(gy0, /Quelle archive veux-tu importer[\s\S]*Instagram[\s\S]*YouTube et YouTube Music[\s\S]*Snapchat[\s\S]*5\.1/);
+  assert.deepEqual(gy.map(x => x.step), ['2', '3', '4']);
+  assert.equal(gy[0].href, 'https://takeout.google.com/'); assert.match(gy[0].text, /Tout désélectionner[\s\S]*YouTube et YouTube Music/);
+  assert.match(gy[1].text, /Historique : JSON[\s\S]*Pas HTML/);
+  assert.match(gy[2].text, /sans le décompresser[\s\S]*watch-history\.json/); assert.ok(gy[2].last);
+});
+// Sauvegarde et restauration : les données YouTube suivent
+const [bkYT] = await Promise.all([page.waitForEvent('download'), (async () => { await page.click('[data-act="backup"]'); await page.waitForSelector('.modal'); await page.click('.modal .btn.pri'); })()]);
+const bkPath = join(work, 'yt.miroir');
+writeFileSync(bkPath, readFileSync(await bkYT.path()));
+await page.click('[data-ywipe]').catch(async () => { await page.click('#yt-card summary'); await page.click('[data-ywipe]'); });
+await page.click('.modal .btn.danger');
+await toastWait(page, /YouTube effacé|impossible/);
+const wipedYT = await dump(page);
+await page.setInputFiles('#restore-file', bkPath);
+await page.click('.modal .btn.danger');
+await toastWait(page, /Restauration terminée|incorrect|impossible/, 120000);
+const restoredYT = await dump(page);
+check('YouTube : effacé seul (Instagram intact), puis rendu par la sauvegarde', () => {
+  assert.equal(wipedYT.ytw.length, 0); assert.equal(wipedYT.ytacc.length, 0); assert.equal(wipedYT.act.length, ig12.act.length);
+  assert.equal(restoredYT.ytw.length, y2.ytw.length); assert.equal(restoredYT.yts, y2.yts); assert.equal(restoredYT.ytc.length, y2.ytc.length);
+  assert.equal(restoredYT.act.length, ig12.act.length);
+});
 await ctx.close();
 
 /* ---------- 11. Bouton « Rechercher des mises à jour » (script hors ligne actif) ---------- */
