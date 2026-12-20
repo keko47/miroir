@@ -366,4 +366,60 @@ ok('bilan annuel : totaux, évolution, mois, jour le plus actif, personnes, mots
   assert.equal(Y.days, 4);
 });
 
+/* ---------- 4.0 ---------- */
+ok('messages : appels et textes automatiques reconnus, mots courants écartés', () => {
+  const k = x => E.msgClass({ k: 'texte', x });
+  for (const x of ['Audio call ended', 'Video chat ended', 'You missed an audio call', 'Robin started an audio call', 'Appel vocal terminé', 'Léa a manqué votre appel vidéo', 'Missed video call'])
+    assert.equal(k(x), 'appel', x);
+  for (const x of ['Robin named the group Les potes', 'Léa a quitté le groupe', 'Liked a message', 'Bob a défini votre surnom sur Bobby', 'This message was unsent', 'Vous pouvez maintenant vous envoyer des messages'])
+    assert.equal(k(x), 'systeme', x);
+  for (const x of ['Tu as appelé ta grand-mère ?', 'appel moi ce soir', 'Le call de demain est annulé', 'On se fait un appel vidéo ?'])
+    assert.equal(k(x), 'texte', x);
+  assert.equal(E.msgClass({ k: 'partage', l: 'https://www.instagram.com/reel/AB12/' }), 'partage');
+  assert.equal(E.fmtOf({ l: 'https://www.instagram.com/reel/AB12/' }, 'partage'), 'reel');
+  assert.equal(E.fmtOf({ l: 'https://www.instagram.com/p/AB12/' }, 'partage'), 'publication');
+  assert.equal(E.fmtOf({}, 'audio'), 'vocal');
+  const words = [];
+  E.eachWord("Comment tu étais ? J'avais dit que le barbecue était génial, audio call", w => words.push(w));
+  eq(words, ['barbecue', 'génial']);
+});
+
+ok('conversation : envois, relances, délais médians, records, formats, rires, nuit', () => {
+  const T = s => new Date(s).getTime() / 1000;
+  const me = 'Moi', ot = 'Léa';
+  const msgs = [
+    { f: me, ts: T('2025-03-01T10:00:00'), o: 0, k: 'texte', x: 'Salut ça va ?' },
+    { f: ot, ts: T('2025-03-01T10:10:00'), o: 0, k: 'texte', x: 'Oui mdr et toi 😂' },
+    { f: me, ts: T('2025-03-01T10:12:00'), o: 0, k: 'texte', x: 'Tranquille hahaha' },
+    { f: ot, ts: T('2025-03-02T02:30:00'), o: 0, k: 'texte', x: 'Tu dors ?' },
+    { f: me, ts: T('2025-03-02T02:34:00'), o: 0, k: 'texte', x: 'Non, je regarde un film très long avec beaucoup de mots dedans' },
+    { f: ot, ts: T('2025-03-02T02:35:00'), o: 0, k: 'texte', x: 'Audio call ended' },
+    { f: ot, ts: T('2025-03-03T09:00:00'), o: 0, k: 'partage', l: 'https://www.instagram.com/reel/XYZ/' },
+    { f: me, ts: T('2025-03-20T12:00:00'), o: 0, k: 'texte', x: 'Hey, ça fait longtemps !' }, // relance après 17 jours
+    { f: ot, ts: T('2025-03-20T12:20:00'), o: 0, k: 'audio' },
+    { f: ot, ts: T('2025-03-20T12:21:00'), o: 0, k: 'texte', x: 'Bob a quitté le groupe' },
+  ];
+  const { D } = E.convDeep(msgs, new Set([me]), false);
+  assert.equal(D.sent, 4); assert.equal(D.recv, 5); assert.equal(D.sys, 1);
+  assert.equal(D.relMe, 1); assert.equal(D.relThem, 0); assert.equal(D.firstMe, true);
+  // Délais de Léa : 10 min, 16 h 18 (nuit), 1 min, 20 min → médiane (10 + 20) / 2 = 15 min ; les tiens : 2 et 4 min → 3 min
+  assert.equal(D.rtThem, 900); assert.equal(D.nRtThem, 4);
+  assert.equal(D.rtMe, 180); assert.equal(D.nRtMe, 2);
+  assert.equal(D.night, 3); assert.equal(D.nightMe, 1);
+  assert.equal(D.laughMe, 1); assert.equal(D.laughThem, 2);
+  assert.equal(D.fmt.reel, 1); assert.equal(D.fmt.appel, 1); assert.equal(D.fmt.vocal, 1); assert.equal(D.fmt.texte, 6);
+  assert.equal(D.longest.me, true);
+  eq(D.streak, { n: 3, from: '2025-03-01', to: '2025-03-03' });
+  assert.equal(D.silence.me, true); assert.ok(D.silence.s > 16 * 86400);
+  eq(D.bestDay, { date: '2025-03-01', n: 3 });
+  const b = E.relationBalance(Object.assign({}, D, { nRtMe: 5, nRtThem: 5 }));
+  assert.ok(b.v > 0 && b.v < 1);
+  eq(E.longestStreak(['2025-01-01', '2025-01-03', '2025-01-04', '2025-01-05', '2024-12-31']), { n: 3, from: '2025-01-03', to: '2025-01-05' });
+});
+
+ok('mots-dièse : bloc Hashtags et légende d\'une publication aimée', () => {
+  const r = { timestamp: 1, label_values: [{ label: 'Légende', value: 'Super sortie #Peche #brochet' }, { title: 'Hashtags', dict: [{ label: 'Nom', value: '#peche' }, { label: 'Nom', value: '#lot' }] }, { label: 'URL', value: 'https://www.instagram.com/p/AB/#x' }] };
+  eq(E.tagsOf(r).sort(), ['brochet', 'lot', 'peche']);
+});
+
 console.log(`\n${n} groupes de tests réussis`);

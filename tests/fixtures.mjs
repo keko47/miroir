@@ -202,7 +202,12 @@ export function exportA() {
       msg('ℳ𝒶𝓉𝒽𝒾𝓈 🌙', 122, 12, 'On se voit quand'),
       msg(M, 122, 13, 'Demain'),
     ])],
-    [inbox + 'emma_1000000004/message_1.json', conv('Emma Martin', ['Emma Martin', M], [1, 2, 3, 4].map(i => msg(i % 2 ? 'Emma Martin' : M, 130 + i, 10, 'Coucou ' + i)))],
+    [inbox + 'emma_1000000004/message_1.json', conv('Emma Martin', ['Emma Martin', M], [1, 2, 3, 4].map(i => msg(i % 2 ? 'Emma Martin' : M, 130 + i, 10, 'Coucou ' + i)).concat([
+      // 4.0 : appels écrits comme des textes, mots courants, rires, nuit, reel partagé
+      msg(M, 135, 22, 'Audio call ended', { call_duration: 300 }), msg('Emma Martin', 135, 23, 'Appel vocal terminé'),
+      msg(M, 136, 2, "Comment tu étais hier ? J'avais trop ri mdr, le barbecue était génial"), msg('Emma Martin', 136, 3, 'Le barbecue de ton père 😂😂 hahaha'),
+      msg(M, 137, 12, 'Regarde ce reel', { share: { link: 'https://www.instagram.com/reel/RLX0001/' } }), msg(M, 138, 12, 'Encore le barbecue, barbecue toujours'),
+    ]))],
     [inbox + 'lea_1000000005/message_1.json', conv('Léa Dupont', ['Léa Dupont', M], [1, 2, 3, 4].map(i => msg(i % 2 ? 'Léa Dupont' : M, 140 + i, 10, 'Bonjour ' + i)))],
     [inbox + 'zoe_1000000006/message_1.json', conv('Zoé Inconnue', ['Zoé Inconnue', M], [msg('Zoé Inconnue', 150, 10, 'Salut'), msg(M, 150, 11, 'Salut')])],
     [inbox + 'robinprive_1000000007/message_1.json', conv(ME_B, [ME_B, M], [1, 2, 3].map(i => msg(i % 2 ? ME_B : M, 160 + i, 10, 'Test entre comptes ' + i)))],

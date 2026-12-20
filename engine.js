@@ -87,7 +87,7 @@ function engineMain() {
   }
   async function clearActivity(db, a) {
     for (const s of ['act', 'msg', 'convs', 'ev', 'rawx']) await delKeys(db, s, [prefix(a)]);
-    await delKeys(db, 'kv', ['agg|' + a, 'corpus|' + a, 'rawdate|' + a]);
+    await delKeys(db, 'kv', ['agg|' + a, 'corpus|' + a, 'rawdate|' + a, 'htags|' + a, 'aggv|' + a]);
   }
   async function deleteAccount(db, a) {
     await clearActivity(db, a);
@@ -757,7 +757,16 @@ function engineMain() {
     'recent_follow_requests', "follow_requests_you've_received", 'hide_story_from', 'recently_unfollowed_profiles', 'removed_suggestions', "profiles_you've_favorited", 'following_hashtags'];
 
   /* ---------- Texte des messages : mots, emojis, messages automatiques ---------- */
-  const STOP = new Set(('les des une est pas que qui dans pour sur avec par plus mais ont ses aux son ces tout tous toute toutes elle elles ils nous vous leur leurs lui moi toi mon ton mes tes nos vos votre notre cette cet comme ete etre avoir fait faire bien tres aussi alors donc car quand suis sont etait avait vais vas fais peux peut veux veut dit dis non oui bah ben hein ouais quoi rien encore deja juste trop meme sans sous chez avant apres moins puis ici faut vraiment fois bon sais cest jsp the and you for that this with are was have not https http www com instagram reel').split(' '));
+  const STOP = new Set(('les des une est pas que qui dans pour sur avec par plus mais ont ses aux son ces tout tous toute toutes elle elles ils nous vous leur leurs lui moi toi mon ton mes tes nos vos votre notre cette cet comme ete etre avoir fait faire bien tres aussi alors donc car quand suis sont etait avait vais vas fais peux peut veux veut dit dis non oui bah ben hein ouais quoi rien encore deja juste trop meme sans sous chez avant apres moins puis ici faut vraiment fois bon sais cest jsp the and you for that this with are was have not https http www com instagram reel ' +
+    // 4.0 : formes conjuguées et mots-outils les plus courants (« étais », « avais », « comment »…)
+    'etais etions etiez etaient avais avions aviez avaient serai seras sera serons serez seront serais serait serions seriez seraient aurai auras aura aurons aurez auront aurais aurait aurions auriez auraient ' +
+    'soit sois soient sommes etes avons avez eue eues ferai feras fera ferons ferez feront ferais ferait faisais faisait faites font allais allait allez allons vont aller alle allee venir viens vient venu ' +
+    'pouvais pouvait pouvoir voulais voulait vouloir voulu savais savait savoir fallait devoir dois doit devais devait mettre mis prendre prends prend pris dire disais disait voir vois voit vue vus ' +
+    'comment pourquoi combien quel quelle quels quelles lequel laquelle dont celui celle ceux celles cela ceci autre autres chaque quelque quelques plusieurs aucun aucune certains certaines ' +
+    'toujours jamais souvent peu beaucoup assez mieux plutot enfin ensuite depuis pendant vers contre entre parmi selon malgre ainsi lors tant tellement presque surtout parce pourtant cependant ' +
+    'chose choses truc trucs eux soi ' +
+    'but all can your just what when where who how why will would could should about from they them their there then than its our out get got ' +
+    'call audio video chat missed ended started joined left message messages sent attachment reacted liked appel vocal termine manque').split(' '));
   const WORD = /\p{L}[\p{L}\p{M}'’]*/gu;
   function eachWord(text, fn) {
     for (const m of String(text).toLowerCase().matchAll(WORD)) {
@@ -772,6 +781,112 @@ function engineMain() {
   function eachEmoji(text, fn) { for (const m of String(text).matchAll(EMO)) if (!NOT_EMO.has(m[0])) fn(m[0].replace(/\uFE0F/g, '')); }
   // Textes générés par Instagram (pas écrits par une personne) : exclus des mots et de la recherche
   const SYSTEM = /^(?:liked a message|a aimé un message|.{1,60} a aimé un message|reacted .{1,12} to your message|a réagi .{1,12} à (?:votre|ton) message|.{1,60} sent an attachment\.?|.{1,60} a envoyé une pièce jointe\.?|you sent an attachment\.?|vous avez envoyé une pièce jointe\.?|.{1,60} started a video chat\.?|.{1,60} a lancé un appel vidéo\.?|.{1,60} unsent a message\.?|.{1,60} a retiré un message\.?)$/i;
+
+  /* ---------- Classes de messages et analyse fine des conversations (4.0) ---------- */
+  // Appels : Instagram les écrit comme des textes (« Audio call ended », « Appel vocal terminé »…)
+  const CALL = /^(?:(?:audio|video|vocal|vidéo)\s+)?(?:call|chat)\s+ended\.?$|^appel(?:\s+(?:vocal|vidéo))?\s+(?:terminé|manqué)\.?$|^missed\s+(?:audio|video)\s+call\.?$|\b(?:missed|started|joined|left)\s+(?:an?\s+|your\s+|the\s+)?(?:audio\s+|video\s+)?(?:call|chat)\b|\b(?:a|as|avez)\s+(?:manqué|lancé|démarré|rejoint|quitté)\s+(?:un|votre|ton|l['’])\s*appel\b/i;
+  // Autres textes générés par Instagram : vie des groupes, surnoms, thèmes, mentions, messages retirés…
+  const SYSTEM2 = /^(?:.{1,80}\s)?(?:named the group|a nommé le groupe|changed the group (?:name|photo)|a modifié (?:le nom|la photo) du groupe|added .{1,80} to the group|a ajouté .{1,80} au groupe|left the group|a quitté le groupe|removed .{1,80} from the group|a retiré .{1,80} du groupe|set (?:the|your|his|her|their) nickname|a défini (?:le|votre|ton|son) surnom|changed the (?:chat )?theme|a modifié le thème|set the (?:quick reaction|emoji)|a (?:remplacé|défini) (?:l['’]emoji|la réaction)|mentioned you in (?:their|his|her) story|(?:vous|t['’]) a mentionnée? dans (?:sa|son) story|sent a voice message|a envoyé un message vocal|you are now connected|you can now message|vous pouvez maintenant|this message was unsent|ce message a été (?:retiré|supprimé))/i;
+  // Classe recalculée à la lecture : les appels et textes automatiques rangés en « texte » par les versions précédentes sont reconnus
+  function msgClass(m) {
+    if (!m) return 'autre';
+    const k = m.k || (m.x ? 'texte' : 'autre');
+    if (k === 'texte' && m.x && m.x.length <= 200) {
+      if (CALL.test(m.x)) return 'appel';
+      if (SYSTEM.test(m.x) || SYSTEM2.test(m.x)) return 'systeme';
+    }
+    return k;
+  }
+  // Format d'un message pour la répartition : texte, vocal, photo, vidéo, reel partagé, publication partagée…
+  function fmtOf(m, cls) {
+    if (cls === 'audio') return 'vocal';
+    if (cls !== 'partage') return cls;
+    const l = m.l || '';
+    if (/instagram\.com\/(?:reels?\/|[^/?#]+\/reels?\/)/i.test(l)) return 'reel';
+    if (/instagram\.com\/(?:p\/|tv\/|[^/?#]+\/p\/)/i.test(l)) return 'publication';
+    if (/instagram\.com\/stories\//i.test(l)) return 'story';
+    return 'lien';
+  }
+  const SILENCE = 2 * 86400; // au-delà, le message suivant est une relance, pas une réponse
+  const AGG_V = 4; // version des statistiques calculées : plus ancienne → recalcul local au lancement, sans réimport
+  const LAUGH = /(?<![\p{L}\p{N}])(?:mdr+|ptdr+|xptdr+|lol+|lmao+|jpp+|(?:a?ha){2,}h?|(?:h[eé]){2,}|(?:hi){2,}h?|xd+)(?![\p{L}\p{N}])|😂|🤣|😹|😆/giu;
+  const countWords = x => (String(x).match(/[\p{L}\p{N}]+/gu) || []).length;
+  const median = a => { if (!a.length) return null; const s = Float64Array.from(a).sort(); const h = s.length >> 1; return s.length % 2 ? s[h] : Math.round((s[h - 1] + s[h]) / 2); };
+  const dayNum = k => Date.UTC(+k.slice(0, 4), +k.slice(5, 7) - 1, +k.slice(8, 10)) / 86400000;
+  // Plus longue série de jours consécutifs à partir des jours actifs (« AAAA-MM-JJ »)
+  function longestStreak(dayKeys) {
+    const ks = [...dayKeys].sort();
+    let best = null, start = 0;
+    for (let i = 0; i < ks.length; i++) {
+      if (i && dayNum(ks[i]) - dayNum(ks[i - 1]) !== 1) start = i;
+      const n = i - start + 1;
+      if (!best || n > best.n) best = { n, from: ks[start], to: ks[i] };
+    }
+    return best;
+  }
+  // msgs : messages d'une conversation dans l'ordre chronologique ; self : tes noms affichés
+  function convDeep(msgs, self, group) {
+    const D = { sent: 0, recv: 0, sys: 0, relMe: 0, relThem: 0, firstMe: null, lenMe: 0, lenThem: 0, nLenMe: 0, nLenThem: 0,
+      wordsMe: 0, wordsThem: 0, longest: null, night: 0, nightMe: 0, laughMe: 0, laughThem: 0, fmt: {}, silence: null };
+    const rtMe = [], rtThem = [], days = new Map();
+    let prev = null;
+    for (const m of msgs) {
+      const cls = msgClass(m);
+      if (cls === 'systeme') { D.sys++; continue; }
+      const me = self.has(m.f);
+      if (me) D.sent++; else D.recv++;
+      const f = fmtOf(m, cls);
+      D.fmt[f] = (D.fmt[f] || 0) + 1;
+      if (m.ts) {
+        if (new Date(m.ts * 1000).getHours() < 5) { D.night++; if (me) D.nightMe++; }
+        const dk = ymd(m.ts);
+        days.set(dk, (days.get(dk) || 0) + 1);
+        if (!prev) D.firstMe = me;
+        else {
+          const gap = m.ts - prev.ts;
+          if (gap >= SILENCE) {
+            if (me) D.relMe++; else D.relThem++;
+            if (!D.silence || gap > D.silence.s) D.silence = { s: gap, from: prev.ts, to: m.ts, me };
+          } else if (!group && me !== prev.me && gap >= 0) (me ? rtMe : rtThem).push(gap);
+        }
+        prev = { ts: m.ts, me };
+      }
+      if (cls === 'texte' && m.x && !m.u) {
+        const len = [...m.x].length, w = countWords(m.x);
+        if (me) { D.lenMe += len; D.nLenMe++; D.wordsMe += w; } else { D.lenThem += len; D.nLenThem++; D.wordsThem += w; }
+        if (!D.longest || len > D.longest.n) D.longest = { n: len, ts: m.ts, o: m.o, me };
+        const lg = (m.x.match(LAUGH) || []).length;
+        if (lg) { if (me) D.laughMe += lg; else D.laughThem += lg; }
+      }
+    }
+    D.avgMe = D.nLenMe ? Math.round(D.lenMe / D.nLenMe) : 0;
+    D.avgThem = D.nLenThem ? Math.round(D.lenThem / D.nLenThem) : 0;
+    D.rtMe = median(rtMe); D.rtThem = median(rtThem); D.nRtMe = rtMe.length; D.nRtThem = rtThem.length;
+    D.streak = longestStreak(days.keys());
+    let bd = null;
+    for (const [k, v] of days) if (!bd || v > bd.n) bd = { date: k, n: v };
+    D.bestDay = bd;
+    D.activeDays = days.size;
+    return { D, rtMe, rtThem, days };
+  }
+  // Mots-dièse d'une publication aimée ou enregistrée (bloc « Hashtags », légende) : gardés à l'import
+  function tagsOf(r) {
+    const out = new Set();
+    for (const p of lvPairs(r)) {
+      if (typeof p.v !== 'string') continue;
+      if (/hashtag|mot-dièse|l[ée]gende|caption|description|titre|title/i.test(p.k)) for (const m of p.v.matchAll(/#([\p{L}\p{N}_]{2,40})/gu)) out.add(m[1].toLowerCase());
+    }
+    return [...out];
+  }
+  // Relation vue dans les messages : de 0 (c'est surtout l'autre) à 1 (c'est surtout toi), 0,5 = équilibre
+  function relationBalance(D) {
+    const parts = [];
+    if (D.sent + D.recv >= 10) parts.push(['messages', D.sent / (D.sent + D.recv)]);
+    if (D.relMe + D.relThem >= 3) parts.push(['relances', D.relMe / (D.relMe + D.relThem)]);
+    if (D.rtMe != null && D.rtThem != null && D.nRtMe >= 5 && D.nRtThem >= 5 && D.rtMe + D.rtThem > 0) parts.push(['délais', D.rtThem / (D.rtMe + D.rtThem)]);
+    if (!parts.length) return null;
+    return { v: parts.reduce((t, [, v]) => t + v, 0) / parts.length, parts };
+  }
 
   /* ---------- Descriptions en français des fichiers de l'export ---------- */
   const FOLDERS = {
@@ -1153,7 +1268,7 @@ function engineMain() {
     const movedBefore = await movedNow();
     const st = {
       acc, mode, snapId, older, date, relSeen: new Set(), occ: new Map(), threads: new Map(), claimed: new Set(),
-      byC, byFolder, bySig, rawdates, rawChanged: false, renamed: 0, hasRels: false, hasActs: false, hasMsgs: false, relx: 0, anon: {},
+      byC, byFolder, bySig, rawdates, rawChanged: false, renamed: 0, hasRels: false, hasActs: false, hasMsgs: false, relx: 0, anon: {}, htags: new Map(),
     };
     const sink = new Sink(db, older);
     const totalBytes = list.reduce((a, x) => a + x.e.csize, 0) || 1;
@@ -1171,6 +1286,11 @@ function engineMain() {
       }
     });
     await sink.flush();
+    if (st.htags.size) {
+      const all = (await kvGet(db, 'htags|' + acc)) || {};
+      for (const [id, t] of st.htags) all[id] = t;
+      await kvSet(db, 'htags|' + acc, all);
+    }
 
     const convRecs = [];
     for (const T of st.threads.values()) {
@@ -1319,6 +1439,8 @@ function engineMain() {
         const rec = { a, id, k: kind, u, ts };
         const x = textOf(r, kind); if (x) rec.x = x;
         if (h) rec.h = h;
+        // Mots-dièse des publications aimées ou enregistrées (gardés à part : une publication déjà en base n'est pas réécrite)
+        if (kind === 'like' || kind === 'saved') { const tg = tagsOf(r); if (tg.length) st.htags.set(id, tg.join(' ')); }
         if (sub) rec.sub = sub;
         sink.add('act', rec);
       }
@@ -1351,6 +1473,7 @@ function engineMain() {
   }
 
   function msgKind(m) {
+    if (m.call_duration != null) return 'appel';
     if (m.content != null) return 'texte';
     if (m.photos) return 'photo';
     if (m.videos) return 'video';
@@ -1382,7 +1505,7 @@ function engineMain() {
       let x = typeof m.content === 'string' ? m.content : '';
       if (!x && m.share) x = m.share.share_text || '';
       if (x) rec.x = x;
-      if (rec.k === 'texte' && SYSTEM.test(x)) rec.k = 'systeme';
+      if (rec.k === 'texte') rec.k = msgClass(rec);
       if (m.share && m.share.link) rec.l = m.share.link;
       if (Array.isArray(m.reactions) && m.reactions.length) rec.r = m.reactions.map(r => [r.reaction || '', r.actor || '']);
       if (m.is_unsent) rec.u = 1;
@@ -1411,10 +1534,17 @@ function engineMain() {
     const acts = await getAll(db, 'act', prefix(a));
     const people = {}, heat = new Array(168).fill(0), monthly = {}, totals = {}, anon = {};
     const owners = { like: new Map(), comment: new Map(), story: new Map() };
+    // Horloge vue par Instagram : une carte par source (likes, stories ; messages et connexions plus bas)
+    const clock = { like: new Array(168).fill(0), story: new Array(168).fill(0), msg: null, login: new Array(168).fill(0) };
+    const htags = (await kvGet(db, 'htags|' + a)) || {}, tagCount = new Map();
+    let tagged = 0;
     for (const r of acts) {
       totals[r.k] = (totals[r.k] || 0) + 1;
+      if ((r.k === 'like' || r.k === 'saved') && htags[r.id]) { tagged++; for (const t of htags[r.id].split(' ')) inc(tagCount, t); }
       if (r.k !== 'view' && r.ts) {
         heat[dayHour(r.ts)]++;
+        if (r.k === 'like' || r.k === 'like_c') clock.like[dayHour(r.ts)]++;
+        else if (r.k === 'story' || r.k === 'story_like') clock.story[dayHour(r.ts)]++;
         const k = ym(r.ts), mo = monthly[k] || (monthly[k] = {});
         mo[r.k] = (mo[r.k] || 0) + 1;
       }
@@ -1431,8 +1561,12 @@ function engineMain() {
     const convs = await getAll(db, 'convs', prefix(a));
     const wMine = new Map(), wAll = new Map(), eMine = new Map(), eAll = new Map(), mMonths = {}, mHeat = new Array(168).fill(0);
     let mTotal = 0, mMine = 0, firstMsg = 0, lastMsg = 0;
-    const text = [], off = [], ci = [], tsA = [], oA = [];
+    const text = [], off = [], ci = [], tsA = [], oA = [], meA = [];
     let pos = 0;
+    // Analyse fine (4.0) : totaux, délais, records, à l'échelle de tout l'historique
+    const G = { sent: 0, recv: 0, relMe: 0, relThem: 0, wordsMe: 0, wordsThem: 0, lenMe: 0, nLenMe: 0, lenThem: 0, nLenThem: 0, night: 0, nightMe: 0,
+      laughMe: 0, laughThem: 0, fmt: {}, longest: null, streak: null, silence: null };
+    const rtMeAll = [], rtThemAll = [], dayAll = new Map();
     // Pseudos connus de ce compte (activité, relations) : servent d'indice pour relier les conversations
     const cand = new Set(Object.keys(people));
     for (const s of await getAll(db, 'snaps', a, 'acc')) for (const r of await getAll(db, 'rels', snapRange(s.id))) if (r.c !== 'hashtags') cand.add(r.u);
@@ -1444,11 +1578,13 @@ function engineMain() {
       const msgs = await getAll(db, 'msg', prefix(a, c.c));
       const byS = {}, months = {}, wc = new Map(), ec = new Map(), sl = new Map();
       let first = 0, last = 0, mine = 0, sys = 0, slN = 0;
-      for (const m of msgs) {
+      const cls = msgs.map(msgClass);
+      for (let j = 0; j < msgs.length; j++) {
+        const m = msgs[j];
         byS[m.f] = (byS[m.f] || 0) + 1;
         const me = self.has(m.f);
         if (me) mine++;
-        if (m.k === 'systeme') sys++;
+        if (cls[j] === 'systeme') sys++;
         if (m.ts) {
           if (!first || m.ts < first) first = m.ts;
           if (m.ts > last) last = m.ts;
@@ -1462,18 +1598,31 @@ function engineMain() {
           const su = userFromUrl(m.l);
           if (su && !ownAccs.has(su)) { inc(sl, su); slN++; }
         }
-        if (m.x && m.k !== 'systeme') {
+        // Mots et émojis : seulement ce qu'une personne a écrit (ni appels, ni textes automatiques, ni légendes partagées)
+        if (m.x && cls[j] === 'texte') {
           eachWord(m.x, w => { inc(wc, w); inc(wAll, w); if (me) inc(wMine, w); });
           eachEmoji(m.x, e => { inc(ec, e); inc(eAll, e); if (me) inc(eMine, e); });
+        }
+        if (m.x && cls[j] !== 'systeme' && cls[j] !== 'appel') {
           const t = normText(m.x);
-          text.push(t); off.push(pos); ci.push(i); tsA.push(m.ts >>> 0); oA.push(m.o);
+          text.push(t); off.push(pos); ci.push(i); tsA.push(m.ts >>> 0); oA.push(m.o); meA.push(me ? 1 : 0);
           pos += t.length + 1;
         }
       }
+      const others0 = (c.parts || []).filter(nme => !self.has(nme)), group0 = others0.length > 1;
+      const { D, rtMe, rtThem, days } = convDeep(msgs, self, group0);
+      c.deep = D;
+      for (const k of ['sent', 'recv', 'wordsMe', 'wordsThem', 'lenMe', 'nLenMe', 'lenThem', 'nLenThem', 'night', 'nightMe', 'laughMe', 'laughThem']) G[k] += D[k];
+      if (!group0) { G.relMe += D.relMe; G.relThem += D.relThem; for (const v of rtMe) rtMeAll.push(v); for (const v of rtThem) rtThemAll.push(v); }
+      for (const [f, v] of Object.entries(D.fmt)) G.fmt[f] = (G.fmt[f] || 0) + v;
+      if (D.longest && (!G.longest || D.longest.n > G.longest.n)) G.longest = Object.assign({ c: c.c }, D.longest);
+      if (!group0 && D.streak && (!G.streak || D.streak.n > G.streak.n)) G.streak = Object.assign({ c: c.c }, D.streak);
+      if (D.silence && (!G.silence || D.silence.s > G.silence.s)) G.silence = Object.assign({ c: c.c }, D.silence);
+      for (const [dk, v] of days) { const g = dayAll.get(dk) || { n: 0, c: null, cn: 0 }; g.n += v; if (v > g.cn) { g.cn = v; g.c = c.c; } dayAll.set(dk, g); }
       mTotal += msgs.length; mMine += mine;
       if (first && (!firstMsg || first < firstMsg)) firstMsg = first;
       if (last > lastMsg) lastMsg = last;
-      const others = (c.parts || []).filter(nme => !self.has(nme));
+      const others = others0;
       Object.assign(c, {
         n: msgs.length, byS, mine, first, last, months, words: topN(wc, 12), emo: topN(ec, 8), group: others.length > 1,
         other: others.join(', ') || c.title || '(sans nom)', otherName: others.length === 1 ? others[0] : others.length ? '' : c.title || '',
@@ -1489,6 +1638,7 @@ function engineMain() {
     for (const r of await getAll(db, 'ev', prefix(a))) {
       const e = ev[r.f] || (ev[r.f] = { n: 0, tmin: 0, tmax: 0 });
       e.n++;
+      if (r.f === 'login_activity' && r.ts) clock.login[dayHour(r.ts)]++;
       if (r.ts) { if (!e.tmin || r.ts < e.tmin) e.tmin = r.ts; if (r.ts > e.tmax) e.tmax = r.ts; }
     }
     await kvSet(db, 'agg|' + a, {
@@ -1498,9 +1648,18 @@ function engineMain() {
         total: mTotal, mine: mMine, convs: convs.length, groups: convs.filter(c => c.group).length, first: firstMsg, last: lastMsg,
         wordsMine: topN(wMine, 150), wordsAll: topN(wAll, 150), emoMine: topN(eMine, 60), emoAll: topN(eAll, 60), months: mMonths, heat: mHeat,
       },
+      deep: Object.assign(G, {
+        rtMe: median(rtMeAll), rtThem: median(rtThemAll), nRtMe: rtMeAll.length, nRtThem: rtThemAll.length,
+        avgMe: G.nLenMe ? Math.round(G.lenMe / G.nLenMe) : 0, avgThem: G.nLenThem ? Math.round(G.lenThem / G.nLenThem) : 0,
+        bestDay: [...dayAll].reduce((b, [k, g]) => (!b || g.n > b.n ? { date: k, n: g.n, c: g.c, cn: g.cn } : b), null),
+        activeDays: dayAll.size,
+      }),
+      clock: Object.assign(clock, { msg: mHeat }),
+      htags: { top: topN(tagCount, 40), tagged, likes: (totals.like || 0) + (totals.saved || 0) },
       ev,
     });
-    await kvSet(db, 'corpus|' + a, { text: text.join('\n'), off: Uint32Array.from(off), ci: Uint32Array.from(ci), ts: Uint32Array.from(tsA), o: Uint16Array.from(oA), convs: convs.map(c => c.c) });
+    await kvSet(db, 'corpus|' + a, { text: text.join('\n'), off: Uint32Array.from(off), ci: Uint32Array.from(ci), ts: Uint32Array.from(tsA), o: Uint16Array.from(oA), me: Uint8Array.from(meA), convs: convs.map(c => c.c) });
+    await kvSet(db, 'aggv|' + a, AGG_V);
   }
 
   /* ---------- Liaison des conversations aux pseudos ----------
@@ -2035,9 +2194,9 @@ function engineMain() {
     }
     const self = d.self || new Set(), words = new Map(), emos = new Map();
     for (const m of d.msgs || []) {
-      if (!m.ts || yearOf(m.ts) !== year || !self.has(m.f)) continue;
+      if (!m.ts || yearOf(m.ts) !== year || !self.has(m.f) || msgClass(m) === 'systeme') continue;
       seen(m.ts);
-      if (m.x && m.k !== 'systeme') { eachWord(m.x, w => inc(words, w)); eachEmoji(m.x, e => inc(emos, e)); }
+      if (m.x && msgClass(m) === 'texte') { eachWord(m.x, w => inc(words, w)); eachEmoji(m.x, e => inc(emos, e)); }
     }
     for (const [key, list] of [['ads', d.ads], ['logins', d.logins]]) for (const ts of list || []) { if (!ts) continue; const y = yearOf(ts); if (y === year) T[key]++; else if (y === year - 1) PT[key]++; }
     const fresh = M => [...(M || new Map())].filter(([u, ts]) => ts && yearOf(ts) === year && !own.has(u)).sort((a, b) => a[1] - b[1]).map(([u, ts]) => ({ u, ts }));
@@ -2060,5 +2219,6 @@ function engineMain() {
     lvPairs, userFromUrl, uaInfo, nameExact, nameKey, skeleton, evKey, isThreadsPath, buildDir, linkAll, computeLinksAll,
     linkKind, platformOf, scrubKeys, scrubText, scrubSkel, scrubLabs, scrubPath, relHistory, snapDiff, snapTime, uniqueTitles,
     pinMake, pinCheck, pinWait, yearStats, ymd, firstRecord,
+    msgClass, fmtOf, convDeep, longestStreak, relationBalance, tagsOf, median, countWords, AGG_V, SILENCE,
   };
 }

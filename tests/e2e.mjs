@@ -7,8 +7,10 @@
 //  8. base remplie par la 3.0.1 (deux instantanés) ouverte avec la version de travail, SANS réimport :
 //     historique, fiche personne, comparaison des comptes, rapport et structure copiés sans fuite ; puis 3e instantané ;
 //  9. base remplie par la 3.1 ouverte avec la version de travail, SANS réimport : mode avancé, diagnostic, rapport moins zélé,
-//     bilan annuel, étiquettes, code de verrouillage (écran, erreurs, sortie de l'appli, sauvegarde sans code, code oublié).
-// Lancement : node tests/e2e.mjs <dossier V2> <dossier 3.0> <dossier 3.0.1> <dossier 3.1> [dossier des captures]
+//     bilan annuel, étiquettes, code de verrouillage (écran, erreurs, sortie de l'appli, sauvegarde sans code, code oublié) ;
+// 10. base remplie par la 3.2 ouverte avec la version de travail : statistiques de messages recalculées sur place (sans réimport),
+//     mots filtrés, recherche filtrée avec contexte, dynamique, records, époques, horloge, fiche personne.
+// Lancement : node tests/e2e.mjs <dossier V2> <dossier 3.0> <dossier 3.0.1> <dossier 3.1> <dossier 3.2> [dossier des captures]
 import http from 'node:http';
 import { readFileSync, writeFileSync, mkdtempSync, mkdirSync, existsSync } from 'node:fs';
 import { join, extname, resolve } from 'node:path';
@@ -19,9 +21,9 @@ import { exportA, exportB, exportA0, exportA3, ANNUAIRE, EXPECT } from './fixtur
 const PW = process.env.PLAYWRIGHT_MODULE || '/opt/npm-tools/node_modules/playwright/index.mjs';
 const { chromium } = await import(PW);
 const CUR = resolve(new URL('..', import.meta.url).pathname);
-const V2 = resolve(process.argv[2] || ''), V30 = resolve(process.argv[3] || ''), V301 = resolve(process.argv[4] || ''), V31 = resolve(process.argv[5] || '');
-const SHOTS = process.argv[6] || join(tmpdir(), 'miroir-shots');
-for (const d of [V2, V30, V301, V31]) if (!existsSync(join(d, 'engine.js'))) { console.error('Usage : node tests/e2e.mjs <dossier V2> <dossier 3.0> <dossier 3.0.1> <dossier 3.1> [captures]'); process.exit(2); }
+const V2 = resolve(process.argv[2] || ''), V30 = resolve(process.argv[3] || ''), V301 = resolve(process.argv[4] || ''), V31 = resolve(process.argv[5] || ''), V32 = resolve(process.argv[6] || '');
+const SHOTS = process.argv[7] || join(tmpdir(), 'miroir-shots');
+for (const d of [V2, V30, V301, V31, V32]) if (!existsSync(join(d, 'engine.js'))) { console.error('Usage : node tests/e2e.mjs <dossier V2> <dossier 3.0> <dossier 3.0.1> <dossier 3.1> <dossier 3.2> [captures]'); process.exit(2); }
 mkdirSync(SHOTS, { recursive: true });
 
 const work = mkdtempSync(join(tmpdir(), 'miroir-e2e-'));
@@ -140,7 +142,7 @@ await ctx.close();
 ROOT = CUR;
 ({ ctx, page } = await open(profile));
 await page.goto(URL0);
-await toastWait(page, /Données mises à jour \(3\.\d+\.\d+\)|Mise à jour impossible/, 90000);
+await toastWait(page, /Données mises à jour \(\d+\.\d+\.\d+\)|Mise à jour impossible/, 90000);
 const mtoast = await page.textContent('#toast');
 const d3m = await dump(page);
 check('migration 3.0 → 3.0.1 : faux éléments retirés, rien d\'autre ne bouge', () => {
@@ -730,6 +732,89 @@ await page.click('.modal-wrap.over-lock [data-i="0"]');
 await page.waitForSelector('.welcome', { timeout: 30000 });
 const wiped = await dump(page);
 check('code oublié : tout effacé, l\'appli repart de zéro', () => { assert.equal(wiped.accounts.length, 0); assert.ok(!wiped.kv.lock); });
+await ctx.close();
+
+/* ---------- 10. 3.2 → version de travail : analyse des messages recalculée sur place ---------- */
+const prof10 = mkdtempSync(join(tmpdir(), 'miroir-40-'));
+ROOT = V32;
+({ ctx, page } = await open(prof10));
+await page.goto(URL0);
+await page.waitForSelector('[data-act="pick"]');
+await importZips(page, [zipA0, zipA, zipB]);
+const b10 = await dump(page);
+await ctx.close();
+ROOT = CUR;
+({ ctx, page } = await open(prof10));
+await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: URL0.replace(/\/$/, '') });
+await page.goto(URL0);
+await toastWait(page, /Statistiques de messages calculées|Calcul impossible/, 120000);
+const t10 = await page.textContent('#toast');
+await page.waitForSelector('#switch button');
+const a10 = await dump(page);
+const aggv = await page.evaluate(async () => {
+  const db = await new Promise(r => { const q = indexedDB.open('miroir'); q.onsuccess = () => r(q.result); });
+  const get = k => new Promise(r => { const q = db.transaction('kv').objectStore('kv').get(k); q.onsuccess = () => r(q.result && q.result.v); });
+  const o = { v: await get('aggv|test_public'), deep: !!(await get('agg|test_public')).deep, words: (await get('agg|test_public')).msg.wordsMine.map(w => w[0]), me: !!(await get('corpus|test_public')).me };
+  db.close();
+  return o;
+});
+check('3.2 → 4.0 : statistiques de messages recalculées sur place, rien réimporté', () => {
+  assert.match(t10, /Statistiques de messages calculées/);
+  assert.equal(aggv.v, 4); assert.ok(aggv.deep); assert.ok(aggv.me);
+  assert.equal(a10.act.length, b10.act.length); assert.equal(a10.msg, b10.msg); assert.equal(a10.imports.length, b10.imports.length);
+});
+check('mots les plus fréquents : ni appels, ni textes automatiques, ni mots courants', () => {
+  for (const w of ['audio', 'call', 'ended', 'appel', 'vocal', 'étais', 'avais', 'comment', 'était']) assert.ok(!aggv.words.includes(w), w + ' / ' + aggv.words.join(', '));
+  assert.equal(aggv.words[0], 'barbecue');
+});
+await page.click('#switch button[data-acc="test_public"]');
+await page.click('#nav button[data-v="activite"]');
+await page.click('[data-atab="msg"]');
+await page.waitForSelector('#mq');
+const msg10 = await page.evaluate(() => document.querySelector('#main').innerText);
+check('analyse des messages : dynamique, style, records, époques, horloge', () => {
+  for (const t of ['Dynamique', 'Style et habitudes', 'Records', 'Mes époques', 'Ton horloge vue par Instagram', 'des messages viennent de toi', 'rires de ta part']) assert.ok(msg10.includes(t), t);
+});
+await page.screenshot({ path: join(SHOTS, '40-messages-analyse.png') });
+await page.fill('#mq', 'barbecue');
+await page.waitForFunction(() => /apparition/.test((document.querySelector('#mres') || {}).textContent || ''));
+const s1 = await page.textContent('#mres .search-count');
+await page.click('[data-swho="me"]');
+await page.waitForFunction(() => /apparition/.test(document.querySelector('#mres .search-count').textContent) && document.querySelector('[data-swho="me"]').classList.contains('on'));
+await page.waitForTimeout(200);
+const s2 = await page.textContent('#mres .search-count');
+await page.click('[data-swho="all"]');
+await page.selectOption('[data-sf="syear"]', '2025');
+await page.waitForTimeout(300);
+const s4 = await page.textContent('#mres .search-count');
+await page.selectOption('[data-sf="sconv"]', { label: 'Alice A' });
+await page.waitForTimeout(300);
+const s3 = await page.textContent('#mres .search-count');
+await page.selectOption('[data-sf="sconv"]', '');
+await page.selectOption('[data-sf="syear"]', '');
+await page.waitForTimeout(300);
+check('recherche : apparitions comptées, filtres auteur et année', () => {
+  // « barbecue » : 1 (toi) + 1 (Emma) + 2 (toi, deux fois dans le même message)
+  assert.match(s1, /^4 apparitions dans 3 messages/);
+  assert.match(s2, /^3 apparitions dans 2 messages/);
+  assert.match(s4, /^4 apparitions dans 3 messages/); // tout est de 2025
+  assert.match(s3, /^0 apparition dans 0 message/); // filtre sur une autre personne
+});
+await page.click('#mres .hit');
+await page.waitForSelector('.sheet .mwrap.focus');
+const ctx10 = await sheetText();
+check('recherche : contexte avant et après le message trouvé', () => {
+  assert.match(ctx10, /Les messages juste avant et juste après/);
+  assert.match(ctx10, /Ouvrir la conversation à cet endroit/);
+});
+await page.screenshot({ path: join(SHOTS, '41-recherche-contexte.png') });
+await closeSheet();
+await page.click('#nav button[data-v="accueil"]');
+await page.click('#main [data-u="alice_a"]');
+await page.waitForSelector('.sheet .labrow');
+const fiche10 = await sheetText();
+check('fiche personne : conversation en chiffres', () => assert.match(fiche10, /Votre conversation en chiffres/));
+await closeSheet();
 await ctx.close();
 server.close();
 

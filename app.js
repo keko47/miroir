@@ -44,6 +44,7 @@
   const applyWidths = root => {
     $$('[data-w]', root).forEach(e => { e.style.width = Math.max(0, Math.min(100, +e.dataset.w)) + '%'; });
     $$('[data-grow]', root).forEach(e => { e.style.flexGrow = String(+e.dataset.grow || 0); });
+    $$('[data-gl]', root).forEach(e => { e.style.left = Math.max(0, Math.min(100, +e.dataset.gl)) + '%'; });
   };
   const vibrate = ms => { try { navigator.vibrate && navigator.vibrate(ms); } catch (_) { /* ignoré */ } };
   const inPreview = window.top !== window;
@@ -63,7 +64,7 @@
   const S = {
     db: null, accounts: [], A: {}, sel: null, view: 'accueil',
     rel: { cat: 'notBack', sort: 'recent', q: '', tag: 'all' },
-    act: { tab: 'inter', kind: 'all', words: 'mine', emo: 'mine', q: '' },
+    act: { tab: 'inter', kind: 'all', words: 'mine', emo: 'mine', q: '', sconv: '', syear: '', swho: 'all', clock: 'all' },
     links: new Map(), linkRev: 0, adv: {}, tags: new Map(), inv: {}, corpus: {}, busy: null, lastImport: null, lastBackup: null,
     dir: new Map(), dirInfo: { size: 0, homonyms: 0, styled: 0, own: [] }, dirInBackup: false,
     installEvt: null, waiting: null, updating: false, scoreCache: null, prof: {}, pk: null,
@@ -1187,7 +1188,7 @@
         ${has ? `<div class="status">${badges.map(([t, c]) => `<span class="badge ${c}">${esc(t)}</span>`).join('') || '<span class="faint">Aucune relation dans le dernier instantané</span>'}</div>` : `<p class="faint">Aucune trace de @${esc(u)} sur ce compte.</p>`}
         ${periods.length ? `<h3 class="sec">Périodes</h3><div class="periods">${periods.map(t2 => `<div class="faint">${esc(t2)}</div>`).join('')}</div>` : ''}
         ${has && acts.length ? `<div class="kv">${kv}</div>` : ''}
-        ${x.convs.length ? `<h3 class="sec">Messages</h3>${thHtml || '<p class="faint">Aucune conversation reliée à ce pseudo.</p>'}<div class="actions"><button class="btn sm" data-act="linkthread" data-acc="${esc(acc)}" data-u="${esc(u)}">Relier une conversation</button></div>` : ''}
+        ${x.convs.length ? `<h3 class="sec">Messages</h3>${cs.length ? convStatsHTML(cs, displayName(u) || '@' + u, x.people[u]) : ''}${thHtml || '<p class="faint">Aucune conversation reliée à ce pseudo.</p>'}<div class="actions"><button class="btn sm" data-act="linkthread" data-acc="${esc(acc)}" data-u="${esc(u)}">Relier une conversation</button></div>` : ''}
       </div>`;
     }
     ev.sort((a, b) => b[0] - a[0]);
@@ -1206,7 +1207,8 @@
   const tlItem = ([ts, what, h]) => `<li><span class="when">${fd(ts)}</span><span class="what">${esc(what)}${h ? ` · <a href="${esc(h)}" target="_blank" rel="noopener noreferrer">voir</a>` : ''}</span></li>`;
   const KIND_TXT = { photo: '[photo]', video: '[vidéo]', audio: '[message vocal]', partage: '[publication partagée]', sticker: '[autocollant]', gif: '[GIF]', appel: '[appel]', autre: '[élément]' };
   function msgBubble(m, self, showName, hl, alias) {
-    if (m.k === 'systeme') return `<div class="msg sys">${esc(m.x || '')} · ${fdt(m.ts)}</div>`;
+    const cls = E.msgClass(m);
+    if (cls === 'systeme' || (cls === 'appel' && m.x)) return `<div class="msg sys">${cls === 'appel' ? '📞 ' : ''}<span class="pii">${esc(m.x || '')}</span> · ${fdt(m.ts)}</div>`;
     const me = self.has(m.f);
     let body = m.x ? esc(m.x) : esc(KIND_TXT[m.k] || '');
     if (hl && m.x) {
@@ -1366,7 +1368,9 @@
       if (an) h += `<p class="hint">${pl(an, 'élément', 'éléments')} sans auteur identifiable (compte supprimé ou fichier sans pseudo) : ${an > 1 ? 'comptés' : 'compté'} dans les totaux, les heures et les mois, mais pas dans les classements de personnes.</p>`;
     } else {
       h += `<div class="kv big3"><div><b>${n(t.msgs)}</b><span>messages</span></div><div><b>${n(t.mine)}</b><span>envoyés par toi</span></div><div><b>${n(t.threads)}</b><span>conversations</span></div></div>`;
-      h += `<div class="card"><h2>Chercher dans tes messages</h2><label class="search">${ICON.search}<input id="mq" type="search" placeholder="Un mot, une phrase (accents facultatifs)" autocomplete="off" spellcheck="false" value="${esc(A.q)}"></label><div id="mres"></div></div>`;
+      h += searchCardHTML(sc);
+      const T = deepOf(sc);
+      h += dynamicsCard(T, sc) + styleCard(T, sc) + recordsCard(T) + epochsCard(sc) + lostCard(sc) + ghostCard(sc) + clockCard(sc, A.clock);
       const words = mergeTop(sc, g => (A.words === 'mine' ? g.msg.wordsMine : g.msg.wordsAll), 40);
       h += `<div class="card"><h2>Mots les plus fréquents</h2><div class="chips small"><button class="chip${A.words === 'mine' ? ' on' : ''}" data-aw="mine">Les miens</button><button class="chip${A.words === 'all' ? ' on' : ''}" data-aw="all">Tous</button></div>
         <div class="words">${words.map(([w, v]) => `<button class="word" data-word="${esc(w)}">${esc(w)} <b>${n(v)}</b></button>`).join('') || '<p class="faint">Aucun mot.</p>'}</div><p class="faint">Les mots courts et les mots vides du français (« le », « pour », « avec »…) sont exclus. Appuie sur un mot pour le chercher.</p></div>`;
@@ -1412,27 +1416,43 @@
   async function loadCorpus(accs) {
     for (const a of accs) if (!S.corpus[a]) S.corpus[a] = (await E.kvGet(S.db, 'corpus|' + a)) || { text: '', off: new Uint32Array(0), ci: new Uint32Array(0), ts: new Uint32Array(0), o: new Uint16Array(0), convs: [] };
   }
-  function searchCorpus(q, accs, convFilter, limit) {
+  // Recherche : tous les termes dans le même message ; filtres personne (conversation), année, auteur ; apparitions comptées
+  function searchCorpus(q, accs, f, limit) {
+    f = f || {};
     const terms = E.normText(q).trim().split(' ').filter(Boolean);
-    if (!terms.length) return { total: 0, hits: [], terms };
-    const primary = terms.reduce((a, b) => (b.length > a.length ? b : a));
+    if (!terms.length) return { total: 0, occ: 0, hits: [], terms };
+    const primary = terms.reduce((a, b) => (b.length > a.length ? b : a)), phrase = terms.join(' ');
+    const [ca, cc] = f.conv ? [f.conv.slice(0, f.conv.indexOf('|')), f.conv.slice(f.conv.indexOf('|') + 1)] : [null, null];
+    const t0 = f.year ? new Date(+f.year, 0, 1).getTime() / 1000 : 0, t1 = f.year ? new Date(+f.year + 1, 0, 1).getTime() / 1000 : Infinity;
     const hits = [];
-    let total = 0;
+    let total = 0, occ = 0;
     for (const a of accs) {
+      if (ca && a !== ca) continue;
       const C = S.corpus[a], text = C.text, off = C.off;
       if (!off.length) continue;
+      const ci0 = cc ? C.convs.indexOf(cc) : -1;
+      if (cc && ci0 < 0) continue;
       let from = 0, p;
       while ((p = text.indexOf(primary, from)) !== -1) {
         let lo = 0, hi = off.length - 1;
         while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (off[mid] <= p) lo = mid; else hi = mid - 1; }
         const end = lo + 1 < off.length ? off[lo + 1] - 1 : text.length;
-        const ok = terms.length === 1 || terms.every(t => text.slice(off[lo], end).includes(t));
-        if (ok && (!convFilter || C.convs[C.ci[lo]] === convFilter)) { total++; hits.push({ a, i: lo, ts: C.ts[lo] }); }
         from = end + 1;
+        if (cc && C.ci[lo] !== ci0) continue;
+        if (f.year && !(C.ts[lo] >= t0 && C.ts[lo] < t1)) continue;
+        if (f.who === 'me' && !(C.me && C.me[lo])) continue;
+        if (f.who === 'them' && !(C.me && !C.me[lo])) continue;
+        const msg = text.slice(off[lo], end);
+        if (terms.length > 1 && !terms.every(t => msg.includes(t))) continue;
+        total++;
+        // Apparitions : la phrase entière si elle y figure telle quelle, sinon le terme le plus long
+        const needle = msg.includes(phrase) ? phrase : primary;
+        for (let i = msg.indexOf(needle); i !== -1; i = msg.indexOf(needle, i + needle.length)) occ++;
+        hits.push({ a, i: lo, ts: C.ts[lo] });
       }
     }
     hits.sort((x, y) => y.ts - x.ts);
-    return { total, hits: hits.slice(0, limit || 80), terms };
+    return { total, occ, hits: hits.slice(0, limit || 80), terms };
   }
   let searchT = 0;
   async function runSearch(q) {
@@ -1443,16 +1463,239 @@
     const accs = scope().map(x => x.a.u);
     const t0 = performance.now();
     if (accs.some(a => !S.corpus[a])) { box.innerHTML = '<p class="hint">Préparation de la recherche…</p>'; await loadCorpus(accs); }
-    const r = searchCorpus(q, accs, null, 80);
+    const A = S.act;
+    const r = searchCorpus(q, accs, { conv: A.sconv, year: A.syear, who: A.swho }, 80);
+    A.terms = r.terms;
     const ms = Math.round(performance.now() - t0);
     const recs = await Promise.all(r.hits.map(hh => { const C = S.corpus[hh.a]; return E.getOne(S.db, 'msg', [hh.a, C.convs[C.ci[hh.i]], C.ts[hh.i], C.o[hh.i]]).then(m => ({ hh, m, c: C.convs[C.ci[hh.i]] })); }));
     if ($('#mq') && $('#mq').value !== q) return;
     box.dataset.q = q;
-    box.innerHTML = `<p class="faint">${pl(r.total, 'message trouvé', 'messages trouvés')}${r.total > r.hits.length ? `, ${n(r.hits.length)} plus récents affichés` : ''} · ${ms} ms</p>` +
+    box.innerHTML = `<p class="search-count"><b>${pl(r.occ, 'apparition', 'apparitions')}</b> dans ${pl(r.total, 'message', 'messages')}${r.total > r.hits.length ? ` · ${n(r.hits.length)} plus récents affichés` : ''} <span class="faint">· ${ms} ms</span></p>` +
       recs.filter(z => z.m).map(({ hh, m, c }) => {
         const x = S.A[hh.a], conv = x.convs.find(z => z.c === c) || { title: c };
-        return `<button class="hit" data-oc="${esc(hh.a)}" data-c="${esc(c)}" data-ts="${m.ts}" data-o="${m.o}"><span class="faint">${esc(conv.title || conv.other || c)}${multi() ? ' · ' + esc(accLabel(hh.a)) : ''}</span>${msgBubble(m, x.self, true, r.terms, conv.group ? null : conv.other)}</button>`;
+        return `<button class="hit" data-ctx="${esc(hh.a)}|${esc(c)}|${m.ts}|${m.o}"><span class="faint pii">${esc(convName(conv))}${multi() ? ' · ' + esc(accLabel(hh.a)) : ''}</span>${msgBubble(m, x.self, true, r.terms, conv.group ? null : conv.other)}</button>`;
       }).join('');
+  }
+  function searchCardHTML(sc) {
+    const A = S.act;
+    const convs = sc.flatMap(x => x.convs.filter(c => c.n).map(c => ({ x, c }))).sort((a, b) => b.c.n - a.c.n).slice(0, 200);
+    const years = [...new Set(sc.flatMap(x => Object.keys((x.agg && x.agg.msg && x.agg.msg.months) || {}).map(k => k.slice(0, 4))))].sort().reverse();
+    return `<div class="card"><h2>Chercher dans tes messages</h2><label class="search">${ICON.search}<input id="mq" type="search" placeholder="Un mot, une phrase (accents facultatifs)" autocomplete="off" spellcheck="false" value="${esc(A.q)}"></label>
+      <div class="filters"><label class="field">Personne<select data-sf="sconv"><option value="">Toutes</option>${convs.map(({ x, c }) => `<option value="${esc(x.a.u + '|' + c.c)}"${A.sconv === x.a.u + '|' + c.c ? ' selected' : ''}>${esc(convName(c))}</option>`).join('')}</select></label>
+      <label class="field">Année<select data-sf="syear"><option value="">Toutes</option>${years.map(y => `<option${A.syear === y ? ' selected' : ''}>${y}</option>`).join('')}</select></label></div>
+      <div class="chips small">${[['all', 'Tout le monde'], ['me', 'Moi'], ['them', "L'autre"]].map(([k, l]) => `<button class="chip${A.swho === k ? ' on' : ''}" data-swho="${k}">${l}</button>`).join('')}</div>
+      <div id="mres"></div></div>`;
+  }
+
+  /* ================= Analyse des messages (4.0) ================= */
+  // Durées lisibles : délais de réponse, silences
+  function fmtDur(sec) {
+    if (sec == null) return '—';
+    if (sec < 60) return "moins d'une minute";
+    if (sec < 3600) return Math.round(sec / 60) + ' min';
+    if (sec < 86400) { const h = Math.floor(sec / 3600), m = Math.round((sec % 3600) / 60); return h + ' h' + (m ? ' ' + String(m).padStart(2, '0') : ''); }
+    const d = Math.round(sec / 86400);
+    if (d < 60) return pl(d, 'jour', 'jours');
+    const mo = Math.round(d / 30.44);
+    return mo < 24 ? mo + ' mois' : (Math.round(mo / 12 * 10) / 10).toLocaleString('fr-FR') + ' ans';
+  }
+  const pct = (a, b) => (b ? Math.round((100 * a) / b) : 0);
+  // Nom affiché d'un pseudo : annuaire local d'abord, puis le nom vu dans une conversation reliée
+  function displayName(u) {
+    if (!u) return '';
+    if (S.dir.has(u)) return S.dir.get(u);
+    for (const a of S.accounts) { const cs = S.A[a.u] && S.A[a.u].byUser.get(u); if (cs) for (const c of cs) if (c.otherName) return c.otherName; }
+    return '';
+  }
+  const convName = c => (c._u ? displayName(c._u) || '@' + c._u : c.title || c.other || 'Conversation');
+  // Totaux fusionnés des comptes affichés (les délais médians restent par compte : une médiane ne s'additionne pas)
+  function deepOf(sc) {
+    const T = { sent: 0, recv: 0, relMe: 0, relThem: 0, wordsMe: 0, wordsThem: 0, lenMe: 0, nLenMe: 0, lenThem: 0, nLenThem: 0, night: 0, nightMe: 0, laughMe: 0, laughThem: 0, fmt: {}, longest: null, streak: null, silence: null, bestDay: null, rt: [] };
+    for (const x of sc) {
+      const d = x.agg && x.agg.deep;
+      if (!d) continue;
+      for (const k of ['sent', 'recv', 'relMe', 'relThem', 'wordsMe', 'wordsThem', 'lenMe', 'nLenMe', 'lenThem', 'nLenThem', 'night', 'nightMe', 'laughMe', 'laughThem']) T[k] += d[k] || 0;
+      for (const [f, v] of Object.entries(d.fmt || {})) T.fmt[f] = (T.fmt[f] || 0) + v;
+      const tag = o => o && Object.assign({ a: x.a.u }, o);
+      if (d.longest && (!T.longest || d.longest.n > T.longest.n)) T.longest = tag(d.longest);
+      if (d.streak && (!T.streak || d.streak.n > T.streak.n)) T.streak = tag(d.streak);
+      if (d.silence && (!T.silence || d.silence.s > T.silence.s)) T.silence = tag(d.silence);
+      if (d.bestDay && (!T.bestDay || d.bestDay.n > T.bestDay.n)) T.bestDay = tag(d.bestDay);
+      T.rt.push({ a: x.a.u, me: d.rtMe, them: d.rtThem, nMe: d.nRtMe, nThem: d.nRtThem });
+    }
+    T.avgMe = T.nLenMe ? Math.round(T.lenMe / T.nLenMe) : 0;
+    T.avgThem = T.nLenThem ? Math.round(T.lenThem / T.nLenThem) : 0;
+    T.has = sc.some(x => x.agg && x.agg.deep);
+    return T;
+  }
+  const convOf = (acc, c) => (S.A[acc] ? S.A[acc].convs.find(z => z.c === c) : null);
+  const FMT_TXT = { texte: 'textes', vocal: 'messages vocaux', photo: 'photos', video: 'vidéos', reel: 'reels partagés', publication: 'publications partagées', story: 'stories partagées', lien: 'liens', sticker: 'autocollants', gif: 'GIF', appel: 'appels', autre: 'autres' };
+  // Pages et romans : ordres de grandeur, annoncés comme tels
+  const WORDS_PAGE = 250, WORDS_NOVEL = 80000;
+  function dynamicsCard(T, sc) {
+    const tot = T.sent + T.recv;
+    if (!tot) return '';
+    const rt = T.rt.filter(r => r.nMe || r.nThem);
+    return `<div class="card"><h2>Dynamique</h2>
+      <div class="kv"><div><b>${pct(T.sent, tot)} %</b><span>des messages viennent de toi</span></div><div><b>${n(T.relMe)} / ${n(T.relThem)}</b><span>relances après 2 jours de silence : toi / les autres</span></div>
+      ${rt.length === 1 ? `<div><b>${fmtDur(rt[0].me)}</b><span>ton délai de réponse médian</span></div>` : ''}</div>
+      ${rt.length ? `<table class="tbl"><thead><tr><th>Délai de réponse médian</th><th>toi</th><th>les autres</th></tr></thead><tbody>${rt.map(r => `<tr><th>${esc(rt.length > 1 ? accLabel(r.a) : 'conversations à deux')}</th><td class="num">${fmtDur(r.me)}</td><td class="num">${fmtDur(r.them)}</td></tr>`).join('')}</tbody></table>` : ''}
+      <p class="faint">Délai : entre un message de l'autre et ta réponse, dans les conversations à deux. Au-delà de 2 jours, ce n'est plus une réponse mais une relance.</p></div>`;
+  }
+  function styleCard(T, sc) {
+    const tot = T.sent + T.recv;
+    if (!tot) return '';
+    const fm = Object.entries(T.fmt).sort((a, b) => b[1] - a[1]);
+    const ftot = fm.reduce((t, [, v]) => t + v, 0) || 1;
+    const lc = T.longest && convOf(T.longest.a, T.longest.c);
+    const nightConvs = sc.flatMap(x => x.convs.filter(c => !c.group && c.deep && c.deep.night).map(c => ({ x, c }))).sort((a, b) => b.c.deep.night - a.c.deep.night).slice(0, 5);
+    const pages = Math.round(T.wordsMe / WORDS_PAGE), novels = T.wordsMe / WORDS_NOVEL;
+    const htags = sc.reduce((m, x) => { for (const [t, v] of ((x.agg && x.agg.htags && x.agg.htags.top) || [])) m.set(t, (m.get(t) || 0) + v); return m; }, new Map());
+    const tagged = sc.reduce((t, x) => t + ((x.agg && x.agg.htags && x.agg.htags.tagged) || 0), 0), liked = sc.reduce((t, x) => t + ((x.agg && x.agg.htags && x.agg.htags.likes) || 0), 0);
+    return `<div class="card"><h2>Style et habitudes</h2>
+      <div class="kv"><div><b>${n(T.avgMe)}</b><span>caractères par message (toi), ${n(T.avgThem)} pour les autres</span></div><div><b>${n(T.wordsMe)}</b><span>mots écrits par toi ≈ ${n(pages)} pages${novels >= 0.1 ? `, ${(Math.round(novels * 10) / 10).toLocaleString('fr-FR')} roman${novels >= 2 ? 's' : ''}` : ''}</span></div><div><b>${pct(T.nightMe, T.sent)} %</b><span>de tes messages entre minuit et 5 h</span></div></div>
+      <div class="kv"><div><b>${n(T.laughMe)}</b><span>rires de ta part (mdr, ptdr, haha, 😂…)</span></div><div><b>${n(T.laughThem)}</b><span>rires des autres</span></div><div><b>${n(T.wordsThem)}</b><span>mots reçus</span></div></div>
+      <details class="fold"><summary class="faint">Formats, plus long message, complices de nuit${htags.size ? ', mots-dièse' : ''}</summary>
+        <h3 class="sec">Formats</h3><div class="plist">${fm.map(([f, v]) => `<div class="frow"><div class="main"><div class="t">${esc(FMT_TXT[f] || f)}</div><div class="bar-track"><i data-w="${(100 * v) / ftot}"></i></div></div><div class="end num">${n(v)}</div></div>`).join('')}</div>
+        ${T.longest ? `<h3 class="sec">Plus long message</h3><button class="frow" data-ctx="${esc(T.longest.a)}|${esc(T.longest.c)}|${T.longest.ts}|${T.longest.o}"><div class="main"><div class="t">${n(T.longest.n)} caractères, ${T.longest.me ? 'de toi' : 'reçu'}</div><div class="faint pii">${esc(lc ? convName(lc) : '')} · ${fd(T.longest.ts)}</div></div><div class="end">Voir ›</div></button>` : ''}
+        ${nightConvs.length ? `<h3 class="sec">Complices de nuit</h3><div class="plist">${nightConvs.map(({ x, c }) => `<button class="frow" data-oc="${esc(x.a.u)}" data-c="${esc(c.c)}"><div class="main"><div class="t pii">${esc(convName(c))}</div><div class="faint">${pct(c.deep.night, c.deep.sent + c.deep.recv)} % de vos messages entre minuit et 5 h</div></div><div class="end num">${n(c.deep.night)}</div></button>`).join('')}</div>` : ''}
+        ${htags.size ? `<h3 class="sec">Mots-dièse des publications aimées</h3><div class="words">${[...htags].sort((a, b) => b[1] - a[1]).slice(0, 30).map(([t, v]) => `<span class="word">#${esc(t)} <b>${n(v)}</b></span>`).join('')}</div>` : liked ? `<p class="faint">Mots-dièse des publications aimées : réimporte ton archive pour les lire (c'est la seule donnée que les versions précédentes ne gardaient pas ; rien ne sera dupliqué).</p>` : ''}
+        ${htags.size && tagged < liked ? `<p class="faint">Lus sur ${n(tagged)} publications aimées ou enregistrées sur ${n(liked)}.</p>` : ''}
+      </details>
+      <p class="faint">Pages et romans : ordres de grandeur (≈ ${WORDS_PAGE} mots par page, ≈ ${n(WORDS_NOVEL)} mots par roman).</p></div>`;
+  }
+  function recordsCard(T) {
+    if (!T.streak && !T.bestDay && !T.silence) return '';
+    const sc_ = T.streak && convOf(T.streak.a, T.streak.c), bc = T.bestDay && T.bestDay.c && convOf(T.bestDay.a, T.bestDay.c), si = T.silence && convOf(T.silence.a, T.silence.c);
+    return `<div class="card"><h2>Records</h2><div class="plist">
+      ${T.streak ? `<button class="frow" data-oc="${esc(T.streak.a)}" data-c="${esc(T.streak.c)}"><div class="main"><div class="t">${pl(T.streak.n, 'jour de suite', 'jours de suite')}</div><div class="faint"><span class="pii">${esc(sc_ ? convName(sc_) : '')}</span> · du ${fday(T.streak.from)} au ${fday(T.streak.to)}</div></div><div class="end">Plus longue série</div></button>` : ''}
+      ${T.bestDay ? `<div class="frow"><div class="main"><div class="t">${pl(T.bestDay.n, 'message', 'messages')} en une journée</div><div class="faint">${esc(DAYF.format(new Date(T.bestDay.date + 'T12:00:00')))}${bc ? ` · surtout avec <span class="pii">${esc(convName(bc))}</span>` : ''}</div></div><div class="end">Journée la plus bavarde</div></div>` : ''}
+      ${T.silence ? `<button class="frow" data-ctx="${esc(T.silence.a)}|${esc(T.silence.c)}|${T.silence.to}|0"><div class="main"><div class="t">${fmtDur(T.silence.s)} de silence</div><div class="faint"><span class="pii">${esc(si ? convName(si) : '')}</span> · du ${fd(T.silence.from)} au ${fd(T.silence.to)}, brisé par ${T.silence.me ? 'toi' : "l'autre"}</div></div><div class="end">Plus long silence brisé</div></button>` : ''}
+    </div></div>`;
+  }
+  // Mes époques : les trois conversations les plus actives de chaque année
+  function epochsCard(sc) {
+    const years = new Map();
+    for (const x of sc) for (const c of x.convs) for (const [k, v] of Object.entries(c.months || {})) {
+      const y = k.slice(0, 4);
+      if (!years.has(y)) years.set(y, new Map());
+      const m = years.get(y), key = x.a.u + '|' + c.c;
+      m.set(key, (m.get(key) || 0) + v[0] + v[1]);
+    }
+    if (!years.size) return '';
+    const rows = [...years.keys()].sort().reverse().map(y => {
+      const top = [...years.get(y)].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, v]) => { const [a, cc] = [k.slice(0, k.indexOf('|')), k.slice(k.indexOf('|') + 1)]; const c = convOf(a, cc); return c ? `<button class="epo" data-oc="${esc(a)}" data-c="${esc(cc)}"><span class="pii">${esc(convName(c))}</span> <b>${n(v)}</b></button>` : ''; }).join('');
+      return `<div class="epoch"><div class="ey">${esc(y)}</div><div class="el">${top}</div></div>`;
+    }).join('');
+    return `<div class="card"><h2>Mes époques</h2><p class="faint">Tes trois conversations les plus actives, année par année.</p><div class="epochs">${rows}</div></div>`;
+  }
+  // Proches perdus de vue : beaucoup d'échanges autrefois, plus rien depuis six mois (par rapport à ton dernier message importé)
+  function lostItems(sc) {
+    const ref = Math.max(0, ...sc.map(x => (x.agg && x.agg.msg && x.agg.msg.last) || 0));
+    if (!ref) return [];
+    return sc.flatMap(x => x.convs.filter(c => !c.group && c._conf !== 'moi' && (c.n || 0) >= 100 && c.last && ref - c.last >= 182 * 86400).map(c => ({ x, c })))
+      .sort((a, b) => b.c.n - a.c.n);
+  }
+  function lostCard(sc) {
+    const L = lostItems(sc);
+    if (!L.length) return '';
+    return `<div class="card"><h2>Proches perdus de vue</h2><p class="faint">Au moins 100 messages échangés, et plus rien depuis six mois ou plus (par rapport à ton dernier message importé).</p>
+      <div class="plist">${L.slice(0, 8).map(({ x, c }) => `<button class="frow" data-oc="${esc(x.a.u)}" data-c="${esc(c.c)}"><div class="main"><div class="t pii">${esc(convName(c))}</div><div class="faint">${pl(c.n, 'message', 'messages')} · dernier le ${fd(c.last)}</div></div><div class="end">${fmtDur(Math.max(...sc.map(y => (y.agg && y.agg.msg && y.agg.msg.last) || 0)) - c.last)}</div></button>`).join('')}</div>
+      ${L.length > 8 ? `<p class="hint">… et ${pl(L.length - 8, 'autre', 'autres')}.</p>` : ''}</div>`;
+  }
+  const interacted = p => !!p && (p.like + p.like_c + p.comment + p.story + p.story_like + p.saved) > 0;
+  // Abonnements fantômes : suivis depuis plus d'un an, sans aucun like, commentaire, réaction ni message de ta part
+  function ghostItems(sc) {
+    const out = new Map();
+    for (const x of sc) {
+      if (!x.relSnap) continue;
+      const ref = E.snapTime(x.relSnap.date);
+      for (const [u, ts] of x.G) {
+        if (!ts || ref - ts < 365 * 86400) continue;
+        if (interacted(x.people[u])) continue;
+        if (x.byUser.has(u)) continue;
+        const e = out.get(u);
+        if (!e || ts < e.ts) out.set(u, { u, ts, back: x.F.has(u), accs: [x.a.u] });
+      }
+    }
+    // Interagi depuis l'autre compte : pas un fantôme
+    for (const [u] of [...out]) if (sc.some(x => interacted(x.people[u]) || x.byUser.has(u))) out.delete(u);
+    return [...out.values()].sort((a, b) => a.ts - b.ts);
+  }
+  function ghostCard(sc) {
+    const G = ghostItems(sc);
+    if (!G.length) return '';
+    return `<button class="card tile" data-act="ghosts"><span class="l">Abonnements fantômes</span><span class="v">${n(G.length)}</span><span class="d">Comptes suivis depuis plus d'un an sans jamais un like, un commentaire, une réaction ni un message de ta part${G.some(g => g.back) ? `, dont ${n(G.filter(g => g.back).length)} qui te suivent` : ''}.</span></button>`;
+  }
+  // Ton horloge vue par Instagram : 7 jours × 24 heures, par source
+  const CLOCK_SRC = [['all', 'Tout'], ['msg', 'Messages'], ['login', 'Connexions'], ['like', 'Likes'], ['story', 'Stories']];
+  function clockArr(sc, src) {
+    const out = new Array(168).fill(0);
+    for (const x of sc) { const ck = x.agg && x.agg.clock; if (!ck) continue; for (const k of src === 'all' ? ['msg', 'login', 'like', 'story'] : [src]) (ck[k] || []).forEach((v, i) => { out[i] += v; }); }
+    return out;
+  }
+  function clockCard(sc, src) {
+    if (!sc.some(x => x.agg && x.agg.clock)) return '';
+    const unit = { all: 'évènements', msg: 'messages envoyés', login: 'connexions', like: 'likes', story: 'réactions aux stories' }[src];
+    return `<div class="card" id="clock-card"><h2>Ton horloge vue par Instagram</h2><p class="faint">Tes messages envoyés, connexions, likes et réactions aux stories, jour par jour et heure par heure.</p>
+      <div class="chips small">${CLOCK_SRC.map(([k, l]) => `<button class="chip${k === src ? ' on' : ''}" data-clock="${k}">${l}</button>`).join('')}</div>${heatHTML(clockArr(sc, src), 'heat-clock', unit)}</div>`;
+  }
+  // Équilibre d'une relation : jauge de 0 (surtout l'autre) à 1 (surtout toi)
+  function mergeDeep(list) {
+    const D = { sent: 0, recv: 0, relMe: 0, relThem: 0, rtMe: null, rtThem: null, nRtMe: 0, nRtThem: 0 };
+    let wMe = 0, wThem = 0;
+    for (const d of list) {
+      D.sent += d.sent; D.recv += d.recv; D.relMe += d.relMe; D.relThem += d.relThem;
+      // Plusieurs conversations : médianes pondérées par leur nombre de réponses (approximation annoncée)
+      if (d.rtMe != null) { D.rtMe = ((D.rtMe || 0) * wMe + d.rtMe * d.nRtMe) / Math.max(1, wMe + d.nRtMe); wMe += d.nRtMe; }
+      if (d.rtThem != null) { D.rtThem = ((D.rtThem || 0) * wThem + d.rtThem * d.nRtThem) / Math.max(1, wThem + d.nRtThem); wThem += d.nRtThem; }
+    }
+    D.nRtMe = wMe; D.nRtThem = wThem;
+    return D;
+  }
+  function gaugeHTML(D, who, extra) {
+    const b = E.relationBalance(D);
+    if (!b) return '';
+    const v = b.v, txt = v > 0.58 ? 'C\'est surtout toi qui portes la conversation' : v < 0.42 ? `C'est surtout ${who} qui porte la conversation` : 'Une relation plutôt équilibrée';
+    const PART = { messages: 'part des messages envoyés par toi', relances: 'part des relances lancées par toi', délais: 'rapidité de tes réponses face aux siennes' };
+    return `<div class="gauge"><div class="gt"><b>${esc(txt)}</b></div><div class="gbar" role="img" aria-label="${esc(txt)} : ${Math.round(v * 100)} sur 100"><i class="gmid"></i><i class="gdot" data-gl="${(v * 100).toFixed(1)}"></i></div>
+      <div class="gl"><span class="pii">Surtout ${esc(who)}</span><span>équilibre</span><span>Surtout toi</span></div>
+      <details class="fold"><summary class="faint">Comment c'est calculé</summary><p class="faint">Moyenne de : ${b.parts.map(([k, x]) => `${PART[k]} (${Math.round(x * 100)} %)`).join(', ')}. 50 % = autant l'un que l'autre.${extra ? ' ' + extra : ''}</p></details></div>`;
+  }
+  function convStatsHTML(cs, who, p) {
+    const ds = cs.map(c => c.deep).filter(Boolean);
+    if (!ds.length) return '';
+    const D = mergeDeep(ds), tot = D.sent + D.recv;
+    const streak = ds.reduce((b, d) => (d.streak && (!b || d.streak.n > b.n) ? d.streak : b), null);
+    const sil = ds.reduce((b, d) => (d.silence && (!b || d.silence.s > b.s) ? d.silence : b), null);
+    const night = ds.reduce((t, d) => t + d.night, 0), lMe = ds.reduce((t, d) => t + d.laughMe, 0), lTh = ds.reduce((t, d) => t + d.laughThem, 0);
+    const fmt = {};
+    for (const d of ds) for (const [f, v] of Object.entries(d.fmt || {})) fmt[f] = (fmt[f] || 0) + v;
+    const hors = p ? [p.like + p.like_c ? pl(p.like + p.like_c, 'like', 'likes') : '', p.comment ? pl(p.comment, 'commentaire', 'commentaires') : '', p.story + p.story_like ? pl(p.story + p.story_like, 'réaction à ses stories', 'réactions à ses stories') : ''].filter(Boolean).join(', ') : '';
+    return `${gaugeHTML(D, who, hors ? `Hors messages, de ta part : ${hors} (l'export ne contient pas ses likes envers toi, donc la jauge ne les compte pas).` : '')}
+      <details class="fold"><summary class="faint">Votre conversation en chiffres</summary>
+      <table class="tbl"><tbody>
+        <tr><th>Messages envoyés / reçus</th><td class="num">${n(D.sent)} / ${n(D.recv)}</td></tr>
+        <tr><th>Relances après 2 jours de silence : toi / l'autre</th><td class="num">${n(D.relMe)} / ${n(D.relThem)}</td></tr>
+        <tr><th>Délai de réponse médian : toi / l'autre</th><td class="num">${fmtDur(D.rtMe)} / ${fmtDur(D.rtThem)}</td></tr>
+        ${streak ? `<tr><th>Plus longue série</th><td class="num">${pl(streak.n, 'jour', 'jours')}</td></tr>` : ''}
+        ${sil ? `<tr><th>Plus long silence brisé</th><td class="num">${fmtDur(sil.s)} (par ${sil.me ? 'toi' : "l'autre"})</td></tr>` : ''}
+        <tr><th>Messages entre minuit et 5 h</th><td class="num">${pct(night, tot)} %</td></tr>
+        <tr><th>Rires : toi / l'autre</th><td class="num">${n(lMe)} / ${n(lTh)}</td></tr>
+        <tr><th>Formats</th><td class="num">${Object.entries(fmt).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([f, v]) => `${n(v)} ${FMT_TXT[f] || f}`).join(', ')}</td></tr>
+      </tbody></table>${cs.length > 1 ? '<p class="faint">Plusieurs conversations reliées : délais médians combinés (approximation).</p>' : ''}</details>`;
+  }
+  // Contexte d'un message trouvé : quelques messages avant et après
+  async function contextSheet(acc, c, ts, o) {
+    const x = S.A[acc], conv = convOf(acc, c);
+    if (!conv) return;
+    const sh = sheet(convName(conv));
+    sh.el.classList.add('pii-title');
+    const key = [acc, c, ts, o];
+    const before = (await cursorList('msg', IDBKeyRange.bound([acc, c], key, false, true), 'prev', 6)).reverse();
+    const after = await cursorList('msg', IDBKeyRange.bound(key, [acc, c, []]), 'next', 7);
+    sh.body.innerHTML = `<p class="faint">Les messages juste avant et juste après.</p><div class="reader">${before.concat(after).map(m => `<div class="mwrap${m.ts === ts && m.o === o ? ' focus' : ''}">${msgBubble(m, x.self, conv.group, S.act.terms || null, conv.group ? null : conv.other)}</div>`).join('')}</div>
+      <div class="actions"><button class="btn sm pri" data-oc="${esc(acc)}" data-c="${esc(c)}" data-ts="${ts}" data-o="${o}">Ouvrir la conversation à cet endroit</button></div>`;
   }
 
   // Lecteur de conversation : une fenêtre de messages, chargée par tranches
@@ -2708,6 +2951,12 @@
       if (cap) cap.textContent = `${DAYS[Math.floor(i / 24)]} entre ${i % 24} h et ${(i % 24) + 1} h : ${n(+hi.dataset.v)} ${heat.dataset.unit}.`;
       return;
     }
+    const ctx = t.closest('[data-ctx]');
+    if (ctx) { const [a1, c1, ts1, o1] = ctx.dataset.ctx.split('|'); return contextSheet(a1, c1, +ts1, +o1); }
+    const sw2 = t.closest('[data-swho]');
+    if (sw2) { S.act.swho = sw2.dataset.swho; $$('[data-swho]').forEach(z => z.classList.toggle('on', z === sw2)); return runSearch(S.act.q); }
+    const ck = t.closest('[data-clock]');
+    if (ck) { S.act.clock = ck.dataset.clock; const card = $('#clock-card'); if (card) { card.outerHTML = clockCard(scope(), S.act.clock); placeHourLabels(main); } return; }
     const hit = t.closest('[data-oc]');
     if (hit) return openConv(hit.dataset.oc, hit.dataset.c, hit.dataset.ts ? [+hit.dataset.ts, +hit.dataset.o] : null);
     const pu = t.closest('[data-u]:not([data-act])');
@@ -2807,6 +3056,7 @@
     if (a === 'diag') return copyText(await diagText(), 'Diagnostic', true);
     if (a === 'bilan') return bilanSheet(act.dataset.year ? +act.dataset.year : null);
     if (a === 'labels') return labelsSheet();
+    if (a === 'ghosts') { const G = ghostItems(scope()); return userListSheet('Abonnements fantômes', G, g => `Suivi depuis le ${fd(g.ts)}${g.back ? ' · te suit' : ''}`); }
     if (a === 'persist') { const ok = await navigator.storage.persist(); toast(ok ? 'Données protégées' : "Le navigateur a refusé (installe l'appli puis réessaie)"); return storageInfo(); }
     if (a === 'install' && S.installEvt) { S.installEvt.prompt(); S.installEvt = null; return; }
     if (a === 'clearact' || a === 'delacc') {
@@ -2846,6 +3096,7 @@
     if (a === 'confirm') { await saveLink(act.dataset.acc, act.dataset.c, act.dataset.u); toast('Lien confirmé'); return refreshBehind(); }
   });
   main.addEventListener('change', async e => {
+    if (e.target.matches('[data-sf]')) { S.act[e.target.dataset.sf] = e.target.value; return runSearch(S.act.q); }
     if (e.target.matches('[data-advanced]')) {
       S.ui.advanced = e.target.checked;
       await E.kvSet(S.db, 'ui', S.ui);
@@ -2951,6 +3202,16 @@
         toast(r && r.error ? 'Mise à jour impossible : ' + r.error : r && r.res && r.res.migrated ? `Données converties : ${n(r.res.msgs)} messages, ${n(r.res.acts)} interactions` : `Données mises à jour (${APP_VERSION})${r && r.res && r.res.cleaned ? ` · ${pl(r.res.cleaned, 'faux élément retiré', 'faux éléments retirés')}` : ''}`);
       } else await E.kvSet(S.db, 'schema', E.SCHEMA);
     }
+    // Statistiques calculées par une version plus ancienne : recalcul local depuis les messages en base, sans réimport
+    try {
+      const stale = [];
+      for (const a0 of await E.getAll(S.db, 'accounts')) if ((await E.countOf(S.db, 'convs', E.prefix(a0.u))) + (await E.countOf(S.db, 'act', E.prefix(a0.u))) && ((await E.kvGet(S.db, 'aggv|' + a0.u)) || 0) < E.AGG_V) stale.push(a0.u);
+      if (stale.length) {
+        main.innerHTML = `<div class="view"><div class="card"><h2>Nouvelles statistiques de messages</h2><p class="faint">Calcul sur ton téléphone des délais de réponse, relances, records et mots, à partir des messages déjà en base. Rien à réimporter.</p><div id="mig"></div></div></div>`;
+        const r = await runTask('aggregate', { accs: stale }, { phase: 'final', show: false });
+        toast(r && r.error ? 'Calcul impossible : ' + r.error : 'Statistiques de messages calculées');
+      }
+    } catch (_) { /* l'appli reste utilisable avec les anciennes statistiques */ }
     await loadAll();
     render();
     registerSW();
