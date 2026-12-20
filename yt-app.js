@@ -1,4 +1,4 @@
-/* Miroir 5.0 — module YouTube & YouTube Music (interface).
+/* Miroir 5.1 — module YouTube & YouTube Music (interface).
  * Créé au lancement par app.js avec la boîte à outils commune (U) et les fonctions du moteur YouTube (Y).
  * 4 onglets : Accueil, Chaînes & Artistes, Activité, Anecdotes ; filtre rapide en haut : Les deux / Vidéo / Musique.
  * Tout ce qui nomme une chaîne, un artiste, un titre, une recherche ou un commentaire porte la classe pii :
@@ -439,7 +439,7 @@ function youtubeUI(U, Y) {
     const imps = (st.acc.imports || []).slice().reverse();
     return `<div class="card" id="yt-card"><h2><span class="h-ic">${ytIcon}</span>YouTube et YouTube Music</h2><p class="faint">${st.acc.name ? P(st.acc.name) + ' · ' : ''}${pl(imps.length, 'import', 'imports')} · ${esc(summary())}</p>
       <details class="fold"><summary>Imports YouTube (${n(imps.length)})</summary>${imps.map(i => `<div class="snap"><div class="main"><div>${i.date ? esc(new Date(i.date + 'T12:00:00').toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' })) : ''}${i.older ? ' <span class="badge">Plus ancien</span>' : ''}</div>
-        <div class="faint">${pl(i.parts.length, 'fichier', 'fichiers')} · ${size(i.size)} · +${n(i.added.w)} visionnages, +${n(i.added.s)} recherches, +${n(i.added.c)} commentaires${i.media ? ` · ${pl(i.media, 'fichier ignoré', 'fichiers ignorés')} (${size(i.mediaSize)})` : ''}</div></div></div>`).join('')}
+        <div class="faint">${pl(i.parts.length, 'fichier', 'fichiers')} · ${size(i.size)} · +${n(i.added.w)} visionnages, +${n(i.added.s)} recherches, +${n(i.added.c)} commentaires${i.html ? ' · historique lu en HTML' : ''}${i.media ? ` · ${pl(i.media, 'fichier ignoré', 'fichiers ignorés')} (${size(i.mediaSize)})` : ''}</div></div></div>`).join('')}
         <div class="actions"><button class="btn sm" data-yrecalc>Recalculer les statistiques</button><button class="btn sm danger" data-ywipe>Effacer YouTube</button></div></details></div>`;
   }
   function resultHTML(r) {
@@ -452,7 +452,18 @@ function youtubeUI(U, Y) {
     if (r.pl) T.push(pl(r.pl, 'playlist', 'playlists'));
     if (r.lib != null) T.push(pl(r.lib, 'titre de bibliothèque', 'titres de bibliothèque'));
     if (T.length) L.push(T.join(', '));
-    if (r.media) L.push(`${pl(r.media, 'fichier ignoré', 'fichiers ignorés')} sans être ouvert${r.media > 1 ? 's' : ''} (vidéos, images, pages web : ${size(r.mediaSize)})`);
+    // 5.1 : historique en pages web (format par défaut de Takeout) lu, et dit clairement
+    const H = r.html;
+    if (H) {
+      L.push(`Historique lu dans les pages web de Google (format HTML, celui par défaut) : ${pl(H.w, 'visionnage ou écoute', 'visionnages et écoutes')}${H.s ? `, ${pl(H.s, 'recherche', 'recherches')}` : ''}. Heures à la seconde près`);
+      if (H.shift) { const hh = H.shift / 3600000; L.push(`Fuseau horaire des pages recalé de ${hh > 0 ? '+' : '−'}${String(Math.abs(hh)).replace('.', ',')} h sur tes données déjà importées`); }
+      if (H.guess) L.push(`${pl(H.guess, 'entrée', 'entrées')} sans fuseau lisible : rangée${H.guess > 1 ? 's' : ''} à l'heure du téléphone`);
+      if (H.bad) L.push(`${pl(H.bad, 'entrée ignorée', 'entrées ignorées')} : date écrite dans une langue que Miroir ne lit pas encore. Refais l'export en JSON pour les récupérer`);
+    }
+    if (r.upgraded) L.push(`${pl(r.upgraded, 'entrée lue auparavant en HTML', 'entrées lues auparavant en HTML')}, précisée${r.upgraded > 1 ? 's' : ''} à la milliseconde par ce JSON (sans doublon)`);
+    if (r.htmlDup) L.push('Historique présent en JSON et en HTML : seul le JSON, plus précis, a été lu');
+    if (r.noWatch && !r.added.w) L.push("Pas d'historique des vidéos regardées dans cette archive : dans Takeout, vérifie que « historique » est coché sous « Toutes les données YouTube incluses »");
+    if (r.media) L.push(`${pl(r.media, 'fichier ignoré', 'fichiers ignorés')} sans être ouvert${r.media > 1 ? 's' : ''} (vidéos, images, pages sans données : ${size(r.mediaSize)})`);
     if (r.older) L.push('Archive plus ancienne que la dernière importée : rien de remplacé, seuls les éléments manquants ont été ajoutés');
     for (const e of r.errors || []) L.push('Illisible : ' + e);
     return `<div class="res"><b>YouTube et YouTube Music</b>${r.name ? ` · ${P(r.name)}` : ''} · archive du ${esc(new Date(r.date + 'T12:00:00').toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' }))} · ${pl(r.parts, 'fichier', 'fichiers')} (${size(r.size)})<br><span class="faint">${L.map(esc).join('<br>')}</span></div>`;
@@ -498,16 +509,16 @@ function youtubeUI(U, Y) {
       <li>Appuie sur <b>Tout désélectionner</b>, puis coche seulement <b>YouTube et YouTube Music</b>.</li>
       <li>Garde « Toutes les données YouTube incluses » : historique, abonnements, commentaires, playlists, musique. Tu peux décocher <b>vidéos</b> (tes propres vidéos mises en ligne) pour alléger.</li></ol>
       <a class="btn full" data-guide-takeout href="${TAKEOUT}" target="_blank" rel="noopener noreferrer">Ouvrir Google Takeout</a><p class="faint">Il s'ouvre dans ton navigateur, sur le site de Google. Miroir n'y a pas accès.</p>` },
-    { mood: 'surpris', h: 'Le bon réglage : JSON', body: () => `<div class="g-choice"><div><span class="g-ok" aria-hidden="true">✓</span><b>Historique : JSON</b><span class="faint">dans « Formats multiples », ligne « historique » : choisis JSON. C'est le format que Miroir lit.</span></div>
-      <div class="g-no"><span aria-hidden="true">✗</span><b>Pas HTML</b><span class="faint">le format par défaut de l'historique : des pages web, illisibles pour Miroir</span></div></div>
+    { mood: 'surpris', h: 'Le meilleur réglage : JSON', body: () => `<div class="g-choice"><div><span class="g-ok" aria-hidden="true">✓</span><b>Historique : JSON</b><span class="faint">dans « Formats multiples », ligne « historique » : choisis JSON. Les heures sont à la milliseconde près.</span></div>
+      <div><span class="g-ok" aria-hidden="true">✓</span><b>HTML marche aussi</b><span class="faint">c'est le format par défaut de Google. Si tu l'as laissé, inutile de refaire l'export : Miroir lit aussi ces pages web (heures à la seconde près). Un JSON importé plus tard les précise, sans doublon.</span></div></div>
       <div class="g-choice"><div><span class="g-ok" aria-hidden="true">✓</span><b>Exporter une fois, fichier .zip</b><span class="faint">taille 2 Go ou 50 Go : Miroir lit les deux</span></div></div>
       <p>Lance l'export : Google t'envoie un e-mail quand l'archive est prête (de quelques minutes à quelques jours).</p>` },
     { mood: 'fier', h: 'Importe le .zip tel quel', body: () => `<p>Télécharge le fichier <b>.zip</b> sur ton téléphone et importe-le ici <b>sans le décompresser</b>, même s'il pèse plusieurs gigaoctets : Miroir ne lit que l'historique et les tableaux utiles, jamais les vidéos ni les images. S'il y a plusieurs parties (-001, -002…), sélectionne-les toutes d'un coup.</p>
-      <p class="faint">Tu peux aussi n'importer que <span class="mono">watch-history.json</span> (historique des vidéos regardées). Réimporter plus tard n'ajoute que les nouveautés.</p>
+      <p class="faint">Tu peux aussi n'importer que <span class="mono">watch-history.json</span> (ou <span class="mono">watch-history.html</span>), l'historique des vidéos regardées. Réimporter plus tard n'ajoute que les nouveautés.</p>
       ${S.installEvt ? '<button class="btn" data-guide-install>Installer Miroir</button>' : ''}` },
   ];
 
   return { id: 'youtube', label: 'YouTube & YouTube Music', nav, switchLabel: 'Vidéo ou musique', load, hasData, summary, switchOpts, setFilter, view, click, openSearch, settingsHTML, resultHTML, guide, entSheet, daySheet };
 }
-youtubeUI.VERSION = '5.0.0';
+youtubeUI.VERSION = '5.1.0';
 if (typeof self !== 'undefined') (self.MIROIR_UI = self.MIROIR_UI || {}).youtube = youtubeUI;

@@ -140,3 +140,32 @@ export function ytMassive(n = 100000) {
   const json = JSON.stringify(W, null, 2);
   return { name: 'takeout-20261201T100000Z-001.zip', size: json.length, buf: makeZip([[ROOT + 'historique/watch-history.json', json], [ROOT + 'vidéos/gros.mp4', Buffer.alloc(2000000, 3)]]) };
 }
+
+// Le même historique en pages web, comme Takeout le livre par défaut (cartes « outer-cell », dates en français, heure de Paris).
+// tz : fuseau écrit dans la page ('vrai' : UTC+1 / UTC+2 ; 'faux' : « UTC » partout, pour le recalage ; 'aucun' : pas de fuseau)
+const FRD = new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit', timeZoneName: 'short' });
+const FRD0 = new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+export function ytHtml(items, tz = 'vrai') {
+  const when = t => { const d = new Date(Date.parse(t)); if (tz === 'aucun') return FRD0.format(d); if (tz === 'faux') return FRD0.format(d) + ' UTC'; return FRD.format(d); };
+  const cells = items.map(it => {
+    const raw = String(it.title || '');
+    const pre = (raw.match(/^(Vous avez regardé|Watched|Vous avez recherché|Searched for)\s+/) || [])[0] || '';
+    const label = raw.slice(pre.length);
+    const act = it.titleUrl ? `${esc(pre.trim())}&nbsp;<a href="${esc(it.titleUrl)}">${esc(label)}</a>` : esc(raw);
+    const ch = it.subtitles && it.subtitles[0] ? `<br><a href="${esc(it.subtitles[0].url)}">${esc(it.subtitles[0].name)}</a>` : '';
+    const det = it.details ? `<b>Détails :</b><br>&emsp;${esc(it.details[0].name)}<br>` : '';
+    return `<div class="outer-cell mdl-cell mdl-cell--12-col mdl-shadow--2dp"><div class="mdl-grid"><div class="header-cell mdl-cell mdl-cell--12-col"><p class="mdl-typography--title">${esc(it.header)}<br></p></div><div class="content-cell mdl-cell mdl-cell--6-col mdl-typography--body-1">${act}${ch}<br>${when(it.time)}</div><div class="content-cell mdl-cell mdl-cell--6-col mdl-typography--body-1 mdl-typography--text-right"></div><div class="content-cell mdl-cell mdl-cell--12-col mdl-typography--caption"><b>Produits :</b><br>&emsp;YouTube<br>${det}<b>Pourquoi cette activité apparaît-elle ?</b><br>&emsp;Cette activité a été enregistrée dans votre compte Google, car les paramètres suivants étaient activés :&nbsp;Historique des vidéos regardées sur YouTube.</div></div></div>`;
+  });
+  return '<html><head><meta charset="utf-8"><style>body{}</style></head><body><div class="mdl-grid">' + cells.join('') + '</div></body></html>';
+}
+// Takeout « comme celui de l'amie » : historique en HTML (2 pages web), abonnements et commentaires en CSV, médias
+export function ytTakeoutHtml(TK, tz = 'vrai') {
+  const ROOT2 = 'Takeout/YouTube et YouTube Music/';
+  return { name: 'takeout-20261221T090000Z-001.zip', buf: makeZip([
+    ['Takeout/archive_browser.html', '<html><body>Archive</body></html>'],
+    [ROOT2 + 'historique/watch-history.html', ytHtml(TK.W, tz)],
+    [ROOT2 + 'historique/search-history.html', ytHtml(TK.S, tz)],
+    [ROOT2 + 'vidéos/Ma vidéo.mp4', Buffer.alloc(200000, 7)],
+  ]) };
+}

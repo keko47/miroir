@@ -22,7 +22,8 @@ function engineMain(platformModules) {
 
   /* ---------- Base de données locale (IndexedDB) ---------- */
   // Base v4 (5.0) : seuls des magasins s'ajoutent (YouTube), ceux d'Instagram ne bougent pas : rien à réimporter.
-  const DB_NAME = 'miroir', DB_VERSION = 4, SCHEMA = 5, VERSION = '5.0.0';
+  // Base v5 (5.1) : idem pour Snapchat. Le schéma des données reste le 5 : aucune migration, aucun recalcul.
+  const DB_NAME = 'miroir', DB_VERSION = 5, SCHEMA = 5, VERSION = '5.1.0';
   const STORES = {
     accounts: { keyPath: 'u' },
     imports: { keyPath: 'id', idx: [['acc', 'acc']] },
@@ -250,6 +251,104 @@ function engineMain(platformModules) {
       if (start >= 0) { buf = s.slice(start); start = 0; } else buf = '';
     }
     if (mode === 2) { const j = JSON.parse(whole); for (const it of Array.isArray(j) ? j : recordsOf(j)) items.push(it); }
+    await flush();
+    return total;
+  }
+
+  /* ---------- Lecture en flux d'un objet de listes JSON (5.1) ----------
+   * { "clé": [ {…}, {…} ], "autre": [ … ], "réglage": {…} } : chaque élément des listes est remis avec sa clé ([clé, élément]),
+   * par paquets, sans garder le texte entier ni l'arbre complet (historique Snapchat de plusieurs dizaines de Mo, rangé
+   * par conversation). Une valeur qui n'est pas une liste est remise entière : [clé, valeur, true]. Une liste au premier
+   * niveau ([…]) est lue élément par élément, avec une clé vide. Chaînes, échappements et crochets dans les textes : sans effet. */
+  async function jsonGroups(stream, onBatch, batch) {
+    batch = batch || 2000;
+    const reader = stream.pipeThrough(new TextDecoderStream('utf-8')).getReader();
+    // top : 0 début, 1 objet, 2 liste ; ph (dans l'objet, profondeur 1) : key, colon, value, whole, wstr, wprim
+    let top = 0, depth = 0, inStr = false, escp = false, ph = 'key', key = '', inArr = false, arrD = 0;
+    let kS = -1, eS = -1, wS = -1, buf = '', items = [], total = 0, done = false;
+    const flush = async () => { if (items.length) { const b = items; items = []; total += b.length; await onBatch(b); } };
+    const elem = (s, a, b) => { items.push([key, JSON.parse(s.slice(a, b).trim())]); };
+    for (;;) {
+      const { value, done: end } = await reader.read();
+      if (end || done) break;
+      let s = buf ? buf + value : value, i = buf.length;
+      if (!top) {
+        const t = s.replace(/^\uFEFF/, '').trimStart();
+        if (!t) { buf = ''; continue; }
+        s = t; i = 1;
+        if (t[0] === '{') { top = 1; depth = 1; ph = 'key'; }
+        else if (t[0] === '[') { top = 2; depth = 1; inArr = true; arrD = 1; key = ''; }
+        else { done = true; break; } // ni objet ni liste : rien à lire ici
+      }
+      const L = s.length;
+      for (; i < L; i++) {
+        const c = s.charCodeAt(i);
+        if (inStr) {
+          if (escp) escp = false;
+          else if (c === 92) escp = true;
+          else if (c === 34) {
+            inStr = false;
+            if (top === 1 && depth === 1 && !inArr) {
+              if (ph === 'key' && kS >= 0) { key = JSON.parse(s.slice(kS, i + 1)); kS = -1; ph = 'colon'; }
+              else if (ph === 'wstr') { items.push([key, JSON.parse(s.slice(wS, i + 1)), true]); wS = -1; ph = 'key'; }
+            }
+          }
+          continue;
+        }
+        if (inArr) {
+          if (eS < 0) {
+            if (depth !== arrD) continue;
+            if (c === 93) { depth--; inArr = false; if (top === 2) { done = true; break; } ph = 'key'; continue; } // ]
+            if (c === 123 || c === 91) { eS = i; depth++; continue; } // { [
+            if (c === 34) { eS = i; inStr = true; continue; }
+            if (c > 32 && c !== 44) eS = i; // nombre, true, false, null
+            continue;
+          }
+          if (c === 34) { inStr = true; continue; }
+          if (c === 123 || c === 91) { depth++; continue; }
+          if (c === 125 || c === 93) {
+            if (depth > arrD) { depth--; if (depth === arrD) { elem(s, eS, i + 1); eS = -1; if (items.length >= batch) await flush(); } continue; }
+            // ] juste après une valeur simple : fin de l'élément, puis de la liste
+            elem(s, eS, i); eS = -1;
+            depth--; inArr = false; if (top === 2) { done = true; break; } ph = 'key';
+            continue;
+          }
+          if (c === 44 && depth === arrD) { elem(s, eS, i); eS = -1; if (items.length >= batch) await flush(); }
+          continue;
+        }
+        if (top !== 1) continue;
+        if (ph === 'whole') {
+          if (c === 34) inStr = true;
+          else if (c === 123 || c === 91) depth++;
+          else if (c === 125 || c === 93) { depth--; if (depth === 1) { items.push([key, JSON.parse(s.slice(wS, i + 1)), true]); wS = -1; ph = 'key'; } }
+          continue;
+        }
+        if (ph === 'wprim') {
+          if (c === 44 || c === 125) { items.push([key, JSON.parse(s.slice(wS, i).trim()), true]); wS = -1; ph = 'key'; if (c === 125) { done = true; break; } }
+          continue;
+        }
+        if (c <= 32) continue;
+        if (ph === 'key') {
+          if (c === 34) { kS = i; inStr = true; }
+          else if (c === 125) { done = true; break; } // fin de l'objet
+          continue;
+        }
+        if (ph === 'colon') { if (c === 58) ph = 'value'; continue; }
+        if (ph === 'value') {
+          if (c === 91) { inArr = true; arrD = 2; depth = 2; }
+          else if (c === 123) { wS = i; depth = 2; ph = 'whole'; }
+          else if (c === 34) { wS = i; inStr = true; ph = 'wstr'; }
+          else { wS = i; ph = 'wprim'; }
+        }
+      }
+      if (done) break;
+      // Seul le début de ce qui n'est pas encore lu est gardé (élément, clé ou valeur en cours)
+      const keep = Math.min(...[eS, kS, wS].map(x => (x < 0 ? Infinity : x)));
+      if (keep === Infinity) buf = '';
+      else { buf = s.slice(keep); if (eS >= 0) eS -= keep; if (kS >= 0) kS -= keep; if (wS >= 0) wS -= keep; }
+      if (items.length >= batch) await flush();
+    }
+    reader.cancel().catch(() => { /* déjà fini */ });
     await flush();
     return total;
   }
@@ -1237,12 +1336,28 @@ function engineMain(platformModules) {
   const pathKey = p => String(p || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
   const IG_DETECT = /(^|\/)(personal_information|connections\/followers_and_following|your_instagram_activity|logged_information|ads_information|security_and_login_information|apps_and_websites_off_of_instagram|preferences\/your_topics)\/|(^|\/)messages\/(inbox|message_requests)\/[^/]+\/message_\d+\.json$/;
   const SNAP_DETECT = /(^|\/)json\/(account|account_history|chat_history|snap_history|memories_history|friends|user_profile|location_history|bitmoji)\.json$|(^|\/)(chat_media|memories)\/[^/]+\.(jpe?g|png|mp4|webp)$/;
+  // TikTok (5.1) : reconnu pour l'annoncer, analysé en 5.2. Archive JSON (user_data_tiktok.json, un seul gros fichier)
+  // ou TXT (un dossier par rubrique). Seuls les chemins et, pour un fichier choisi seul, son nom et son début comptent.
+  const TT_JSON = /(^|\/)user_data(?:_tiktok)?\.json$/;
+  const TT_TXT = /(^|\/)(?:activity|your activity|direct messages?|profile|comments?|video|ads and data|app settings|tiktok live|tiktok shopping)\/(?:[^/]+\/)?(?:video browsing history|browsing history|watch history|like list|favorite videos|search history|follower list|following list|login history|profile info|chat history[^/]*|comments|share history|hashtag)\.txt$/;
+  const TT_HEAD = /"(?:Video Browsing History|VideoList|ItemFavoriteList|ProfileMap|FansList|Like List|Your Activity|Watch History)"\s*:/;
+  function tiktokDetect(z) {
+    if (z.single) return /(^|\/)user_data(?:_tiktok)?\.json$/i.test(z.name) || (/^\s*\{/.test(z.head || '') && TT_HEAD.test(z.head || '') && /tiktok/i.test(z.head || '')) ? 45 : 0;
+    let s = /tiktok/i.test(z.name) ? 20 : 0, hit = 0;
+    for (const e of z.entries) { const p = pathKey(e.name); if (TT_JSON.test(p)) { s += 40; hit++; } else if (TT_TXT.test(p)) { s += 3; hit++; } }
+    return hit ? s : 0;
+  }
+  const tiktokNote = z => (z.single || z.entries.some(e => TT_JSON.test(pathKey(e.name)))
+    ? 'Garde-la telle quelle : la 5.2 la lira sans rien changer.'
+    : "Elle est au format TXT : pour la 5.2, redemande-la au format JSON (TikTok › Paramètres et confidentialité › Compte › Télécharger tes données).");
   const PLATS = [
     { id: 'instagram', label: 'Instagram', short: 'Instagram', ready: true, native: true,
       detect: z => (z.single ? 0 : (/^instagram-/i.test(z.name) ? 50 : 0) + z.entries.reduce((t, e) => t + (IG_DETECT.test(pathKey(e.name)) ? 1 : 0), 0)) },
-    // Snapchat : reconnu dès la 5.0 (pour le dire clairement), analysé en 5.1 par son propre module
+    // Snapchat : analysé depuis la 5.1 par son module (snap-engine.js), qui remplace cette entrée ; sans lui, archive reconnue et refusée
     { id: 'snapchat', label: 'Snapchat', short: 'Snapchat', ready: false, soon: '5.1',
       detect: z => (z.single ? 0 : z.entries.reduce((t, e) => t + (SNAP_DETECT.test(pathKey(e.name)) ? 1 : 0), 0)) },
+    // TikTok : amorce de la 5.2 (même principe que Snapchat en 5.0)
+    { id: 'tiktok', label: 'TikTok', short: 'TikTok', ready: false, soon: '5.2', detect: tiktokDetect, note: tiktokNote },
   ];
   const platOf = id => PLATS.find(p => p.id === id) || null;
   function detectPlatform(z) {
@@ -1273,11 +1388,11 @@ function engineMain(platformModules) {
           z.prefix = '';
         }
         const p = detectPlatform(z);
-        if (p && !p.ready) z.err = `Archive ${p.label} reconnue : son analyse arrive avec Miroir ${p.soon}. Rien n'a été importé.`;
+        if (p && !p.ready) z.err = `Archive ${p.label} reconnue : son analyse arrive avec Miroir ${p.soon}. Rien n'a été importé.` + (p.note ? ' ' + p.note(z) : '');
         else if (p) z.plat = p.id;
         else if (z.single) z.err = /^\s*\{/.test(z.head) && /"[A-Za-z0-9._]{1,30}"\s*:\s*"[^"]*"\s*[,}]/.test(z.head.slice(0, 400)) && !/"(header|title|titleUrl)"/.test(z.head)
           ? "Ce fichier ressemble à un annuaire (pseudo → nom) : importe-le dans Réglages › Annuaire local."
-          : 'Fichier non reconnu : pour Instagram, choisis le ZIP de l\'export ; pour YouTube, le ZIP Google Takeout ou watch-history.json.';
+          : 'Fichier non reconnu : pour Instagram, choisis le ZIP de l\'export ; pour YouTube, le ZIP Google Takeout ou watch-history (.json ou .html) ; pour Snapchat, le ZIP « mydata » ou un de ses fichiers JSON.';
         else if (z.entries.some(e => /^takeout\//i.test(e.name))) z.err = "Archive Google Takeout sans YouTube : dans Takeout, coche « YouTube et YouTube Music ».";
         else z.plat = 'instagram'; // format inconnu : lu comme Instagram, comme avant la 5.0 (aucune régression)
       } catch (e) { z.err = e.message || String(e); }
@@ -2623,14 +2738,56 @@ function engineMain(platformModules) {
     return R;
   }
 
+  /* ---------- Croiser les plateformes (5.1) : socle commun ----------
+   * Aucune plateforme ne lit les données d'une autre. Pour qu'un jour une vue les croise (activité de toutes tes applis
+   * sur un même calendrier, même personne sur deux plateformes), chacune expose deux vues au même format :
+   *   activity(agg) → { unit, months: { 'AAAA-MM': n }, days: { 'AAAA-MM-JJ': n } | null }   (heure du téléphone)
+   *   people(agg)   → [{ id, name, n, first, last }]   (vraies personnes ; [] si la plateforme n'en a pas, comme YouTube)
+   * Instagram : igActivity / igPeople ci-dessous ; modules : api.activity / api.people. Les deux fonctions pures suivantes
+   * assemblent ces vues. Un rapprochement de personnes n'est qu'une piste (même nom simplifié, porté par une seule
+   * personne de chaque côté) : rien n'est jamais relié tout seul, comme pour les conversations d'Instagram. */
+  function crossActivity(list) {
+    const months = {}, days = {};
+    const add = (T, k, plat, v) => { if (!(v > 0)) return; const o = T[k] || (T[k] = {}); o[plat] = (o[plat] || 0) + v; };
+    for (const x of list || []) {
+      if (!x || !x.plat) continue;
+      for (const [k, v] of Object.entries(x.months || {})) add(months, k, x.plat, v);
+      for (const [k, v] of Object.entries(x.days || {})) add(days, k, x.plat, v);
+    }
+    return { plats: (list || []).filter(x => x && x.plat).map(x => x.plat), months, days };
+  }
+  function crossPeople(list) {
+    const by = new Map();
+    for (const x of list || []) for (const p of (x && x.people) || []) {
+      const k = nameKey(p.name || '');
+      if (!k || k.replace(/\s/g, '').length < 3) continue;
+      let e = by.get(k);
+      if (!e) by.set(k, (e = { key: k, plats: {} }));
+      (e.plats[x.plat] || (e.plats[x.plat] = [])).push(p);
+    }
+    return [...by.values()].filter(e => Object.keys(e.plats).length > 1 && Object.values(e.plats).every(a => a.length === 1));
+  }
+  // Instagram au même format : likes, commentaires, stories… par mois, plus les messages ; personnes par pseudo
+  function igActivity(agg) {
+    const months = {};
+    const add = (k, v) => { if (v > 0) months[k] = (months[k] || 0) + v; };
+    for (const [k, mo] of Object.entries((agg && agg.monthly) || {})) for (const [kind, v] of Object.entries(mo || {})) if (kind !== 'view') add(k, +v || 0);
+    for (const [k, v] of Object.entries((agg && agg.msg && agg.msg.months) || {})) add(k, Array.isArray(v) ? v.reduce((a, b) => a + (+b || 0), 0) : +v || 0);
+    return { unit: 'interactions', months, days: null };
+  }
+  function igPeople(agg) {
+    return Object.entries((agg && agg.people) || {}).map(([u, p]) => ({ id: u, name: u, n: Object.entries(p).reduce((t, [k, v]) => (k === 'last' || k === 'view' ? t : t + (+v || 0)), 0), first: 0, last: (p.last || 0) * 1000 }))
+      .filter(p => p.n > 0).sort((a, b) => b.n - a.n);
+  }
+
   /* ---------- Modules de plateforme (5.0) ----------
    * Une fabrique par plateforme reçoit les outils communs et rend son adaptateur : magasins, reconnaissance,
    * import, statistiques, et les fonctions pures dont l'interface a besoin (api). Un module en panne
    * n'empêche pas Instagram de fonctionner : il est simplement absent (l'interface le signale). */
   const core = {
     VERSION, IS_WORKER, openDB, getAll, getOne, putOne, putMany, delKeys, countOf, kvGet, kvSet, prefix, reqP, txDone,
-    readEntryText, entryText, entryStream, jsonItems, parseCSV, csvTables, peekText, pathKey, h53, norm, normText, eachWord,
-    searchPlan, searchIn, buildVocab, hlRanges, onThisDay, ymd, median, longestStreak, dayNum, pool, durFr, fdl, fdk, NF0, DAYS_FR, MFL,
+    readEntryText, entryText, entryStream, jsonItems, jsonGroups, parseCSV, csvTables, peekText, pathKey, h53, norm, normText, eachWord, eachEmoji,
+    nameKey, searchPlan, searchIn, buildVocab, hlRanges, onThisDay, ymd, median, longestStreak, dayNum, pool, durFr, fdl, fdk, NF0, DAYS_FR, MFL,
   };
   const MODULES = {};
   for (const make of platformModules || []) {
@@ -2652,7 +2809,8 @@ function engineMain(platformModules) {
 
   return {
     MODULES, platforms, platOf: id => { const p = platOf(id); return p ? { id: p.id, label: p.label, ready: !!p.ready } : null; }, detectPlatform: z => (detectPlatform(z) || {}).id || null,
-    parseCSV, csvTables, jsonItems, entryStream, entryText, singleEntry, pathKey, DB_VERSION,
+    parseCSV, csvTables, jsonItems, jsonGroups, entryStream, entryText, singleEntry, pathKey, DB_VERSION,
+    crossActivity, crossPeople, igActivity, igPeople,
     openDB, getAll, getOne, putOne, putMany, delKeys, countOf, kvGet, kvSet, prefix, snapRange, reqP, txDone,
     deleteImport, clearActivity, deleteAccount, readHeader,
     readZipIndex, readEntryText, fixMoji, personalInfo, relLists, relItem, ownerOf, ownerOfV2, tsOf, textOf, hrefOf, shortcode,
