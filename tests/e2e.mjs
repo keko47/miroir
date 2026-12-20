@@ -5,8 +5,10 @@
 //  4. réimport → structures réelles lues, aucun doublon, relations, collisions, journaux par chemin ;
 //  5. annuaire, validation en lot, cartes de l'onglet Données ; 6. installation neuve ; 7. versions mélangées ;
 //  8. base remplie par la 3.0.1 (deux instantanés) ouverte avec la version de travail, SANS réimport :
-//     historique, fiche personne, comparaison des comptes, rapport et structure copiés sans fuite ; puis 3e instantané.
-// Lancement : node tests/e2e.mjs <dossier V2> <dossier 3.0> <dossier 3.0.1> [dossier des captures]
+//     historique, fiche personne, comparaison des comptes, rapport et structure copiés sans fuite ; puis 3e instantané ;
+//  9. base remplie par la 3.1 ouverte avec la version de travail, SANS réimport : mode avancé, diagnostic, rapport moins zélé,
+//     bilan annuel, étiquettes, code de verrouillage (écran, erreurs, sortie de l'appli, sauvegarde sans code, code oublié).
+// Lancement : node tests/e2e.mjs <dossier V2> <dossier 3.0> <dossier 3.0.1> <dossier 3.1> [dossier des captures]
 import http from 'node:http';
 import { readFileSync, writeFileSync, mkdtempSync, mkdirSync, existsSync } from 'node:fs';
 import { join, extname, resolve } from 'node:path';
@@ -17,9 +19,9 @@ import { exportA, exportB, exportA0, exportA3, ANNUAIRE, EXPECT } from './fixtur
 const PW = process.env.PLAYWRIGHT_MODULE || '/opt/npm-tools/node_modules/playwright/index.mjs';
 const { chromium } = await import(PW);
 const CUR = resolve(new URL('..', import.meta.url).pathname);
-const V2 = resolve(process.argv[2] || ''), V30 = resolve(process.argv[3] || ''), V301 = resolve(process.argv[4] || '');
-const SHOTS = process.argv[5] || join(tmpdir(), 'miroir-shots');
-for (const d of [V2, V30, V301]) if (!existsSync(join(d, 'engine.js'))) { console.error('Usage : node tests/e2e.mjs <dossier V2> <dossier 3.0> <dossier 3.0.1> [captures]'); process.exit(2); }
+const V2 = resolve(process.argv[2] || ''), V30 = resolve(process.argv[3] || ''), V301 = resolve(process.argv[4] || ''), V31 = resolve(process.argv[5] || '');
+const SHOTS = process.argv[6] || join(tmpdir(), 'miroir-shots');
+for (const d of [V2, V30, V301, V31]) if (!existsSync(join(d, 'engine.js'))) { console.error('Usage : node tests/e2e.mjs <dossier V2> <dossier 3.0> <dossier 3.0.1> <dossier 3.1> [captures]'); process.exit(2); }
 mkdirSync(SHOTS, { recursive: true });
 
 const work = mkdtempSync(join(tmpdir(), 'miroir-e2e-'));
@@ -43,7 +45,7 @@ const URL0 = `http://127.0.0.1:${server.address().port}/`;
 
 const errors = [];
 async function open(profile) {
-  const ctx = await chromium.launchPersistentContext(profile, { serviceWorkers: 'block', viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, colorScheme: 'dark' });
+  const ctx = await chromium.launchPersistentContext(profile, { serviceWorkers: 'block', acceptDownloads: true, viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, colorScheme: 'dark' });
   const page = ctx.pages()[0] || await ctx.newPage();
   page.on('pageerror', e => errors.push(String(e)));
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
@@ -138,7 +140,7 @@ await ctx.close();
 ROOT = CUR;
 ({ ctx, page } = await open(profile));
 await page.goto(URL0);
-await toastWait(page, /Données mises à jour \(3\.1\.0\)|Mise à jour impossible/, 90000);
+await toastWait(page, /Données mises à jour \(3\.\d+\.\d+\)|Mise à jour impossible/, 90000);
 const mtoast = await page.textContent('#toast');
 const d3m = await dump(page);
 check('migration 3.0 → 3.0.1 : faux éléments retirés, rien d\'autre ne bouge', () => {
@@ -379,6 +381,8 @@ await closeSheet(); await closeSheet();
 
 // Rapport copié et structure copiée : aucune donnée, sans réimport
 await page.click('#nav button[data-v="donnees"]');
+await page.waitForSelector('[data-act="advanced-on"]'); // outils techniques rangés dans le mode avancé (3.2)
+await page.click('[data-act="advanced-on"]');
 await page.waitForSelector('[data-act="report"]');
 await page.waitForTimeout(400);
 const data8 = await page.evaluate(() => document.querySelector('#main').innerText);
@@ -484,6 +488,248 @@ check('fiche personne : deux périodes pour un aller-retour', () => {
   assert.match(bob, /Te suivait : depuis le .+ → fin entre le 1 déc\. 2026 et le 10 déc\. 2026/);
   assert.match(bob, /Te suit : depuis le 10 déc\. 2026 → toujours le cas le 15 déc\. 2026/);
 });
+await ctx.close();
+
+/* ---------- 9. 3.1 → version de travail, sans réimport ---------- */
+const prof9 = mkdtempSync(join(tmpdir(), 'miroir-32-'));
+ROOT = V31;
+({ ctx, page } = await open(prof9));
+await page.goto(URL0);
+await page.waitForSelector('[data-act="pick"]');
+await importZips(page, [zipA0, zipA, zipB]);
+await page.evaluate(async () => {
+  const db = await new Promise(r => { const q = indexedDB.open('miroir'); q.onsuccess = () => r(q.result); });
+  const imps = await new Promise(r => { const q = db.transaction('imports').objectStore('imports').getAll(); q.onsuccess = () => r(q.result); });
+  const old = imps.find(i => i.acc === 'test_public' && i.date === '2026-06-01');
+  old.added = { act: 0, msg: 0, ev: -13 }; // ligne d'un import 3.0.0 (entrées déplacées)
+  await new Promise(r => { const t = db.transaction(['imports', 'tags'], 'readwrite'); t.objectStore('imports').put(old); t.objectStore('tags').put({ k: 'test_public|alice_a', acc: 'test_public', u: 'alice_a', tag: 'keep' }); t.oncomplete = r; });
+  db.close();
+});
+const b9 = await dump(page);
+await ctx.close();
+
+ROOT = CUR;
+({ ctx, page } = await open(prof9));
+await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: URL0.replace(/\/$/, '') });
+await page.goto(URL0);
+await page.waitForSelector('#switch button');
+await page.waitForTimeout(900);
+const toast9 = await page.textContent('#toast');
+const a9 = await dump(page);
+check('3.1 → 3.2 : aucune migration, aucun réimport, étiquettes conservées', () => {
+  assert.ok(!/mises à jour|Mise à jour impossible|incomplète/.test(toast9), toast9);
+  assert.equal(a9.kv.schema, 4);
+  assert.equal(a9.act.length, b9.act.length); assert.equal(a9.rels.length, b9.rels.length); assert.equal(a9.msg, b9.msg); assert.equal(a9.ev.length, b9.ev.length);
+  assert.deepEqual(a9.tags, b9.tags);
+});
+await page.click('#nav button[data-v="imports"]');
+await page.waitForSelector('#settings-card');
+const imp9 = await page.evaluate(() => document.querySelector('#main').innerText);
+check('imports : signe réel pour une ligne 3.0.0, jamais « +- »', () => {
+  assert.ok(!imp9.includes('+-'), imp9);
+  assert.match(imp9, /−13 entrées d'historique \(rangées ailleurs\)/);
+});
+await page.screenshot({ path: join(SHOTS, '30-reglages.png') });
+
+// Mode avancé
+await page.click('#nav button[data-v="donnees"]');
+await page.waitForSelector('.adv-hint');
+const plain9 = await page.evaluate(() => document.querySelector('#main').innerText);
+check('mode avancé désactivé : journaux bruts, fichiers et rapport rangés à part', () => {
+  for (const t of ['Fichiers de cette archive', 'Journaux bruts', 'Rapport de lecture', 'Outils techniques']) assert.ok(!plain9.includes(t), t);
+  assert.match(plain9, /Activer le mode avancé/);
+  assert.match(plain9, /annonceurs te ciblent/);
+});
+await page.click('#nav button[data-v="imports"]');
+await page.click('[data-advanced]');
+await page.waitForTimeout(200);
+await page.click('#nav button[data-v="donnees"]');
+await page.waitForSelector('#dbcount th');
+const adv9 = await page.evaluate(() => document.querySelector('#main').innerText);
+check('mode avancé activé : rapport, fichiers, journaux bruts et outils techniques', () => {
+  for (const t of ['Fichiers de cette archive', 'Journaux bruts', 'Rapport de lecture', 'Outils techniques', 'Recalculer statistiques et liens', 'interactions']) assert.ok(adv9.includes(t), t);
+  assert.ok(adv9.indexOf('Mode avancé') > adv9.indexOf('Annuaire'), 'section avancée en bas de l\'onglet');
+});
+await page.evaluate(() => document.querySelector('#tools').scrollIntoView());
+await page.screenshot({ path: join(SHOTS, '31-outils.png') });
+await page.click('[data-act="diag"]');
+await page.waitForTimeout(300);
+const diag9 = await page.evaluate(() => navigator.clipboard.readText());
+check('diagnostic copié : versions et nombres, aucun pseudo ni nom', () => {
+  assert.match(diag9, /Miroir 3\.2\.0 · moteur 3\.2\.0 · schéma 4/);
+  assert.match(diag9, /act \d+/);
+  const m = diag9.match(/test_public|test_prive|alice_a|Robin|Emma/);
+  assert.ok(!m, 'fuite : ' + (m && m[0]));
+});
+await page.click('[data-act="recalc"]');
+await toastWait(page, /recalculés|impossible/);
+const recalc9 = await page.textContent('#toast');
+check('recalcul des statistiques et des liens', () => assert.match(recalc9, /Statistiques et liens recalculés/));
+await page.click('#nav button[data-v="donnees"]');
+await page.waitForSelector('[data-act="report"]');
+await page.click('[data-act="report"]');
+await page.waitForSelector('[data-act="copy-report"]');
+await page.click('[data-act="copy-report"]');
+await page.waitForTimeout(300);
+const rep9 = await page.evaluate(() => navigator.clipboard.readText());
+check('rapport : clés techniques et libellés courants lisibles, données toujours masquées', () => {
+  assert.match(rep9, /exif_data › scene_capture_type/);
+  assert.match(rep9, /Mode test des publicités/);
+  const m = rep9.match(EXPECT.secrets);
+  assert.ok(!m, 'fuite : ' + (m && m[0]));
+  assert.ok(!/‹pseudo ou domaine›/.test(rep9), 'clé technique masquée à tort');
+});
+writeFileSync(join(SHOTS, 'rapport-copie-3.2.txt'), rep9);
+await closeSheet();
+
+// Bilan annuel
+const in2025 = r => r.ts && new Date(r.ts * 1000).getFullYear() === 2025;
+const likes25 = a9.act.filter(r => r.a === 'test_public' && in2025(r) && (r.k === 'like' || r.k === 'like_c')).length;
+await page.click('#nav button[data-v="accueil"]');
+await page.click('#switch button[data-acc="test_public"]');
+await page.waitForSelector('[data-act="bilan"]');
+await page.click('[data-act="bilan"]');
+await page.waitForSelector('.sheet #bil-m svg');
+await page.waitForTimeout(300);
+const bil9 = await sheetText();
+check('bilan annuel : chiffres de l\'année, mois, rythme, personnes, mots', () => {
+  assert.match(bil9, /Ton année 2025/);
+  assert.match(bil9, new RegExp(likes25 + '\\s*likes donnés'));
+  for (const t of ['Mois par mois', 'Ton rythme', 'Jour le plus actif', 'Les personnes de ton année', 'Conversation de l\'année', 'Nouveaux visages', 'Tes mots de l\'année']) assert.ok(bil9.includes(t), t);
+});
+await page.screenshot({ path: join(SHOTS, '32-bilan.png') });
+await page.evaluate(() => { [...document.querySelectorAll('.sheet')].pop().querySelector('.body').scrollTop = 900; });
+await page.waitForTimeout(200);
+await page.screenshot({ path: join(SHOTS, '33-bilan-suite.png') });
+await page.evaluate(() => [...document.querySelectorAll('.sheet')].pop().querySelector('[data-bcopy]').click());
+await page.waitForTimeout(300);
+const bilTxt = await page.evaluate(() => navigator.clipboard.readText());
+check('bilan copié', () => { assert.match(bilTxt, /^Mon année 2025 sur Instagram \(Public\)/); assert.match(bilTxt, new RegExp('- ' + likes25 + ' likes donnés')); });
+await closeSheet();
+
+// Étiquettes
+await page.click('#main [data-u="alice_a"]');
+await page.waitForSelector('.sheet .labrow');
+await page.click('.sheet [data-act="newlab"]');
+await page.waitForSelector('#dlg-in');
+await page.fill('#dlg-in', 'Famille');
+await page.click('.modal .btn.pri');
+await page.waitForSelector('.sheet .labrow .chip.lab.on');
+await page.screenshot({ path: join(SHOTS, '34-etiquette-fiche.png') });
+await closeSheet();
+await page.click('#nav button[data-v="relations"]');
+await page.click('#rcats [data-rcat="followers"]');
+await page.click('[data-rtag^="lab:"]');
+await page.waitForTimeout(300);
+const lab9 = await page.evaluate(() => ({ n: document.querySelector('#rcount').textContent, rows: [...document.querySelectorAll('.vrow:not(.hidden) .t')].map(e => e.textContent) }));
+check('étiquettes : posée depuis la fiche, filtre dans Relations', () => {
+  assert.equal(lab9.n, '1 compte');
+  assert.deepEqual(lab9.rows.map(t => t.trim()), ['@alice_a']);
+});
+await page.screenshot({ path: join(SHOTS, '35-etiquette-relations.png') });
+await page.click('[data-rtag="keep"]');
+await page.waitForTimeout(200);
+const keep9 = await page.textContent('#rcount');
+check('étiquette « à garder » de la 3.1 toujours là', () => assert.equal(keep9, '1 compte'));
+await page.click('[data-rtag="all"]');
+
+// Code de verrouillage
+await page.click('#nav button[data-v="imports"]');
+await page.click('[data-act="pin-on"]');
+await page.waitForSelector('.pin');
+await page.keyboard.type('1234');
+await page.keyboard.press('Enter');
+await page.waitForSelector('.pin .pin-dots i:nth-child(4)');
+await page.waitForTimeout(150);
+await page.keyboard.type('1234');
+await toastWait(page, /Code activé/);
+const lockKV = (await dump(page)).kv.lock;
+check('code : seule une empreinte salée est enregistrée', () => {
+  assert.ok(lockKV && lockKV.hash && lockKV.salt && lockKV.len === 4 && lockKV.delay === 60);
+  assert.ok(!JSON.stringify(lockKV).includes('1234'));
+});
+await page.reload();
+await page.waitForSelector('.pin');
+await page.waitForTimeout(500);
+const locked9 = await page.evaluate(() => ({ main: document.querySelector('#main').innerText, pin: document.querySelector('.pin').innerText }));
+check('au lancement : écran de verrouillage, aucune donnée chargée derrière', () => {
+  assert.match(locked9.pin, /Miroir est verrouillé/);
+  assert.ok(!/test_public|alice_a|abonnés/.test(locked9.main), locked9.main);
+});
+await page.screenshot({ path: join(SHOTS, '36-verrouillage.png') });
+await page.keyboard.type('0000');
+await page.waitForFunction(() => /Code incorrect/.test((document.querySelector('.pin-err') || {}).textContent || ''));
+await page.keyboard.type('1234');
+await page.waitForSelector('#switch button');
+await page.waitForFunction(() => !document.querySelector('.pin'));
+check('mauvais code refusé, bon code accepté', () => assert.ok(true));
+// Verrouillage en quittant l'appli (délai « immédiat »)
+await page.click('#nav button[data-v="imports"]');
+await page.selectOption('[data-lockdelay]', '0');
+await page.waitForTimeout(300);
+const setVis = st => page.evaluate(v => { Object.defineProperty(document, 'visibilityState', { value: v, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); }, st);
+await setVis('hidden');
+await page.waitForSelector('.pin');
+await setVis('visible');
+const back9 = await page.evaluate(() => getComputedStyle(document.querySelector('#main')).visibility);
+check('en quittant l\'appli : verrouillée aussitôt, contenu masqué', () => assert.equal(back9, 'hidden'));
+await page.keyboard.type('1234');
+await page.waitForFunction(() => !document.querySelector('.pin'));
+// Choisir un fichier ne verrouille pas
+await page.evaluate(() => { document.querySelector('#file').addEventListener('click', e => e.preventDefault(), { once: true }); });
+await page.click('[data-act="pick"]');
+await setVis('hidden'); await setVis('visible');
+await page.waitForTimeout(300);
+const picking = await page.$('.pin');
+check('le sélecteur de fichiers ne déclenche pas le verrouillage', () => assert.equal(picking, null));
+// Sauvegarde : le code n'y est pas ; restaurée ici, le code reste
+const dlP = page.waitForEvent('download');
+await page.click('[data-act="backup"]');
+await page.waitForSelector('.modal .btn.pri');
+await page.click('.modal .btn.pri');
+const dl = await dlP;
+const bk = join(work, 'sauvegarde.miroir');
+await dl.saveAs(bk);
+await toastWait(page, /Sauvegarde enregistrée/);
+const fresh9 = mkdtempSync(join(tmpdir(), 'miroir-restore-'));
+const ctxR = await chromium.launchPersistentContext(fresh9, { serviceWorkers: 'block', viewport: { width: 390, height: 844 } });
+const pr = ctxR.pages()[0] || await ctxR.newPage();
+pr.on('pageerror', e => errors.push(String(e)));
+await pr.goto(URL0);
+await pr.waitForSelector('[data-act="pick"]');
+await pr.click('#nav button[data-v="imports"]');
+await pr.setInputFiles('#restore-file', bk);
+await pr.waitForSelector('.modal [data-i="0"]');
+await pr.click('.modal [data-i="0"]');
+await toastWait(pr, /Restauration terminée|impossible|incorrect/, 90000);
+await pr.reload();
+await pr.waitForSelector('#switch button');
+const r9 = await dump(pr);
+check('sauvegarde : étiquettes et réglages inclus, code de verrouillage exclu', () => {
+  assert.ok(!r9.kv.lock, 'code dans la sauvegarde');
+  assert.equal(r9.kv.labels.defs[0].name, 'Famille');
+  assert.deepEqual([...r9.kv.labels.by.alice_a], [r9.kv.labels.defs[0].id]);
+  assert.equal(r9.tags.length, 1);
+});
+await ctxR.close();
+await page.click('#nav button[data-v="imports"]');
+await page.setInputFiles('#restore-file', bk);
+await page.waitForSelector('.modal [data-i="0"]');
+await page.click('.modal [data-i="0"]');
+await toastWait(page, /Restauration terminée|impossible|incorrect/, 90000);
+await page.reload();
+await page.waitForSelector('.pin');
+check('restauration sur ce téléphone : le code reste en place', () => assert.ok(true));
+// Code oublié : tout effacer
+await page.click('.pin [data-k="forgot"]');
+await page.waitForSelector('.modal-wrap.over-lock [data-i="0"]');
+await page.screenshot({ path: join(SHOTS, '37-code-oublie.png') });
+await page.click('.modal-wrap.over-lock [data-i="0"]');
+await page.waitForSelector('.modal-wrap.over-lock [data-i="0"]');
+await page.click('.modal-wrap.over-lock [data-i="0"]');
+await page.waitForSelector('.welcome', { timeout: 30000 });
+const wiped = await dump(page);
+check('code oublié : tout effacé, l\'appli repart de zéro', () => { assert.equal(wiped.accounts.length, 0); assert.ok(!wiped.kv.lock); });
 await ctx.close();
 server.close();
 

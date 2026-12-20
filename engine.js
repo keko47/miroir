@@ -16,7 +16,7 @@ function engineMain() {
   const IS_WORKER = typeof WorkerGlobalScope !== 'undefined' && self instanceof WorkerGlobalScope;
 
   /* ---------- Base de données locale (IndexedDB) ---------- */
-  const DB_NAME = 'miroir', DB_VERSION = 3, SCHEMA = 4, VERSION = '3.1.0';
+  const DB_NAME = 'miroir', DB_VERSION = 3, SCHEMA = 4, VERSION = '3.2.0';
   const STORES = {
     accounts: { keyPath: 'u' },
     imports: { keyPath: 'id', idx: [['acc', 'acc']] },
@@ -576,8 +576,14 @@ function engineMain() {
     'groups text caption filter effect poll answer slider tag tags collaborator author creator sponsored content topic topics key token reason result state ' +
     'level size width height origin sent received read open valid verified confirmed accepted declined cancelled added removed new old start end month day ' +
     'year week hour second view views like likes saved information personal data file download synced linked connected center accounts wallet card billing ' +
-    'de du des la le les l d un une et ou a au aux en par pour sur avec sans dans ton ta tes votre vos ce cette ces qui que est of the and or in on for by to from with your'
+    'de du des la le les l d un une et ou a au aux en par pour sur avec sans dans ton ta tes votre vos ce cette ces qui que est of the and or in on for by to from with your ' +
+    // Mots techniques des métadonnées photo et vidéo, et des journaux
+    'iso aperture software orientation flash exposure lens make model altitude bitrate fps codec encoder focal brightness shutter speed scene subject ' +
+    'balance metering sharpness contrast saturation zoom gain upload camera metadata exif uri fbid href ratio quality portrait landscape original ' +
+    'digitized frame frames rate audio channels sample agent platform network carrier timezone zone locale region os build engine tag tags code'
   ).split(/\s+/));
+  // Petits mots qui n'empêchent pas un libellé d'avoir l'allure d'un nom (« Page de Robin »)
+  const FUNC_WORDS = new Set('de du des d la le les l et à a au aux en of the and van von da di del'.split(' '));
   // Clés de structure de Meta : jamais des données
   const KNOWN_KEYS = new Set(['string_list_data', 'string_map_data', 'media_list_data', 'media_map_data', 'label_values', 'timestamp', 'timestamp_ms',
     'creation_timestamp', 'value', 'href', 'title', 'label', 'dict', 'vec', 'uri', 'name', 'media', 'fbid', 'ent_field_name', 'timestamp_value',
@@ -613,21 +619,29 @@ function engineMain() {
     // Domaine sans http (monsite.fr) : seules les plateformes connues restent
     const dm = str.match(/^(?:www\.)?((?:[a-z0-9-]+\.)+[a-z]{2,24})(?:\/\S*)?$/i);
     if (dm && platformOf(dm[1])) return s;
+    const words = str.match(/[\p{L}][\p{L}'’-]*/gu) || [];
     if (K) {
-      for (const tok of str.split(/[^\p{L}\p{N}._]+/u)) { const k = lowerUser(tok); if (k && K.u.has(k)) return '‹pseudo›'; }
+      // Pseudo connu : partout s'il porte un point, un tiret bas ou un chiffre (aucun mot courant n'en a) ;
+      // un pseudo fait d'un mot ordinaire ne compte que s'il forme tout le libellé
+      const toks = str.split(/[^\p{L}\p{N}._]+/u).filter(Boolean);
+      for (const tok of toks) { const k = lowerUser(tok); if (k && K.u.has(k) && (/[._\d]/.test(k) || toks.length === 1)) return '‹pseudo›'; }
       const nk = nameKey(str);
       if (nk && K.n.has(nk)) return '‹nom›';
-      if (nk) for (const w of nk.split(' ')) if (K.t.has(w)) return '‹contient un nom›';
+      if (nk) {
+        const ws = nk.split(' ');
+        for (let len = Math.min(4, ws.length); len >= 2; len--) for (let i = 0; i + len <= ws.length; i++) if (K.n.has(ws.slice(i, i + len).join(' '))) return '‹contient un nom›';
+        // Un prénom seul ne compte que si le libellé a l'allure d'un nom (un seul mot, ou tous ses mots à majuscule) :
+        // « Mode test des publicités » reste lisible même si un contact s'appelle Test
+        const nameLike = words.length === 1 || (words.length > 0 && words.every(w => /^\p{Lu}/u.test(w) || FUNC_WORDS.has(w.toLowerCase())));
+        if (nameLike) for (const w of ws) if (K.t.has(w)) return '‹contient un nom›';
+      }
     }
-    if (dm || /^[A-Za-z0-9._]{2,30}$/.test(str) && (/[._]/.test(str) && /[a-z]/i.test(str) || /\d/.test(str) && /[a-z]/i.test(str))) {
-      // Clé de structure en snake_case (relationships_followers…) : gardée ; pseudo ou domaine : masqué
-      if (kind === 'key' && /^[a-z]+(_[a-z]+)+$/.test(str)) return s;
-      return '‹pseudo ou domaine›';
-    }
+    // Clé technique en snake_case (exif_data, scene_capture_type, image_versions2…) : gardée, où qu'elle soit
+    if (/^[a-z]+\d{0,2}(_[a-z]+\d{0,2})+$/.test(str)) return s;
+    if (dm || /^[A-Za-z0-9._]{2,30}$/.test(str) && (/[._]/.test(str) && /[a-z]/i.test(str) || /\d/.test(str) && /[a-z]/i.test(str))) return '‹pseudo ou domaine›';
     // Un seul mot en minuscules, inconnu : peut-être un pseudo (les libellés de Meta commencent par une majuscule)
     if (kind !== 'key' && /^[a-z0-9]{3,30}$/.test(str) && /[a-z]/.test(str) && !FIELD_WORDS.has(str)) return '‹mot ou pseudo›';
     // Deux mots à majuscule à la suite, sans mot de champ (« Robin Tabanon », « Jules & John ») : un nom propre
-    const words = str.match(/[\p{L}][\p{L}'’-]*/gu) || [];
     let run = 0, best = 0;
     for (const w of words) { run = /^\p{Lu}/u.test(w) && !FIELD_WORDS.has(nameKey(w).split(' ')[0]) ? run + 1 : 0; if (run > best) best = run; }
     if (best >= 2) return words.length === best ? '‹nom ?›' : '‹contient un nom ?›';
@@ -1737,6 +1751,8 @@ function engineMain() {
     const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveKey']);
     return crypto.subtle.deriveKey({ name: 'PBKDF2', salt, iterations: 250000, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
   }
+  // Réglages propres à l'appareil : jamais dans une sauvegarde, jamais écrasés par une restauration
+  const DEVICE_KV = new Set(['lock', 'lockFails']);
   async function backup(password, io) {
     const db = await openDB();
     const parts = [];
@@ -1748,6 +1764,7 @@ function engineMain() {
       let chunk = [];
       for (const r of await getAll(db, s)) {
         if (s === 'kv' && /^(corpus|agg)\|/.test(String(r.k))) continue; // reconstruits après restauration
+        if (s === 'kv' && DEVICE_KV.has(String(r.k))) continue; // code de verrouillage : propre à ce téléphone
         chunk.push(JSON.stringify({ s, v: r }));
         n++;
         if (chunk.length >= 2000) { parts.push(chunk.join('\n') + '\n'); chunk = []; }
@@ -1786,6 +1803,8 @@ function engineMain() {
     const db = await openDB();
     // L'annuaire n'est remplacé que si la sauvegarde en contient un
     const hasDir = text.includes('{"s":"dir"');
+    const keep = [];
+    for (const k of DEVICE_KV) { const v = await kvGet(db, k); if (v != null) keep.push([k, v]); }
     for (const s of [...BACKUP_STORES, ...LEGACY.filter(x => db.objectStoreNames.contains(x))]) {
       if (s === 'dir' && !hasDir) continue;
       const t = db.transaction(s, 'readwrite'); t.objectStore(s).clear(); await txDone(t);
@@ -1802,6 +1821,7 @@ function engineMain() {
     }
     await flush();
     await kvSet(db, 'schema', SCHEMA);
+    for (const [k, v] of keep) await kvSet(db, k, v);
     for (const a of await getAll(db, 'accounts')) await aggregate(db, a.u, io);
     await computeLinksAll(db);
     db.close();
@@ -1954,6 +1974,84 @@ function engineMain() {
     return out;
   }
 
+  /* ---------- Code de verrouillage ----------
+   * Seule une empreinte du code est gardée (PBKDF2-SHA-256, sel aléatoire) : le code lui-même n'est écrit nulle part. */
+  const PIN_ITER = 150000;
+  async function pinDerive(pin, salt, iter) {
+    const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(String(pin)), 'PBKDF2', false, ['deriveBits']);
+    return b64(new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations: iter }, key, 256)));
+  }
+  async function pinMake(pin, delay) {
+    const salt = crypto.getRandomValues(new Uint8Array(16));
+    return { v: 1, salt: b64(salt), iter: PIN_ITER, hash: await pinDerive(pin, salt, PIN_ITER), len: String(pin).length, delay: delay == null ? 60 : delay };
+  }
+  async function pinCheck(pin, lock) {
+    if (!lock || !lock.hash || !/^\d{4,8}$/.test(String(pin))) return false;
+    const h = await pinDerive(pin, unb64(lock.salt), lock.iter || PIN_ITER);
+    let diff = h.length ^ lock.hash.length;
+    for (let i = 0; i < h.length; i++) diff |= h.charCodeAt(i) ^ (lock.hash.charCodeAt(i) || 0);
+    return diff === 0;
+  }
+  // Attente imposée après des erreurs : 5 essais libres, puis 30 s, 1 min, 2 min… plafonnée à 15 min
+  const pinWait = fails => (fails < 5 ? 0 : Math.min(900, 30 * 2 ** (fails - 5)));
+
+  /* ---------- Bilan annuel ----------
+   * d : activité [{k,u,ts}], conversations [{c, months {AAAA-MM: [toi, autres]}, u, title, group}],
+   * messages de l'année [{f,ts,x,k}], pubs vues et connexions [ts], abonnés F et abonnements G (pseudo → date),
+   * self : tes noms affichés, own : tes pseudos. Rien n'est estimé : tout vient des dates enregistrées. */
+  const ymd = ts => { const d = new Date(ts * 1000); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+  function yearStats(d, year) {
+    const Y = String(year), P = String(year - 1);
+    const yearOf = ts => new Date(ts * 1000).getFullYear();
+    const tot = () => ({ like: 0, comment: 0, story: 0, saved: 0, sent: 0, received: 0, convs: 0, ads: 0, logins: 0 });
+    const T = tot(), PT = tot(), months = {}, monthsMsg = {};
+    for (let m = 1; m <= 12; m++) { const k = Y + '-' + String(m).padStart(2, '0'); months[k] = 0; monthsMsg[k] = 0; }
+    const heat = new Array(168).fill(0), days = new Map(), people = new Map(), own = d.own || new Set();
+    const person = u => { let p = people.get(u); if (!p) people.set(u, (p = { u, like: 0, comment: 0, story: 0, saved: 0, msgs: 0 })); return p; };
+    let first = 0, last = 0;
+    const seen = ts => { const dk = ymd(ts); days.set(dk, (days.get(dk) || 0) + 1); heat[dayHour(ts)]++; if (!first || ts < first) first = ts; if (ts > last) last = ts; };
+    for (const a of d.acts || []) {
+      if (!a.ts || a.k === 'view') continue;
+      const k = a.k === 'like_c' ? 'like' : a.k === 'story_like' ? 'story' : a.k, y = yearOf(a.ts);
+      if (!(k in T)) continue;
+      if (y === year - 1) { PT[k]++; continue; }
+      if (y !== year) continue;
+      T[k]++;
+      months[ym(a.ts)]++;
+      seen(a.ts);
+      if (a.u && !own.has(a.u)) person(a.u)[k]++;
+    }
+    let topConv = null;
+    for (const c of d.convs || []) {
+      let nn = 0, mine = 0, pn = 0, pmine = 0;
+      for (const [mk, v] of Object.entries(c.months || {})) {
+        if (mk.startsWith(Y + '-')) { nn += v[0] + v[1]; mine += v[0]; monthsMsg[mk] = (monthsMsg[mk] || 0) + v[0]; }
+        else if (mk.startsWith(P + '-')) { pn += v[0] + v[1]; pmine += v[0]; }
+      }
+      T.sent += mine; T.received += nn - mine; if (nn) T.convs++;
+      PT.sent += pmine; PT.received += pn - pmine; if (pn) PT.convs++;
+      if (nn && c.u && !c.group && !own.has(c.u)) person(c.u).msgs += nn;
+      if (nn && (!topConv || nn > topConv.n)) topConv = { a: c.a, c: c.c, n: nn, mine, title: c.title || '', u: c.u || null, group: !!c.group };
+    }
+    const self = d.self || new Set(), words = new Map(), emos = new Map();
+    for (const m of d.msgs || []) {
+      if (!m.ts || yearOf(m.ts) !== year || !self.has(m.f)) continue;
+      seen(m.ts);
+      if (m.x && m.k !== 'systeme') { eachWord(m.x, w => inc(words, w)); eachEmoji(m.x, e => inc(emos, e)); }
+    }
+    for (const [key, list] of [['ads', d.ads], ['logins', d.logins]]) for (const ts of list || []) { if (!ts) continue; const y = yearOf(ts); if (y === year) T[key]++; else if (y === year - 1) PT[key]++; }
+    const fresh = M => [...(M || new Map())].filter(([u, ts]) => ts && yearOf(ts) === year && !own.has(u)).sort((a, b) => a[1] - b[1]).map(([u, ts]) => ({ u, ts }));
+    let bestDay = null;
+    for (const [k, v] of days) if (!bestDay || v > bestDay.n || (v === bestDay.n && k < bestDay.date)) bestDay = { date: k, n: v };
+    let bestMonth = null;
+    for (const [k, v] of Object.entries(months)) { const t = v + (monthsMsg[k] || 0); if (t && (!bestMonth || t > bestMonth.n)) bestMonth = { month: k, n: t }; }
+    const lg = x => Math.log2(1 + (x || 0));
+    const top = [...people.values()].map(p => Object.assign(p, { score: 10 * lg(p.like) + 16 * lg(p.comment) + 12 * lg(p.story) + 5 * lg(p.saved) + 18 * lg(p.msgs) }))
+      .filter(p => p.score > 0).sort((a, b) => b.score - a.score || a.u.localeCompare(b.u)).slice(0, 10);
+    return { year, totals: T, prev: PT, months, monthsMsg, heat, days: days.size, bestDay, bestMonth, people: top, topConv,
+      words: topN(words, 30), emos: topN(emos, 16), first, last, newF: fresh(d.F), newG: fresh(d.G) };
+  }
+
   return {
     openDB, getAll, getOne, putOne, putMany, delKeys, countOf, kvGet, kvSet, prefix, snapRange, reqP, txDone,
     deleteImport, clearActivity, deleteAccount, readHeader,
@@ -1961,5 +2059,6 @@ function engineMain() {
     actKind, scanStats, realCount, recordsOf, tsOfEv, labelInventory, relFileCat, VERSION, norm, normText, looksUser, describe, folderOf, eachWord, eachEmoji, h53, canon, STORES, LEGACY, SCHEMA,
     lvPairs, userFromUrl, uaInfo, nameExact, nameKey, skeleton, evKey, isThreadsPath, buildDir, linkAll, computeLinksAll,
     linkKind, platformOf, scrubKeys, scrubText, scrubSkel, scrubLabs, scrubPath, relHistory, snapDiff, snapTime, uniqueTitles,
+    pinMake, pinCheck, pinWait, yearStats, ymd, firstRecord,
   };
 }

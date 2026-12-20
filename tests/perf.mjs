@@ -1,4 +1,4 @@
-// Mesure de temps sur un gros export synthétique (~130 000 likes, ~120 000 messages) : node tests/perf.mjs
+// Mesure de temps sur un gros export synthétique (~130 000 likes, ~120 000 messages), puis bilan annuel : node tests/perf.mjs
 import http from 'node:http';
 import { readFileSync, writeFileSync, mkdtempSync, existsSync } from 'node:fs';
 import { join, extname, resolve } from 'node:path';
@@ -50,4 +50,11 @@ await page.click('.modal .btn.pri');
 await page.waitForFunction(() => /Annuaire importé/.test(document.querySelector('#toast').textContent), null, { timeout: 120000 });
 console.log('annuaire + recalcul des liens :', ((Date.now() - t0) / 1000).toFixed(1), 's');
 console.log(await page.textContent('#toast'));
+// Bilan annuel sur l'année la plus chargée (lecture de toute l'activité et des messages de l'année)
+await page.click('#nav button[data-v="accueil"]');
+await page.waitForSelector('[data-act="bilan"]');
+t0 = Date.now();
+await page.click('[data-act="bilan"]');
+await page.waitForSelector('.sheet #bil-m svg', { timeout: 120000 });
+console.log('bilan annuel :', ((Date.now() - t0) / 1000).toFixed(1), 's');
 await ctx.close(); server.close();

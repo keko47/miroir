@@ -4,7 +4,7 @@ import vm from 'node:vm';
 import assert from 'node:assert/strict';
 
 const here = new URL('..', import.meta.url);
-const ctx = vm.createContext({ TextDecoder, TextEncoder, console });
+const ctx = vm.createContext({ TextDecoder, TextEncoder, console, crypto: globalThis.crypto, btoa, atob });
 vm.runInContext(readFileSync(new URL('engine.js', here), 'utf8') + '\nthis.E = engineMain();', ctx);
 const E = ctx.E;
 let n = 0;
@@ -298,6 +298,72 @@ ok('historique : arrivées, départs, retours, points exacts et fourchette entre
   const df = E.snapDiff(H.sets[0].F, H.sets[2].F);
   eq(df.plus.map(p => p.u).sort(), ['eve', 'fay']);
   eq(df.minus.map(p => p.u).sort(), ['cid', 'dan']);
+});
+
+/* ---------- 3.2 ---------- */
+ok('rapport : clés techniques et libellés courants ne sont plus masqués à tort', () => {
+  const K = E.scrubKeys(['rob.tbn', 'test_public', 'nature'], ['Robin Test', 'Rose Dupont', 'Marie Test']);
+  for (const k of ['exif_data', 'scene_capture_type', 'date_time_original', 'source_type', 'image_versions2', 'has_camera_metadata'])
+    assert.equal(E.scrubText(k, K, 'label'), k, k);
+  for (const w of ['iso', 'aperture', 'software', 'orientation', 'lens_model'])
+    assert.equal(E.scrubText(w, null, 'label'), w, w);
+  // Libellés de Meta en français où un mot courant recoupe un prénom ou un pseudo connu
+  for (const l of ['Mode test des publicités', 'Couleur rose du thème', 'Paramètres de nature', 'Nom de la page Test'])
+    assert.equal(E.scrubText(l, K, 'label'), l, l);
+  // … mais les vrais noms et pseudos restent masqués
+  for (const [l, want] of [['Robin Test', '‹nom›'], ['Rose', '‹contient un nom›'], ['Page de Robin Test', '‹contient un nom›'], ['Profil Rose Dupont', '‹contient un nom›'],
+    ['rob.tbn', '‹pseudo›'], ['test_public', '‹pseudo›'], ['nature', '‹pseudo›'], ['Compte rob.tbn', '‹pseudo›'], ['17841400000000001', '‹identifiant›'], ['marius_47', '‹pseudo ou domaine›']])
+    assert.equal(E.scrubText(l, K, 'label'), want, l);
+  const labs = JSON.stringify(E.scrubLabs({ of: 1, total: 1, labs: [['media_metadata › photo_metadata › exif_data › scene_capture_type', 1, 'texte']] }, K));
+  assert.ok(labs.includes('exif_data › scene_capture_type'), labs);
+});
+
+await (async () => {
+  const lock = await E.pinMake('2468', 60);
+  assert.equal(lock.len, 4); assert.equal(lock.delay, 60);
+  assert.ok(!JSON.stringify(lock).includes('2468'));
+  assert.equal(await E.pinCheck('2468', lock), true);
+  assert.equal(await E.pinCheck('2469', lock), false);
+  assert.equal(await E.pinCheck('', lock), false);
+  assert.equal(await E.pinCheck('2468', null), false);
+  const other = await E.pinMake('2468', 0);
+  assert.notEqual(other.hash, lock.hash); // sel différent à chaque fois
+  eq([1, 4, 5, 6, 9, 20].map(E.pinWait), [0, 0, 30, 60, 480, 900]);
+  n++; console.log('ok code de verrouillage : empreinte salée, jamais le code, attente après 5 erreurs');
+})();
+
+ok('bilan annuel : totaux, évolution, mois, jour le plus actif, personnes, mots', () => {
+  const D = (s, h = 12) => new Date(s + 'T' + String(h).padStart(2, '0') + ':00:00').getTime() / 1000;
+  const acts = [
+    { k: 'like', u: 'ana', ts: D('2025-03-02') }, { k: 'like_c', u: 'ana', ts: D('2025-03-02', 13) }, { k: 'comment', u: 'bob', ts: D('2025-03-02', 14) },
+    { k: 'story_like', u: 'ana', ts: D('2025-07-10') }, { k: 'saved', u: null, ts: D('2025-07-11') }, { k: 'view', u: 'zed', ts: D('2025-07-11') },
+    { k: 'like', u: 'moi_pv', ts: D('2025-08-01') }, { k: 'like', u: 'ana', ts: D('2024-05-01') }, { k: 'like', u: 'ana', ts: D('2024-05-02') }, { k: 'like', u: 'x', ts: 0 },
+  ];
+  const convs = [
+    { a: 'p', c: 'c1', u: 'bob', title: 'Bob', months: { '2025-03': [3, 2], '2025-04': [1, 0], '2024-12': [2, 2] } },
+    { a: 'p', c: 'c2', u: null, title: 'Les potes', group: true, months: { '2025-03': [1, 9] } },
+  ];
+  const msgs = [
+    { f: 'Moi', ts: D('2025-03-02', 20), x: 'Vivement le barbecue samedi 🔥' }, { f: 'Moi', ts: D('2025-03-02', 21), x: 'barbecue confirmé 🔥🔥' },
+    { f: 'Bob', ts: D('2025-03-02', 22), x: 'parfait parfait parfait' }, { f: 'Moi', ts: D('2024-12-31', 22), x: 'ancien barbecue' },
+  ];
+  const Y = E.yearStats({ acts, convs, msgs, ads: [D('2025-01-05'), D('2024-01-05')], logins: [D('2025-02-01')],
+    F: new Map([['eve', D('2025-06-01')], ['old', D('2023-01-01')], ['moi_pv', D('2025-01-01')]]), G: new Map([['bob', D('2025-02-01')]]),
+    self: new Set(['Moi']), own: new Set(['moi_pv']) }, 2025);
+  eq(Y.totals, { like: 3, comment: 1, story: 1, saved: 1, sent: 5, received: 11, convs: 2, ads: 1, logins: 1 });
+  eq([Y.prev.like, Y.prev.sent, Y.prev.convs, Y.prev.ads], [2, 2, 1, 1]);
+  assert.equal(Y.months['2025-03'], 3); assert.equal(Y.months['2025-07'], 2); assert.equal(Object.keys(Y.months).length, 12);
+  assert.equal(Y.monthsMsg['2025-03'], 4);
+  eq(Y.bestDay, { date: '2025-03-02', n: 5 }); // 3 interactions + 2 messages envoyés
+  eq(Y.bestMonth, { month: '2025-03', n: 7 });
+  eq(Y.people.map(p => p.u), ['bob', 'ana']); // bob : 6 messages + 1 commentaire ; ton propre compte jamais classé
+  assert.equal(Y.topConv.c, 'c2'); assert.equal(Y.topConv.n, 10);
+  assert.equal(Y.words[0][0], 'barbecue'); assert.equal(Y.words[0][1], 2);
+  assert.ok(!Y.words.some(([w]) => w === 'parfait'), 'mots des autres exclus');
+  eq(Y.emos[0], ['🔥', 3]);
+  eq(Y.newF.map(x => x.u), ['eve']); eq(Y.newG.map(x => x.u), ['bob']);
+  assert.equal(Y.heat.reduce((a, b) => a + b, 0), 8); // 6 interactions (vues exclues) + 2 messages envoyés
+  assert.equal(Y.days, 4);
 });
 
 console.log(`\n${n} groupes de tests réussis`);

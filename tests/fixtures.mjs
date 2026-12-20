@@ -151,9 +151,15 @@ export function exportA() {
       { label: 'Robin Test', value: 'Facebook' }, { label: 'test_public', value: 'Instagram' }, { label: 'test_prive', value: 'Instagram' }] },
     { label: 'Site web', value: 'https://www.robin-gravure-perso.fr/', href: 'https://www.robin-gravure-perso.fr/' },
     { label: 'Page Facebook', value: 'https://www.facebook.com/robin.test.perso', href: 'https://www.facebook.com/robin.test.perso' },
+    // 3.2 : libellé de Meta ordinaire dont un mot (« test ») recoupe le nom d'un contact (« Robin Test »)
+    { label: 'Mode test des publicités', value: 'Non' },
   ] };
+  // 3.2 : métadonnées photo (clés techniques en snake_case), à ne pas masquer dans le rapport
+  const profilePhotos = { ig_profile_picture: [{ uri: 'media/profile/1.jpg', creation_timestamp: at(99), title: '',
+    media_metadata: { photo_metadata: { exif_data: [{ scene_capture_type: 'standard', date_time_original: '2025:04:10 12:00:00', source_type: 'camera', iso: 100, lens_model: 'f/1.8' }] } } }] };
   const files = [
     ['personal_information/personal_information/meta_account.json', metaAccount],
+    ['your_instagram_activity/media/profile_photos.json', profilePhotos],
     ["your_instagram_activity/threads/follow_requests_you've_received.json", relArr([['yan_y', 600], ['zed_z', 601]])],
     ['your_instagram_activity/media/archived/posts.json', [1, 2].map(i => ({ media: [{ uri: 'media/archived/' + i + '.jpg', creation_timestamp: at(97 + i), title: '' }], title: 'Archivée ' + i }))],
     // Le profil Threads arrive en premier dans le sommaire : piège pour le choix du profil
