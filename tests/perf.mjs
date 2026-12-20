@@ -1,4 +1,5 @@
-// Mesure de temps sur un gros export synthétique (~130 000 likes, ~120 000 messages), puis bilan annuel : node tests/perf.mjs
+// Mesure de temps sur un gros export synthétique (~130 000 likes, ~120 000 messages), puis bilan annuel,
+// onglet Messages (analyse complète), recherche et Anecdotes : node tests/perf.mjs
 import http from 'node:http';
 import { readFileSync, writeFileSync, mkdtempSync, existsSync } from 'node:fs';
 import { join, extname, resolve } from 'node:path';
@@ -41,7 +42,7 @@ await page.waitForFunction(() => /Import terminé|interrompu/.test(document.quer
 console.log('import complet :', ((Date.now() - t0) / 1000).toFixed(1), 's');
 const counts = await page.evaluate(async () => { const db = await new Promise(r => { const q = indexedDB.open('miroir'); q.onsuccess = () => r(q.result); }); const c = s => new Promise(r => { const q = db.transaction(s).objectStore(s).count(); q.onsuccess = () => r(q.result); }); const o = { act: await c('act'), msg: await c('msg'), convs: await c('convs') }; db.close(); return o; });
 console.log('éléments :', counts);
-await page.click('#nav button[data-v="donnees"]');
+await page.click(await page.$('#btn-settings') ? '#btn-settings' : '#nav button[data-v="donnees"]');
 await page.waitForSelector('#dir-card');
 t0 = Date.now();
 await page.setInputFiles('#dir-file', dir);
@@ -50,6 +51,7 @@ await page.click('.modal .btn.pri');
 await page.waitForFunction(() => /Annuaire importé/.test(document.querySelector('#toast').textContent), null, { timeout: 120000 });
 console.log('annuaire + recalcul des liens :', ((Date.now() - t0) / 1000).toFixed(1), 's');
 console.log(await page.textContent('#toast'));
+if (await page.$('[data-back]')) await page.click('[data-back]');
 // Bilan annuel sur l'année la plus chargée (lecture de toute l'activité et des messages de l'année)
 await page.click('#nav button[data-v="accueil"]');
 await page.waitForSelector('[data-act="bilan"]');
@@ -57,4 +59,27 @@ t0 = Date.now();
 await page.click('[data-act="bilan"]');
 await page.waitForSelector('.sheet #bil-m svg', { timeout: 120000 });
 console.log('bilan annuel :', ((Date.now() - t0) / 1000).toFixed(1), 's');
+await page.click('.sheet .head button, .sheet [data-close]').catch(() => page.goBack());
+await page.waitForTimeout(500);
+if (await page.$('#nav button[data-v="anecdotes"]')) {
+  // Onglet Messages : dynamique, style, records, époques, horloge, sur les 120 000 messages
+  t0 = Date.now();
+  await page.click('#nav button[data-v="activite"]');
+  await page.click('[data-atab="msg"]');
+  await page.waitForFunction(() => /Dynamique/.test(document.querySelector('#main').textContent) && document.querySelector('#mq'), null, { timeout: 120000 });
+  console.log('onglet Messages :', ((Date.now() - t0) / 1000).toFixed(1), 's');
+  t0 = Date.now();
+  await page.fill('#mq', 'salut');
+  await page.waitForFunction(() => /apparition/.test((document.querySelector('#mres') || {}).textContent || ''), null, { timeout: 120000 });
+  console.log('recherche (premier appel, texte chargé) :', ((Date.now() - t0) / 1000).toFixed(1), 's ·', await page.textContent('#mres .search-count'));
+  t0 = Date.now();
+  const prev = await page.textContent('#mres .search-count');
+  await page.fill('#mq', 'numéro 299');
+  await page.waitForFunction(p => { const e = document.querySelector('#mres .search-count'); return e && e.textContent !== p; }, prev, { timeout: 120000 });
+  console.log('recherche suivante :', ((Date.now() - t0) / 1000).toFixed(1), 's ·', await page.textContent('#mres .search-count'));
+  t0 = Date.now();
+  await page.click('#nav button[data-v="anecdotes"]');
+  await page.waitForSelector('#anec .mascot', { timeout: 120000 });
+  console.log('Anecdotes et « Ce jour-là » :', ((Date.now() - t0) / 1000).toFixed(1), 's ·', await page.textContent('#anec .anec-nav .faint').catch(() => ''));
+}
 await ctx.close(); server.close();

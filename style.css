@@ -173,6 +173,10 @@ body.discreet #btn-discreet .eye-off { display: block; }
 .chip.on b { color: #d4c2ff; }
 .chips.small .chip { height: 32px; font-size: 13px; padding: 0 12px; }
 .listbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 0 4px; font-size: 14px; color: var(--ink2); }
+.listbar { flex-wrap: wrap; row-gap: 8px; }
+.listbar > span:first-child { white-space: nowrap; }
+.listbar > span:last-child { display: flex; gap: 6px; margin-left: auto; }
+.listbar .btn.sm[data-act="copy"] { width: 36px; padding: 0; }
 .vlist { position: relative; }
 .vrow { position: absolute; left: 0; right: 0; top: 0; height: 64px; overflow: hidden; touch-action: pan-y; }
 .vrow .bgk, .vrow .bgd { position: absolute; inset: 4px 0; border-radius: 14px; display: flex; align-items: center; padding: 0 20px; font-weight: 600; font-size: 14px; opacity: 0; }

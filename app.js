@@ -1321,7 +1321,7 @@
     const draw = () => {
       const raw = inp.value.trim().replace(/^@/, '').toLowerCase(), q = E.nameKey(raw);
       const rows = (raw ? ranked.filter(r => r.u.toLowerCase().includes(raw) || (q && S.dir.get(r.u) && E.nameKey(S.dir.get(r.u)).includes(q))) : ranked).slice(0, 40);
-      let html = rows.map(r => { const s = sug.get(r.u); return `<button class="prow" data-u="${esc(r.u)}">${avatar(r.u)}<div class="main"><div class="t"><span class="pii">@${esc(r.u)}</span>${S.dir.get(r.u) ? ` <span class="faint">${esc(S.dir.get(r.u))}</span>` : ''}</div>${s ? `<div class="status">${evChips(s.ev)}</div>` : `<div class="s">${esc(statusSummary(r.u))}</div>`}</div></button>`; }).join('');
+      let html = rows.map(r => { const s = sug.get(r.u); return `<button class="prow" data-u="${esc(r.u)}">${avatar(r.u)}<div class="main"><div class="t"><span class="pii">@${esc(r.u)}</span>${S.dir.get(r.u) ? ` <span class="faint pii">${esc(S.dir.get(r.u))}</span>` : ''}</div>${s ? `<div class="status">${evChips(s.ev)}</div>` : `<div class="s">${esc(statusSummary(r.u))}</div>`}</div></button>`; }).join('');
       if (raw && E.looksUser(raw) && !pool.has(raw)) html = `<button class="prow" data-u="${esc(raw)}">${avatar(raw)}<div class="main"><div class="t">Utiliser <span class="pii">@${esc(raw)}</span></div><div class="s">Pseudo absent de tes listes et de l'annuaire</div></div></button>` + html;
       box.innerHTML = html || '<p class="empty">Aucun pseudo.</p>';
     };
@@ -1503,7 +1503,7 @@
     const convs = sc.flatMap(x => x.convs.filter(c => c.n).map(c => ({ x, c }))).sort((a, b) => b.c.n - a.c.n).slice(0, 200);
     const years = [...new Set(sc.flatMap(x => Object.keys((x.agg && x.agg.msg && x.agg.msg.months) || {}).map(k => k.slice(0, 4))))].sort().reverse();
     return `<div class="card"><h2>Chercher dans tes messages</h2><label class="search">${ICON.search}<input id="mq" type="search" placeholder="Un mot, une phrase (accents facultatifs)" autocomplete="off" spellcheck="false" value="${esc(A.q)}"></label>
-      <div class="filters"><label class="field">Personne<select data-sf="sconv"><option value="">Toutes</option>${convs.map(({ x, c }) => `<option value="${esc(x.a.u + '|' + c.c)}"${A.sconv === x.a.u + '|' + c.c ? ' selected' : ''}>${esc(convName(c))}</option>`).join('')}</select></label>
+      <div class="filters"><label class="field">Personne<select data-sf="sconv"${A.sconv ? ' class="pii"' : ''}><option value="">Toutes</option>${convs.map(({ x, c }) => `<option value="${esc(x.a.u + '|' + c.c)}"${A.sconv === x.a.u + '|' + c.c ? ' selected' : ''}>${esc(convName(c))}</option>`).join('')}</select></label>
       <label class="field">Année<select data-sf="syear"><option value="">Toutes</option>${years.map(y => `<option${A.syear === y ? ' selected' : ''}>${y}</option>`).join('')}</select></label></div>
       <div class="chips small">${[['all', 'Tout le monde'], ['me', 'Moi'], ['them', "L'autre"]].map(([k, l]) => `<button class="chip${A.swho === k ? ' on' : ''}" data-swho="${k}">${l}</button>`).join('')}</div>
       <div id="mres"></div></div>`;
@@ -2223,7 +2223,7 @@
       sh.body.innerHTML = head + `<div class="tri-card" id="tri-card"><div class="bgk">Valider</div><div class="bgd">Personne</div><div class="in">
         <div class="pers-head">${avatar(c.other || c.c, true)}<div><div class="n"><span class="pii">${esc(c.title || c.other)}</span></div><div class="faint">${pl(c.n || 0, 'message', 'messages')} · du ${fd(c.first)} au ${fd(c.last)}</div></div></div>
         <div class="status"><span class="badge ${cc}">${esc(cl)}</span><span class="badge">${esc(c.box === 'message_requests' ? 'demandes de message' : 'boîte de réception')}</span><span class="badge">dossier ${esc(c.slug || c.c)}</span></div>
-        ${sug.length ? `<div class="plist">${sug.map((s, i) => `<button class="prow${s === top ? ' on' : ''}" data-tri="pick" data-u="${esc(s.u)}">${avatar(s.u)}<div class="main"><div class="t"><span class="pii">@${esc(s.u)}</span>${S.dir.get(s.u) ? ` <span class="faint">${esc(S.dir.get(s.u))}</span>` : ''}</div><div class="status">${evChips(s.ev)}</div></div>${i === 0 && s === top ? '<span class="end">1re</span>' : ''}</button>`).join('')}</div>` : '<p class="faint">Aucune piste : cherche le pseudo toi-même, ou indique « personne ».</p>'}
+        ${sug.length ? `<div class="plist">${sug.map((s, i) => `<button class="prow${s === top ? ' on' : ''}" data-tri="pick" data-u="${esc(s.u)}">${avatar(s.u)}<div class="main"><div class="t"><span class="pii">@${esc(s.u)}</span>${S.dir.get(s.u) ? ` <span class="faint pii">${esc(S.dir.get(s.u))}</span>` : ''}</div><div class="status">${evChips(s.ev)}</div></div>${i === 0 && s === top ? '<span class="end">1re</span>' : ''}</button>`).join('')}</div>` : '<p class="faint">Aucune piste : cherche le pseudo toi-même, ou indique « personne ».</p>'}
         <div class="actions">${top ? `<button class="btn sm pri" data-tri="ok">Valider <span class="pii">@${esc(top.u)}</span></button>` : ''}<button class="btn sm" data-tri="search">Chercher un pseudo</button><button class="btn sm" data-tri="none">Personne</button><button class="btn sm" data-tri="later">Plus tard</button></div>
         <details class="fold" data-tri="peek"><summary class="faint">Voir les derniers messages</summary><div class="tri-msgs"></div></details>
       </div></div><p class="hint">Balaye vers la droite pour valider la 1re suggestion, vers la gauche pour « personne ».</p>` + foot;
@@ -2931,7 +2931,7 @@
           ${Y.bestMonth ? `<p class="faint">Mois le plus actif : <b>${esc(monthLabel(Y.bestMonth.month))}</b> (${n(Y.bestMonth.n)} interactions et messages envoyés).</p>` : ''}</div>
         <div class="card"><h2>Ton rythme</h2><p class="faint">Interactions et messages envoyés de l'année, à l'heure de ton téléphone.</p>${heatHTML(Y.heat, 'heat-y', 'interactions et messages')}
           ${Y.bestDay ? `<p class="faint">Jour le plus actif : <b>${esc(dayLabel(Y.bestDay.date))}</b> (${n(Y.bestDay.n)}).</p>` : ''}</div>
-        ${Y.people.length ? `<div class="card"><h2>Les personnes de ton année</h2><p class="faint">Même calcul que « Ton cercle réel », limité à ${st.year}.</p><div class="plist">${Y.people.slice(0, 8).map((p, i) => `<button class="prow" data-u="${esc(p.u)}">${avatar(p.u)}<div class="main"><div class="t">${i + 1}. <span class="pii">@${esc(p.u)}</span></div><div class="s">${esc(scoreLine(p))}</div></div></button>`).join('')}</div></div>` : ''}
+        ${Y.people.length ? `<div class="card"><h2>Les personnes de ton année</h2><p class="faint">Même calcul que « Ton cercle réel », limité à ${st.year}.</p><div class="plist">${Y.people.slice(0, 8).map((p, i) => `<button class="prow" data-u="${esc(p.u)}">${avatar(p.u)}<div class="main"><div class="t">${i + 1}. <span class="pii">${esc(displayName(p.u) || '@' + p.u)}</span></div><div class="s">${nameS(p.u)}${esc(scoreLine(p))}</div></div></button>`).join('')}</div></div>` : ''}
         ${Y.topConv ? `<div class="card"><h2>Conversation de l'année</h2><button class="frow" data-oc="${esc(Y.topConv.a)}" data-c="${esc(Y.topConv.c)}"><div class="main"><div class="t pii">${esc(Y.topConv.u ? displayName(Y.topConv.u) || '@' + Y.topConv.u : Y.topConv.title)}</div><div class="faint">${pl(Y.topConv.n, 'message', 'messages')} en ${st.year}, dont ${n(Y.topConv.mine)} de toi</div></div><div class="end">Lire ›</div></button></div>` : ''}
         <div class="card"><h2>Nouveaux visages</h2><p class="faint">Abonnés et abonnements datés de ${st.year} et toujours là au dernier instantané (ceux partis depuis n'y figurent pas).</p>
           <div class="kv"><button data-bnew="F"><b>${n(Y.newF.length)}</b><span>abonnés gagnés</span></button><button data-bnew="G"><b>${n(Y.newG.length)}</b><span>comptes suivis</span></button></div></div>
@@ -3366,7 +3366,7 @@
     if (a === 'confirm') { await saveLink(act.dataset.acc, act.dataset.c, act.dataset.u); toast('Lien confirmé'); return refreshBehind(); }
   });
   main.addEventListener('change', async e => {
-    if (e.target.matches('[data-sf]')) { S.act[e.target.dataset.sf] = e.target.value; return runSearch(S.act.q); }
+    if (e.target.matches('[data-sf]')) { S.act[e.target.dataset.sf] = e.target.value; if (e.target.dataset.sf === 'sconv') e.target.classList.toggle('pii', !!e.target.value); return runSearch(S.act.q); }
     if (e.target.matches('[data-advanced]')) {
       S.ui.advanced = e.target.checked;
       await E.kvSet(S.db, 'ui', S.ui);
