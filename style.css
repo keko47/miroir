@@ -473,3 +473,4 @@ body.discreet #toast.pii div { filter: blur(7px); user-select: none; }
 .dgroup:first-of-type { border-top: 0; }
 .dhead { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
 .dhead .t { font-weight: 600; }
+.anec-btns { display: flex; gap: 8px; }

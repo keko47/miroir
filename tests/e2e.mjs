@@ -983,7 +983,7 @@ check('anecdotes : faits uniques tirés des données, petit miroir dont l\'humeu
   assert.equal(new Set(anFacts.map(f => f.id)).size, anTotal);
   assert.ok(new Set(anFacts.map(f => f.mood)).size >= 4);
   for (const f of anFacts) assert.ok(['content', 'rieur', 'surpris', 'nuit', 'fier', 'pensif', 'nostalgique'].includes(f.mood), f.mood);
-  assert.match(anText, /Ton mot fétiche : « barbecue »/);
+  assert.match(anText, /Ton mot fétiche\s:\s«\sbarbecue\s»/);
   assert.match(anText, /Ton plus vieux message conservé date du/);
   assert.doesNotMatch(anText, /\b1 jours\b|undefined|NaN/);
 });
@@ -1061,8 +1061,41 @@ check('anecdotes cliquables : le message exact, la fiche de la personne, la rech
   assert.match(fanBtn, /Voir sa fiche/); assert.match(fanSheet, /Alice A/);
   assert.match(motRes, /^4 apparitions dans 3 messages/);
 });
+// 4.1 : partager une anecdote en image PNG (sans partage natif ici : téléchargement), noms floutés en mode discret
 await page.click('#nav button[data-v="anecdotes"]');
 await page.waitForSelector('#anec .bubble');
+await toFact('fan');
+const pngOf = async () => {
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.click('[data-act="anec-share"]')]);
+  return { name: dl.suggestedFilename(), buf: readFileSync(await dl.path()) };
+};
+const img1 = await pngOf();
+await page.click('#btn-discreet');
+const img2 = await pngOf();
+await page.click('#btn-discreet');
+writeFileSync(join(SHOTS, '48-partage-anecdote.png'), img1.buf);
+writeFileSync(join(SHOTS, '49-partage-anecdote-discret.png'), img2.buf);
+const pxStats = buf => page.evaluate(async b64 => {
+  const u8 = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+  const bmp = await createImageBitmap(new Blob([u8], { type: 'image/png' }));
+  const cv = new OffscreenCanvas(bmp.width, bmp.height), c = cv.getContext('2d');
+  c.drawImage(bmp, 0, 0);
+  const d = c.getImageData(0, 0, bmp.width, bmp.height).data;
+  let white = 0, violet = 0;
+  for (let i = 0; i < d.length; i += 4) { if (d[i] > 225 && d[i + 1] > 225 && d[i + 2] > 225) white++; if (d[i] > 140 && d[i + 2] > 220 && d[i + 1] < 150) violet++; }
+  return { w: bmp.width, h: bmp.height, corner: [d[0], d[1], d[2]], white, violet };
+}, buf.toString('base64'));
+const st1 = await pxStats(img1.buf), st2 = await pxStats(img2.buf);
+check('partager une anecdote : image PNG 1080 × 1350 sur fond noir, petit miroir, noms floutés en mode discret', () => {
+  assert.equal(img1.name, 'miroir-anecdote-fan.png');
+  assert.equal(img1.buf.subarray(1, 4).toString(), 'PNG');
+  assert.equal(st1.w, 1080); assert.equal(st1.h, 1350);
+  assert.deepEqual(st1.corner, [0, 0, 0]);
+  assert.ok(st1.violet > 2000, 'petit miroir violet : ' + st1.violet);
+  assert.ok(st1.white > 3000, 'texte : ' + st1.white);
+  assert.ok(!img1.buf.equals(img2.buf));
+  assert.ok(st2.white < st1.white - 300, 'nom remplacé par une tache floue : ' + st1.white + ' → ' + st2.white);
+});
 if (await page.$('[data-otd="0"]')) await page.click('[data-otd="0"]');
 await page.evaluate(() => { document.querySelector('#main').scrollTop = 0; });
 await page.screenshot({ path: join(SHOTS, '44-anecdotes.png') });

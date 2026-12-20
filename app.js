@@ -58,6 +58,7 @@
     sort: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4v16M3 16l4 4 4-4M17 20V4M13 8l4-4 4 4"/></svg>',
     upload: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3m0 0L7.5 7.5M12 3l4.5 4.5"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>',
     save: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0-4.5-4.5M12 15l4.5-4.5"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>',
+    share: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3m0 0L7.5 7.5M12 3l4.5 4.5"/><path d="M5 12v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg>',
   };
 
   /* ================= État ================= */
@@ -2819,7 +2820,7 @@
     if (!S.an || S.an.key !== key) {
       main.innerHTML = `<div class="view" id="anec"><h1 class="ttl">Anecdotes</h1><p class="hint">Lecture de tes données…</p></div>`;
       const inp = anecInput(sc), facts = E.anecdotes(inp), items = await dayItems(sc);
-      for (const f of facts) f.src = inp.src[f.id] || null;
+      for (const f of facts) { f.src = inp.src[f.id] || null; f.hide = f.hide.filter(h => h !== 'un compte supprimé'); }
       const md = new Map();
       for (const it of items) { const d = new Date(it.ts * 1000), k = mdKey(d); if (!md.has(k) || d.getFullYear() < md.get(k)) md.set(k, d.getFullYear()); }
       S.an = { key, facts, order: shuffle(facts.map((_, i) => i)), pos: 0, items, md, off: S.an ? S.an.off : 0 };
@@ -2835,8 +2836,136 @@
     if (!f) return `${mascot('pensif')}<div class="bubble"><p class="fact">Pas encore assez de données pour une anecdote sur ce compte. Il en faut un peu plus : des messages, des likes ou des abonnés importés.</p></div>`;
     const SRC_TXT = { ctx: 'Lire le message', day: 'Lire ces messages', person: 'Voir sa fiche', conv: 'Ouvrir la conversation', search: 'Chercher dans tes messages', ghosts: 'Voir la liste', rel: 'Voir la liste', tab: 'Voir le détail' };
     const sk = f.src && Object.keys(f.src)[0];
-    return `${mascot(f.mood)}<div class="bubble" data-fact="${esc(f.id)}"><p class="fact">${markHide(f.text, f.hide)}</p>${sk ? `<button class="fact-src" data-fsrc="${sk}">${SRC_TXT[sk]} ›</button>` : ''}</div>
-      <div class="anec-nav"><span class="faint num">${n(A.pos + 1)} sur ${n(A.facts.length)}</span>${A.facts.length > 1 ? '<button class="btn pri" data-act="anec-next">Une autre</button>' : ''}</div>`;
+    return `${mascot(f.mood)}<div class="bubble" data-fact="${esc(f.id)}"><p class="fact">${markHide(nbspFr(f.text), f.hide)}</p>${sk ? `<button class="fact-src" data-fsrc="${sk}">${SRC_TXT[sk]} ›</button>` : ''}</div>
+      <div class="anec-nav"><span class="faint num">${n(A.pos + 1)} sur ${n(A.facts.length)}</span><span class="anec-btns"><button class="btn" data-act="anec-share">${ICON.share}Partager</button>${A.facts.length > 1 ? '<button class="btn pri" data-act="anec-next">Une autre</button>' : ''}</span></div>`;
+  }
+  /* ---------- Partager une anecdote en image (4.1) ----------
+   * Dessinée dans la page (zone de dessin du navigateur), sans serveur ni image extérieure :
+   * fond noir, petit miroir avec son humeur, texte de l'anecdote, signature Miroir.
+   * En mode discret, les noms sont remplacés par des taches floues : le nom n'est jamais dessiné. */
+  const MASCOT_STYLE = {
+    mfr: { fill: '#0b0a0f', stroke: '#a77bff', lw: 6 }, mhd: { fill: '#15131b', stroke: '#36323f', lw: 2 }, msh: { fill: '#15131b' },
+    mgl: { stroke: 'rgba(255,255,255,.22)', lw: 5 }, mfc: { stroke: '#f4f2f7', lw: 3.5 }, mf: { fill: '#f4f2f7', stroke: null },
+    mm: { fill: '#a77bff', stroke: null }, marm: { stroke: '#a77bff', lw: 4 }, mh: { fill: '#a77bff', stroke: null },
+    mck: { fill: 'rgba(167,123,255,.22)' }, ma: { stroke: '#a77bff', lw: 3 }, mz: { fill: '#746e81', text: true }, mt: { fill: '#746e81' },
+  };
+  function drawMascot(ctx, mood, x, y, scale) {
+    const tpl = document.createElement('template');
+    tpl.innerHTML = mascot(mood);
+    const root = tpl.content.firstElementChild;
+    ctx.save();
+    ctx.translate(x, y); ctx.scale(scale, scale);
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    const num = (el, k) => +el.getAttribute(k) || 0;
+    (function walk(el, st) {
+      for (const ch of el.children) {
+        const own = (ch.getAttribute('class') || '').split(/\s+/).map(c => MASCOT_STYLE[c]).filter(Boolean);
+        const s = Object.assign({ fill: null, stroke: null, lw: 1 }, st, ...own);
+        const tag = ch.tagName.toLowerCase();
+        if (tag === 'g') { walk(ch, s); continue; }
+        let p = null;
+        if (tag === 'path') p = new Path2D(ch.getAttribute('d'));
+        else if (tag === 'ellipse') { p = new Path2D(); p.ellipse(num(ch, 'cx'), num(ch, 'cy'), num(ch, 'rx'), num(ch, 'ry'), 0, 0, Math.PI * 2); }
+        else if (tag === 'circle') { p = new Path2D(); p.arc(num(ch, 'cx'), num(ch, 'cy'), num(ch, 'r'), 0, Math.PI * 2); }
+        else if (tag === 'rect') { p = new Path2D(); p.roundRect(num(ch, 'x'), num(ch, 'y'), num(ch, 'width'), num(ch, 'height'), num(ch, 'rx')); }
+        else if (tag === 'text') { ctx.fillStyle = s.fill || '#746e81'; ctx.font = `600 ${num(ch, 'font-size') || 14}px system-ui, sans-serif`; ctx.fillText(ch.textContent, num(ch, 'x'), num(ch, 'y')); continue; }
+        if (!p) continue;
+        // Un élément sans classe hérite du trait de son groupe et n'est pas rempli (comme dans la feuille de style)
+        if (s.fill && (own.length || !st.stroke)) { ctx.fillStyle = s.fill; ctx.fill(p); }
+        if (s.stroke) { ctx.strokeStyle = s.stroke; ctx.lineWidth = s.lw; ctx.stroke(p); }
+      }
+    })(root, {});
+    ctx.restore();
+  }
+  // Typographie française : espace insécable avant « : ; ! ? » et à l'intérieur des guillemets (pas de ligne qui commence par « : »)
+  const nbspFr = t => String(t).replace(/ ([:;!?»])/g, '\u202f$1').replace(/« /g, '«\u202f');
+  // Morceaux de texte : visibles, ou à masquer (noms) en mode discret
+  function textRuns(text, hide) {
+    let runs = [{ t: text, h: false }];
+    for (const s of [...new Set(hide || [])].filter(Boolean).sort((a, b) => b.length - a.length)) {
+      runs = runs.flatMap(r => (r.h || !r.t.includes(s) ? [r] : r.t.split(s).flatMap((p, i, arr) => (i < arr.length - 1 ? [{ t: p, h: false }, { t: s, h: true }] : [{ t: p, h: false }]))));
+    }
+    return runs.filter(r => r.t);
+  }
+  // Coupure en lignes : seulement sur les espaces ordinaires (les espaces insécables des nombres et de « : » restent collées)
+  function wrapRuns(ctx, runs, maxW) {
+    const toks = runs.flatMap(r => r.t.split(/( +)/).filter(Boolean).map(t => ({ t, h: r.h, sp: /^ +$/.test(t) })));
+    const lines = [];
+    let line = [], w = 0;
+    for (const tk of toks) {
+      const tw = ctx.measureText(tk.t).width;
+      if (tk.sp) { if (line.length) { line.push({ ...tk, w: tw }); w += tw; } continue; }
+      if (w + tw > maxW && line.length) { while (line.length && line[line.length - 1].sp) line.pop(); lines.push(line); line = []; w = 0; }
+      line.push({ ...tk, w: tw }); w += tw;
+    }
+    if (line.length) lines.push(line);
+    return lines;
+  }
+  function factCanvas(f, discreet) {
+    const W = 1080, H = 1350, cv = document.createElement('canvas');
+    cv.width = W; cv.height = H;
+    const ctx = cv.getContext('2d');
+    ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H);
+    const BX = 90, BW = W - 2 * BX, PAD = 60, FOOT = 150;
+    const runs = textRuns(nbspFr(f.text), f.hide);
+    let fs = 58, lines, lh, ms = 2.3;
+    for (;;) {
+      ctx.font = `400 ${fs}px system-ui, "Google Sans Text", Roboto, -apple-system, "Segoe UI", sans-serif`;
+      lh = Math.round(fs * 1.38);
+      lines = wrapRuns(ctx, runs, BW - 2 * PAD);
+      const need = 192 * ms + 70 + lines.length * lh + 2 * PAD;
+      if (need <= H - FOOT - 120 || fs <= 34) break;
+      if (ms > 1.6) ms -= 0.1; else fs -= 2;
+    }
+    const mH = 192 * ms, bH = lines.length * lh + 2 * PAD, top = Math.max(60, (H - FOOT - (mH + 70 + bH)) / 2);
+    drawMascot(ctx, f.mood, (W - 160 * ms) / 2, top, ms);
+    // Bulle : filet fin et pointe vers le petit miroir
+    const by = top + mH + 70;
+    ctx.strokeStyle = '#36323f'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.roundRect(BX, by, BW, bH, 56); ctx.stroke();
+    ctx.fillStyle = '#000'; ctx.beginPath(); ctx.moveTo(W / 2 - 24, by + 2); ctx.lineTo(W / 2, by - 22); ctx.lineTo(W / 2 + 24, by + 2); ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(W / 2 - 24, by); ctx.lineTo(W / 2, by - 22); ctx.lineTo(W / 2 + 24, by); ctx.stroke();
+    ctx.textBaseline = 'alphabetic';
+    lines.forEach((line, i) => {
+      let x = BX + PAD;
+      const y = by + PAD + i * lh + fs * 0.98;
+      for (const tk of line) {
+        if (tk.h && discreet && !tk.sp) {
+          // Tache floue de la largeur du nom : le nom lui-même n'est jamais dessiné
+          ctx.save();
+          if ('filter' in ctx) ctx.filter = 'blur(9px)';
+          ctx.fillStyle = 'rgba(244,242,247,.42)';
+          ctx.beginPath(); ctx.roundRect(x + 2, y - fs * 0.72, Math.max(8, tk.w - 4), fs * 0.82, fs * 0.3); ctx.fill();
+          ctx.restore();
+        } else if (!tk.sp) { ctx.fillStyle = '#f4f2f7'; ctx.fillText(tk.t, x, y); }
+        x += tk.w;
+      }
+    });
+    // Signature discrète
+    ctx.font = '600 34px system-ui, sans-serif';
+    const label = 'Miroir', lw = ctx.measureText(label).width, gx = (W - (lw + 46)) / 2, gy = H - 78;
+    ctx.strokeStyle = '#6200ee'; ctx.lineWidth = 5;
+    ctx.beginPath(); ctx.ellipse(gx + 14, gy - 12, 12, 16, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.fillStyle = '#a8a2b5'; ctx.fillText(label, gx + 46, gy);
+    return cv;
+  }
+  async function shareFact() {
+    const A = S.an, f = A && A.facts[A.order[A.pos]];
+    if (!f) return;
+    const discreet = !!S.ui.discreet;
+    const blob = await new Promise(r => factCanvas(f, discreet).toBlob(r, 'image/png'));
+    if (!blob) return toast("Impossible de créer l'image sur ce navigateur.");
+    const name = `miroir-anecdote-${f.id}.png`, file = new File([blob], name, { type: 'image/png' });
+    const named = f.hide && f.hide.length && !discreet;
+    if (navigator.canShare && navigator.share && navigator.canShare({ files: [file] })) {
+      try { await navigator.share({ files: [file], title: 'Une anecdote Miroir' }); if (named) toast('Les noms étaient lisibles : active le mode discret (œil) pour les flouter.'); return; }
+      catch (e) { if (e && e.name === 'AbortError') return; }
+    }
+    // Repli : téléchargement du fichier PNG
+    const url = URL.createObjectURL(blob), a = document.createElement('a');
+    a.href = url; a.download = name; document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+    toast(named ? 'Image enregistrée, noms lisibles : le mode discret (œil) les floute.' : 'Image enregistrée : ' + name);
   }
   // « Voir › » d'une anecdote : aller à sa source
   async function factSource() {
@@ -3390,6 +3519,7 @@
     if (a === 'lock-now') return lockNow();
     if (a === 'upd-check') return checkUpdate();
     if (a === 'anec-next') return nextFact();
+    if (a === 'anec-share') return shareFact();
     if (a === 'upd-install' && S.waiting) { S.updating = true; S.waiting.postMessage('skip'); toast('Installation…'); return; }
     if (a === 'advanced-on') { S.ui.advanced = true; await E.kvSet(S.db, 'ui', S.ui); toast('Mode avancé activé'); return render(); }
     if (a === 'recalc') {
