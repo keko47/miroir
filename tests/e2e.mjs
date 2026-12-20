@@ -10,6 +10,7 @@
 //     bilan annuel, étiquettes, code de verrouillage (écran, erreurs, sortie de l'appli, sauvegarde sans code, code oublié) ;
 // 10. base remplie par la 3.2 ouverte avec la version de travail : statistiques de messages recalculées sur place (sans réimport),
 //     mots filtrés, recherche filtrée avec contexte, dynamique, records, époques, horloge, fiche personne.
+//  6 (4.1). guide de démarrage sur base vide, jamais sur base remplie ;
 // 10 bis (4.1). même base ouverte d'abord avec la 4.0, puis avec la version de travail : nouveau recalcul local (mots système écartés),
 //     recherche par mot entier, sans accents, « contient », orthographe approchante.
 // Lancement : node tests/e2e.mjs <dossier V2> <dossier 3.0> <dossier 3.0.1> <dossier 3.1> <dossier 3.2> <dossier 4.0> [dossier des captures]
@@ -290,9 +291,44 @@ await ctx.close();
 const fresh = mkdtempSync(join(tmpdir(), 'miroir-fresh-'));
 ({ ctx, page } = await open(fresh));
 await page.goto(URL0);
-await page.waitForSelector('[data-act="pick"]');
-await importZips(page, [zipA, zipB]);
+// 4.1 : guide de démarrage au premier lancement (base vide), 4 écrans, puis import direct
+await page.waitForSelector('#guide [data-step="1"]');
+const guide = [];
+for (let i = 1; i <= 4; i++) {
+  guide.push(await page.evaluate(() => {
+    const g = document.querySelector('#guide'), sk = g.querySelector('[data-guide-skip]'), meta = g.querySelector('[data-guide-meta]'), r = sk.getBoundingClientRect();
+    return { step: g.querySelector('.g-body').dataset.step, text: g.innerText, skip: r.top >= 0 && r.bottom <= innerHeight && getComputedStyle(sk).visibility === 'visible', href: meta ? meta.href : '', target: meta ? meta.target : '' };
+  }));
+  if (i === 2) await page.screenshot({ path: join(SHOTS, '50-guide-archive.png') });
+  if (i < 4) await page.click('[data-guide-next]');
+}
+await page.screenshot({ path: join(SHOTS, '51-guide-import.png') });
+const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.click('[data-guide-import]')]);
+await chooser.setFiles([zipA, zipB]);
+await page.waitForSelector('[data-go]', { timeout: 30000 });
+await page.click('[data-go]');
+await toastWait(page, /Import terminé|Import interrompu/);
+const guideGone = !(await page.$('#guide'));
 const f1 = await dump(page);
+check('guide : au premier lancement sur base vide, 4 écrans, « Passer » toujours visible, lien Meta, import direct', () => {
+  assert.deepEqual(guide.map(x => x.step), ['1', '2', '3', '4']);
+  assert.ok(guide.every(x => x.skip));
+  assert.match(guide[0].text, /rien ne quitte l'appareil/);
+  assert.equal(guide[1].href, 'https://accountscenter.instagram.com/info_and_permissions/dyi/'); assert.equal(guide[1].target, '_blank');
+  assert.match(guide[2].text, /Format : JSON/); assert.match(guide[2].text, /Pas HTML/); assert.match(guide[2].text, /Depuis toujours/);
+  assert.match(guide[3].text, /Importer mon archive/);
+  assert.ok(guideGone); assert.ok(f1.kv.guideSeen);
+});
+await page.reload();
+await page.waitForSelector('#switch button');
+await page.waitForTimeout(600);
+const guideAgain = !!(await page.$('#guide'));
+await page.click('#btn-settings');
+await page.click('[data-act="guide"]');
+await page.waitForSelector('#guide [data-step="1"]');
+await page.click('[data-guide-skip]');
+const guideClosed = !(await page.$('#guide'));
+check('guide : jamais imposé sur une base remplie, à revoir depuis Réglages › Guide de démarrage', () => { assert.ok(!guideAgain); assert.ok(guideClosed); });
 check('installation neuve : mêmes éléments que la chaîne V2 → 3.0 → 3.0.1', () => {
   assert.equal(f1.kv.schema, 4);
   assert.deepEqual(new Set(f1.act.map(r => r.a + '|' + r.id + '|' + r.u)), new Set(d3.act.map(r => r.a + '|' + r.id + '|' + r.u)));
@@ -714,6 +750,8 @@ const pr = ctxR.pages()[0] || await ctxR.newPage();
 pr.on('pageerror', e => errors.push(String(e)));
 await pr.goto(URL0);
 await pr.waitForSelector('[data-act="pick"]');
+await pr.waitForSelector('#guide');
+await pr.click('[data-guide-skip]');
 await pr.click('#btn-settings');
 await pr.setInputFiles('#restore-file', bk);
 await pr.waitForSelector('.modal [data-i="0"]');
@@ -776,6 +814,8 @@ await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: URL0
 await page.goto(URL0);
 await toastWait(page, /Statistiques de messages calculées|Calcul impossible/, 120000);
 const t10 = await page.textContent('#toast');
+await page.waitForTimeout(500);
+const guide10 = !!(await page.$('#guide'));
 await page.waitForSelector('#switch button');
 const a10 = await dump(page);
 const aggv = await page.evaluate(async () => {
@@ -787,6 +827,7 @@ const aggv = await page.evaluate(async () => {
 });
 check('3.2 → 4.0 → version de travail : statistiques de messages recalculées sur place, rien réimporté', () => {
   assert.match(t10, /Statistiques de messages calculées/);
+  assert.ok(!guide10, 'pas de guide sur une base remplie');
   assert.equal(aggv.v, 5); assert.ok(aggv.deep); assert.ok(aggv.me);
   assert.equal(a10.act.length, b10.act.length); assert.equal(a10.msg, b10.msg); assert.equal(a10.imports.length, b10.imports.length);
 });
@@ -1109,6 +1150,8 @@ await ctx.close();
   pu.on('pageerror', e => errors.push(String(e)));
   await pu.goto(URL0);
   await pu.waitForSelector('[data-act="pick"]');
+  await pu.waitForSelector('#guide');
+  await pu.click('[data-guide-skip]');
   await pu.evaluate(() => navigator.serviceWorker.ready);
   await pu.reload();
   await pu.waitForFunction(() => !!navigator.serviceWorker.controller);

@@ -30,10 +30,11 @@ writeFileSync(dir, JSON.stringify(Object.fromEntries(Array.from({ length: 500 },
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css', '.png': 'image/png' };
 const server = http.createServer((req, res) => { let p = new URL(req.url, 'http://x').pathname; if (p === '/') p = '/index.html'; const f = join(ROOT, p); if (!existsSync(f)) { res.writeHead(404); return res.end(); } res.writeHead(200, { 'Content-Type': TYPES[extname(f)] || 'application/octet-stream' }); res.end(readFileSync(f)); });
 await new Promise(r => server.listen(0, '127.0.0.1', r));
-const ctx = await chromium.launchPersistentContext(mkdtempSync(join(tmpdir(), 'miroir-pp-')), { serviceWorkers: 'block', viewport: { width: 390, height: 844 } });
+const ctx = await chromium.launchPersistentContext(mkdtempSync(join(tmpdir(), 'miroir-pp-')), { serviceWorkers: 'block', acceptDownloads: true, viewport: { width: 390, height: 844 } });
 const page = ctx.pages()[0];
 await page.goto(`http://127.0.0.1:${server.address().port}/`);
 await page.waitForSelector('[data-act="pick"]');
+if (await page.waitForSelector('#guide', { timeout: 3000 }).catch(() => null)) await page.click('[data-guide-skip]');
 let t0 = Date.now();
 await page.setInputFiles('#file', [zip]);
 await page.waitForSelector('[data-go]', { timeout: 60000 });
@@ -77,9 +78,23 @@ if (await page.$('#nav button[data-v="anecdotes"]')) {
   await page.fill('#mq', 'numéro 299');
   await page.waitForFunction(p => { const e = document.querySelector('#mres .search-count'); return e && e.textContent !== p; }, prev, { timeout: 120000 });
   console.log('recherche suivante :', ((Date.now() - t0) / 1000).toFixed(1), 's ·', await page.textContent('#mres .search-count'));
+  if (await page.$('[data-sfuzzy]')) {
+    const prev2 = await page.textContent('#mres .search-count');
+    t0 = Date.now();
+    await page.click('[data-sfuzzy]');
+    await page.fill('#mq', 'mesage');
+    await page.waitForFunction(p => { const e = document.querySelector('#mres .search-count'); return e && e.textContent !== p && /apparition/.test(e.textContent); }, prev2, { timeout: 120000 });
+    console.log('orthographe approchante (vocabulaire compris) :', ((Date.now() - t0) / 1000).toFixed(1), 's ·', await page.textContent('#mres .search-count'));
+    await page.click('[data-sfuzzy]');
+  }
   t0 = Date.now();
   await page.click('#nav button[data-v="anecdotes"]');
   await page.waitForSelector('#anec .mascot', { timeout: 120000 });
   console.log('Anecdotes et « Ce jour-là » :', ((Date.now() - t0) / 1000).toFixed(1), 's ·', await page.textContent('#anec .anec-nav .faint').catch(() => ''));
+  if (await page.$('[data-act="anec-share"]')) {
+    t0 = Date.now();
+    await Promise.all([page.waitForEvent('download'), page.click('[data-act="anec-share"]')]);
+    console.log('image de partage :', ((Date.now() - t0) / 1000).toFixed(1), 's');
+  }
 }
 await ctx.close(); server.close();

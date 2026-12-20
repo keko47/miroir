@@ -1,7 +1,7 @@
 /* Miroir — interface (V3 : lecteur fiable, rapport de lecture, liaison des conversations, historique, comparaison, bilan annuel, étiquettes, verrouillage, mode avancé) */
 (() => {
   'use strict';
-  const APP_VERSION = '4.0.0';
+  const APP_VERSION = '4.1.0';
   const E = engineMain();
 
   /* ================= Outils ================= */
@@ -2453,6 +2453,7 @@
     h += dirCard();
     h += `<div class="set-group">Application</div><div class="card" id="update-card"><h2>Mises à jour</h2><p class="faint">Miroir ${APP_VERSION}. Une nouvelle version s'installe d'elle-même au lancement suivant ; ici, tu peux la chercher tout de suite.</p>
       <div class="actions"><button class="btn sm" data-act="upd-check">Rechercher des mises à jour</button></div><div class="upd-res" id="upd-res" aria-live="polite"></div></div>`;
+    h += `<div class="card" id="guide-card"><h2>Guide de démarrage</h2><p class="faint">Comment demander ton archive à Instagram, les bons réglages (JSON, depuis toujours) et l'import, en 4 écrans.</p><div class="actions"><button class="btn sm" data-act="guide">Revoir le guide</button></div></div>`;
     h += `<div class="card"><h2>Stockage sur le téléphone</h2><p class="faint" id="store">Calcul…</p><div class="actions" id="store-act"></div></div>`;
     if (S.installEvt) h += `<div class="card"><h2>Installer Miroir</h2><p class="faint">Ajoute l'appli à l'écran d'accueil : plein écran, hors ligne.</p><div class="actions"><button class="btn pri sm" data-act="install">Installer</button></div></div>`;
     if (S.ui.advanced) {
@@ -3048,6 +3049,53 @@
     return rows.join('');
   }
 
+  /* ================= Guide de démarrage (4.1) =================
+   * Affiché tout seul au premier lancement, base vide seulement ; « Passer » toujours visible ;
+   * à revoir depuis Réglages › Guide de démarrage. */
+  const META_DYI = 'https://accountscenter.instagram.com/info_and_permissions/dyi/';
+  const GUIDE = [
+    { mood: 'content', h: 'Bienvenue dans Miroir', body: () => `<p>Miroir analyse ton archive Instagram <b>directement sur ce téléphone</b>.</p>
+      <ul class="g-list"><li>Pas de serveur, pas de compte, pas de mot de passe.</li><li>Aucune connexion réseau : rien ne quitte l'appareil.</li><li>Tes données restent dans le navigateur, effaçables à tout moment depuis les Réglages.</li></ul>` },
+    { mood: 'pensif', h: 'Demande ton archive à Instagram', body: () => `<ol class="g-steps"><li>Ouvre l'<b>Espace Comptes</b> de Meta : bouton ci-dessous, ou Instagram › Paramètres › Espace Comptes.</li>
+      <li><b>Vos informations et autorisations</b> › <b>Exporter vos informations</b> › <b>Créer une exportation</b>.</li><li>Choisis ton profil Instagram, puis <b>Exporter sur mon appareil</b>.</li></ol>
+      <a class="btn full" data-guide-meta href="${META_DYI}" target="_blank" rel="noopener noreferrer">Ouvrir la page d'export de Meta</a><p class="faint">Elle s'ouvre dans ton navigateur, sur le site de Meta. Miroir n'y a pas accès.</p>` },
+    { mood: 'surpris', h: 'Les deux bons réglages', body: () => `<div class="g-choice"><div><span class="g-ok" aria-hidden="true">✓</span><b>Format : JSON</b><span class="faint">des données structurées, que Miroir sait lire</span></div>
+      <div class="g-no"><span aria-hidden="true">✗</span><b>Pas HTML</b><span class="faint">des pages web, illisibles pour Miroir</span></div></div>
+      <div class="g-choice"><div><span class="g-ok" aria-hidden="true">✓</span><b>Plage de dates : Depuis toujours</b><span class="faint">sinon tes abonnés et ton historique sont incomplets</span></div></div>
+      <p>Qualité des médias : « Faible » suffit, Miroir ne lit pas les photos. Lance l'exportation : Instagram t'envoie un e-mail quand elle est prête (parfois plusieurs jours), puis le lien reste valable quelques jours.</p>` },
+    { mood: 'fier', h: 'Importe et installe', body: () => `<p>Télécharge le fichier ZIP (dossier compressé) sur ton téléphone, sans l'ouvrir, puis importe-le ici. S'il y a plusieurs parties, sélectionne-les toutes d'un coup ; à l'import, laisse « Depuis le début ».</p>
+      <p class="faint">Astuce : ajoute Miroir à l'écran d'accueil (menu ⋮ de Chrome › « Ajouter à l'écran d'accueil » ou « Installer l'appli »). Il s'ouvre alors en plein écran, même hors ligne.</p>
+      ${S.installEvt ? '<button class="btn" data-guide-install>Installer Miroir</button>' : ''}` },
+  ];
+  let guideAt = -1;
+  function openGuide() {
+    let el = $('#guide');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'guide'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', 'Guide de démarrage');
+      el.tabIndex = -1;
+      document.body.append(el);
+    }
+    guideAt = 0;
+    drawGuide();
+    el.focus({ preventScroll: true });
+  }
+  function drawGuide() {
+    const el = $('#guide'), st = GUIDE[guideAt], last = guideAt === GUIDE.length - 1;
+    if (!el || !st) return;
+    el.innerHTML = `<div class="g-top"><span class="faint num">${guideAt + 1} sur ${GUIDE.length}</span><button class="btn sm" data-guide-skip>Passer</button></div>
+      <div class="g-body" data-step="${guideAt + 1}"><div class="g-mascot">${mascot(st.mood)}</div><h1>${st.h}</h1>${st.body()}</div>
+      <div class="g-nav${last ? ' last' : ''}"><div class="g-dots" aria-hidden="true">${GUIDE.map((_, k) => `<i${k === guideAt ? ' class="on"' : ''}></i>`).join('')}</div>
+        <div class="g-btns">${guideAt ? '<button class="btn" data-guide-prev>Retour</button>' : ''}${last ? '<button class="btn pri" data-guide-import>Importer mon archive</button>' : '<button class="btn pri" data-guide-next>Suivant</button>'}</div></div>`;
+    el.scrollTop = 0;
+  }
+  async function closeGuide() {
+    const el = $('#guide');
+    if (el) el.remove();
+    guideAt = -1;
+    try { await E.kvSet(S.db, 'guideSeen', Date.now()); } catch (_) { /* rien de grave : le guide pourra revenir */ }
+  }
+
   /* ================= Bilan annuel ================= */
   function yearsOf(sc) {
     const ys = new Set();
@@ -3378,6 +3426,14 @@
   document.addEventListener('click', async e => {
     if (Date.now() - swallowClick < 350 && e.target.closest('.vrow')) return;
     const t = e.target;
+    if (t.closest('#guide')) {
+      if (t.closest('[data-guide-skip]')) return closeGuide();
+      if (t.closest('[data-guide-next]')) { guideAt = Math.min(GUIDE.length - 1, guideAt + 1); return drawGuide(); }
+      if (t.closest('[data-guide-prev]')) { guideAt = Math.max(0, guideAt - 1); return drawGuide(); }
+      if (t.closest('[data-guide-install]') && S.installEvt) { S.installEvt.prompt(); S.installEvt = null; return drawGuide(); }
+      if (t.closest('[data-guide-import]')) { pickFile('#file'); return closeGuide(); }
+      return;
+    }
     const nav = t.closest('#nav button');
     if (nav) return go(nav.dataset.v);
     if (t.closest('[data-back]')) return go(S.back && S.back !== 'reglages' ? S.back : 'accueil');
@@ -3520,6 +3576,7 @@
     if (a === 'upd-check') return checkUpdate();
     if (a === 'anec-next') return nextFact();
     if (a === 'anec-share') return shareFact();
+    if (a === 'guide') return openGuide();
     if (a === 'upd-install' && S.waiting) { S.updating = true; S.waiting.postMessage('skip'); toast('Installation…'); return; }
     if (a === 'advanced-on') { S.ui.advanced = true; await E.kvSet(S.db, 'ui', S.ui); toast('Mode avancé activé'); return render(); }
     if (a === 'recalc') {
@@ -3701,5 +3758,7 @@
     await loadAll();
     render();
     registerSW();
+    // Premier lancement, base vide : le guide de démarrage, une seule fois
+    try { if (!S.accounts.length && !S.lock && !(await E.kvGet(S.db, 'guideSeen'))) openGuide(); } catch (_) { /* sans guide */ }
   })();
 })();
