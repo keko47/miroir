@@ -1,4 +1,4 @@
-/* Miroir — moteur (V2).
+/* Miroir — moteur (V3).
  * Une seule fonction : la page s'en sert pour les outils communs (base, descriptions,
  * normalisation), et l'appli la relance dans un fil d'exécution en arrière-plan (Web Worker)
  * créé depuis un blob, pour que la politique de sécurité de la page s'y applique aussi.
@@ -7,13 +7,16 @@
  *  - relations = instantanés datés (snaps + rels), créés seulement par un export « Depuis le début » ;
  *  - activité = une réserve par compte qui ne fait que grossir (act, msg, convs, ev),
  *    chaque élément ayant une empreinte stable : réimporter n'ajoute que les nouveautés.
+ * Ajouts V3 : lecteur unique des formats Meta (lvPairs), aucun élément jeté sans le dire (auteur inconnu),
+ * rapport de lecture par fichier, fichiers identifiés par leur chemin (Threads), liaison des conversations
+ * par indices avec annuaire local (magasin dir).
  */
 function engineMain() {
   'use strict';
   const IS_WORKER = typeof WorkerGlobalScope !== 'undefined' && self instanceof WorkerGlobalScope;
 
   /* ---------- Base de données locale (IndexedDB) ---------- */
-  const DB_NAME = 'miroir', DB_VERSION = 2;
+  const DB_NAME = 'miroir', DB_VERSION = 3, SCHEMA = 3;
   const STORES = {
     accounts: { keyPath: 'u' },
     imports: { keyPath: 'id', idx: [['acc', 'acc']] },
@@ -28,6 +31,7 @@ function engineMain() {
     rawx: { keyPath: ['a', 'p'] },
     links: { keyPath: 'k' },
     tags: { keyPath: 'k' },
+    dir: { keyPath: 'k' }, // annuaire local pseudo → nom affiché (V3)
     kv: { keyPath: 'k' },
   };
   const LEGACY = ['acts', 'threads', 'msgs', 'raw']; // magasins de la V1, vidés après migration
@@ -227,14 +231,17 @@ function engineMain() {
     [/^liked_posts$/, 'like'], [/^liked_comments$/, 'like_c'],
     [/^(post_comments(_\d+)?|reels_comments|comments)$/, 'comment'],
     [/^story_likes$/, 'story_like'],
-    [/^(polls|quizzes|emoji_sliders|questions|countdowns|emoji_story_reactions|story_reactions|quick_reactions)$/, 'story'],
+    [/^(polls|quizzes|emoji_sliders|questions|countdowns|emoji_story_reactions|story_reactions|quick_reactions|story_reaction_sticker_reactions)$/, 'story'],
+    [/^hype$/, 'comment'],
     [/^saved_posts$/, 'saved'],
     [/^(posts_viewed|videos_watched)$/, 'view'],
   ];
   const actKind = base => { for (const [re, k] of ACT_FILES) if (re.test(base)) return k; return null; };
   const OWNER_K = /owner|propri|author|auteur|user ?name|nom d.?utilisateur|account|compte/i;
   const USERNAME_L = /user ?name|nom d.?utilisateur|pseudo/i;
-  function ownerOf(r, kind) {
+  // Recherche du pseudo telle que la V2 la faisait. Gardée pour une seule raison : savoir quels éléments
+  // la V2 lisait déjà, afin que leurs empreintes restent identiques (réimport sans doublon).
+  function ownerOfV2(r, kind) {
     if (looksUser(r.title)) return r.title;
     const smd = r.string_map_data;
     if (smd) for (const k in smd) if (OWNER_K.test(k) && smd[k] && looksUser(smd[k].value)) return smd[k].value;
@@ -251,6 +258,81 @@ function engineMain() {
       const h = fromHref(s.href);
       if (h) return h;
     }
+    return null;
+  }
+
+  /* Lecteur unique des éléments Meta : chaque valeur avec le chemin de ses libellés (« Owner › Username »),
+     quelle que soit la profondeur des sous-blocs dict et des listes vec. Rien n'est perdu en route. */
+  function lvPairs(r) {
+    const out = [];
+    const add = (path, v, h) => {
+      if (v === undefined || v === null || v === '') { if (!h) return; v = h; }
+      const href = typeof h === 'string' && h ? h : typeof v === 'string' && /^https?:\/\//i.test(v) ? v : '';
+      out.push({ path, k: path.join(' › '), v, h: href });
+    };
+    (function walk(o, path, depth) {
+      if (o == null || depth > 14) return;
+      if (Array.isArray(o)) { for (const x of o) walk(x, path, depth + 1); return; }
+      if (typeof o !== 'object') { add(path, o); return; }
+      if (typeof o.label === 'string' && ('value' in o || 'dict' in o || 'vec' in o || 'href' in o)) {
+        const p = o.label ? path.concat(o.label) : path;
+        if (o.value !== undefined || o.href) add(p, o.value, o.href);
+        if (o.dict) walk(o.dict, p, depth + 1);
+        if (o.vec) walk(o.vec, p, depth + 1);
+        return;
+      }
+      for (const k in o) {
+        const v = o[k];
+        if (k === 'string_map_data' && v && typeof v === 'object') {
+          for (const kk in v) {
+            const e = v[kk];
+            if (!e || typeof e !== 'object') continue;
+            const p = path.concat(kk);
+            if (e.value !== undefined && e.value !== '') add(p, e.value, e.href); else if (e.href) add(p, e.href, e.href);
+            if (e.timestamp) add(p.concat('timestamp'), e.timestamp);
+          }
+        } else if (k === 'string_list_data' && Array.isArray(v)) {
+          for (const e of v) {
+            if (!e || typeof e !== 'object') continue;
+            if (e.value !== undefined && e.value !== '') add(path.concat('value'), e.value, e.href); else if (e.href) add(path.concat('href'), e.href, e.href);
+            if (e.timestamp) add(path.concat('timestamp'), e.timestamp);
+          }
+        } else if (k === 'label_values' || k === 'dict' || k === 'vec') walk(v, path, depth + 1);
+        else if (k === 'media_list_data' || k === 'media_map_data' || k === 'media' || k === 'fbid') continue;
+        else if (v && typeof v === 'object') walk(v, path.concat(k), depth + 1);
+        else add(path.concat(k), v);
+      }
+    })(r, [], 0);
+    return out;
+  }
+
+  // Pseudo tiré d'un lien : profil, /_u/pseudo, /stories/pseudo/…, /pseudo/reel/… ou /pseudo/p/…
+  const NOT_USER = new Set([...NOT_PROFILE, 'highlights', 'audio', 'music', 'about', 'legal', 'privacy', 'web', 'ar', 'challenge',
+    'emails', 'developer', 'oauth', 'sessions', 'lite', 'locations', 'tags', 'help', 'invites', 'popular', 'channel', 'shop',
+    'shopping', 'guide', 'guides', 'live', 'create', 'notifications', 'settings', 'u']);
+  function userFromUrl(h) {
+    if (typeof h !== 'string') return null;
+    const m = h.match(/^https?:\/\/(?:www\.|m\.)?instagram\.com\/([^?#]*)/i);
+    if (!m) return null;
+    const seg = m[1].split('/').filter(Boolean);
+    let u = null;
+    if (seg[0] === '_u' || seg[0] === 'stories') u = seg[1];
+    else if (seg.length === 1 || /^(p|reel|reels|tv)$/.test(seg[1] || '')) u = seg[0];
+    return u && !NOT_USER.has(u.toLowerCase()) && looksUser(u) ? u : null;
+  }
+  const cleanUser = v => { if (typeof v !== 'string') return null; const s = v.trim().replace(/^@/, ''); return looksUser(s) ? s : null; };
+  const OWNER_SEG = /owner|propri|author|auteur|cr[ée]at|account|compte/i;
+  const USER_SEG = /user ?name|nom d.?utilisateur|pseudo|identifiant/i;
+  function ownerOf(r, kind) {
+    if (!r || typeof r !== 'object') return null;
+    // Dans les réponses aux stories (sondage, question…), « value » est la réponse, jamais un pseudo
+    const story = kind === 'story' || kind === 'story_like';
+    if (!story) { const v2 = ownerOfV2(r, kind); if (v2) return v2; }
+    else if (looksUser(r.title)) return r.title;
+    const pairs = lvPairs(r);
+    for (const p of pairs) if (USER_SEG.test(p.path[p.path.length - 1] || '')) { const u = cleanUser(p.v); if (u) return u; }
+    for (const p of pairs) if (p.path.some(s => OWNER_SEG.test(s))) { const u = cleanUser(p.v) || userFromUrl(p.h); if (u) return u; }
+    for (const p of pairs) { const u = userFromUrl(p.h); if (u) return u; }
     return null;
   }
   function tsOf(r) {
@@ -327,6 +409,110 @@ function engineMain() {
     return JSON.stringify(v);
   }
 
+  // Nombre réel d'éléments : certains fichiers emballent leur liste dans un seul bloc (label_values › vec)
+  function realCount(json, count) {
+    const arrs = mainArrays(json);
+    if (arrs.length === 1 && arrs[0].length && arrs[0].length <= 3 && arrs[0].every(x => x && typeof x === 'object' && typeof x.label === 'string')) {
+      const vec = arrs[0].reduce((t, x) => t + (Array.isArray(x.vec) ? x.vec.length : 0), 0);
+      if (vec > count) return vec;
+    }
+    return count;
+  }
+  function firstRecord(json) {
+    const arrs = mainArrays(json);
+    for (const a of arrs) if (a.length) return a[0];
+    return json && typeof json === 'object' && !Array.isArray(json) ? json : undefined;
+  }
+
+  /* Squelette anonymisé d'un élément : noms de champs, libellés de Meta et type de chaque valeur, jamais la valeur.
+     Sert au rapport de lecture, et peut être copié pour signaler un format inconnu sans rien dévoiler. */
+  function linkKind(s) {
+    const m = s.match(/^https?:\/\/(?:www\.)?([^/?#]+)\/?([^?#]*)/i);
+    if (!m) return 'lien';
+    const host = m[1].toLowerCase(), seg = m[2].split('/').filter(Boolean);
+    if (!/instagram\.com$/.test(host)) return 'lien ' + host;
+    if (!seg.length) return 'lien instagram.com';
+    if (/^(p|reel|reels|tv)$/.test(seg[0])) return `lien /${seg[0]}/…`;
+    if (seg[0] === 'stories') return 'lien /stories/<pseudo>/…';
+    if (seg[0] === '_u') return 'lien /_u/<pseudo>';
+    if (seg.length === 1) return 'lien de profil';
+    if (/^(p|reel|reels|tv)$/.test(seg[1])) return `lien /<pseudo>/${seg[1]}/…`;
+    return 'lien instagram.com/' + (seg[0].length <= 12 && /^[a-z_]+$/.test(seg[0]) ? seg[0] : '…') + '/…';
+  }
+  function skelValue(v, k) {
+    if (v === null) return 'null';
+    if (typeof v === 'boolean') return 'vrai/faux';
+    if (typeof v === 'number') return /time|creation|date/i.test(k || '') || (v > 9e8 && v < 5e12) ? 'date' : 'nombre';
+    if (typeof v === 'string') {
+      if (!v) return '(vide)';
+      if (/^https?:\/\//i.test(v)) return linkKind(v);
+      if (/^\d{9,13}$/.test(v)) return 'date (texte)';
+      if (/^(true|false|vrai|faux|oui|non)$/i.test(v)) return 'vrai/faux (texte)';
+      if (/^@?[A-Za-z0-9._]{1,30}$/.test(v) && /[a-z]/i.test(v)) return v[0] === '@' ? 'texte (@pseudo ?)' : 'texte (un mot ou un pseudo)';
+      return 'texte';
+    }
+    return typeof v;
+  }
+  function skeleton(v, k, depth) {
+    depth = depth || 0;
+    if (depth > 9) return '…';
+    if (Array.isArray(v)) {
+      if (!v.length) return [];
+      // Listes de libellés : tous montrés (c'est la structure) ; autres listes : le premier élément suffit
+      if (v.every(x => x && typeof x === 'object' && typeof x.label === 'string')) return v.slice(0, 20).map(x => skeleton(x, k, depth + 1)).concat(v.length > 20 ? [`… ${v.length} éléments`] : []);
+      return v.length > 1 ? [skeleton(v[0], k, depth + 1), `… ${v.length} éléments`] : [skeleton(v[0], k, depth + 1)];
+    }
+    if (v && typeof v === 'object') {
+      const o = {};
+      for (const kk of Object.keys(v).slice(0, 40)) o[kk] = kk === 'label' && typeof v[kk] === 'string' && v[kk].length <= 60 ? v[kk] : skeleton(v[kk], kk, depth + 1);
+      return o;
+    }
+    return skelValue(v, k);
+  }
+
+  // Agent utilisateur → appareil lisible ; la version de l'appli n'en fait pas partie (sinon chaque mise à jour = un « appareil »)
+  function uaInfo(ua) {
+    const s = String(ua || '').trim();
+    if (!s) return { key: '?', label: 'Appareil inconnu', os: '', ver: null };
+    const appName = n => (/barcelona/i.test(n) ? 'Appli Threads' : 'Appli Instagram');
+    let m = s.match(/(Instagram|Barcelona)\s+(\d+)[\d.]*\s+Android\s*\(([^)]*)\)/i);
+    if (m) {
+      const p = m[3].split(';').map(x => x.trim());
+      const rel = (p[0] || '').split('/')[1] || '', maker = p[3] || '', model = p[4] || '';
+      const app = appName(m[1]);
+      return { key: app + '|android|' + (maker + ' ' + model).toLowerCase().trim(), label: `${app} · ${maker} ${model}`.trim(), os: rel ? 'Android ' + rel : 'Android', ver: +m[2] };
+    }
+    m = s.match(/(Instagram|Barcelona)\s+(\d+)[\d.]*\s*\(([^)]*)\)/i);
+    if (m) {
+      const p = m[3].split(';').map(x => x.trim());
+      const model = p[0] || '', osm = (p[1] || '').match(/(iOS|iPadOS)\s*([\d_.]+)/i);
+      const app = appName(m[1]);
+      return { key: app + '|ios|' + model.toLowerCase(), label: `${app} · ${model}`, os: osm ? osm[1] + ' ' + osm[2].replace(/_/g, '.') : 'iOS', ver: +m[2] };
+    }
+    const os = /Windows NT/i.test(s) ? 'Windows' : /Android/i.test(s) ? 'Android' : /iPhone|iPad|iPod/i.test(s) ? 'iOS' : /Mac OS X|Macintosh/i.test(s) ? 'macOS' : /CrOS/i.test(s) ? 'ChromeOS' : /Linux/i.test(s) ? 'Linux' : '';
+    const br = /Edg\//.test(s) ? 'Edge' : /OPR\/|Opera/.test(s) ? 'Opera' : /SamsungBrowser/.test(s) ? 'Samsung Internet' : /Firefox\/|FxiOS/.test(s) ? 'Firefox' : /CriOS|Chrome\//.test(s) ? 'Chrome' : /Safari\//.test(s) ? 'Safari' : '';
+    if (br || os) return { key: 'web|' + br + '|' + os, label: `Navigateur ${br || 'web'}${os ? ' · ' + os : ''}`, os, ver: null };
+    return { key: 'raw|' + s, label: s, os: '', ver: null };
+  }
+
+  // Noms affichés. Exact : seules les formes Unicode équivalentes sont unifiées (accents décomposés compris).
+  const nameExact = s => String(s || '').normalize('NFC').replace(/\s+/g, ' ').trim();
+  // Simplifié : polices stylisées (NFKC), petites capitales, accents, émojis et ponctuation retirés
+  const SMALL_CAPS = { 'ᴀ': 'a', 'ʙ': 'b', 'ᴄ': 'c', 'ᴅ': 'd', 'ᴇ': 'e', 'ꜰ': 'f', 'ɢ': 'g', 'ʜ': 'h', 'ɪ': 'i', 'ᴊ': 'j', 'ᴋ': 'k', 'ʟ': 'l', 'ᴍ': 'm', 'ɴ': 'n', 'ᴏ': 'o', 'ᴘ': 'p', 'ǫ': 'q', 'ʀ': 'r', 'ꜱ': 's', 'ᴛ': 't', 'ᴜ': 'u', 'ᴠ': 'v', 'ᴡ': 'w', 'ʏ': 'y', 'ᴢ': 'z' };
+  const SMALL_RE = new RegExp('[' + Object.keys(SMALL_CAPS).join('') + ']', 'gu');
+  const nameKey = s => String(s || '').normalize('NFKC').replace(SMALL_RE, c => SMALL_CAPS[c]).normalize('NFD').replace(/\p{M}/gu, '')
+    .toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+
+  const isThreadsPath = p => /(^|\/)threads\//i.test(p) && !/(^|\/)messages\//i.test(p);
+  // Clé d'un journal : le nom du fichier, ou le chemin quand le nom existe dans plusieurs dossiers
+  function evKey(p) {
+    const seg = p.split('/'), base = baseOf(p), parent = seg[seg.length - 2] || '';
+    if (isThreadsPath(p)) return 'threads/' + base;
+    if (parent === 'subscriptions') return 'subscriptions/' + base;
+    return base;
+  }
+  const MOVED_TO_ACT = /^(story_reaction_sticker_reactions|hype)$/;
+
   /* ---------- Texte des messages : mots, emojis, messages automatiques ---------- */
   const STOP = new Set(('les des une est pas que qui dans pour sur avec par plus mais ont ses aux son ces tout tous toute toutes elle elles ils nous vous leur leurs lui moi toi mon ton mes tes nos vos votre notre cette cet comme ete etre avoir fait faire bien tres aussi alors donc car quand suis sont etait avait vais vas fais peux peut veux veut dit dis non oui bah ben hein ouais quoi rien encore deja juste trop meme sans sous chez avant apres moins puis ici faut vraiment fois bon sais cest jsp the and you for that this with are was have not https http www com instagram reel').split(' '));
   const WORD = /\p{L}[\p{L}\p{M}'’]*/gu;
@@ -351,6 +537,17 @@ function engineMain() {
     logged_information: 'Informations enregistrées par Instagram', preferences: 'Préférences',
     apps_and_websites_off_of_instagram: 'Applis et sites hors Instagram', media: 'Tes photos et vidéos', files: 'Fichiers',
   };
+  // Testées sur le chemin, avant les descriptions par nom : un même nom de fichier existe dans plusieurs dossiers
+  const PDESCR = [
+    [/(^|\/)threads\/followers\.json$/i, 'Threads : tes abonnés', 'Les comptes qui te suivent sur Threads (appli séparée, pas Instagram).'],
+    [/(^|\/)threads\/following\.json$/i, 'Threads : tes abonnements', 'Les comptes que tu suis sur Threads (appli séparée, pas Instagram).'],
+    [/(^|\/)threads\/personal_information\.json$/i, 'Threads : ton profil', 'Pseudo, nom et statut de ton profil Threads, distinct de ton profil Instagram.'],
+    [/(^|\/)threads\/recently_unfollowed_profiles\.json$/i, 'Threads : désabonnements récents', "Les comptes dont tu t'es désabonné sur Threads."],
+    [/(^|\/)threads\/liked_threads\.json$/i, 'Threads : publications aimées', 'Les threads que tu as aimés.'],
+    [/(^|\/)threads\/threads_and_replies\.json$/i, 'Threads : tes publications et réponses', 'Ce que tu as publié ou répondu sur Threads.'],
+    [/(^|\/)threads\/threads_viewed\.json$/i, 'Threads : publications vues', 'Les threads qui te sont passés sous les yeux.'],
+    [/(^|\/)subscriptions\/reels\.json$/i, 'Abonnements payants : reels', 'Reels liés aux abonnements payants à des créateurs (à confirmer en lisant le fichier).'],
+  ];
   const DESCR = [
     [/^followers(_\d+)?$/, 'Tes abonnés', 'Les comptes qui te suivent, avec la date où ils ont commencé.'],
     [/^following$/, 'Tes abonnements', 'Les comptes que tu suis, avec la date.'],
@@ -368,15 +565,20 @@ function engineMain() {
     [/^liked_comments$/, 'Commentaires aimés', 'Les commentaires que tu as likés.'],
     [/^post_comments(_\d+)?$/, 'Tes commentaires', 'Ce que tu as écrit sous des publications, et sous les publications de qui.'],
     [/^reels_comments$/, 'Tes commentaires sur des reels', 'Ce que tu as écrit sous des reels.'],
+    [/^hype$/, 'Commentaires Hype', 'Tes commentaires publics sous les stories des autres, visibles par tous ceux qui regardent la story.'],
     [/^story_likes$/, 'Stories aimées', 'Les stories que tu as likées.'],
     [/^polls$/, 'Réponses aux sondages', 'Tes réponses aux sondages des stories.'],
     [/^quizzes$/, 'Réponses aux quiz', 'Tes réponses aux quiz des stories.'],
     [/^emoji_sliders$/, 'Curseurs emoji', 'Tes réponses aux curseurs emoji des stories.'],
     [/^questions$/, 'Questions de stories', 'Tes réponses aux boîtes à questions.'],
     [/^countdowns$/, 'Comptes à rebours', 'Les comptes à rebours de stories que tu as suivis.'],
+    [/^story_reaction_sticker_reactions$/, 'Réactions par autocollant', "Tes réactions avec l'autocollant de réaction des stories."],
+    [/^stories_viewed$/, 'Stories vues', 'Les stories qui te sont passées sous les yeux.'],
     [/^saved_posts$/, 'Publications enregistrées', 'Ce que tu as mis de côté avec le signet.'],
     [/^saved_collections$/, 'Collections', 'Tes collections de publications enregistrées.'],
+    [/^saved_music$/, 'Musiques enregistrées', 'Les sons et musiques que tu as mis de côté.'],
     [/^message_\d+$/, 'Conversation privée', 'Les messages d’une conversation.'],
+    [/^reported_conversations$/, 'Conversations signalées', 'Les conversations que tu as signalées à Instagram.'],
     [/^personal_information$/, 'Informations personnelles', 'Pseudo, nom, e-mail, téléphone, bio, date de naissance…'],
     [/^account_information$/, 'Informations du compte', 'Création du compte, type, appareil…'],
     [/^professional_information$/, 'Informations professionnelles', 'Catégorie et coordonnées du compte professionnel.'],
@@ -388,8 +590,16 @@ function engineMain() {
     [/^signup_(details|information)$/, 'Création du compte', "Date, appareil et adresse IP à l'inscription."],
     [/^last_known_location$/, 'Dernière position connue', 'La dernière position associée à ton compte.'],
     [/^account_privacy_changes$/, 'Changements de confidentialité', 'Passages du compte entre public et privé.'],
+    [/^your_information_download_requests$/, "Tes demandes d'export", 'Historique de tes téléchargements de données, comme celui-ci.'],
     [/^ads_viewed$/, 'Publicités vues', 'Les pubs affichées et leur annonceur.'],
     [/^ads_clicked$/, 'Publicités cliquées', 'Les pubs sur lesquelles tu as appuyé.'],
+    [/^in-app_message$/, "Messages dans l'appli", "Messages promotionnels ou d'information affichés par Instagram (à confirmer en lisant le fichier)."],
+    [/^posts_you.re_interested_or_not_interested_in$/, 'Tes avis « Intéressé / Pas intéressé »', 'Les publications suggérées que tu as notées.'],
+    [/^posts_you.re_not_interested_in$/, 'Publications marquées « Pas intéressé »', "Les publications suggérées que tu as écartées."],
+    [/^profiles_you.re_not_interested_in$/, 'Profils marqués « Pas intéressé »', 'Les profils suggérés que tu as écartés.'],
+    [/^ad_preferences$/, 'Tes réglages publicitaires', 'Ce que tu as choisi dans les préférences publicitaires.'],
+    [/^information_you.ve_submitted_to_advertisers$/, 'Infos transmises aux annonceurs', 'Ce que tu as rempli dans des formulaires ouverts depuis une pub.'],
+    [/^subscription_for_no_ads$/, 'Abonnement sans publicité', "Statut de l'abonnement payant pour ne plus voir de pub."],
     [/^posts_viewed$/, 'Publications vues', 'Les publications affichées, avec leur auteur.'],
     [/^videos_watched$/, 'Vidéos regardées', 'Les vidéos regardées, avec leur auteur.'],
     [/^suggested_profiles_viewed$/, 'Suggestions vues', 'Les profils suggérés qui te sont passés sous les yeux.'],
@@ -407,17 +617,34 @@ function engineMain() {
     [/^posts(_\d+)?$/, 'Tes publications', 'Tes publications, avec légende et date.'],
     [/^stories$/, 'Tes stories', 'Tes stories, avec date.'],
     [/^reels$/, 'Tes reels', 'Tes reels, avec légende et date.'],
+    [/^reposts$/, 'Tes republications', 'Les publications et reels que tu as republiés.'],
+    [/^other_content$/, 'Autres contenus publiés', 'Contenus qui ne sont ni publications, ni stories, ni reels (à confirmer en lisant le fichier).'],
     [/^profile_photos$/, 'Photos de profil', 'Tes photos de profil successives.'],
     [/^archived_posts$/, 'Publications archivées', 'Ce que tu as archivé.'],
     [/^recently_deleted_content$/, 'Supprimé récemment', 'Ce que tu as supprimé ces 30 derniers jours.'],
     [/^camera_information$/, 'Infos caméra', 'Réglages et effets de la caméra Instagram.'],
+    [/^instants_interactions$/, 'Instants : interactions', 'Réactions et réponses aux Instants, les photos éphémères envoyées aux amis proches ou aux abonnés mutuels.'],
+    [/^your_instants$/, 'Tes Instants', 'Les photos éphémères que tu as envoyées (gardées dans ton archive privée).'],
+    [/^avatar_items$/, 'Articles de ton avatar', 'Vêtements et accessoires de ton avatar.'],
+    [/^your_stars_transfers$/, 'Étoiles offertes ou reçues', 'Cadeaux en étoiles envoyés à des créateurs, ou reçus.'],
+    [/^eligibility$/, 'Éligibilité à la monétisation', 'Ce qu’Instagram indique sur la possibilité de gagner de l’argent avec ton compte.'],
+    [/^digital_product_payment_quotes$/, "Devis d'achats numériques", 'Prix proposés pour des achats dans l’appli (à confirmer en lisant le fichier).'],
+    [/^your_ownership_of_digital_items$/, 'Objets numériques possédés', 'Objets numériques rattachés à ton compte (à confirmer en lisant le fichier).'],
+    [/^checkout_payment_information$/, 'Infos de paiement (achats)', 'Moyens de paiement enregistrés pour les achats. Sensible : garde ce fichier pour toi.'],
+    [/^recently_viewed_items$/, 'Articles consultés récemment', 'Produits vus dans la partie Shopping.'],
   ];
   function describe(path) {
-    const base = path.split('/').pop().replace(/\.json$/i, '');
+    const base = baseOf(path);
+    for (const [re, title, text] of PDESCR) if (re.test(path)) return { title, text, base };
+    if (isThreadsPath(path)) return { title: 'Threads : ' + base.replace(/_/g, ' '), text: 'Fichier de Threads (appli séparée), pas encore décrit.', base };
     for (const [re, title, text] of DESCR) if (re.test(base)) return { title, text, base };
     return { title: null, text: null, base };
   }
-  function folderOf(path) { const top = path.split('/')[0]; return { key: top, title: FOLDERS[top] || top.replace(/_/g, ' ') }; }
+  function folderOf(path) {
+    if (isThreadsPath(path)) return { key: 'threads', title: 'Threads (appli séparée)' };
+    const top = path.split('/')[0];
+    return { key: top, title: FOLDERS[top] || top.replace(/_/g, ' ') };
+  }
 
   /* ---------- Import ---------- */
   function commonPrefix(entries) {
@@ -428,25 +655,29 @@ function engineMain() {
   }
   const localDate = t => { const d = new Date(t * 1000); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
   const isMsgPath = p => /(^|\/)messages\/[^/]+\/[^/]+\/message_\d+\.json$/i.test(p);
-  const isFollowPath = p => /(^|\/)(followers(_\d+)?|following)\.json$/i.test(p);
+  const isFollowPath = p => !isThreadsPath(p) && /(^|\/)(followers(_\d+)?|following)\.json$/i.test(p);
   const baseOf = p => p.split('/').pop().replace(/\.json$/i, '');
 
   // Écritures par lots. Export plus ancien que le dernier importé : un élément déjà présent
   // n'est pas remplacé (ajout seulement, l'erreur « clé existante » est ignorée).
+  // Les suppressions (copies rangées autrement par la V2) passent dans la même transaction.
   class Sink {
-    constructor(db, insertOnly) { this.db = db; this.insertOnly = insertOnly; this.buf = {}; this.n = 0; this.chain = Promise.resolve(); this.done = {}; }
+    constructor(db, insertOnly) { this.db = db; this.insertOnly = insertOnly; this.buf = {}; this.dels = {}; this.n = 0; this.chain = Promise.resolve(); this.done = {}; }
     add(store, rec) { (this.buf[store] || (this.buf[store] = [])).push(rec); this.n++; this.done[store] = (this.done[store] || 0) + 1; }
+    del(store, key) { (this.dels[store] || (this.dels[store] = [])).push(key); this.n++; }
+    delRange(store, range) { this.del(store, range); }
     maybeFlush() { return this.n >= 4000 ? this.flush() : this.chain; }
     flush() {
-      const buf = this.buf, stores = Object.keys(buf);
-      this.buf = {}; this.n = 0;
+      const buf = this.buf, dels = this.dels, stores = [...new Set([...Object.keys(buf), ...Object.keys(dels)])];
+      this.buf = {}; this.dels = {}; this.n = 0;
       if (!stores.length) return this.chain;
       this.chain = this.chain.then(() => {
         const t = this.db.transaction(stores, 'readwrite');
         for (const s of stores) {
           const st = t.objectStore(s);
+          for (const k of dels[s] || []) st.delete(k);
           const keep = this.insertOnly && (s === 'act' || s === 'msg' || s === 'ev' || s === 'relx');
-          for (const r of buf[s]) {
+          for (const r of buf[s] || []) {
             if (keep) { const q = st.add(r); q.onerror = ev => { ev.preventDefault(); ev.stopPropagation(); }; } else st.put(r);
           }
         }
@@ -482,7 +713,9 @@ function engineMain() {
             ? 'Export au format HTML : redemande-le au format JSON (« format de fichier de données »).'
             : 'Aucun fichier de données JSON dans ce ZIP.';
         }
-        const pe = json.find(e => /(^|\/)personal_information\.json$/i.test(e.name));
+        // Profil Instagram, jamais celui de Threads (même nom de fichier, ailleurs dans l'archive)
+        const pis = json.filter(e => /(^|\/)personal_information\.json$/i.test(e.name) && !isThreadsPath(e.name));
+        const pe = pis.find(e => /personal_information\/personal_information\.json$/i.test(e.name)) || pis[0];
         if (pe) z.info = personalInfo(JSON.parse(fixMoji(await readEntryText(f, pe))));
       } catch (e) { z.err = e.message || String(e); }
       zips.push(z);
@@ -523,7 +756,7 @@ function engineMain() {
         rels: json.some(x => isFollowPath(x.p)), acts: json.some(x => actKind(baseOf(x.p))), msgs: json.some(x => isMsgPath(x.p)),
         followers: null, minFollow: 0, prev: null, warn: null,
       };
-      const fl = json.filter(x => /(^|\/)followers(_\d+)?\.json$/i.test(x.p));
+      const fl = json.filter(x => !isThreadsPath(x.p) && /(^|\/)followers(_\d+)?\.json$/i.test(x.p));
       if (fl.length) {
         let n = 0, min = Infinity;
         for (const x of fl) {
@@ -556,17 +789,23 @@ function engineMain() {
       touched.add(g.acc);
     }
     for (const a of touched) await aggregate(db, a, io);
+    const links = await computeLinksAll(db);
     db.close();
-    return { results, errors: zipErrors() };
+    return { results, errors: zipErrors(), links };
   }
 
-  function sigOf(parts, title) { return (parts || []).map(norm).sort().join(',') + '|' + norm(title); }
+  function sigOf(parts, title) {
+    const ks = (parts || []).map(nameKey);
+    if (!ks.length || ks.some(k => !k)) return ''; // un nom réduit à rien (émojis seuls) ne sert pas à reconnaître une conversation
+    return ks.sort().join(',') + '|' + nameKey(title);
+  }
   function resolveConv(st, folder, parts, title) {
     const num = (folder.match(/_(\d{5,})$/) || [])[1];
     const cand = num || folder;
     if (st.byC.has(cand)) return cand;
     if (st.byFolder.has(folder)) return st.byFolder.get(folder);
-    const free = (st.bySig.get(sigOf(parts, title)) || []).filter(c => !st.claimed.has(c));
+    const sg = sigOf(parts, title);
+    const free = sg ? (st.bySig.get(sg) || []).filter(c => !st.claimed.has(c)) : [];
     if (free.length === 1) { st.renamed++; return free[0]; }
     return cand;
   }
@@ -621,6 +860,7 @@ function engineMain() {
     for (const c of convs) {
       for (const f of c.folders || []) byFolder.set(f, c.c);
       const sg = sigOf(c.parts, c.title);
+      if (!sg) continue;
       if (!bySig.has(sg)) bySig.set(sg, []);
       bySig.get(sg).push(c.c);
     }
@@ -629,7 +869,7 @@ function engineMain() {
     const before = await count3();
     const st = {
       acc, mode, snapId, older, date, relSeen: new Set(), occ: new Map(), threads: new Map(), claimed: new Set(),
-      byC, byFolder, bySig, rawdates, rawChanged: false, renamed: 0, hasRels: false, hasActs: false, hasMsgs: false, relx: 0, noOwner: 0,
+      byC, byFolder, bySig, rawdates, rawChanged: false, renamed: 0, hasRels: false, hasActs: false, hasMsgs: false, relx: 0, anon: {},
     };
     const sink = new Sink(db, older);
     const totalBytes = list.reduce((a, x) => a + x.e.csize, 0) || 1;
@@ -690,7 +930,11 @@ function engineMain() {
     const acct = Object.assign({ u: acc, label: null, name: null, priv: null, selfNames: [] }, prevAcc || {});
     if (!Array.isArray(acct.selfNames)) acct.selfNames = acct.self ? [acct.self] : [];
     if (self && !acct.selfNames.includes(self)) acct.selfNames.push(self);
-    if (info && info.u === acc && !older) { if (info.name) acct.name = info.name; if (info.priv !== null) acct.priv = info.priv; }
+    if (info && info.u === acc && !older) {
+      if (info.name) acct.name = info.name;
+      // Public / Privé suit le vrai profil Instagram, sauf si tu l'as choisi toi-même dans Imports
+      if (info.priv !== null) { acct.priv = info.priv; if (!acct.labelManual) acct.label = info.priv ? 'Privé' : 'Public'; }
+    }
     if (!acct.label) acct.label = acct.priv === true ? 'Privé' : acct.priv === false ? 'Public' : null;
     await putOne(db, 'accounts', acct);
     if (st.rawChanged) await kvSet(db, 'rawdate|' + acc, rawdates);
@@ -699,7 +943,7 @@ function engineMain() {
     const added = { act: after.act - before.act, msg: after.msg - before.msg, ev: after.ev - before.ev };
     const seen = { act: sink.done.act || 0, msg: sink.done.msg || 0, ev: sink.done.ev || 0 };
     Object.assign(imp, {
-      complete: true, snap: snapId, added, seen, relx: st.relx, renamed: st.renamed, self,
+      complete: true, snap: snapId, added, seen, relx: st.relx, renamed: st.renamed, self, anon: st.anon,
       kind: st.hasRels ? (st.hasActs || st.hasMsgs ? 'complet' : 'relations') : st.hasActs || st.hasMsgs ? 'activite' : 'autre',
     });
     await putOne(db, 'imports', imp);
@@ -707,63 +951,101 @@ function engineMain() {
     return {
       acc, date, mode, older, parts: imp.parts.length, kind: imp.kind, snap: !!snapId, followers: sn ? sn.stats.followers : null,
       following: sn ? sn.stats.following : null, added, known: { act: seen.act - added.act, msg: seen.msg - added.msg, ev: seen.ev - added.ev },
-      relx: st.relx, renamed: st.renamed, errors: imp.errors.length,
+      relx: st.relx, renamed: st.renamed, errors: imp.errors.length, anon: st.anon,
     };
   }
 
   function handleFile(impId, p, json, e, st, sink) {
-    const base = baseOf(p), a = st.acc;
+    const base = baseOf(p), a = st.acc, thr = isThreadsPath(p);
     const inv = { s: impId, p, size: e.usize, csize: e.csize, kind: 'autre' };
     if (isMsgPath(p)) { handleMessages(p, json, st, sink, inv); sink.add('inv', inv); return; }
     Object.assign(inv, scanStats(json));
+    inv.count = realCount(json, inv.count);
+    // Squelette anonymisé du 1er élément (noms de champs et types, aucune valeur) : lisible même pour les gros fichiers
+    const first = firstRecord(json);
+    if (first !== undefined) inv.skel = skeleton(first);
     if (e.usize <= 700000 && (!st.older || !st.rawdates[p] || st.date >= st.rawdates[p])) {
       sink.add('rawx', { a, p, j: json, date: st.date });
       st.rawdates[p] = st.date; st.rawChanged = true;
     }
-    const rl = relLists(json, base);
-    for (const [c, items] of rl) {
+    // Les fichiers de Threads (appli séparée) ne sont jamais mêlés aux relations ni à l'activité Instagram
+    const rl = thr ? [] : relLists(json, base);
+    if (rl.length) {
       inv.kind = 'rel';
-      if (c === 'followers' || c === 'following') st.hasRels = true;
-      for (const it of items) {
-        const r = relItem(it);
-        if (!r) continue;
-        const key = c + '|' + r.u;
-        if (st.relSeen.has(key)) continue;
-        st.relSeen.add(key);
-        if (st.snapId) sink.add('rels', { s: st.snapId, c, u: r.u, ts: r.ts });
-        else { sink.add('relx', { a, c, u: r.u, ts: r.ts, date: st.date }); st.relx++; }
+      const rd = { n: 0, kept: 0, rej: 0 };
+      for (const [c, items] of rl) {
+        if (c === 'followers' || c === 'following') st.hasRels = true;
+        for (const it of items) {
+          rd.n++;
+          const r = relItem(it);
+          if (!r) { rd.rej++; if (!inv.skelRej) inv.skelRej = skeleton(it); continue; }
+          rd.kept++;
+          const key = c + '|' + r.u;
+          if (st.relSeen.has(key)) continue;
+          st.relSeen.add(key);
+          if (st.snapId) sink.add('rels', { s: st.snapId, c, u: r.u, ts: r.ts });
+          else { sink.add('relx', { a, c, u: r.u, ts: r.ts, date: st.date }); st.relx++; }
+        }
       }
+      inv.rd = rd;
+      sink.add('inv', inv);
+      return;
     }
-    if (rl.length) { sink.add('inv', inv); return; }
-    const kind = actKind(base);
+    const kind = thr ? null : actKind(base);
     if (kind) {
       inv.kind = 'act';
       st.hasActs = true;
+      const sub = kind === 'story' ? base : base === 'hype' ? 'hype' : '';
+      const rd = { n: 0, kept: 0, anon: 0, rej: 0, dup: 0 };
+      const ids = new Set();
       for (const arr of mainArrays(json)) for (const r of arr) {
-        if (!r || typeof r !== 'object') continue;
-        const u = ownerOf(r, kind);
-        if (!u) { st.noOwner++; continue; }
-        const ts = tsOf(r), h = hrefOf(r), sc = shortcode(h), sub = kind === 'story' ? base : '';
+        rd.n++;
+        if (!r || typeof r !== 'object') { rd.rej++; continue; }
+        // Rien n'est plus jeté : sans pseudo, l'élément est gardé avec un auteur inconnu.
+        const v2 = !!ownerOfV2(r, kind);
+        const u = ownerOf(r, kind) || '';
+        const ts = tsOf(r), h = hrefOf(r), sc = shortcode(h);
         // Empreinte : type + date + publication (ou rang dans la seconde). Ni pseudo ni texte : ils peuvent changer.
+        // Le rang des éléments que la V2 ne lisait pas suit une série à part : aucune empreinte V2 ne bouge.
         let id;
         if (sc && kind !== 'view') id = kind + '|' + sub + '|' + ts + '|' + sc;
-        else { const ok = kind + '|' + sub + '|' + ts; const o = st.occ.get(ok) || 0; st.occ.set(ok, o + 1); id = ok + '|#' + o; }
+        else {
+          const ok = kind + '|' + sub + '|' + ts, ck = v2 ? ok : 'n|' + ok;
+          const o = st.occ.get(ck) || 0;
+          st.occ.set(ck, o + 1);
+          id = ok + (v2 ? '|#' : '|#n') + o;
+        }
+        if (ids.has(id)) rd.dup++; else ids.add(id);
+        rd.kept++;
+        if (!u) { rd.anon++; st.anon[kind] = (st.anon[kind] || 0) + 1; if (!inv.skelAnon) inv.skelAnon = skeleton(r); }
         const rec = { a, id, k: kind, u, ts };
         const x = textOf(r, kind); if (x) rec.x = x;
         if (h) rec.h = h;
         if (sub) rec.sub = sub;
         sink.add('act', rec);
       }
+      // Fichiers que la V2 rangeait comme simples journaux : l'ancienne copie est retirée
+      if (MOVED_TO_ACT.test(base)) sink.delRange('ev', prefix(a, base));
+      inv.rd = rd;
       sink.add('inv', inv);
       return;
     }
     // Journaux horodatés (connexions, publicités vues, recherches…) : empreinte du contenu, car ils ne changent jamais
     if (base !== 'personal_information') {
       const recs = mainArrays(json).flat().filter(r => r && typeof r === 'object');
-      if (recs.length && recs.filter(r => tsOf(r)).length >= recs.length / 2) {
+      const dated = recs.filter(r => tsOf(r)).length;
+      if (recs.length && dated >= recs.length / 2) {
         inv.kind = 'ev';
-        for (const r of recs) sink.add('ev', { a, f: base, id: h53(canon(r)), ts: tsOf(r), j: r });
-      }
+        // Rangés par chemin quand deux fichiers portent le même nom (threads/followers, subscriptions/reels…)
+        const f = evKey(p);
+        inv.f = f;
+        for (const r of recs) {
+          const id = h53(canon(r));
+          sink.add('ev', { a, f, id, ts: tsOf(r), j: r });
+          if (f !== base) sink.del('ev', [a, base, id]); // copie rangée sous le seul nom de fichier par la V2
+        }
+        inv.rd = { n: recs.length, kept: recs.length };
+      } else if (recs.length) inv.rd = { n: recs.length, kept: 0, nodate: recs.length - dated };
     }
     sink.add('inv', inv);
   }
@@ -824,20 +1106,23 @@ function engineMain() {
     io && io.progress({ phase: 'final', acc: a, text: 'Calcul des statistiques et du texte de recherche…', done: 0, total: 1, bytes: 0, totalBytes: 1 });
     const acct = (await getOne(db, 'accounts', a)) || { u: a, selfNames: [] };
     const self = new Set(acct.selfNames || []);
+    const ownAccs = new Set((await getAll(db, 'accounts')).map(x => x.u));
 
     const acts = await getAll(db, 'act', prefix(a));
-    const people = {}, heat = new Array(168).fill(0), monthly = {}, totals = {};
+    const people = {}, heat = new Array(168).fill(0), monthly = {}, totals = {}, anon = {};
     const owners = { like: new Map(), comment: new Map(), story: new Map() };
     for (const r of acts) {
-      const p = people[r.u] || (people[r.u] = { like: 0, like_c: 0, comment: 0, story_like: 0, story: 0, saved: 0, view: 0, last: 0 });
-      p[r.k] = (p[r.k] || 0) + 1;
       totals[r.k] = (totals[r.k] || 0) + 1;
       if (r.k !== 'view' && r.ts) {
-        if (r.ts > p.last) p.last = r.ts;
         heat[dayHour(r.ts)]++;
         const k = ym(r.ts), mo = monthly[k] || (monthly[k] = {});
         mo[r.k] = (mo[r.k] || 0) + 1;
       }
+      // Auteur inconnu (compte supprimé, format sans pseudo) : compté partout sauf dans les classements de personnes
+      if (!r.u) { anon[r.k] = (anon[r.k] || 0) + 1; continue; }
+      const p = people[r.u] || (people[r.u] = { like: 0, like_c: 0, comment: 0, story_like: 0, story: 0, saved: 0, view: 0, last: 0 });
+      p[r.k] = (p[r.k] || 0) + 1;
+      if (r.k !== 'view' && r.ts > p.last) p.last = r.ts;
       if (r.k === 'like' || r.k === 'like_c') inc(owners.like, r.u);
       else if (r.k === 'comment') inc(owners.comment, r.u);
       else if (r.k === 'story' || r.k === 'story_like') inc(owners.story, r.u);
@@ -848,22 +1133,22 @@ function engineMain() {
     let mTotal = 0, mMine = 0, firstMsg = 0, lastMsg = 0;
     const text = [], off = [], ci = [], tsA = [], oA = [];
     let pos = 0;
+    // Pseudos connus de ce compte (activité, relations) : servent d'indice pour relier les conversations
     const cand = new Set(Object.keys(people));
     for (const s of await getAll(db, 'snaps', a, 'acc')) for (const r of await getAll(db, 'rels', snapRange(s.id))) if (r.c !== 'hashtags') cand.add(r.u);
     for (const r of await getAll(db, 'relx', prefix(a))) if (r.c !== 'hashtags') cand.add(r.u);
-    for (const x of await getAll(db, 'accounts')) cand.delete(x.u);
-    const nm = new Map();
-    for (const u of cand) { const k = norm(u); if (!k) continue; if (!nm.has(k)) nm.set(k, []); nm.get(k).push(u); }
+    for (const u of ownAccs) cand.delete(u);
 
     for (let i = 0; i < convs.length; i++) {
       const c = convs[i];
       const msgs = await getAll(db, 'msg', prefix(a, c.c));
-      const byS = {}, months = {}, wc = new Map(), ec = new Map();
-      let first = 0, last = 0, mine = 0;
+      const byS = {}, months = {}, wc = new Map(), ec = new Map(), sl = new Map();
+      let first = 0, last = 0, mine = 0, sys = 0, slN = 0;
       for (const m of msgs) {
         byS[m.f] = (byS[m.f] || 0) + 1;
         const me = self.has(m.f);
         if (me) mine++;
+        if (m.k === 'systeme') sys++;
         if (m.ts) {
           if (!first || m.ts < first) first = m.ts;
           if (m.ts > last) last = m.ts;
@@ -871,6 +1156,11 @@ function engineMain() {
           (months[k] || (months[k] = [0, 0]))[me ? 0 : 1]++;
           (mMonths[k] || (mMonths[k] = [0, 0]))[me ? 0 : 1]++;
           if (me) mHeat[dayHour(m.ts)]++;
+        }
+        // Stories partagées ou commentées dans la conversation : le pseudo de leur auteur est un indice
+        if (m.l && /instagram\.com\/stories\//i.test(m.l)) {
+          const su = userFromUrl(m.l);
+          if (su && !ownAccs.has(su)) { inc(sl, su); slN++; }
         }
         if (m.x && m.k !== 'systeme') {
           eachWord(m.x, w => { inc(wc, w); inc(wAll, w); if (me) inc(wMine, w); });
@@ -884,25 +1174,16 @@ function engineMain() {
       if (first && (!firstMsg || first < firstMsg)) firstMsg = first;
       if (last > lastMsg) lastMsg = last;
       const others = (c.parts || []).filter(nme => !self.has(nme));
-      Object.assign(c, { n: msgs.length, byS, mine, first, last, months, words: topN(wc, 12), emo: topN(ec, 8), group: others.length > 1, other: others.join(', ') || c.title || '(sans nom)' });
+      Object.assign(c, {
+        n: msgs.length, byS, mine, first, last, months, words: topN(wc, 12), emo: topN(ec, 8), group: others.length > 1,
+        other: others.join(', ') || c.title || '(sans nom)', otherName: others.length === 1 ? others[0] : others.length ? '' : c.title || '',
+        small: msgs.length <= 3 || sys === msgs.length, sl: topN(sl, 3), slN,
+      });
       c.slug = String(c.lastFolder || (c.folders || [])[(c.folders || []).length - 1] || c.c).replace(/_\d+$/, '');
-      delete c.au; delete c.conf;
-      if (!c.group) {
-        const x = nm.get(norm(c.slug));
-        if (x && x.length === 1) { c.au = x[0]; c.conf = 'dossier'; }
-        else {
-          const nn = norm(others[0] || c.title);
-          const y = nn.length >= 3 && nm.get(nn);
-          if (y && y.length === 1) { c.au = y[0]; c.conf = 'nom'; }
-          else if (nn.length >= 4) {
-            const z = [...nm.keys()].filter(k => k.startsWith(nn) || (k.length >= 4 && nn.startsWith(k)));
-            if (z.length === 1 && nm.get(z[0]).length === 1) { c.au = nm.get(z[0])[0]; c.conf = 'nom'; }
-          }
-        }
-      }
       if (io && i % 25 === 0) io.progress({ phase: 'final', acc: a, text: `Conversations analysées : ${i + 1} / ${convs.length}`, done: i + 1, total: convs.length, bytes: i + 1, totalBytes: convs.length });
     }
     if (convs.length) await putMany(db, 'convs', convs);
+    await kvSet(db, 'known|' + a, [...cand]);
 
     const ev = {};
     for (const r of await getAll(db, 'ev', prefix(a))) {
@@ -911,7 +1192,7 @@ function engineMain() {
       if (r.ts) { if (!e.tmin || r.ts < e.tmin) e.tmin = r.ts; if (r.ts > e.tmax) e.tmax = r.ts; }
     }
     await kvSet(db, 'agg|' + a, {
-      at: Date.now(), people, heat, monthly, totals,
+      at: Date.now(), people, heat, monthly, totals, anon,
       topLike: topN(owners.like, 15), topComment: topN(owners.comment, 15), topStory: topN(owners.story, 15),
       msg: {
         total: mTotal, mine: mMine, convs: convs.length, groups: convs.filter(c => c.group).length, first: firstMsg, last: lastMsg,
@@ -922,10 +1203,129 @@ function engineMain() {
     await kvSet(db, 'corpus|' + a, { text: text.join('\n'), off: Uint32Array.from(off), ci: Uint32Array.from(ci), ts: Uint32Array.from(tsA), o: Uint16Array.from(oA), convs: convs.map(c => c.c) });
   }
 
+  /* ---------- Liaison des conversations aux pseudos ----------
+   * Les conversations sont enregistrées par nom affiché. Règle : aucun lien automatique sans preuve
+   * qui ne désigne qu'une personne ; le reste devient une suggestion à confirmer.
+   * Indices : dossier = pseudo, nom affiché dans l'annuaire local, stories partagées dans la conversation,
+   * même nom déjà relié sur l'autre compte, pseudo présent dans les relations ou l'activité du compte. */
+  const DELETED_NAME = /^(utilisateur instagram|instagram user)$/i;
+  const EV_SCORE = { dossier: 5, story: 4, nom: 3, autre_compte: 3, nom_proche: 2, nom_pseudo: 2, story1: 2, relation: 1, homonyme: 1 };
+  function buildDir(entries) {
+    const raw = new Map(), key = new Map(), names = new Map();
+    const add = (m, k, u) => { if (!k) return; if (!m.has(k)) m.set(k, new Set()); m.get(k).add(u); };
+    for (const e of entries || []) {
+      const u = String(e.k || '').toLowerCase();
+      if (!looksUser(u) || typeof e.n !== 'string') continue;
+      names.set(u, e.n);
+      add(raw, nameExact(e.n), u);
+      add(key, nameKey(e.n), u);
+    }
+    return { raw, key, names, size: names.size };
+  }
+  // ctx : { own: Set(pseudos de tes comptes), D: buildDir(…), links: Map(clé → lien manuel), accs: { pseudo: { acct, convs, known: Set } } }
+  function linkAll(ctx) { linkPass(ctx); linkPass(ctx); return ctx; }
+  function linkPass(ctx) {
+    const ownNames = new Map();
+    for (const [u, A] of Object.entries(ctx.accs)) for (const n of [A.acct.name, ...(A.acct.selfNames || [])]) if (n) ownNames.set(nameExact(n), u);
+    for (const [n, set] of ctx.D.raw) for (const u of set) if (ctx.own.has(u)) ownNames.set(n, u);
+    const linkedByName = new Map(), taken = {};
+    for (const [acc, A] of Object.entries(ctx.accs)) {
+      taken[acc] = new Map();
+      for (const c of A.convs) {
+        if (c.group) continue;
+        const L = ctx.links.get(acc + '|' + c.c);
+        const u = L && typeof L.u === 'string' ? L.u : c.conf === 'sur' ? c.au : null;
+        if (!u) continue;
+        if (!taken[acc].has(u)) taken[acc].set(u, new Set());
+        taken[acc].get(u).add(c.c);
+        const nx = nameExact(c.otherName);
+        if (nx) { if (!linkedByName.has(nx)) linkedByName.set(nx, new Map()); linkedByName.get(nx).set(acc, u); }
+      }
+    }
+    for (const [acc, A] of Object.entries(ctx.accs)) {
+      const bySlug = new Map();
+      for (const u of new Set([...A.known, ...ctx.D.names.keys()])) {
+        if (ctx.own.has(u)) continue;
+        const k = norm(u);
+        if (!bySlug.has(k)) bySlug.set(k, new Set());
+        bySlug.get(k).add(u);
+      }
+      for (const c of A.convs) decideLink(ctx, acc, A, c, { ownNames, linkedByName, taken: taken[acc], bySlug });
+    }
+  }
+  function decideLink(ctx, acc, A, c, P) {
+    delete c.au; delete c.conf; delete c.sugg; delete c.st;
+    if (c.group) return;
+    const other = c.otherName || '', nx = nameExact(other), nk = nameKey(other), slugN = norm(c.slug || '');
+    if (DELETED_NAME.test(nx) || /^(instagramuser|utilisateurinstagram)$/.test(slugN)) { c.st = 'supprime'; return; }
+    let own = P.ownNames.get(nx);
+    if (!own) for (const u of ctx.own) if (u !== acc && slugN && norm(u) === slugN) own = u;
+    if (own && own !== acc) { c.st = 'moi'; c.au = own; c.conf = 'moi'; return; }
+    const L = ctx.links.get(acc + '|' + c.c) || {};
+    const not = new Set(L.not || []);
+    const cands = new Map();
+    const ev = (u, e) => {
+      if (!u || not.has(u) || ctx.own.has(u)) return;
+      if (!cands.has(u)) cands.set(u, new Set());
+      cands.get(u).add(e);
+    };
+    if (slugN.length >= 3) { const hits = P.bySlug.get(slugN); if (hits && hits.size === 1) ev([...hits][0], 'dossier'); }
+    // Nom affiché : la forme exacte passe avant la forme simplifiée (« Mathis » et « ℳ𝒶𝓉𝒽𝒾𝓈 » sont deux noms différents)
+    const rawHits = nx ? ctx.D.raw.get(nx) : null;
+    if (rawHits && rawHits.size) { for (const u of rawHits) ev(u, rawHits.size === 1 ? 'nom' : 'homonyme'); }
+    else if (nk) { const kh = ctx.D.key.get(nk); if (kh) for (const u of kh) ev(u, kh.size === 1 ? 'nom_proche' : 'homonyme'); }
+    const np = norm(other);
+    if (np.length >= 3) { const hits = P.bySlug.get(np); if (hits && hits.size === 1) ev([...hits][0], 'nom_pseudo'); }
+    const sl = c.sl || [], slN = c.slN || 0;
+    if (sl.length) {
+      const [u, n] = sl[0];
+      if (n >= 2 && n >= 0.8 * slN) ev(u, 'story');
+      else if (n === 1 && slN === 1) ev(u, 'story1');
+    }
+    const lb = nx ? P.linkedByName.get(nx) : null;
+    if (lb) for (const [a2, u2] of lb) if (a2 !== acc) ev(u2, 'autre_compte');
+    for (const [u, s] of cands) if (A.known.has(u)) s.add('relation');
+    if (!cands.size) return;
+    const score = s => [...s].reduce((t, e) => t + (EV_SCORE[e] || 0), 0);
+    const list = [...cands].map(([u, s]) => {
+      const tk = P.taken.get(u);
+      if (tk && [...tk].some(id => id !== c.c)) s.add('pris');
+      return { u, ev: [...s], sc: score(s), s };
+    }).sort((x, y) => y.sc - x.sc || x.u.localeCompare(y.u));
+    const isSure = s => !s.has('pris') && (s.has('dossier') || (s.has('story') && (s.has('nom') || s.has('nom_proche') || s.has('nom_pseudo') || s.has('relation'))) || (s.has('nom') && (s.has('autre_compte') || s.has('story') || s.has('story1'))));
+    const sure = list.filter(x => isSure(x.s));
+    const weak = x => x.sc <= 1 || x.ev.every(e => e === 'relation' || e === 'pris');
+    c.sugg = list.slice(0, 4).map(({ u, ev: e, sc }) => ({ u, ev: e, sc }));
+    if (sure.length === 1 && list.every(x => x === sure[0] || weak(x))) { c.au = sure[0].u; c.conf = 'sur'; }
+    else if (list.length === 1 || list[0].sc >= list[1].sc + 2) { c.au = list[0].u; c.conf = 'probable'; }
+    else c.conf = 'ambigu';
+  }
+  async function computeLinksAll(db) {
+    const accounts = await getAll(db, 'accounts');
+    const ctx = {
+      own: new Set(accounts.map(a => a.u)), D: buildDir(await getAll(db, 'dir')),
+      links: new Map((await getAll(db, 'links')).map(l => [l.k, l])), accs: {},
+    };
+    for (const a of accounts) ctx.accs[a.u] = { acct: a, convs: await getAll(db, 'convs', prefix(a.u)), known: new Set((await kvGet(db, 'known|' + a.u)) || []) };
+    const sig = c => JSON.stringify([c.au, c.conf, c.st, c.sugg]);
+    const before = new Map();
+    for (const a of accounts) for (const c of ctx.accs[a.u].convs) before.set(a.u + '|' + c.c, sig(c));
+    linkAll(ctx);
+    const sum = { sur: 0, probable: 0, ambigu: 0, supprime: 0, moi: 0, aucun: 0 };
+    for (const a of accounts) {
+      const cs = ctx.accs[a.u].convs;
+      for (const c of cs) if (!c.group) sum[c.st || c.conf || 'aucun'] = (sum[c.st || c.conf || 'aucun'] || 0) + 1;
+      const changed = cs.filter(c => before.get(a.u + '|' + c.c) !== sig(c));
+      if (changed.length) await putMany(db, 'convs', changed);
+    }
+    return sum;
+  }
+
   /* ---------- Passage de la V1 à la V2 ---------- */
   async function migrateV1(io) {
     const db = await openDB();
-    if ((await kvGet(db, 'schema')) === 2 || !LEGACY.every(n => db.objectStoreNames.contains(n))) { await kvSet(db, 'schema', 2); db.close(); return { migrated: false }; }
+    const sc = await kvGet(db, 'schema');
+    if (sc >= 2 || !LEGACY.every(n => db.objectStoreNames.contains(n))) { if (!(sc >= 2)) await kvSet(db, 'schema', 2); db.close(); return { migrated: false }; }
     const old = (await getAll(db, 'snaps')).filter(s => 'complete' in s);
     const accs = new Set();
     let nMsg = 0, nAct = 0;
@@ -1009,6 +1409,30 @@ function engineMain() {
     return { migrated: true, accounts: accs.size, msgs: nMsg, acts: nAct };
   }
 
+  // Mises à jour de la base : V1 → V2 (conversion des magasins), puis V2 → V3 (statistiques, auteurs inconnus et liens
+  // recalculés). Rien n'est effacé : liens manuels, étiquettes, instantanés et activité restent tels quels.
+  async function migrate(io) {
+    const r1 = await migrateV1(io);
+    const db = await openDB();
+    if ((await kvGet(db, 'schema')) === SCHEMA) { db.close(); return Object.assign({ v3: false }, r1); }
+    const accs = (await getAll(db, 'accounts')).map(a => a.u);
+    io && io.progress({ phase: 'migrate', text: 'Passage à la V3 : recalcul des statistiques et des liens', done: 0, total: 1, bytes: 0, totalBytes: 1 });
+    for (const acct of await getAll(db, 'accounts')) {
+      const raw = (await getAll(db, 'rawx', prefix(acct.u))).filter(r => /personal_information\/personal_information\.json$/i.test(r.p) && !isThreadsPath(r.p))
+        .sort((x, y) => String(y.date).localeCompare(String(x.date)))[0];
+      const info = raw ? personalInfo(raw.j) : null;
+      if (!info || info.u !== acct.u) continue;
+      if (info.name) acct.name = info.name;
+      if (info.priv !== null) { acct.priv = info.priv; if (!acct.labelManual) acct.label = info.priv ? 'Privé' : 'Public'; }
+      await putOne(db, 'accounts', acct);
+    }
+    if (!r1.migrated) for (const a of accs) await aggregate(db, a, io);
+    const links = await computeLinksAll(db);
+    await kvSet(db, 'schema', SCHEMA);
+    db.close();
+    return Object.assign({ v3: true, accounts: accs.length, links }, r1);
+  }
+
   /* ---------- Sauvegarde et restauration ---------- */
   const b64 = u8 => { let s = ''; for (let i = 0; i < u8.length; i++) s += String.fromCharCode(u8[i]); return btoa(s); };
   const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
@@ -1020,7 +1444,9 @@ function engineMain() {
     const db = await openDB();
     const parts = [];
     let n = 0;
+    const withDir = !!(await kvGet(db, 'dirInBackup')); // l'annuaire ne sort de la base que si tu l'as demandé
     for (const s of BACKUP_STORES) {
+      if (s === 'dir' && !withDir) continue;
       io.progress({ phase: 'backup', text: 'Lecture : ' + s, done: BACKUP_STORES.indexOf(s), total: BACKUP_STORES.length, bytes: BACKUP_STORES.indexOf(s), totalBytes: BACKUP_STORES.length });
       let chunk = [];
       for (const r of await getAll(db, s)) {
@@ -1061,7 +1487,12 @@ function engineMain() {
     io.progress({ phase: 'restore', text: 'Décompression…', done: 0, total: 1, bytes: 0, totalBytes: 1 });
     const text = await new Response(new Blob([payload]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
     const db = await openDB();
-    for (const s of [...BACKUP_STORES, ...LEGACY.filter(x => db.objectStoreNames.contains(x))]) { const t = db.transaction(s, 'readwrite'); t.objectStore(s).clear(); await txDone(t); }
+    // L'annuaire n'est remplacé que si la sauvegarde en contient un
+    const hasDir = text.includes('{"s":"dir"');
+    for (const s of [...BACKUP_STORES, ...LEGACY.filter(x => db.objectStoreNames.contains(x))]) {
+      if (s === 'dir' && !hasDir) continue;
+      const t = db.transaction(s, 'readwrite'); t.objectStore(s).clear(); await txDone(t);
+    }
     const buf = {};
     let n = 0;
     const flush = async () => { for (const s of Object.keys(buf)) if (buf[s].length) { await putMany(db, s, buf[s]); buf[s] = []; } };
@@ -1073,8 +1504,9 @@ function engineMain() {
       if (++n % 4000 === 0) { await flush(); io.progress({ phase: 'restore', text: `${n} / ${head.records} éléments`, done: n, total: head.records, bytes: n, totalBytes: head.records }); }
     }
     await flush();
-    await kvSet(db, 'schema', 2);
+    await kvSet(db, 'schema', SCHEMA);
     for (const a of await getAll(db, 'accounts')) await aggregate(db, a.u, io);
+    await computeLinksAll(db);
     db.close();
     return { records: n, date: head.date };
   }
@@ -1093,10 +1525,10 @@ function engineMain() {
       try {
         let res;
         if (d.type === 'import') res = await runImport(d.files, io);
-        else if (d.type === 'migrate') res = await migrateV1(io);
+        else if (d.type === 'migrate') res = await migrate(io);
         else if (d.type === 'backup') res = await backup(d.password, io);
         else if (d.type === 'restore') res = await restore(d.file, d.password, io);
-        else if (d.type === 'aggregate') { const db = await openDB(); for (const a of d.accs) await aggregate(db, a, io); db.close(); res = true; }
+        else if (d.type === 'aggregate') { const db = await openDB(); for (const a of d.accs) await aggregate(db, a, io); res = await computeLinksAll(db); db.close(); }
         else return;
         self.postMessage({ type: 'done', res });
       } catch (e) {
@@ -1109,7 +1541,8 @@ function engineMain() {
   return {
     openDB, getAll, getOne, putOne, putMany, delKeys, countOf, kvGet, kvSet, prefix, snapRange, reqP, txDone,
     deleteImport, clearActivity, deleteAccount, readHeader,
-    readZipIndex, readEntryText, fixMoji, personalInfo, relLists, relItem, ownerOf, tsOf, textOf, hrefOf, shortcode,
-    actKind, scanStats, norm, normText, looksUser, describe, folderOf, eachWord, eachEmoji, h53, canon, STORES, LEGACY,
+    readZipIndex, readEntryText, fixMoji, personalInfo, relLists, relItem, ownerOf, ownerOfV2, tsOf, textOf, hrefOf, shortcode,
+    actKind, scanStats, realCount, norm, normText, looksUser, describe, folderOf, eachWord, eachEmoji, h53, canon, STORES, LEGACY, SCHEMA,
+    lvPairs, userFromUrl, uaInfo, nameExact, nameKey, skeleton, evKey, isThreadsPath, buildDir, linkAll, computeLinksAll,
   };
 }
