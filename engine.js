@@ -23,7 +23,7 @@ function engineMain(platformModules) {
   /* ---------- Base de données locale (IndexedDB) ---------- */
   // Base v4 (5.0) : seuls des magasins s'ajoutent (YouTube), ceux d'Instagram ne bougent pas : rien à réimporter.
   // Base v5 (5.1) : idem pour Snapchat. Le schéma des données reste le 5 : aucune migration, aucun recalcul.
-  const DB_NAME = 'miroir', DB_VERSION = 5, SCHEMA = 5, VERSION = '5.1.0';
+  const DB_NAME = 'miroir', DB_VERSION = 5, SCHEMA = 5, VERSION = '5.1.1';
   const STORES = {
     accounts: { keyPath: 'u' },
     imports: { keyPath: 'id', idx: [['acc', 'acc']] },

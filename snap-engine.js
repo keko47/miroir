@@ -19,9 +19,9 @@
  * réimporter n'ajoute que les nouveautés, et un texte connu n'est jamais effacé par un export où il manque. */
 function snapchatEngine(core) {
   'use strict';
-  const VERSION = '5.1.0';
+  const VERSION = '5.1.1';
   const ACC = 'sc'; // un seul compte Snapchat par appareil (le champ « a » garde la porte ouverte à plusieurs)
-  const AGG_V = 1;  // version des statistiques Snapchat : plus ancienne → recalcul local au lancement
+  const AGG_V = 2;  // version des statistiques Snapchat : plus ancienne → recalcul local au lancement (2 : séries d'échanges, pseudos associés)
   const STORES = {
     scm: { keyPath: ['a', 'c', 'tm', 'h'], idx: [['at', ['a', 'tm']]] },   // messages, par conversation puis dans l'ordre du temps
     scs: { keyPath: ['a', 'c', 'tm', 'h'], idx: [['at', ['a', 'tm']]] },   // snaps envoyés et reçus (sans le contenu)
@@ -407,8 +407,11 @@ function snapchatEngine(core) {
 
   /* ---------- Statistiques ----------
    * Calcul pur (testable sans navigateur) sur toute la réserve, trois vues : « all » (snaps et messages), « snaps », « msgs ».
-   * Flammes : reconstituées à partir des seuls snaps (comme dans Snapchat, les messages ne comptent pas) : jours de suite où
-   * chacun a envoyé au moins un snap à l'autre, heure du téléphone. Rien n'est estimé : sans la donnée, pas de chiffre. */
+   * Séries (5.1.1, à la place des flammes) : jours de suite avec au moins un échange (snap ou message, envoyé ou reçu), la journée
+   * basculant à 4 h, heure du téléphone. Les flammes bilatérales ne tenaient pas : Snapchat n'exporte presque aucun snap envoyé
+   * qui n'a pas été enregistré. Rien n'est estimé : sans la donnée, pas de chiffre.
+   * Pseudos renommés : jamais de fusion automatique. X.alias (ancien pseudo → pseudo de la liste d'amis, choisi par toi) est
+   * appliqué ici ; out.renamed propose des pistes (ajout en ami de 5 min après à 60 min avant le premier échange). */
   const MODES = ['all', 'snaps', 'msgs'];
   const TOP = 300;
   const KM = (a, b) => { const R = 6371, r = Math.PI / 180, dLa = (b[0] - a[0]) * r, dLo = (b[1] - a[1]) * r; const h = Math.sin(dLa / 2) ** 2 + Math.cos(a[0] * r) * Math.cos(b[0] * r) * Math.sin(dLo / 2) ** 2; return 2 * R * Math.asin(Math.min(1, Math.sqrt(h))); };
@@ -424,30 +427,38 @@ function snapchatEngine(core) {
     }
     return { best, cur };
   }
+  // Journée basculant à 4 h (heure du téléphone) : un échange à 1 h 30 compte pour la veille
+  const DAY_SHIFT = 4;
+  function day4(tm) { const d = new Date(tm); if (d.getHours() < DAY_SHIFT) d.setDate(d.getDate() - 1); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
+  const ALIAS_WIN = [-5 * 60000, 60 * 60000]; // premier échange − ajout en ami : de 5 min avant à 60 min après
   function buildAgg(M, Sn, Mem, X) {
     X = X || {};
     const me = X.me || '';
+    const ALIAS = X.alias || {};
+    const al = u => (u && Object.prototype.hasOwnProperty.call(ALIAS, u) && ALIAS[u]) || u;
     const titles = X.titles || {};
     // Amis : instantanés (le plus récent pour les noms), sans oublier les noms des anciens amis et des listes
     const FS = (X.friends || []).slice().sort((p, q) => (p.date < q.date ? -1 : p.date > q.date ? 1 : 0));
     const lastFS = FS[FS.length - 1] || null;
     const names = new Map();
     for (const s of FS) { for (const L of [s.F || [], ...Object.values(s.lists || {})]) for (const r of L) if (r[1]) names.set(r[0], r[1]); }
-    const nameOf = u => names.get(u) || u;
-    // Conversations : groupe ou personne
+    const nameOf = u => names.get(al(u)) || names.get(u) || al(u);
+    // Conversations : groupe ou personne (o.raw : le pseudo tel qu'écrit dans l'historique ; o.u : après association)
     const convs = new Map();
     const cv = c => { let o = convs.get(c); if (!o) convs.set(c, (o = { c, others: new Set(), n: 0, nMe: 0, first: 0, last: 0, title: titles[c] || '' })); return o; };
-    for (const r of M) { const o = cv(r.c); if (!r.me && r.f) o.others.add(r.f); }
-    for (const r of Sn) { const o = cv(r.c); if (!r.me && r.f) o.others.add(r.f); }
+    const seeC = r => { const o = cv(r.c); if (!r.me && r.f) o.others.add(r.f); if (!o.first || r.tm < o.first) o.first = r.tm; };
+    for (const r of M) seeC(r);
+    for (const r of Sn) seeC(r);
     for (const o of convs.values()) {
       o.group = !!o.title || o.others.size > 1;
-      o.u = o.group ? null : o.others.size === 1 ? [...o.others][0] : o.c;
-      o.sys = !o.group && SYS_CONV.test(o.u || '');
+      o.raw = o.group ? null : o.others.size === 1 ? [...o.others][0] : o.c;
+      o.u = al(o.raw);
+      o.sys = !o.group && SYS_CONV.test(o.raw || '');
     }
     const personOf = c => { const o = convs.get(c); return o && !o.group && !o.sys ? o.u : null; };
     // Personnes (conversations à deux seulement)
     const P = new Map();
-    const pp = u => { let p = P.get(u); if (!p) P.set(u, (p = { u, sS: 0, sR: 0, sV: 0, mS: 0, mR: 0, voice: 0, media: 0, calls: 0, shots: 0, first: 0, last: 0, days: new Set(), dS: new Set(), dR: new Set(), months: {}, hours: new Array(24).fill(0), c: null, rtMe: [], rtThem: [] })); return p; };
+    const pp = u => { let p = P.get(u); if (!p) P.set(u, (p = { u, sS: 0, sR: 0, sV: 0, mS: 0, mR: 0, voice: 0, media: 0, calls: 0, shots: 0, first: 0, last: 0, days: new Set(), d4: new Set(), months: {}, hours: new Array(24).fill(0), c: null, cs: new Map(), rtMe: [], rtThem: [] })); return p; };
     const mk = () => ({ n: 0, sent: 0, recv: 0, first: 0, last: 0, years: {}, months: {}, heat: new Array(168).fill(0), days: new Map(), dayP: new Map(), night: 0, nightP: new Map() });
     const B = { all: mk(), snaps: mk(), msgs: mk() };
     const hit = (b, tm, mine, u) => {
@@ -460,7 +471,7 @@ function snapchatEngine(core) {
       if (hr < 5) { b.night++; if (u) b.nightP.set(u, (b.nightP.get(u) || 0) + 1); }
       return dk;
     };
-    const touch = (p, tm, dk) => { if (!p.first || tm < p.first) p.first = tm; if (tm > p.last) p.last = tm; p.days.add(dk); const ym = dk.slice(0, 7); p.months[ym] = (p.months[ym] || 0) + 1; p.hours[new Date(tm).getHours()]++; };
+    const touch = (p, tm, dk, c) => { if (!p.first || tm < p.first) p.first = tm; if (tm > p.last) p.last = tm; p.days.add(dk); p.d4.add(day4(tm)); p.cs.set(c, (p.cs.get(c) || 0) + 1); const ym = dk.slice(0, 7); p.months[ym] = (p.months[ym] || 0) + 1; p.hours[new Date(tm).getHours()]++; };
     // Snaps
     const st = { sentI: 0, sentV: 0, recvI: 0, recvV: 0 };
     for (const r of Sn) {
@@ -468,10 +479,10 @@ function snapchatEngine(core) {
       hit(B.all, r.tm, r.me, u); const dk = hit(B.snaps, r.tm, r.me, u);
       if (r.me) { if (r.v) st.sentV++; else st.sentI++; } else if (r.v) st.recvV++; else st.recvI++;
       if (!u) continue;
-      const p = pp(u); p.c = p.c || r.c;
-      if (r.me) { p.sS++; p.dS.add(dk); } else { p.sR++; p.dR.add(dk); }
+      const p = pp(u);
+      if (r.me) p.sS++; else p.sR++;
       if (r.v) p.sV++;
-      touch(p, r.tm, dk);
+      touch(p, r.tm, dk, r.c);
     }
     // Messages : textes, notes vocales, médias… ; statuts (captures, effacés, appels) à part
     const fam = {}, famMe = {}, shots = new Map(), words = new Map(), emos = new Map();
@@ -480,7 +491,7 @@ function snapchatEngine(core) {
     for (const r of M) {
       const o = convs.get(r.c), u = personOf(r.c);
       if (!isMsgFam(r.t)) {
-        if (r.t === 'X') { if (r.me) shotsMe++; else if (r.f) { shots.set(r.f, (shots.get(r.f) || 0) + 1); if (u) pp(u).shots++; } }
+        if (r.t === 'X') { if (r.me) shotsMe++; else if (r.f) { const f = al(r.f); shots.set(f, (shots.get(f) || 0) + 1); if (u) pp(u).shots++; } }
         else if (r.t === 'E') erased++;
         else if (r.t === 'C') { calls++; if (u) pp(u).calls++; }
         else status++;
@@ -489,8 +500,8 @@ function snapchatEngine(core) {
       fam[r.t] = (fam[r.t] || 0) + 1; if (r.me) famMe[r.t] = (famMe[r.t] || 0) + 1;
       if (r.sv) saved++;
       hit(B.all, r.tm, r.me, u); const dk = hit(B.msgs, r.tm, r.me, u);
-      if (o && o.group) { const g = gstat.get(r.c) || { n: 0, nMe: 0, first: 0, last: 0, who: new Map() }; g.n++; if (r.me) g.nMe++; else if (r.f) g.who.set(r.f, (g.who.get(r.f) || 0) + 1); if (!g.first || r.tm < g.first) g.first = r.tm; if (r.tm > g.last) g.last = r.tm; gstat.set(r.c, g); }
-      if (u) { const p = pp(u); p.c = p.c || r.c; if (r.me) p.mS++; else p.mR++; if (r.t === 'N') p.voice++; if (r.t === 'M') p.media++; touch(p, r.tm, dk); }
+      if (o && o.group) { const g = gstat.get(r.c) || { n: 0, nMe: 0, first: 0, last: 0, who: new Map() }; g.n++; if (r.me) g.nMe++; else if (r.f) { const f = al(r.f); g.who.set(f, (g.who.get(f) || 0) + 1); } if (!g.first || r.tm < g.first) g.first = r.tm; if (r.tm > g.last) g.last = r.tm; gstat.set(r.c, g); }
+      if (u) { const p = pp(u); if (r.me) p.mS++; else p.mR++; if (r.t === 'N') p.voice++; if (r.t === 'M') p.media++; touch(p, r.tm, dk, r.c); }
       if (r.t === 'T' && r.x) {
         const len = [...r.x].length;
         if (!longest || len > longest.n) longest = { n: len, tm: r.tm, c: r.c, h: r.h, me: r.me, u: u || '' };
@@ -503,24 +514,29 @@ function snapchatEngine(core) {
     for (const r of M) if (isMsgFam(r.t) && personOf(r.c)) evAdd(r.c, r.tm + (r.ms || 0), r.me);
     for (const r of Sn) if (personOf(r.c)) evAdd(r.c, r.tm + (r.ms || 0), r.me);
     for (const p of P.values()) {
-      const ev = p.c ? evBy.get(p.c) : null;
-      if (!ev) continue;
-      ev.sort((x, y) => x[0] - y[0]);
-      for (let i = 1; i < ev.length; i++) { const g = ev[i][0] - ev[i - 1][0]; if (ev[i][1] !== ev[i - 1][1] && g >= 0 && g < 2 * DAY) (ev[i][1] ? p.rtMe : p.rtThem).push(g); }
+      // Conversation principale : la plus fournie (plusieurs seulement si un ancien pseudo a été associé)
+      const top = [...p.cs].sort((x, y) => y[1] - x[1])[0];
+      p.c = top ? top[0] : ([...convs.values()].find(o => o.u === p.u && !o.group) || {}).c || null;
+      for (const c of p.cs.keys()) {
+        const ev = evBy.get(c);
+        if (!ev) continue;
+        ev.sort((x, y) => x[0] - y[0]);
+        for (let i = 1; i < ev.length; i++) { const g = ev[i][0] - ev[i - 1][0]; if (ev[i][1] !== ev[i - 1][1] && g >= 0 && g < 2 * DAY) (ev[i][1] ? p.rtMe : p.rtThem).push(g); }
+      }
     }
-    const lastSnapDay = B.snaps.last ? dkOf(B.snaps.last) : '';
-    // Flammes reconstituées et équilibre des snaps
-    const flames = [], noBack = [], noReply = [];
+    // Dernier jour couvert : celui du dernier échange de toute l'archive (journée basculant à 4 h)
+    const endDay = B.all.last ? day4(B.all.last) : '';
+    // Séries d'échanges et équilibre des snaps
+    const series = [], noBack = [], noReply = [];
     for (const p of P.values()) {
-      const mutual = [...p.dS].filter(k => p.dR.has(k)).sort();
-      const fr = runs(mutual, lastSnapDay);
-      p.flame = fr.best && fr.best.n >= 2 ? fr.best : null;
-      p.flameCur = fr.cur && fr.cur.n >= 2 ? fr.cur : null;
-      if (p.flame) flames.push([p.u, nameOf(p.u), p.flame.n, p.flame.from, p.flame.to, p.flameCur ? p.flameCur.n : 0]);
+      const fr = runs([...p.d4].sort(), endDay);
+      p.ser = fr.best && fr.best.n >= 2 ? fr.best : null;
+      p.serCur = fr.cur && fr.cur.n >= 2 ? fr.cur : null;
+      if (p.ser) series.push([p.u, nameOf(p.u), p.ser.n, p.ser.from, p.ser.to, p.serCur ? p.serCur.n : 0]);
       if (p.sS >= 5 && !p.sR) noBack.push([p.u, nameOf(p.u), p.sS, p.last]);
       if (p.sR >= 5 && !p.sS) noReply.push([p.u, nameOf(p.u), p.sR, p.last]);
     }
-    flames.sort((x, y) => y[2] - x[2] || (y[5] ? 1 : 0) - (x[5] ? 1 : 0));
+    series.sort((x, y) => y[2] - x[2] || (y[5] ? 1 : 0) - (x[5] ? 1 : 0));
     noBack.sort((x, y) => y[2] - x[2]); noReply.sort((x, y) => y[2] - x[2]);
     // Classements et vues
     const nOf = (p, m) => (m === 'snaps' ? p.sS + p.sR : m === 'msgs' ? p.mS + p.mR : p.sS + p.sR + p.mS + p.mR);
@@ -550,14 +566,19 @@ function snapchatEngine(core) {
       };
     }
     // Table complète des personnes (fiches, recherche) : nom, conversation, snaps envoyés et reçus, messages envoyés et reçus,
-    // jours d'échange, première et dernière fois, flamme record et en cours, notes vocales, médias, appels, captures, délais médians
-    const PT = {};
+    // jours d'échange, première et dernière fois, plus longue série et série en cours, notes vocales, médias, appels, captures,
+    // délais médians ; old : anciens pseudos associés à cette personne, cs : ses conversations s'il y en a plusieurs
+    const PT = {}, oldOf = {};
+    for (const [raw, to] of Object.entries(ALIAS)) if (raw !== to && P.has(to)) (oldOf[to] = oldOf[to] || []).push(raw);
     for (const p of P.values()) {
-      PT[p.u] = { name: nameOf(p.u), c: p.c, sS: p.sS, sR: p.sR, sV: p.sV, mS: p.mS, mR: p.mR, days: p.days.size, first: p.first, last: p.last, flame: p.flame, flameCur: p.flameCur,
+      PT[p.u] = { name: nameOf(p.u), c: p.c, sS: p.sS, sR: p.sR, sV: p.sV, mS: p.mS, mR: p.mR, days: p.days.size, first: p.first, last: p.last, ser: p.ser, serCur: p.serCur,
         voice: p.voice, media: p.media, calls: p.calls, shots: p.shots, months: p.months, hours: p.hours, rtMe: core.median(p.rtMe), rtThem: core.median(p.rtThem) };
+      if (oldOf[p.u]) PT[p.u].old = oldOf[p.u].sort();
+      if (p.cs.size > 1) PT[p.u].cs = [...p.cs].sort((x, y) => y[1] - x[1]).map(x => x[0]);
     }
     out.P = PT;
-    out.flames = flames.slice(0, 200);
+    out.alias = Object.assign({}, ALIAS);
+    out.series = series.slice(0, 200);
     out.balance = { noBack: noBack.slice(0, 200), noReply: noReply.slice(0, 200) };
     out.snaps = Object.assign({ n: Sn.length, first: B.snaps.first, last: B.snaps.last }, st);
     out.msgs = { n: B.msgs.n, fam, famMe, saved, erased, calls, status, shotsMe, shots: [...shots].sort((x, y) => y[1] - x[1]).slice(0, 20).map(([u, k]) => [u, nameOf(u), k]),
@@ -584,6 +605,20 @@ function snapchatEngine(core) {
         oldest: dated.slice(0, 10).map(f => [f[0], f[1] || f[0], f[2], srcLabel(f[3])]), newest: dated.slice(-10).reverse().map(f => [f[0], f[1] || f[0], f[2], srcLabel(f[3])]),
         silent, hist, deleted: lst('deleted'), blocked: lst('blocked'), sent: lst('sent'), pending: lst('pending'), ignored: (L.ignored || []).length, hidden: (L.hidden || []).length,
       };
+    }
+    // Pistes de pseudos renommés : une personne de l'historique absente de la liste d'amis, et un ami sans aucun échange ajouté
+    // juste avant votre premier échange. Chaque piste n'est qu'une proposition : rien n'est associé sans toi.
+    out.renamed = {};
+    if (lastFS) {
+      const inF = new Set((lastFS.F || []).map(f => f[0])), targets = new Set(Object.values(ALIAS));
+      const firstOf = new Map();
+      for (const o of convs.values()) if (!o.group && !o.sys && o.raw && o.u === o.raw && !inF.has(o.raw) && P.has(o.raw)) { const t = firstOf.get(o.raw); if (!t || o.first < t) firstOf.set(o.raw, o.first); }
+      const free = (lastFS.F || []).filter(f => f[2] && !P.has(f[0]) && !targets.has(f[0]));
+      const pairs = [];
+      for (const [raw, t] of firstOf) for (const f of free) { const d = t - f[2]; if (d >= ALIAS_WIN[0] && d <= ALIAS_WIN[1]) pairs.push([raw, f[0], d]); }
+      pairs.sort((x, y) => Math.abs(x[2]) - Math.abs(y[2]));
+      const usedR = new Set(), usedF = new Set();
+      for (const [raw, f, d] of pairs) { if (usedR.has(raw) || usedF.has(f)) continue; usedR.add(raw); usedF.add(f); out.renamed[raw] = [f, d]; }
     }
     // Souvenirs : années, journées, et lieux (amas d'environ 2 km ; « ton lieu habituel » = celui des jours les plus nombreux)
     if (Mem.length) {
@@ -635,7 +670,7 @@ function snapchatEngine(core) {
     const add = (t, kind, tm, r, mine) => { const s = normText(t); lines.push(s); off.push(pos); ci.push(kind); ts.push(Math.floor((tm || 0) / 1000) >>> 0); ref.push(r); me.push(mine ? 1 : 0); pos += s.length + 1; };
     for (const r of M) { if (r.t !== 'T' || !r.x) continue; add(r.x.replace(/\n/g, ' '), 0, r.tm, msgs.length, r.me); msgs.push([r.c, r.tm, r.h, r.me]); }
     const seen = new Set();
-    for (const [u, p] of Object.entries(agg.P || {})) { seen.add(u); add(p.name === u ? u : p.name + ' ' + u, 1, p.last, people.length); people.push(u); }
+    for (const [u, p] of Object.entries(agg.P || {})) { seen.add(u); add((p.name === u ? u : p.name + ' ' + u) + (p.old ? ' ' + p.old.join(' ') : ''), 1, p.last, people.length); people.push(u); }
     for (const f of (agg.friends && agg.friends.list) || []) { if (seen.has(f[0])) continue; seen.add(f[0]); add(f[1] === f[0] ? f[0] : f[1] + ' ' + f[0], 1, f[2], people.length); people.push(f[0]); }
     for (const g of agg.groups || []) { if (!g[1]) continue; add(g[1], 2, g[6], groups.length); groups.push(g[0]); }
     return { text: lines.join('\n'), off: Uint32Array.from(off), ci: Uint8Array.from(ci), ts: Uint32Array.from(ts), ref: Uint32Array.from(ref), me: Uint8Array.from(me), msgs, people, groups };
@@ -649,7 +684,7 @@ function snapchatEngine(core) {
     const Mem = await core.getAll(db, 'scmem', core.prefix(a));
     const acc = (await core.getOne(db, 'scacc', a)) || {};
     const prof = await core.kvGet(db, 'scprof|' + a);
-    const X = { me: acc.user || '', titles: (await core.kvGet(db, 'scconv|' + a)) || {}, friends: await core.getAll(db, 'scfr', core.prefix(a)), profile: prof ? prof.v : null, created: acc.created || 0 };
+    const X = { me: acc.user || '', titles: (await core.kvGet(db, 'scconv|' + a)) || {}, friends: await core.getAll(db, 'scfr', core.prefix(a)), profile: prof ? prof.v : null, created: acc.created || 0, alias: (await core.kvGet(db, 'scalias|' + a)) || {} };
     const agg = buildAgg(M, Sn, Mem, X);
     await core.kvSet(db, 'scagg|' + a, agg);
     await core.kvSet(db, 'sccorpus|' + a, buildCorpus(M, agg));
@@ -661,14 +696,27 @@ function snapchatEngine(core) {
   async function wipe(db, a) {
     a = a || ACC;
     for (const s of ['scm', 'scs', 'scmem', 'scfr']) await core.delKeys(db, s, [core.prefix(a)]);
-    await core.delKeys(db, 'kv', ['scagg|' + a, 'sccorpus|' + a, 'scaggv|' + a, 'scconv|' + a, 'scprof|' + a]);
+    await core.delKeys(db, 'kv', ['scagg|' + a, 'sccorpus|' + a, 'scaggv|' + a, 'scconv|' + a, 'scprof|' + a, 'scalias|' + a]);
     await core.delKeys(db, 'scacc', [a]);
+  }
+  // Association d'un ancien pseudo à un ami (to vide : dissocier). Gardée dans kv (scalias|), donc dans les sauvegardes.
+  async function setAlias(db, from, to, a) {
+    a = a || ACC;
+    if (typeof from !== 'string' || !from) throw new Error('pseudo manquant');
+    const cur = Object.assign({}, (await core.kvGet(db, 'scalias|' + a)) || {});
+    if (to && typeof to === 'string' && cur[to]) to = cur[to]; // l'ami visé a lui-même été associé : on suit
+    if (to && typeof to === 'string' && to !== from) cur[from] = to; else delete cur[from];
+    // Jamais de chaîne : ce qui pointait vers l'ancien pseudo pointe vers le nouveau
+    for (const k of Object.keys(cur)) if (cur[k] === from && cur[from]) cur[k] = cur[from];
+    if (Object.keys(cur).length) await core.kvSet(db, 'scalias|' + a, cur); else await core.delKeys(db, 'kv', ['scalias|' + a]);
+    return cur;
   }
   async function task(d, io) {
     const db = await core.openDB();
     try {
       if (d.op === 'aggregate') { await aggregateAll(db, io); return { ok: true }; }
       if (d.op === 'wipe') { await wipe(db, d.a); return { ok: true }; }
+      if (d.op === 'alias') { await setAlias(db, d.from, d.to, d.a); await aggregate(db, d.a || ACC, io); return { ok: true }; }
       throw new Error('opération inconnue');
     } finally { db.close(); }
   }
@@ -712,10 +760,10 @@ function snapchatEngine(core) {
     const what = snaps ? 'snaps' : msgs ? 'messages' : 'snaps et messages';
     const fdl = tm => core.fdl(tm / 1000);
     if (B && B.ranks[0] && B.ranks[0][2] >= 5) { const r = B.ranks[0]; add('ami1', 'fier', `Ton n° 1 sur Snapchat${snaps ? ' (snaps)' : msgs ? ' (messages)' : ''} : ${r[1]}, ${nf(r[2])} ${what} échangés.`, [r[1]], { person: r[0] }); }
-    const fl = agg.flames && agg.flames[0];
-    if (!msgs && fl && fl[2] >= 3) add('flamme', 'fier', `Ta plus longue flamme reconstituée : ${nf(fl[2])} jours de suite avec ${fl[1]}, du ${core.fdk(fl[3])} au ${core.fdk(fl[4])}.`, [fl[1]], { person: fl[0] });
-    const cur = (agg.flames || []).filter(f => f[5] >= 3).sort((x, y) => y[5] - x[5])[0];
-    if (!msgs && cur) add('flamme-cours', 'content', `Flamme encore allumée à la date de ton dernier export : ${nf(cur[5])} jours avec ${cur[1]}.`, [cur[1]], { person: cur[0] });
+    const sr = agg.series && agg.series[0];
+    if (sr && sr[2] >= 3) add('serie-ami', 'fier', `Ta plus longue série d'échanges : ${nf(sr[2])} jours de suite avec ${sr[1]}, du ${core.fdk(sr[3])} au ${core.fdk(sr[4])}.`, [sr[1]], { person: sr[0] });
+    const cur = (agg.series || []).filter(f => f[5] >= 3).sort((x, y) => y[5] - x[5])[0];
+    if (cur) add('serie-cours', 'content', `Série en cours à la date de ton dernier export : ${nf(cur[5])} jours d'échanges de suite avec ${cur[1]}.`, [cur[1]], { person: cur[0] });
     const nb = agg.balance && agg.balance.noBack;
     if (!msgs && nb && nb[0]) add('sans-retour', 'pensif', `${nb[0][1]} a reçu ${nf(nb[0][2])} snaps de toi sans t'en renvoyer un seul${nb.length > 1 ? ` ; ${nf(nb.length - 1)} autre${nb.length > 2 ? 's' : ''} dans ce cas` : ''}, sur la période de tes exports.`, [nb[0][1]], { list: 'noBack' });
     const s = agg.snaps;
@@ -765,7 +813,7 @@ function snapchatEngine(core) {
     rebuiltKv: /^(scagg|sccorpus)\|/, detect, importArchives, aggregateAll, task,
     api: {
       VERSION, AGG_V, ACC, fld, snapTime, numTime, whenOf, msgFam, isMsgFam, FAM_FR, classify, classifySingle, readFriends, readProfile, srcLabel, latLon,
-      convRec, memRec, newRead, mergeMsgs, buildAgg, buildCorpus, runs, otdItems, anecdotes, activity, people, convRecords, dayRecords, load, loadCorpus, stale, dkOf, ymOf, KM,
+      convRec, memRec, newRead, mergeMsgs, buildAgg, buildCorpus, runs, day4, ALIAS_WIN, setAlias, otdItems, anecdotes, activity, people, convRecords, dayRecords, load, loadCorpus, stale, dkOf, ymOf, KM,
     },
   };
 }

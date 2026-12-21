@@ -21,8 +21,10 @@
 //     recherche globale, « Voir les X autres › », mode discret, Instagram intact après la bascule.
 // 13 (5.1). Snapchat sur cette même base : deux exports qui se recouvrent (le second en deux parties), réimport sans doublon,
 //     ancienne forme en fichier seul, archive HTML seule et archive d'un autre compte refusées avec la marche à suivre, TikTok
-//     annoncé (JSON et TXT), accueil, amis (classement, flammes, sans retour, liste, groupes, historique), fiche, discussion,
+//     annoncé (JSON et TXT), accueil, amis (classement, séries, sans retour, liste, groupes, historique), fiche, discussion,
 //     activité (lieux des Souvenirs), « Ce jour-là », anecdotes et image, recherche, mode discret, effacement et sauvegarde.
+//     5.1.1 : séries d'échanges (journée basculant à 4 h), pseudo renommé (piste horaire, association et dissociation, à la
+//     main), base de la 5.1.0 recalculée au lancement sans réimport, association gardée par la sauvegarde.
 // 14 (5.1). Base remplie par la 5.0 (Instagram et YouTube) ouverte avec la 5.1 : base v5 sans réimport ni recalcul.
 // 15 (5.1). YouTube avec l'historique en HTML (format par défaut de Google), comme l'amie : lu, puis précisé par le JSON
 //     sans doublon, et une page au fuseau faux recalée sur les données déjà là.
@@ -1626,7 +1628,7 @@ check('accueil Snapchat : sélecteur à trois plateformes, onglets et filtre au 
   assert.equal(big(scHome.match(/\n([\d\s\u202f]+)\n/)[1]), scTotal);
   assert.equal(big(scHomeS), sd5.scs); assert.equal(big(scHomeM), sd5.scmMsg);
   assert.match(scHome, /Entre le 11 déc\. 2026 et le 20 déc\. 2026 : \+1 ami, −1/);
-  assert.match(scHome, /Ami n° 1\s*Emma 🌸/); assert.match(scHome, /Plus longue flamme\s*12\s*jours\s*avec Emma 🌸 · en cours/);
+  assert.match(scHome, /Ami n° 1\s*Emma 🌸/); assert.match(scHome, /Plus longue série\s*26\s*jours\s*avec Emma 🌸 · en cours/);
   assert.match(scHome, /Score Snap\s*45\s678/); assert.match(scHome, /Souvenirs\s*32/);
   assert.match(scHome, /Tes meilleurs amis[\s\S]*Emma 🌸[\s\S]*@emma_s/);
   assert.match(scHome, /Ce que couvre ton archive[\s\S]*Snapchat ne garde qu'une partie[\s\S]*Discussions[\s\S]*Snaps[\s\S]*Souvenirs[\s\S]*2 listes datées/);
@@ -1648,18 +1650,19 @@ await page.waitForSelector('#sclist .rk');
 const frTop = await page.$$eval('#sclist .rk .main > .t', e => e.map(x => x.textContent));
 await page.screenshot({ path: join(SHOTS, '84-snap-amis.png') });
 const tabTxt = {};
-for (const k of ['flammes', 'equilibre', 'tous', 'groupes', 'historique']) {
+for (const k of ['series', 'equilibre', 'tous', 'groupes', 'historique']) {
   await page.click(`[data-sctab="${k}"]`); await page.waitForTimeout(150);
   tabTxt[k] = await page.innerText('#main');
-  if (k === 'flammes') await page.screenshot({ path: join(SHOTS, '85-snap-flammes.png') });
+  if (k === 'series') await page.screenshot({ path: join(SHOTS, '85-snap-flammes.png') });
 }
 await page.click('[data-sctab="tous"]'); await page.fill('#scq', 'zoe'); await page.waitForTimeout(150);
 const tousZoe = await page.$$eval('#sclist .prow', e => e.length);
 await page.fill('#scq', ''); await page.click('[data-scsort="old"]'); await page.waitForTimeout(150);
 const tousOld = await page.$$eval('#sclist .prow .main > .t', e => e.map(x => x.textContent));
-check('amis Snapchat : classement (My AI et le groupe exclus), flammes, sans retour, liste triée et filtrée, groupes, historique', () => {
+check('amis Snapchat : classement (My AI et le groupe exclus), séries, sans retour, liste triée et filtrée, groupes, historique', () => {
   assert.equal(frTop[0], 'Emma 🌸'); assert.ok(!frTop.some(t => /my_ai|potes/i.test(t)), frTop.join(','));
-  assert.match(tabTxt.flammes, /Flammes reconstituées[\s\S]*Emma 🌸[\s\S]*en cours : 12 jours[\s\S]*12 j[\s\S]*Lucas[\s\S]*5 j/);
+  assert.match(tabTxt.series, /Séries : jours de suite avec au moins un échange, snap ou message, envoyé ou reçu\. La journée bascule à 4 h[\s\S]*Séries\s*5[\s\S]*Emma 🌸[\s\S]*en cours : 26 jours[\s\S]*26 j[\s\S]*Lucas[\s\S]*6 j[\s\S]*tom_old[\s\S]*3 j/);
+  assert.ok(!/Flamme/i.test(tabTxt.series));
   assert.match(tabTxt.equilibre, /Ils ne te renvoient pas tes snaps\s*1[\s\S]*Zoé[\s\S]*8 snaps envoyés, aucun reçu[\s\S]*Tu ne leur renvoies pas\s*1[\s\S]*hugo_m[\s\S]*6 snaps reçus/);
   assert.match(tabTxt.tous, /Tous tes amis\s*7[\s\S]*Ajouté en retour/);
   assert.equal(tousZoe, 1); assert.equal(tousOld[0], 'Paul');
@@ -1680,14 +1683,99 @@ await page.waitForTimeout(400);
 const discEmma = await page.evaluate(() => { const s0 = [...document.querySelectorAll('.sheet.on')].pop(); return { text: s0.innerText, me: s0.querySelectorAll('.msg.me').length, sys: s0.querySelectorAll('.msg.sys').length, older: !s0.querySelector('[data-scolder]').classList.contains('hidden') }; });
 await page.screenshot({ path: join(SHOTS, '87-snap-discussion.png') });
 await closeSheet(); await closeSheet();
-check('fiche Snapchat : ami depuis (source), qui envoie quoi, flamme en cours, repères, mois et heures ; discussion avec snaps et messages', () => {
+check('fiche Snapchat : ami depuis (source), qui envoie quoi (envois sous-estimés), série en cours, repères, mois et heures ; discussion avec snaps et messages', () => {
   assert.match(ficheEmma, /Emma 🌸\s*@emma_s\s*Ami depuis le 2 sept\. 2019 · Ajouté en retour/);
   assert.match(ficheEmma, /snaps échangés[\s\S]*messages[\s\S]*jours d'échange[\s\S]*Qui envoie quoi[\s\S]*Snaps[\s\S]*Messages/);
-  assert.match(ficheEmma, /12 jours de suite[\s\S]*encore allumée au dernier export/);
+  assert.match(ficheEmma, /Qui envoie quoi[\s\S]*Snapchat n'exporte pas les Snaps envoyés non enregistrés en Souvenirs : tes envois sont donc sous-estimés\./);
+  assert.match(ficheEmma, /Plus longue série\s*26 jours d'échanges de suite\s*du 25 nov\. 2026 au 20 déc\. 2026 · en cours au dernier export \(26 jours\)/);
+  assert.ok(!/Pseudo probablement changé|Associer à un ami/.test(ficheEmma));
   assert.match(ficheEmma, /En médiane, tu réponds en/);
   assert.match(discEmma.text, /Premier[\s\S]*Second/); assert.match(discEmma.text, /note vocale/); assert.match(discEmma.text, /Snap envoyé · (photo|vidéo)/);
   assert.match(discEmma.text, /message non conservé/); assert.match(discEmma.text, /enregistré/);
   assert.ok(discEmma.me > 10 && discEmma.sys > 10);
+});
+// Pseudo renommé (5.1.1) : piste horaire, association, dissociation, association à la main ; jamais rien d'automatique
+const sheetTxt = () => page.evaluate(() => [...document.querySelectorAll('.sheet.on')].pop().innerText);
+const aliasKv = () => page.evaluate(() => new Promise(res => { const q = indexedDB.open('miroir'); q.onsuccess = () => { const g = q.result.transaction('kv').objectStore('kv').get('scalias|sc'); g.onsuccess = () => { res(g.result ? g.result.v : null); q.result.close(); }; }; }));
+await page.click('#sclist [data-scp="tom_old"]');
+await page.waitForSelector('.sheet.on [data-scalias]');
+const ficheOld = await sheetTxt();
+const alias0 = await aliasKv();
+await page.click('.sheet.on [data-scalias="tom_old|tom_v"]');
+await toastWait(page, /Associé|impossible/);
+await page.waitForSelector('.sheet.on [data-scunalias="tom_old"]');
+const ficheTom = await sheetTxt();
+const alias1 = await aliasKv();
+await closeSheet();
+await page.click('#nav button[data-v="accueil"]'); await page.click('#nav button[data-v="relations"]');
+await page.waitForSelector('#sclist .rk');
+const topAl = await page.innerText('#sclist');
+await page.click('[data-sctab="series"]'); await page.waitForTimeout(150);
+const serAl = await page.innerText('#sclist');
+await page.click('[data-sctab="tous"]'); await page.waitForTimeout(150);
+await page.click('#sclist [data-scp="tom_v"]');
+await page.waitForSelector('.sheet.on [data-scunalias="tom_old"]');
+await page.click('.sheet.on [data-scunalias="tom_old"]');
+await toastWait(page, /Dissocié|impossible/);
+await page.waitForSelector('.sheet.on [data-scpick="tom_old"]');
+const ficheBack = await sheetTxt();
+const alias2 = await aliasKv();
+// À la main, hors fenêtre horaire : n'importe quel ami de la liste (ici Paul, qui a déjà sa propre discussion)
+await page.click('.sheet.on [data-scpick="tom_old"]');
+await page.waitForSelector('.sheet.on #scaq');
+const pickTxt = await sheetTxt();
+await page.fill('.sheet.on #scaq', 'paul'); await page.waitForTimeout(150);
+const pickN = await page.$$eval('.sheet.on #scal [data-scalias]', e => e.length);
+await page.click('.sheet.on #scal [data-scalias="tom_old|paul_d"]');
+await toastWait(page, /Associé|impossible/);
+await page.waitForSelector('.sheet.on [data-scunalias="tom_old"]');
+const fichePaul = await sheetTxt();
+const paulConvs = await page.$$eval('.sheet.on [data-scconv]', e => e.map(x => x.dataset.scconv));
+await page.click('.sheet.on [data-scunalias="tom_old"]');
+await toastWait(page, /Dissocié|impossible/);
+await page.waitForSelector('.sheet.on [data-scpick="tom_old"]');
+// Et de nouveau la bonne association, gardée pour la sauvegarde plus bas
+await page.click('.sheet.on [data-scalias="tom_old|tom_v"]');
+await toastWait(page, /Associé|impossible/);
+await page.waitForSelector('.sheet.on [data-scunalias="tom_old"]');
+const alias3 = await aliasKv();
+await closeSheet();
+check('pseudo renommé : piste horaire proposée sans rien associer ; association et dissociation réversibles, reflétées partout', () => {
+  assert.equal(alias0, null);
+  assert.match(ficheOld, /tom_old[\s\S]*Pas dans ta liste d'amis au dernier export[\s\S]*Pseudo probablement changé \? Associer à Tom \(@tom_v\)[\s\S]*Ami ajouté 9 s avant votre premier échange[\s\S]*Associer[\s\S]*Associer à un ami…/);
+  assert.match(ficheOld, /Plus longue série\s*3 jours d'échanges de suite\s*du 14 déc\. 2026 au 16 déc\. 2026/); // 16 déc. 1 h 30 compte pour le 15 (bascule à 4 h)
+  assert.deepEqual(alias1, { tom_old: 'tom_v' });
+  assert.match(ficheTom, /Tom\s*@tom_v\s*Ami depuis le 14 déc\. 2026 · Ajout rapide\s*Ancien pseudo associé : @tom_old\.\s*Dissocier/);
+  assert.ok(!/Pas dans ta liste|Pseudo probablement changé/.test(ficheTom));
+  assert.match(ficheTom, /Plus longue série\s*3 jours/);
+  assert.match(topAl, /Tom\s*@tom_v/); assert.ok(!/tom_old/.test(topAl), topAl); assert.match(serAl, /Tom\s*@tom_v[\s\S]*3 j/);
+  assert.equal(alias2, null); assert.match(ficheBack, /tom_old[\s\S]*Pas dans ta liste d'amis[\s\S]*Pseudo probablement changé \? Associer à Tom/);
+  assert.match(pickTxt, /Associer à un ami[\s\S]*Sans aucun échange dans tes exports[\s\S]*Tom[\s\S]*Les autres[\s\S]*Emma 🌸/);
+  assert.equal(pickN, 1);
+  assert.match(fichePaul, /Paul\s*@paul_d\s*Ami depuis le 1 avr\. 2018[\s\S]*Ancien pseudo associé : @tom_old/);
+  assert.deepEqual(paulConvs.sort(), ['paul_d', 'tom_old']);
+  assert.deepEqual(alias3, { tom_old: 'tom_v' });
+});
+// Base remplie par la 5.1.0 (statistiques Snapchat de version 1, avec des « flammes ») : recalcul au lancement, sans réimport
+const kvGet = k => page.evaluate(k0 => new Promise(res => { const q = indexedDB.open('miroir'); q.onsuccess = () => { const g = q.result.transaction('kv').objectStore('kv').get(k0); g.onsuccess = () => { res(g.result ? g.result.v : null); q.result.close(); }; }; }), k);
+await page.evaluate(() => new Promise(res => { const q = indexedDB.open('miroir'); q.onsuccess = () => { const db = q.result, t = db.transaction('kv', 'readwrite'), o = t.objectStore('kv'); const g = o.get('scagg|sc'); g.onsuccess = () => { const v = g.result.v; v.v = 1; v.flames = v.series; delete v.series; delete v.renamed; delete v.alias; o.put({ k: 'scagg|sc', v }); o.put({ k: 'scaggv|sc', v: 1 }); }; t.oncomplete = () => { db.close(); res(); }; }; }));
+const s510 = await dump(page);
+await page.goto(URL0);
+await page.waitForFunction(() => new Promise(res => { const q = indexedDB.open('miroir'); q.onsuccess = () => { const g = q.result.transaction('kv').objectStore('kv').get('scaggv|sc'); g.onsuccess = () => { res(!!g.result && g.result.v === 2); q.result.close(); }; }; }), null, { timeout: 60000 });
+await page.waitForSelector('#btn-plat:not(.hidden)');
+const agg511 = await kvGet('scagg|sc');
+const s511 = await dump(page);
+await page.click('#btn-plat'); await page.waitForSelector('.sheet [data-plat="snapchat"]'); await page.click('.sheet [data-plat="snapchat"]');
+await page.waitForSelector('#nav button[data-v="relations"]');
+await page.click('#nav button[data-v="relations"]'); await page.waitForSelector('[data-sctab="series"]');
+await page.click('[data-sctab="series"]'); await page.waitForTimeout(150);
+const ser511 = await page.innerText('#main');
+check('base de la 5.1.0 ouverte par la 5.1.1 : séries recalculées au lancement, sans réimport ; association gardée', () => {
+  assert.ok(!agg511.flames && agg511.series && agg511.series[0][2] === 26, JSON.stringify(agg511.series && agg511.series[0]));
+  assert.equal(s511.scm, s510.scm); assert.equal(s511.scs, s510.scs); assert.equal(s511.scmem, s510.scmem); assert.deepEqual(s511.scfr, s510.scfr);
+  assert.equal(s511.scacc[0].imports, s510.scacc[0].imports);
+  assert.deepEqual(s511.kv['scalias|sc'], { tom_old: 'tom_v' });
+  assert.match(ser511, /Séries[\s\S]*Emma 🌸[\s\S]*26 j[\s\S]*Tom[\s\S]*3 j/);
 });
 // Activité : années, horloge, snaps, messages, Souvenirs, lieux, amis, profil
 await page.click('#nav button[data-v="activite"]');
@@ -1716,7 +1804,7 @@ const scN = +(await page.textContent('#anec .anec-nav .faint')).split(' sur ')[1
 const scFacts = [];
 for (let i = 0; i < scN; i++) { scFacts.push(await page.evaluate(() => ({ id: document.querySelector('#anec .bubble').dataset.fact, t: document.querySelector('#anec .fact').innerText, src: !!document.querySelector('#anec [data-scfsrc]') }))); if (i < scN - 1) await page.click('[data-scanec="next"]'); }
 const toScFact = async id => { for (let i = 0; i < scN + 1; i++) { if ((await page.getAttribute('#anec .bubble', 'data-fact')) === id) return; await page.click('[data-scanec="next"]'); } throw new Error('anecdote absente : ' + id); };
-await toScFact('flamme');
+await toScFact('serie-ami');
 await page.screenshot({ path: join(SHOTS, '91-snap-anecdote.png') });
 await page.click('[data-scfsrc]');
 await page.waitForSelector('.sheet.on .ent-head');
@@ -1731,12 +1819,13 @@ writeFileSync(join(SHOTS, '92-snap-partage.png'), scImg1.buf); writeFileSync(joi
 const sp1 = await pxStats(scImg1.buf), sp2 = await pxStats(scImg2.buf);
 check('anecdotes Snapchat : faits tirés des exports, chacun avec sa source ; image de partage aux noms floutés en mode discret', () => {
   const ids = scFacts.map(f => f.id);
-  for (const id of ['ami1', 'flamme', 'flamme-cours', 'sans-retour', 'ancien-ami', 'souvenirs', 'loin', 'escapades', 'vocaux', 'captures', 'groupe', 'score', 'anciennete']) assert.ok(ids.includes(id), id + ' / ' + ids.join(','));
+  for (const id of ['ami1', 'serie-ami', 'serie-cours', 'sans-retour', 'ancien-ami', 'souvenirs', 'loin', 'escapades', 'vocaux', 'captures', 'groupe', 'score', 'anciennete']) assert.ok(ids.includes(id), id + ' / ' + ids.join(','));
   assert.ok(scFacts.every(f => f.src));
-  assert.match(scFacts.find(f => f.id === 'flamme').t, /Ta plus longue flamme reconstituée\s*: 12 jours de suite avec Emma 🌸/);
+  assert.match(scFacts.find(f => f.id === 'serie-ami').t, /Ta plus longue série d'échanges\s*: 26 jours de suite avec Emma 🌸/);
+  assert.ok(!scFacts.some(f => /flamme/i.test(f.t)));
   assert.match(scFacts.find(f => f.id === 'loin').t, /Ton Souvenir le plus lointain a été pris à 5\s?8\d\d km/);
   assert.match(scSrc, /Emma 🌸/);
-  assert.equal(scImg1.name, 'miroir-anecdote-snap-flamme.png'); assert.equal(sp1.w, 1080); assert.equal(sp1.h, 1350);
+  assert.equal(scImg1.name, 'miroir-anecdote-snap-serie-ami.png'); assert.equal(sp1.w, 1080); assert.equal(sp1.h, 1350);
   assert.ok(sp2.white < sp1.white - 150, 'noms floutés : ' + sp1.white + ' → ' + sp2.white);
 });
 // Recherche globale : messages écrits, amis, groupes
@@ -1780,7 +1869,7 @@ const scLeak = {};
 await page.click('#nav button[data-v="accueil"]'); await page.waitForTimeout(200); scLeak.accueil = await scLeaks();
 await page.click('#scotd [data-scday="2025-12-20"]'); await page.waitForSelector('.sheet.day-sheet .plist'); scLeak.journee = await scLeaks(); await closeSheet();
 await page.click('#nav button[data-v="relations"]'); await page.waitForTimeout(200);
-for (const k of ['top', 'flammes', 'equilibre', 'tous', 'groupes', 'historique']) { await page.click(`[data-sctab="${k}"]`); await page.waitForTimeout(120); const [d] = await page.$$('#sclist details'); if (d) await d.click(); scLeak['amis-' + k] = await scLeaks(); }
+for (const k of ['top', 'series', 'equilibre', 'tous', 'groupes', 'historique']) { await page.click(`[data-sctab="${k}"]`); await page.waitForTimeout(120); const [d] = await page.$$('#sclist details'); if (d) await d.click(); scLeak['amis-' + k] = await scLeaks(); }
 await page.click('[data-sctab="top"]'); await page.click('#sclist .rk'); await page.waitForSelector('.sheet.on #sc-pm svg'); scLeak.fiche = await scLeaks();
 await page.click('.sheet.on [data-scconv]'); await page.waitForSelector('.sheet.on .reader .msg'); scLeak.discussion = await scLeaks();
 await page.screenshot({ path: join(SHOTS, '95-snap-mode-discret.png') });
@@ -1820,7 +1909,7 @@ check('Snapchat : effacé seul (Instagram intact), puis rendu par la sauvegarde 
   assert.equal(wipedSC.scm, 0); assert.equal(wipedSC.scs, 0); assert.equal(wipedSC.scmem, 0); assert.equal(wipedSC.scfr.length, 0); assert.equal(wipedSC.scacc.length, 0);
   assert.equal(wipedSC.act.length, ig12.act.length);
   assert.equal(restoredYT.scm, sd5.scm); assert.equal(restoredYT.scs, sd5.scs); assert.equal(restoredYT.scmem, sd5.scmem); assert.deepEqual(restoredYT.scfr, sd5.scfr);
-  assert.equal(restoredYT.kv['scaggv|sc'], 1);
+  assert.equal(restoredYT.kv['scaggv|sc'], 2); assert.deepEqual(restoredYT.kv['scalias|sc'], { tom_old: 'tom_v' }); // pseudo associé gardé par la sauvegarde
 });
 await ctx.close();
 

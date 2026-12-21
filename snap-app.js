@@ -76,9 +76,9 @@ function snapchatUI(U, Sc) {
     else h += `<div class="big">0</div><div class="sub">${m === 'snaps' ? 'snap' : m === 'msgs' ? 'message' : 'snap ni message'} dans tes exports${m !== 'all' ? ' avec ce filtre' : ''}</div></div>`;
     const Hs = A.friends && A.friends.hist && A.friends.hist[A.friends.hist.length - 1];
     if (Hs) h += `<button class="change" data-sclist="hist"><span>Entre le ${fdk(Hs.from)} et le ${fdk(Hs.to)} : <b class="plus">+${n(Hs.plus.length)}</b> ami${Hs.plus.length > 1 ? 's' : ''}, <b class="minus">−${n(Hs.minus.length)}</b></span></button>`;
-    const tiles = [], r0 = b && b.ranks[0], fl = A.flames && A.flames[0];
+    const tiles = [], r0 = b && b.ranks[0], fl = A.series && A.series[0];
     if (r0) tiles.push(`<button class="tile" data-scp="${esc(r0[0])}"><span class="l">Ami n° 1</span><span class="v vt">${P(r0[1])}</span><span class="d">${unit(m, r0[2])}</span></button>`);
-    if (m !== 'msgs' && fl) tiles.push(`<button class="tile" data-scp="${esc(fl[0])}"><span class="l">Plus longue flamme</span><span class="v">${n(fl[2])} <span class="faint">jours</span></span><span class="d">avec ${P(fl[1])}${fl[5] ? ' · en cours' : ''}</span></button>`);
+    if (fl) tiles.push(`<button class="tile" data-scp="${esc(fl[0])}"><span class="l">Plus longue série</span><span class="v">${n(fl[2])} <span class="faint">jours</span></span><span class="d">avec ${P(fl[1])}${fl[5] ? ' · en cours' : ''}</span></button>`);
     if (b && b.n) tiles.push(`<button class="tile" data-scjump="${m === 'msgs' ? 'messages' : 'snaps'}"><span class="l">Envoyés / reçus</span><span class="v">${n(b.sent)} <span class="faint">/ ${n(b.recv)}</span></span><span class="d">${Math.round((100 * b.sent) / Math.max(1, b.n))} % venus de toi</span></button>`);
     if (A.friends) tiles.push(`<button class="tile" data-sctab="tous"><span class="l">Amis</span><span class="v">${n(A.friends.n)}</span><span class="d">liste du ${fdk(A.friends.date)}</span></button>`);
     if (A.mem) tiles.push(`<button class="tile" data-scjump="souvenirs"><span class="l">Souvenirs</span><span class="v">${n(A.mem.n)}</span><span class="d">depuis le ${fdm(A.mem.first)}</span></button>`);
@@ -130,13 +130,13 @@ function snapchatUI(U, Sc) {
   }
 
   /* ---------- Amis ---------- */
-  const TABS = [['top', 'Meilleurs amis'], ['flammes', 'Flammes'], ['equilibre', 'Sans retour'], ['tous', 'Tous tes amis'], ['groupes', 'Groupes'], ['historique', 'Historique']];
+  const TABS = [['top', 'Meilleurs amis'], ['series', 'Séries'], ['equilibre', 'Sans retour'], ['tous', 'Tous tes amis'], ['groupes', 'Groupes'], ['historique', 'Historique']];
   function friendsView() {
     const A = st.agg, b = B();
-    const cnt = { top: b ? b.nPeople : 0, flammes: (A.flames || []).length, equilibre: A.balance.noBack.length + A.balance.noReply.length, tous: A.friends ? A.friends.n : 0, groupes: (A.groups || []).length, historique: A.friends ? A.friends.snaps.length : 0 };
+    const cnt = { top: b ? b.nPeople : 0, series: (A.series || []).length, equilibre: A.balance.noBack.length + A.balance.noReply.length, tous: A.friends ? A.friends.n : 0, groupes: (A.groups || []).length, historique: A.friends ? A.friends.snaps.length : 0 };
     const ok = TABS.filter(([k]) => k === 'top' || k === 'tous' || cnt[k] || (k === 'historique' && A.friends));
     if (!ok.some(([k]) => k === st.tab2)) st.tab2 = ok[0][0];
-    const lede = { top: `${unitW(st.mode).replace(/^./, c => c.toUpperCase())} échangés dans tes conversations à deux, du plus au moins.`, flammes: 'Flammes reconstituées : jours de suite où vous vous êtes envoyé chacun au moins un snap (les messages ne comptent pas, comme dans Snapchat), heure du téléphone, d\'après tes exports.',
+    const lede = { top: `${unitW(st.mode).replace(/^./, c => c.toUpperCase())} échangés dans tes conversations à deux, du plus au moins.`, series: 'Séries : jours de suite avec au moins un échange, snap ou message, envoyé ou reçu. La journée bascule à 4 h (heure du téléphone) : un échange après minuit compte pour la veille. « En cours » : dernier échange le dernier jour couvert par tes exports, ou la veille.',
       equilibre: 'Sur la période de tes exports, les amis à qui tu envoies des snaps sans en recevoir, et l\'inverse (au moins 5 snaps d\'un seul côté).', tous: 'Ta liste d\'amis au dernier export, avec la date de l\'ajout et la façon dont vous vous êtes ajoutés.',
       groupes: 'Tes discussions de groupe, de la plus bavarde à la plus calme.', historique: 'Ce qui a changé dans ta liste d\'amis d\'un export à l\'autre, et les listes que Snapchat garde (supprimés, bloqués, demandes).' }[st.tab2];
     main.innerHTML = `<div class="view sc"><h1 class="ttl">Amis</h1><p class="lede">${esc(lede)}</p>
@@ -155,8 +155,8 @@ function snapchatUI(U, Sc) {
     if (st.tab2 === 'top') {
       const rows = (b ? b.ranks : []).filter(r => match(r[0], r[1])).map((r, i) => rankRow(r, i));
       h = `<div class="plist ranks">${moreList(rows, 25) || '<p class="empty">Personne ici.</p>'}</div>`;
-    } else if (st.tab2 === 'flammes') {
-      h = `<div class="plist">${moreList(A.flames.map(f => `<button class="prow" data-scp="${esc(f[0])}"><span class="pav fl">${FLAME}</span><div class="main">${who(f[0], f[1])}<div class="s">du ${fdk(f[3])} au ${fdk(f[4])}</div>${f[5] ? `<div class="s"><b class="lit">en cours : ${pl(f[5], 'jour', 'jours')}</b></div>` : ''}</div><span class="end num">${n(f[2])} j</span></button>`), 25)}</div>`;
+    } else if (st.tab2 === 'series') {
+      h = `<div class="plist">${moreList(A.series.map(f => `<button class="prow" data-scp="${esc(f[0])}"><span class="pav fl">${FLAME}</span><div class="main">${who(f[0], f[1])}<div class="s">du ${fdk(f[3])} au ${fdk(f[4])}</div>${f[5] ? `<div class="s"><b class="lit">en cours : ${pl(f[5], 'jour', 'jours')}</b></div>` : ''}</div><span class="end num">${n(f[2])} j</span></button>`), 25)}</div>`;
     } else if (st.tab2 === 'equilibre') {
       const Bl = A.balance;
       h = `<h3 class="sec">Ils ne te renvoient pas tes snaps <span class="faint">${n(Bl.noBack.length)}</span></h3><div class="plist">${moreList(Bl.noBack.map(r => `<button class="prow" data-scp="${esc(r[0])}">${avatar(r[1])}<div class="main">${who(r[0], r[1])}<div class="s">${pl(r[2], 'snap envoyé', 'snaps envoyés')}, aucun reçu · dernier échange le ${fdm(r[3])}</div></div></button>`), 10) || '<p class="faint">Personne : tout le monde te répond.</p>'}</div>
@@ -207,12 +207,52 @@ function snapchatUI(U, Sc) {
       <div class="hours-ax"><span>0 h</span><span>6 h</span><span>12 h</span><span>18 h</span><span>23 h</span></div>
       ${tot ? `<p class="faint">Pic vers ${bi} h. ${Math.round((100 * night) / tot)} % entre minuit et 5 h.</p>` : ''}`;
   }
-  function personSheet(u) {
+  // Pseudos renommés : piste horaire, association à la main, dissociation (jamais rien d'automatique)
+  const ago = ms => { const a = Math.abs(ms) / 1000; return a < 60 ? `${Math.round(a)} s` : `${Math.round(a / 60)} min`; };
+  function aliasHTML(u, p, f) {
+    const A = st.agg;
+    if (p && p.old) return `<div class="change alias"><div><span class="faint">Ancien pseudo associé : ${p.old.map(o => `<span class="pii">@${esc(o)}</span>`).join(', ')}.</span> ${p.old.map(o => `<button class="lnk" data-scunalias="${esc(o)}">Dissocier${p.old.length > 1 ? ` <span class="pii">@${esc(o)}</span>` : ''}</button>`).join(' ')}</div></div>`;
+    if (f || !p || !A.friends) return '';
+    const sg = A.renamed && A.renamed[u];
+    const fs = sg && A.friends.list.find(x => x[0] === sg[0]);
+    let h = '';
+    if (fs) h += `<div class="change alias"><div><div>Pseudo probablement changé ? Associer à <b class="pii">${esc(fs[1])}</b> (<span class="pii">@${esc(fs[0])}</span>)</div>
+      <div class="faint">Ami ajouté ${esc(ago(sg[1]))} ${sg[1] >= 0 ? 'avant' : 'après'} votre premier échange. Rien n'est associé sans toi, et tu pourras dissocier.</div>
+      <div class="actions"><button class="btn sm pri" data-scalias="${esc(u)}|${esc(fs[0])}">Associer</button></div></div></div>`;
+    return h + `<p class="faint"><button class="lnk" data-scpick="${esc(u)}">Associer à un ami…</button></p>`;
+  }
+  function aliasPicker(u) {
+    const A = st.agg, L = (A.friends && A.friends.list) || [];
+    const sh = sheet('Associer à un ami');
+    const rows = () => {
+      const nz = t => String(t).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''), q = nz((sh.q || '').trim());
+      const keep = f => !q || nz(f[1] + ' ' + f[0]).includes(q);
+      const quiet = L.filter(f => !A.P[f[0]] && keep(f)), other = L.filter(f => A.P[f[0]] && keep(f));
+      const row = f => `<button class="prow" data-scalias="${esc(u)}|${esc(f[0])}">${avatar(f[1])}<div class="main">${who(f[0], f[1])}<div class="s">${f[2] ? 'ajouté le ' + esc(fdm(f[2])) : 'date d\'ajout inconnue'}${f[3] ? ' · ' + esc(f[3]) : ''}</div></div></button>`;
+      return (quiet.length ? `<h3 class="sec">Sans aucun échange dans tes exports</h3><div class="plist">${quiet.map(row).join('')}</div>` : '')
+        + (other.length ? `<h3 class="sec">Les autres</h3><div class="plist">${other.map(row).join('')}</div>` : '') || '<p class="muted">Aucun ami ne correspond.</p>';
+    };
+    sh.body.innerHTML = `<p class="faint">Les échanges de <span class="pii">@${esc(u)}</span> seront comptés avec l'ami choisi, sous son nom. Rien n'est effacé : « Dissocier », sur sa fiche, annule à tout moment.</p>
+      <label class="search">${ICON.search}<input type="search" id="scaq" placeholder="Nom ou pseudo" autocomplete="off" autocapitalize="off" spellcheck="false"></label><div id="scal">${rows()}</div>`;
+    $('#scaq', sh.body).addEventListener('input', e => { sh.q = e.target.value; $('#scal', sh.body).innerHTML = rows(); });
+  }
+  async function setAlias(from, to) {
+    const r = await U.runTask('mod', { plat: 'snapchat', op: 'alias', from, to: to || null }, { phase: 'final', show: false });
+    if (r && r.error) { toast((to ? 'Association' : 'Dissociation') + ' impossible : ' + r.error); return; }
+    // La fiche ouverte est redessinée sur place (pas de nouvelle feuille : l'historique du bouton Retour reste juste)
+    const L = U.sheets(), k = L.map(x => x.el.classList.contains('sc-fiche')).lastIndexOf(true);
+    for (const s0 of L.slice(k + 1)) s0.close();
+    toast(to ? 'Associé : les échanges suivent ton ami' : 'Dissocié : l\'ancien pseudo revient à part');
+    U.render();
+    personSheet(to || from, k >= 0 ? L[k] : null);
+  }
+  function personSheet(u, reuse) {
     const A = st.agg, p = A.P[u], f = A.friends && A.friends.list.find(x => x[0] === u), name = nameOf(u);
-    const sh = sheet(name);
-    sh.el.classList.add('pii-title');
+    const sh = reuse || sheet(name);
+    if (reuse) { sh.title(name); sh.body.scrollTop = 0; }
+    sh.el.classList.add('pii-title', 'sc-fiche');
     const friend = f ? `Ami depuis le ${f[2] ? fdm(f[2]) : '(date inconnue)'} · ${esc(f[3])}` : A.friends ? 'Pas dans ta liste d\'amis au dernier export' : '';
-    let h = `<div class="ent-head">${avatar(name, true)}<div><div class="n pii">${esc(name)}</div>${name !== u ? `<div class="u pii">@${esc(u)}</div>` : ''}${friend ? `<div class="u">${friend}</div>` : ''}</div></div>`;
+    let h = `<div class="ent-head">${avatar(name, true)}<div><div class="n pii">${esc(name)}</div>${name !== u ? `<div class="u pii">@${esc(u)}</div>` : ''}${friend ? `<div class="u">${friend}</div>` : ''}</div></div>${aliasHTML(u, p, f)}`;
     if (!p) {
       h += '<p class="muted">Aucun snap ni message avec cette personne dans tes exports.</p>';
       const del = A.friends && A.friends.deleted.find(r => r[0] === u);
@@ -223,15 +263,16 @@ function snapchatUI(U, Sc) {
     }
     h += `<div class="kv"><div><b>${n(p.sS + p.sR)}</b><span>snaps échangés</span></div><div><b>${n(p.mS + p.mR)}</b><span>messages</span></div><div><b>${n(p.days)}</b><span>jours d'échange</span></div></div>
       <h3 class="sec">Qui envoie quoi</h3><div class="bal">${p.sS + p.sR ? `<div class="balrow"><span class="l">Snaps</span>${split(p.sS, p.sR)}<span class="v num">${n(p.sS)} / ${n(p.sR)}</span></div>` : ''}${p.mS + p.mR ? `<div class="balrow"><span class="l">Messages</span>${split(p.mS, p.mR)}<span class="v num">${n(p.mS)} / ${n(p.mR)}</span></div>` : ''}</div>
-      <p class="faint">Violet : toi ; vert : ${P(name)}.${p.rtMe != null && p.rtThem != null ? ` En médiane, tu réponds en ${esc(fmtDur(p.rtMe))} ; on te répond en ${esc(fmtDur(p.rtThem))}.` : ''}</p>`;
-    if (p.flame) h += `<h3 class="sec">Flamme</h3><div class="frow"><span class="pav fl">${FLAME}</span><div class="main"><div class="t">${pl(p.flame.n, 'jour', 'jours')} de suite</div><div class="faint">du ${fdk(p.flame.from)} au ${fdk(p.flame.to)}${p.flameCur ? ` · <b class="lit">encore allumée au dernier export (${pl(p.flameCur.n, 'jour', 'jours')})</b>` : ''}</div></div></div>`;
+      <p class="faint">Violet : toi ; vert : ${P(name)}.${p.rtMe != null && p.rtThem != null ? ` En médiane, tu réponds en ${esc(fmtDur(p.rtMe))} ; on te répond en ${esc(fmtDur(p.rtThem))}.` : ''}</p>
+      ${p.sS + p.sR ? '<p class="faint sc-under">Snapchat n\'exporte pas les Snaps envoyés non enregistrés en Souvenirs : tes envois sont donc sous-estimés.</p>' : ''}`;
+    if (p.ser) h += `<h3 class="sec">Plus longue série</h3><div class="frow"><span class="pav fl">${FLAME}</span><div class="main"><div class="t">${pl(p.ser.n, 'jour', 'jours')} d'échanges de suite</div><div class="faint">du ${fdk(p.ser.from)} au ${fdk(p.ser.to)}${p.serCur ? ` · <b class="lit">en cours au dernier export (${pl(p.serCur.n, 'jour', 'jours')})</b>` : ''}</div></div></div>`;
     h += `<h3 class="sec">Repères</h3><div class="plist">
       <button class="frow" data-scday="${esc(Sc.dkOf(p.first))}"><div class="main"><div class="t">Premier échange dans tes exports</div><div class="faint">le ${esc(DAYF.format(new Date(p.first)))} à ${HM.format(new Date(p.first))}</div></div><div class="end">Journée ›</div></button>
       <button class="frow" data-scday="${esc(Sc.dkOf(p.last))}"><div class="main"><div class="t">Dernier échange</div><div class="faint">le ${esc(DAYF.format(new Date(p.last)))} à ${HM.format(new Date(p.last))}</div></div><div class="end">Journée ›</div></button></div>`;
     const det = [['vidéos parmi les snaps', p.sV], ['notes vocales', p.voice], ['photos et vidéos en message', p.media], ['appels', p.calls], ['captures d\'écran de sa part', p.shots]].filter(x => x[1]);
     if (det.length) h += `<p class="faint">${det.map(([l, v]) => `${n(v)} ${l}`).join(' · ')}.</p>`;
     h += `<h3 class="sec">Mois par mois</h3><div class="chart" id="sc-pm"></div><h3 class="sec">À quelle heure</h3>${hoursHTML(p.hours)}
-      <div class="actions"><button class="btn sm pri" data-scconv="${esc(p.c)}">Ouvrir la discussion</button>${ext(snapUrl(u), 'Ouvrir dans Snapchat')}</div>`;
+      <div class="actions">${(p.cs || [p.c]).map((c, i) => `<button class="btn sm${i ? '' : ' pri'}" data-scconv="${esc(c)}">${p.cs ? `Discussion <span class="pii">@${esc(c)}</span>` : 'Ouvrir la discussion'}</button>`).join('')}${ext(snapUrl(u), 'Ouvrir dans Snapchat')}</div>`;
     sh.body.innerHTML = h;
     fill(sh.body);
     drawBars($('#sc-pm', sh.body), p.months, 'échanges');
@@ -332,7 +373,7 @@ function snapchatUI(U, Sc) {
       h += `<div class="card" id="sc-snaps"><h2>Tes snaps</h2><p class="faint">${pl(s.n, 'snap', 'snaps')} du ${fdm(s.first)} au ${fdm(s.last)}. Snapchat n'en livre que la date, l'ami et le genre : jamais l'image.</p>
         <div class="kv"><div><b>${n(sent)}</b><span>envoyés</span></div><div><b>${n(recv)}</b><span>reçus</span></div><div><b>${sent + recv ? Math.round((100 * (s.sentV + s.recvV)) / (sent + recv)) : 0} %</b><span>de vidéos</span></div></div>
         <h3 class="sec">Photos et vidéos</h3>${hbars([['Photos envoyées', s.sentI], ['Vidéos envoyées', s.sentV], ['Photos reçues', s.recvI, 'mu'], ['Vidéos reçues', s.recvV, 'mu']])}
-        <div class="actions"><button class="btn sm" data-sctab="flammes">Flammes</button><button class="btn sm" data-sctab="equilibre">Sans retour</button></div></div>`;
+        <div class="actions"><button class="btn sm" data-sctab="series">Séries</button><button class="btn sm" data-sctab="equilibre">Sans retour</button></div></div>`;
     }
     // Messages
     if (A.msgs.n) {
@@ -526,6 +567,9 @@ function snapchatUI(U, Sc) {
     const g = sel => t.closest(sel);
     let x;
     if ((x = g('[data-scconv]'))) { const f = x.dataset.scfocus ? x.dataset.scfocus.split('|') : null; convSheet(x.dataset.scconv, f ? [+f[0], f[1]] : null); return true; }
+    if ((x = g('[data-scalias]'))) { const [from, to] = x.dataset.scalias.split('|'); await setAlias(from, to); return true; }
+    if ((x = g('[data-scunalias]'))) { await setAlias(x.dataset.scunalias, null); return true; }
+    if ((x = g('[data-scpick]'))) { aliasPicker(x.dataset.scpick); return true; }
     if ((x = g('[data-scp]'))) { personSheet(x.dataset.scp); return true; }
     if ((x = g('[data-scday]'))) { daySheet(x.dataset.scday); return true; }
     if ((x = g('[data-sclist]'))) { st.tab2 = x.dataset.sclist === 'hist' ? 'historique' : x.dataset.sclist; U.go('relations'); return true; }
@@ -571,5 +615,5 @@ function snapchatUI(U, Sc) {
 
   return { id: 'snapchat', label: 'Snapchat', nav, switchLabel: 'Snaps ou messages', load, hasData, summary, switchOpts, setFilter, view, click, openSearch, settingsHTML, resultHTML, guide, personSheet, daySheet, convSheet };
 }
-snapchatUI.VERSION = '5.1.0';
+snapchatUI.VERSION = '5.1.1';
 if (typeof self !== 'undefined') (self.MIROIR_UI = self.MIROIR_UI || {}).snapchat = snapchatUI;
