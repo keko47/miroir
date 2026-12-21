@@ -275,16 +275,30 @@ function snapchatEngine(core) {
         const m = older ? Object.assign({}, r, e) : Object.assign({}, e, r);
         if (!m.x && (e.x || r.x)) m.x = e.x || r.x;
         if (e.sv || r.sv) m.sv = 1;
-        os.put(m);
+        if (!sameRec(m, e)) os.put(m); // déjà connu et inchangé : rien à réécrire
       }
       await core.txDone(t);
     }
   }
-  function addBatch(db, store, recs) {
-    if (!recs.length) return Promise.resolve();
+  const sameRec = (p, q) => { const kp = Object.keys(p), kq = Object.keys(q); return kp.length === kq.length && kp.every(k => p[k] === q[k]); };
+  // Snaps et Souvenirs : jamais modifiés, seulement ajoutés ; les clés déjà en base (lues par plage : conversation et
+  // dates du paquet pour les snaps, dates pour les Souvenirs) sont écartées avant l'écriture
+  async function addBatch(db, store, recs) {
+    if (!recs.length) return;
+    const groups = new Map();
+    for (const r of recs) { const g = store === 'scmem' ? '' : r.c, L = groups.get(g); if (L) L.push(r); else groups.set(g, [r]); }
+    const known = new Set(), keyOf = r => (store === 'scmem' ? [r.a, r.tm, r.h] : [r.a, r.c, r.tm, r.h]).join('\u0001');
+    for (const [c, L] of groups) {
+      let lo = Infinity, hi = -Infinity;
+      for (const r of L) { if (r.tm < lo) lo = r.tm; if (r.tm > hi) hi = r.tm; }
+      const a = L[0].a, range = store === 'scmem' ? IDBKeyRange.bound([a, lo], [a, hi, []]) : IDBKeyRange.bound([a, c, lo], [a, c, hi, []]);
+      for (const k of await core.reqP(db.transaction(store).objectStore(store).getAllKeys(range))) known.add(k.join('\u0001'));
+    }
+    const fresh = recs.filter(r => !known.has(keyOf(r)));
+    if (!fresh.length) return;
     const t = db.transaction(store, 'readwrite'), os = t.objectStore(store);
-    for (const r of recs) swallow(os.add(r));
-    return core.txDone(t);
+    for (const r of fresh) swallow(os.add(r));
+    await core.txDone(t);
   }
   async function importArchives(db, zips, io) {
     const a = ACC, at = Date.now();
@@ -346,12 +360,16 @@ function snapchatEngine(core) {
         const s = await core.entryStream(x.z.file, x.e, nb => { bytes += nb; });
         await core.jsonGroups(s, async items => {
           const recs = [];
-          for (const [key, it, whole] of items) {
-            if (whole) continue;
+          const take = (key, it) => {
             const r = kind === 'mem' ? memRec(it, R, a) : convRec(key, it, kind === 'snap', R, me, a);
-            if (!r) continue;
+            if (!r) return;
             recs.push(r);
             if (r.tm > latest) latest = r.tm;
+          };
+          for (const [key, it, whole] of items) {
+            // Valeur emballée ({ "Chat History": { "ami": […] } }) : ses listes sont lues aussi, d'un bloc
+            if (whole) { if (it && typeof it === 'object' && !Array.isArray(it)) for (const [k2, L] of Object.entries(it)) if (Array.isArray(L)) for (const x of L) take(k2, x); continue; }
+            take(key, it);
           }
           if (kind === 'chat') { seen.m += recs.length; await mergeMsgs(db, recs, older0); }
           else if (kind === 'snap') { seen.s += recs.length; await addBatch(db, 'scs', recs); }
@@ -707,7 +725,7 @@ function snapchatEngine(core) {
     if (B && B.streak && B.streak.n >= 5) add('serie', 'fier', `${nf(B.streak.n)} jours de suite avec au moins un ${snaps ? 'snap' : msgs ? 'message' : 'snap ou message'}, du ${core.fdk(B.streak.from)} au ${core.fdk(B.streak.to)}.`, [], { day: B.streak.from });
     const Fr = agg.friends;
     if (Fr && Fr.oldest[0] && Fr.oldest[0][2]) { const o = Fr.oldest[0]; add('ancien-ami', 'nostalgique', `Ton plus ancien ami Snapchat : ${o[1]}, ajouté le ${fdl(o[2])}.`, [o[1]], { person: o[0] }); }
-    if (Fr && Fr.n >= 5 && Fr.bySrc[0]) add('source', 'pensif', `${nf((100 * Fr.bySrc[0][1]) / Fr.n)} % de tes amis viennent de : ${Fr.bySrc[0][0].toLowerCase()}.`, [], { tab: 'amis' });
+    if (Fr && Fr.n >= 5 && Fr.bySrc[0]) add('source', 'pensif', `Ta façon la plus fréquente de te faire des amis sur Snapchat : « ${Fr.bySrc[0][0]} », pour ${nf((100 * Fr.bySrc[0][1]) / Fr.n)} % d'entre eux.`, [], { tab: 'amis' });
     if (Fr && Fr.silent.length >= 3 && agg.B.all.n) add('silencieux', 'pensif', `${nf(Fr.silent.length)} de tes ${nf(Fr.n)} amis n'apparaissent dans aucun snap ni message de tes exports.`, [], { list: 'silent' });
     const H = Fr && Fr.hist && Fr.hist[Fr.hist.length - 1];
     if (H && (H.plus.length || H.minus.length)) add('amis-bouge', 'surpris', `Entre le ${core.fdk(H.from)} et le ${core.fdk(H.to)} : ${nf(H.plus.length)} ami${H.plus.length > 1 ? 's' : ''} en plus, ${nf(H.minus.length)} en moins.`, [], { list: 'hist' });

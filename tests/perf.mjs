@@ -1,13 +1,16 @@
 // Mesure de temps sur un gros export synthétique (~130 000 likes, ~120 000 messages), puis bilan annuel,
 // onglet Messages (analyse complète), recherche et Anecdotes ; 5.0 : « Voir les X autres › » sur les 400 conversations,
 // puis un historique YouTube massif (100 000 entrées, dans un ZIP avec une vidéo à ignorer) : import, accueil,
-// classements, fiche artiste, activité, anecdotes, recherche : node tests/perf.mjs
+// classements, fiche artiste, activité, anecdotes, recherche ; 5.1 : le même historique en pages HTML (reconnu sans
+// doublon), puis une archive Snapchat massive (150 000 messages, 60 000 snaps, 15 000 Souvenirs, 300 amis) : import,
+// réimport sans doublon, accueil, amis, fiche, discussion, activité, anecdotes, recherche : node tests/perf.mjs
 import http from 'node:http';
 import { readFileSync, writeFileSync, mkdtempSync, existsSync } from 'node:fs';
 import { join, extname, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { makeZip } from './zip.mjs';
-import { ytMassive } from './fixtures-yt.mjs';
+import { ytMassive, ytMassiveHtml } from './fixtures-yt.mjs';
+import { snapMassive } from './fixtures-snap.mjs';
 import assert from 'node:assert/strict';
 
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || '/opt/npm-tools/node_modules/playwright/index.mjs');
@@ -172,5 +175,82 @@ if (await page.$('#btn-plat')) {
   const dk = await page.$('#yotd [data-yday]');
   if (dk) { await dk.click(); await page.waitForSelector('.sheet.day-sheet .drow'); console.log('journée exacte :', Date.now() - t2, 'ms'); }
   assert.ok(tImp < 120, 'import YouTube trop lent : ' + tImp);
+
+  // 5.1 : le même historique en pages HTML, sur la base qui le contient déjà (fusion à la seconde, recalage)
+  if (dk) { await page.goBack(); await page.waitForTimeout(400); }
+  const YH = ytMassiveHtml(Y.W), yhzip = join(work, YH.name);
+  writeFileSync(yhzip, YH.buf);
+  console.log(`YouTube HTML : page de ${(YH.size / 1e6).toFixed(1)} Mo (non compressée) dans un ZIP de ${(YH.buf.length / 1e6).toFixed(1)} Mo`);
+  await page.click('#btn-settings');
+  await page.evaluate(() => { document.querySelector('#toast').innerHTML = ''; });
+  t0 = Date.now();
+  await page.setInputFiles('#file', [yhzip]);
+  await page.waitForFunction(() => /Import terminé|interrompu|Rien/.test(document.querySelector('#toast').textContent), null, { timeout: 600000 });
+  const tHtml = (Date.now() - t0) / 1000;
+  const yh = await page.evaluate(async () => { const db = await new Promise(r => { const q = indexedDB.open('miroir'); q.onsuccess = () => r(q.result); }); const c = s0 => new Promise(r => { const q = db.transaction(s0).objectStore(s0).count(); q.onsuccess = () => r(q.result); }); const o = { ytw: await c('ytw') }; db.close(); return o; });
+  console.log('import YouTube en HTML sur l\'historique déjà là (100 000 cartes) :', tHtml.toFixed(1), 's ·', ((await page.innerText('#import-card')).match(/Historique : [^\n]*/) || [''])[0], '·', yh.ytw, 'entrées en base');
+  assert.equal(yh.ytw, 100000, 'aucun doublon');
+  assert.ok(tHtml < 150, 'import HTML trop lent : ' + tHtml);
+
+  // 5.1 : Snapchat massif
+  const SM = snapMassive(150000, 60000, 15000), szip = join(work, SM.name);
+  writeFileSync(szip, SM.buf);
+  console.log(`Snapchat : discussions et snaps de ${(SM.size / 1e6).toFixed(1)} Mo (non compressés), ZIP de ${(SM.buf.length / 1e6).toFixed(1)} Mo avec une vidéo de 2 Mo`);
+  await page.evaluate(() => { document.querySelector('#toast').innerHTML = ''; });
+  t0 = Date.now();
+  await page.setInputFiles('#file', [szip]);
+  await page.waitForFunction(() => /Import terminé|interrompu|Rien/.test(document.querySelector('#toast').textContent), null, { timeout: 600000 });
+  const tSnap = (Date.now() - t0) / 1000;
+  const sc = await page.evaluate(async () => { const db = await new Promise(r => { const q = indexedDB.open('miroir'); q.onsuccess = () => r(q.result); }); const c = s0 => new Promise(r => { const q = db.transaction(s0).objectStore(s0).count(); q.onsuccess = () => r(q.result); }); const o = { scm: await c('scm'), scs: await c('scs'), scmem: await c('scmem'), ytw: await c('ytw') }; db.close(); return o; });
+  console.log('import Snapchat :', tSnap.toFixed(1), 's ·', sc);
+  assert.deepEqual([sc.scm, sc.scs, sc.scmem], [SM.n, SM.s, SM.k]);
+  await page.evaluate(() => { document.querySelector('#toast').innerHTML = ''; });
+  t0 = Date.now();
+  await page.setInputFiles('#file', [szip]);
+  await page.waitForFunction(() => /Import terminé|interrompu|Rien/.test(document.querySelector('#toast').textContent), null, { timeout: 600000 });
+  const tSnap2 = (Date.now() - t0) / 1000;
+  const sc2 = await page.evaluate(async () => { const db = await new Promise(r => { const q = indexedDB.open('miroir'); q.onsuccess = () => r(q.result); }); const c = s0 => new Promise(r => { const q = db.transaction(s0).objectStore(s0).count(); q.onsuccess = () => r(q.result); }); const o = { scm: await c('scm'), scs: await c('scs'), scmem: await c('scmem') }; db.close(); return o; });
+  console.log('réimport Snapchat (tout déjà connu) :', tSnap2.toFixed(1), 's ·', ((await page.innerText('#import-card')).match(/Discussions : [^\n]*/) || [''])[0]);
+  assert.deepEqual(sc2, { scm: SM.n, scs: SM.s, scmem: SM.k });
+  await page.click('[data-back]');
+  t0 = Date.now();
+  if (!(await page.$('#switch [data-pf="snaps"]'))) { await page.click('#btn-plat'); await page.click('.sheet [data-plat="snapchat"]'); }
+  await page.click('#nav button[data-v="accueil"]');
+  await page.waitForSelector('.sc .hero .big');
+  console.log('accueil Snapchat :', Date.now() - t0, 'ms ·', await page.textContent('.sc .hero .big'), 'échanges');
+  for (const pf of ['snaps', 'msgs', 'all']) { t0 = Date.now(); await page.click(`#switch [data-pf="${pf}"]`); await page.waitForFunction(p => document.querySelector(`#switch [data-pf="${p}"]`).classList.contains('on') && document.querySelector('.sc .hero .big'), pf); console.log(`  filtre ${pf} :`, Date.now() - t0, 'ms ·', await page.textContent('.sc .hero .big')); }
+  t0 = Date.now();
+  await page.click('#nav button[data-v="relations"]');
+  await page.waitForSelector('#sclist .rk');
+  console.log('Amis (classement de 300) :', Date.now() - t0, 'ms');
+  for (const k of ['flammes', 'equilibre', 'tous', 'historique']) { if (!(await page.$(`[data-sctab="${k}"]`))) continue; t0 = Date.now(); await page.click(`[data-sctab="${k}"]`); await page.waitForSelector('#sclist > *'); console.log(`  onglet ${k} :`, Date.now() - t0, 'ms'); }
+  await page.click('[data-sctab="top"]');
+  t0 = Date.now();
+  await page.click('#sclist .rk');
+  await page.waitForSelector('.sheet #sc-pm svg');
+  console.log('fiche d\'un ami :', Date.now() - t0, 'ms');
+  t0 = Date.now();
+  await page.click('.sheet.on [data-scconv]');
+  await page.waitForSelector('.sheet.on .reader .msg');
+  console.log('discussion (messages et snaps de la conversation) :', Date.now() - t0, 'ms');
+  await page.goBack(); await page.waitForTimeout(400); await page.goBack(); await page.waitForTimeout(400);
+  t0 = Date.now();
+  await page.click('#nav button[data-v="activite"]');
+  await page.waitForSelector('#sc-lieux svg.radar');
+  console.log('Activité Snapchat (dont lieux de 15 000 Souvenirs) :', Date.now() - t0, 'ms');
+  t0 = Date.now();
+  await page.click('#nav button[data-v="anecdotes"]');
+  await page.waitForSelector('#anec .mascot');
+  console.log('Anecdotes Snapchat :', Date.now() - t0, 'ms ·', await page.textContent('#anec .anec-nav .faint').catch(() => ''));
+  t0 = Date.now();
+  await page.click('#btn-search');
+  await page.waitForSelector('#scsres .hint');
+  console.log('recherche Snapchat, ouverture (texte chargé) :', Date.now() - t0, 'ms ·', await page.textContent('#scsres .hint'));
+  t0 = Date.now();
+  await page.fill('#scsq', 'match samedi');
+  await page.waitForSelector('#scsres .search-count');
+  console.log('recherche Snapchat « match samedi » :', Date.now() - t0, 'ms ·', await page.textContent('#scsres .search-count'));
+  await page.goBack(); await page.waitForTimeout(400);
+  assert.ok(tSnap < 180, 'import Snapchat trop lent : ' + tSnap);
 }
 await ctx.close(); server.close();

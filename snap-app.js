@@ -30,7 +30,7 @@ function snapchatUI(U, Sc) {
   const who = (u, name) => { name = name || nameOf(u); return `<div class="t">${P(name)}</div>${name !== u ? `<div class="s"><span class="pii">@${esc(u)}</span></div>` : ''}`; };
   const fmtDur = ms => (ms == null ? '' : U.fmtDur(Math.round(ms / 1000)));
   // Distances : au kilomètre près au-delà de 10 km, à 100 m près en dessous
-  const km = x => (x >= 10 ? n(Math.round(x)) : String(Math.round(x * 10) / 10).replace('.', ',')) + ' km';
+  const km = x => (x >= 10 ? n(Math.round(x)) : String(Math.round(x * 10) / 10).replace('.', ',')) + '\u202fkm';
 
   /* ---------- Données ---------- */
   async function load() {
@@ -123,7 +123,7 @@ function snapchatUI(U, Sc) {
       const rows = [];
       for (const it of g.list.filter(i => i.k === 'mem')) rows.push(`<button class="frow" data-scday="${esc(it.dk)}"><div class="main"><div class="t">${pl(it.n, 'Souvenir enregistré', 'Souvenirs enregistrés')}</div><div class="faint">photos et vidéos gardées ce jour-là</div></div><div class="end">Voir la journée ›</div></button>`);
       for (const it of g.list.filter(i => i.k === 'day')) rows.push(`<button class="frow" data-scday="${esc(it.dk)}"><div class="main"><div class="t">${unit(st.mode, it.n)}</div><div class="faint">${it.u ? `surtout avec ${P(nameOf(it.u))}` : `${n(it.sent)} envoyés, ${n(it.recv)} reçus`}</div></div><div class="end">Voir la journée ›</div></button>`);
-      for (const it of g.list.filter(i => i.k === 'ami')) rows.push(`<button class="frow" data-scp="${esc(it.u)}"><div class="main"><div class="t">Tu es devenu ami avec ${P(it.name)}</div><div class="faint">${esc(it.src)}</div></div><div class="end">Fiche ›</div></button>`);
+      for (const it of g.list.filter(i => i.k === 'ami')) rows.push(`<button class="frow" data-scp="${esc(it.u)}"><div class="main"><div class="t">${P(it.name)} rejoint tes amis</div><div class="faint">${esc(it.src)}</div></div><div class="end">Fiche ›</div></button>`);
       return `<div class="otd-y"><div class="oy">${g.year}<span>il y a ${g.ago > 1 ? n(g.ago) + ' ans' : 'un an'}</span></div><div class="plist">${rows.join('')}</div></div>`;
     }).join('') : `<p class="faint otd-empty">Rien un ${esc(lab)}, les années précédentes.</p>${nk ? `<button class="btn sm" data-scotd="${nk}">Aller au ${esc(DMF.format(new Date(day.getFullYear(), day.getMonth(), day.getDate() + nk, 12)))}</button>` : ''}`;
     return `<h2>Ce jour-là</h2><p class="faint">Tes Souvenirs, tes échanges et tes nouvelles amitiés à cette date exacte, les années précédentes (heure du téléphone).</p>${nav2}${st.off ? '<button class="btn sm" data-scotd="0">Revenir à aujourd\'hui</button>' : ''}${body}`;
@@ -156,7 +156,7 @@ function snapchatUI(U, Sc) {
       const rows = (b ? b.ranks : []).filter(r => match(r[0], r[1])).map((r, i) => rankRow(r, i));
       h = `<div class="plist ranks">${moreList(rows, 25) || '<p class="empty">Personne ici.</p>'}</div>`;
     } else if (st.tab2 === 'flammes') {
-      h = `<div class="plist">${moreList(A.flames.map(f => `<button class="prow" data-scp="${esc(f[0])}"><span class="pav fl">${FLAME}</span><div class="main">${who(f[0], f[1])}<div class="s">du ${fdk(f[3])} au ${fdk(f[4])}${f[5] ? ` · <b class="lit">en cours : ${pl(f[5], 'jour', 'jours')}</b>` : ''}</div></div><span class="end num">${n(f[2])} j</span></button>`), 25)}</div>`;
+      h = `<div class="plist">${moreList(A.flames.map(f => `<button class="prow" data-scp="${esc(f[0])}"><span class="pav fl">${FLAME}</span><div class="main">${who(f[0], f[1])}<div class="s">du ${fdk(f[3])} au ${fdk(f[4])}</div>${f[5] ? `<div class="s"><b class="lit">en cours : ${pl(f[5], 'jour', 'jours')}</b></div>` : ''}</div><span class="end num">${n(f[2])} j</span></button>`), 25)}</div>`;
     } else if (st.tab2 === 'equilibre') {
       const Bl = A.balance;
       h = `<h3 class="sec">Ils ne te renvoient pas tes snaps <span class="faint">${n(Bl.noBack.length)}</span></h3><div class="plist">${moreList(Bl.noBack.map(r => `<button class="prow" data-scp="${esc(r[0])}">${avatar(r[1])}<div class="main">${who(r[0], r[1])}<div class="s">${pl(r[2], 'snap envoyé', 'snaps envoyés')}, aucun reçu · dernier échange le ${fdm(r[3])}</div></div></button>`), 10) || '<p class="faint">Personne : tout le monde te répond.</p>'}</div>
@@ -303,7 +303,7 @@ function snapchatUI(U, Sc) {
     });
     const nMem = R.mem.length, vid = R.mem.filter(r => r.v).length;
     sh.body.innerHTML = `<p class="faint">${all.length ? `${pl(snaps.length, 'snap', 'snaps')}, ${pl(msgs.length, 'message', 'messages')} ce jour-là` : 'Ni snap ni message ce jour-là'}${st.mode !== 'all' ? ` (filtre « ${esc(MODES.find(x => x[0] === st.mode)[1])} »)` : ''}. Heure du téléphone.</p>
-      ${nMem ? `<div class="frow"><span class="pav">${GHOST}</span><div class="main"><div class="t">${pl(nMem, 'Souvenir enregistré', 'Souvenirs enregistrés')}</div><div class="faint">${n(nMem - vid)} photo${nMem - vid > 1 ? 's' : ''}, ${n(vid)} vidéo${vid > 1 ? 's' : ''}${R.mem.some(r => r.lat != null) ? ' · avec un lieu' : ''}</div></div></div>` : ''}
+      ${nMem ? `<div class="frow"><span class="pav">${GHOST}</span><div class="main"><div class="t">${pl(nMem, 'Souvenir enregistré', 'Souvenirs enregistrés')}</div><div class="faint">${[nMem - vid ? pl(nMem - vid, 'photo', 'photos') : '', vid ? pl(vid, 'vidéo', 'vidéos') : ''].filter(Boolean).join(', ')}${R.mem.some(r => r.lat != null) ? ' · avec un lieu' : ''}</div></div></div>` : ''}
       <div class="plist">${moreList(rows, 60)}</div>`;
   }
 
@@ -388,7 +388,8 @@ function snapchatUI(U, Sc) {
     const W = 320, C = W / 2, R = 136, maxKm = Math.max(1, Mm.maxKm), top = [10, 100, 1000, 10000, 20040].find(k => k >= maxKm) || 20040;
     const rad = km => (R * Math.log10(1 + km)) / Math.log10(1 + top);
     let g = '';
-    for (const k of [1, 10, 100, 1000, 10000].filter(k => k <= top)) g += `<circle cx="${C}" cy="${C}" r="${rad(k).toFixed(1)}" class="ring"/><text x="${C + 4}" y="${(C - rad(k) - 3).toFixed(1)}" class="rl">${k >= 1000 ? n(k / 1000) + ' 000' : n(k)} km</text>`;
+    // Graduations sur la diagonale sud-est, loin des points cardinaux
+    for (const k of [1, 10, 100, 1000, 10000].filter(k => k <= top)) { const r = rad(k), d = r * Math.SQRT1_2; g += `<circle cx="${C}" cy="${C}" r="${r.toFixed(1)}" class="ring"/><text x="${(C + d + 3).toFixed(1)}" y="${(C + d + 11).toFixed(1)}" class="rl">${k >= 1000 ? n(k / 1000) + '\u202f000' : n(k)}\u202fkm</text>`; }
     g += `<text x="${C}" y="14" class="card-n" text-anchor="middle">N</text><text x="${W - 6}" y="${C + 4}" class="card-n" text-anchor="end">E</text><text x="${C}" y="${W - 4}" class="card-n" text-anchor="middle">S</text><text x="6" y="${C + 4}" class="card-n">O</text>`;
     const maxN = Math.max(1, ...Mm.places.map(p => p[2]));
     const dots = Mm.places.filter(p => p[3] > 0.5).map(p => { const r = rad(p[3]), a = (p[4] * Math.PI) / 180, x = C + r * Math.sin(a), y = C - r * Math.cos(a); return `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${(2.5 + 5 * Math.sqrt(p[2] / maxN)).toFixed(1)}" class="pt"/>`; }).join('');
@@ -397,7 +398,7 @@ function snapchatUI(U, Sc) {
   function placesHTML(Mm) {
     const far = Mm.far.map(p => `<div class="frow"><div class="main"><div class="t">${km(p[3])}</div><div class="faint">${pl(p[2], 'Souvenir', 'Souvenirs')} · ${p[4] === p[5] ? 'le ' + fdm(p[4]) : `du ${fdm(p[4])} au ${fdm(p[5])}`} · <span class="pii mono">${p[0]}, ${p[1]}</span></div></div><div class="end">${ext(mapUrl(p[0], p[1]), 'Carte')}</div></div>`);
     const trips = Mm.trips.map(t => `<button class="frow" data-scday="${esc(t[0])}"><div class="main"><div class="t">${t[0] === t[1] ? 'Le ' + fdk(t[0]) : `Du ${fdk(t[0])} au ${fdk(t[1])}`}</div><div class="faint">${pl(t[3], 'Souvenir', 'Souvenirs')} · jusqu'à ${km(t[4])}</div></div><div class="end">Journée ›</div></button>`);
-    return `<div class="card" id="sc-lieux"><h2>Lieux de tes Souvenirs</h2><p class="faint">Ton lieu habituel : celui où tu as enregistré des Souvenirs le plus de jours différents (${pl(Mm.home.nd, 'jour', 'jours')}). Autour, chaque point est un lieu, à sa vraie direction ; la distance suit une échelle qui s'élargit (1, 10, 100, 1 000 km).</p>
+    return `<div class="card" id="sc-lieux"><h2>Lieux de tes Souvenirs</h2><p class="faint">Ton lieu habituel : celui où tu as enregistré des Souvenirs le plus de jours différents (${pl(Mm.home.nd, 'jour', 'jours')}). Autour, chaque point est un lieu, dans sa vraie direction. La distance suit une échelle qui s'élargit (1, 10, 100, 1\u202f000\u202fkm).</p>
       <div class="radar-box">${radarSVG(Mm)}</div>
       <div class="kv"><div><b>${n(Mm.nPlaces)}</b><span>lieux différents (à 2 km près)</span></div><div><b>${km(Mm.maxKm)}</b><span>le plus loin</span></div><div><b>${n(Mm.nTrips)}</b><span>escapades à plus de 50 km</span></div></div>
       ${far.length ? `<h3 class="sec">Les plus loin de chez toi</h3><div class="plist">${moreList(far, 4)}</div>` : ''}

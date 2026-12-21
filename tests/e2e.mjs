@@ -1639,7 +1639,7 @@ const scDay = await page.evaluate(() => [...document.querySelectorAll('.sheet.on
 await page.screenshot({ path: join(SHOTS, '83-snap-journee.png') });
 await closeSheet();
 check('ce jour-là Snapchat : Souvenirs, échanges et nouvelle amitié le 20 décembre des années précédentes, détail de la journée', () => {
-  assert.match(scOtd, /2025[\s\S]*Souvenir enregistré[\s\S]*2 échanges[\s\S]*Emma 🌸[\s\S]*2024[\s\S]*Souvenir[\s\S]*2023[\s\S]*Tu es devenu ami avec Nina/);
+  assert.match(scOtd, /2025[\s\S]*Souvenir enregistré[\s\S]*2 échanges[\s\S]*Emma 🌸[\s\S]*2024[\s\S]*Souvenir[\s\S]*2023[\s\S]*Nina rejoint tes amis/);
   assert.match(scDay, /Samedi 20 décembre 2025[\s\S]*1 Souvenir enregistré[\s\S]*Joyeux anniversaire de rencontre[\s\S]*Déjà un an, incroyable/);
 });
 // Amis : classement, flammes, sans retour, liste, groupes, historique
@@ -1671,6 +1671,7 @@ await page.click('[data-sctab="top"]');
 await page.waitForSelector('#sclist .rk');
 await page.click('#sclist .rk');
 await page.waitForSelector('.sheet.on #sc-pm svg');
+await page.waitForTimeout(400);
 const ficheEmma = await page.evaluate(() => [...document.querySelectorAll('.sheet.on')].pop().innerText);
 await page.screenshot({ path: join(SHOTS, '86-snap-fiche.png') });
 await page.click('.sheet.on [data-scconv]');
@@ -1702,7 +1703,7 @@ check('activité Snapchat : années, horloge, snaps, messages, Souvenirs, rayon 
   for (const h2 of ['Année par année', 'Ton horloge', 'Tes snaps', 'Tes messages', 'Tes Souvenirs', 'Lieux de tes Souvenirs', 'Tes amis', 'Ce que Snapchat sait de toi']) assert.ok(scAct.includes(h2), h2);
   assert.match(scAct, /Qui fait des captures d'écran[\s\S]*Lucas/);
   assert.match(scAct, /Notes vocales\s*\d+/);
-  assert.match(scAct, /4\s*lieux différents[\s\S]*5\s?8\d\d km[\s\S]*3\s*escapades/);
+  assert.match(scAct, /4\s*lieux différents[\s\S]*5\s?8\d\d\s?km[\s\S]*3\s*escapades/);
   assert.match(scAct, /Comment vous vous êtes ajoutés[\s\S]*Ajout rapide/);
   assert.match(scAct, /Score Snap[\s\S]*Ouvertures de l'appli\s*12\s345[\s\S]*Comédie/);
   assert.ok(!/203\.0\.113|example\.invalid|\+336/.test(scAct));

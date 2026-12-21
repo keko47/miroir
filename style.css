@@ -625,3 +625,6 @@ button.hb:active { opacity: .7; }
 .radar .home { fill: var(--mu); stroke: var(--bg); stroke-width: 2; }
 button.word { color: var(--ink); }
 button.word:active { opacity: .7; }
+/* Sections d'Activité atteintes par les puces : le titre reste visible sous la rangée de puces collée en haut */
+.sc .card[id^="sc-"], .yt .card[id^="y-"] { scroll-margin-top: 64px; }
+.sc .kv + .faint, .sheet .kv + .faint { margin-top: 14px; }

@@ -126,6 +126,16 @@ export function snapArchive() {
 
 // Historique massif pour le test de performance : n entrées (60 % musique, 40 % vidéo), sur dix ans
 export function ytMassive(n = 100000) {
+  const W = massW(n);
+  const json = JSON.stringify(W, null, 2);
+  return { name: 'takeout-20261201T100000Z-001.zip', size: json.length, W, buf: makeZip([[ROOT + 'historique/watch-history.json', json], [ROOT + 'vidéos/gros.mp4', Buffer.alloc(2000000, 3)]]) };
+}
+// Le même historique massif en pages web (format par défaut de Takeout)
+export function ytMassiveHtml(W) {
+  const html = ytHtml(W, 'vrai');
+  return { name: 'takeout-20261202T100000Z-001.zip', size: html.length, buf: makeZip([[ROOT + 'historique/watch-history.html', html], [ROOT + 'vidéos/gros.mp4', Buffer.alloc(2000000, 3)]]) };
+}
+function massW(n) {
   const W = [], t0 = Date.UTC(2016, 0, 1), span = Date.UTC(2026, 11, 1) - t0;
   for (let i = 0; i < n; i++) {
     const tm = t0 + Math.floor((span * (n - i)) / n);
@@ -137,8 +147,7 @@ export function ytMassive(n = 100000) {
       W.push({ header: 'YouTube', title: `Vous avez regardé Vidéo ${i} de la chaîne ${c}`, titleUrl: `https://www.youtube.com/watch?v=v${i}`, subtitles: [{ name: `Chaîne ${c}`, url: `https://www.youtube.com/channel/UCchaine${String(c).padStart(13, '0')}` }], time: new Date(tm).toISOString(), products: ['YouTube'], activityControls: ['YouTube watch history'] });
     }
   }
-  const json = JSON.stringify(W, null, 2);
-  return { name: 'takeout-20261201T100000Z-001.zip', size: json.length, buf: makeZip([[ROOT + 'historique/watch-history.json', json], [ROOT + 'vidéos/gros.mp4', Buffer.alloc(2000000, 3)]]) };
+  return W;
 }
 
 // Le même historique en pages web, comme Takeout le livre par défaut (cartes « outer-cell », dates en français, heure de Paris).
