@@ -107,7 +107,7 @@ export function snapExports(now = new Date(2026, 11, 20, 12)) {
     'Email Address': 'robin@example.invalid', 'Phone Number': '+33600000000' };
   const profile = { 'App Profile': { Country: 'FR', 'Creation Time': utc(U(2018, 3, 4, 10)), 'In-app Language': 'fr' }, Demographics: { Cohort: '18-24' },
     Engagement: [{ Event: 'Application Opens', Occurrences: 12345 }, { Event: 'Story Views', Occurrences: 678 }], 'Interest Categories': ['Comédie', 'Jeux vidéo', 'Musique'] };
-  const ranking = { Statistics: { Snapscore: '45678', 'Your Friends': '7' } };
+  const ranking = { Statistics: { Snapscore: '45678.0', 'Your Friends': '7' } }; // nombre décimal, comme dans un vrai ranking.json (5.1.2)
   const fake = k => Buffer.alloc(k, 9); // faux médias : jamais décompressés
   const J = o => JSON.stringify(o, null, 1);
   const T1 = 1797000000000, T2 = 1797780000000; // noms des archives : 11 et 20 déc. 2026

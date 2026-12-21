@@ -22,6 +22,11 @@
 html, body { height: 100%; }
 /* iPhone / Safari : la hauteur visible réelle (barres du navigateur déduites), sinon 100 % */
 @supports (height: 100dvh) { body { height: 100dvh; } }
+/* 5.1.2 : la coque est collée aux bords de l'écran visible (position fixe) au lieu de dépendre de 100dvh, qu'Android peut garder
+   périmé après une mise à jour ou un redémarrage de l'appli installée (barre du bas poussée hors de l'écran). Si malgré tout
+   la barre du bas sort de l'écran, l'appli mesure la hauteur réelle (--app-h) et s'y cale (classe fixh). */
+body { position: fixed; inset: 0; height: auto; }
+body.fixh { position: fixed !important; top: 0 !important; left: 0 !important; right: 0 !important; bottom: auto !important; height: var(--app-h, 100%) !important; }
 body {
   margin: 0; background: var(--bg); color: var(--ink); overflow: hidden;
   font: 16px/1.5 system-ui, "Google Sans Text", Roboto, -apple-system, "Segoe UI", sans-serif;
@@ -61,8 +66,9 @@ body.discreet #btn-discreet .eye-off { display: block; }
 .top-back svg { width: 22px; height: 22px; }
 
 /* ---------- Zone principale et navigation ---------- */
-#main { flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: 0 var(--pad) 40px; -webkit-overflow-scrolling: touch; }
-#nav { display: flex; background: var(--bg); border-top: 1px solid var(--line); padding: 4px 8px calc(var(--safe-b) + 6px); }
+#main { flex: 1 1 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 var(--pad) 40px; -webkit-overflow-scrolling: touch; }
+#nav { display: flex; flex-shrink: 0; background: var(--bg); border-top: 1px solid var(--line); padding: 4px 8px calc(var(--safe-b) + 6px); }
+#top, #update { flex-shrink: 0; }
 #nav button { position: relative; flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 12px; color: var(--ink3); padding: 8px 0 4px; }
 #nav button span.ic { height: 26px; display: grid; place-items: center; }
 #nav button svg { width: 24px; height: 24px; }
@@ -108,9 +114,16 @@ body.discreet #btn-discreet .eye-off { display: block; }
 /* Accueil : un grand chiffre et son reflet */
 .hero { padding: 26px 0 30px; }
 .hero .who { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; color: var(--ink2); font-size: 15px; }
-.hero .big { font-size: 76px; font-weight: 250; line-height: 1; margin-top: 16px; letter-spacing: -.045em; font-variant-numeric: tabular-nums;
-  -webkit-box-reflect: below 2px linear-gradient(transparent 64%, rgba(255, 255, 255, .17)); }
-.hero .sub { color: var(--ink2); font-size: 17px; margin-top: 34px; }
+/* 5.1.2 : le reflet est un pseudo-élément tenu dans la place réservée sous le chiffre (0,4 em, avant .sub) : il ne déborde plus
+   sur la ligne du dessous ni à côté, et ne laisse aucune trace après le fondu d'arrivée (l'ancien -webkit-box-reflect, si). */
+.hero .big { position: relative; font-size: 76px; font-weight: 250; line-height: 1; margin-top: 16px; letter-spacing: -.045em; font-variant-numeric: tabular-nums;
+  white-space: nowrap; max-width: 100%; }
+.hero .big.l7 { font-size: 62px; }
+.hero .big.l9 { font-size: 48px; }
+.hero .big::after { content: attr(data-n); position: absolute; left: 0; right: 0; top: calc(100% + 2px); height: 1em; line-height: 1; overflow: hidden;
+  white-space: nowrap; pointer-events: none; transform: scaleY(-1); clip-path: inset(60% 0 0 0);
+  -webkit-mask-image: linear-gradient(to top, rgba(0, 0, 0, .2), transparent 40%); mask-image: linear-gradient(to top, rgba(0, 0, 0, .2), transparent 40%); }
+.hero .sub { color: var(--ink2); font-size: 17px; margin-top: 34px; } /* ≥ 2 px + 40 % de 76 px : le reflet reste au-dessus */
 .badge { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: 11px; font-size: 12px; font-weight: 600; background: none; border: 1px solid var(--line2); color: var(--ink2); white-space: nowrap; }
 .badge.acc { border-color: rgba(167, 123, 255, .45); color: #d4c2ff; }
 .badge.keep { border-color: rgba(61, 220, 132, .45); color: var(--keep); }
@@ -612,6 +625,7 @@ button.hb:active { opacity: .7; }
 .balrow .split { margin-top: 0; height: 8px; border-radius: 4px; }
 .balrow .v { color: var(--ink); min-width: 64px; text-align: right; }
 .pav.fl { color: #ffb74d; }
+.pav.fl.off { color: var(--ink3); }
 .lit { color: #ffb74d; font-weight: 600; }
 .sc .hero .who .pii { color: var(--ink); }
 .sc .hero .who .pii.faint { color: var(--ink3); }
@@ -628,3 +642,19 @@ button.word:active { opacity: .7; }
 /* Sections d'Activité atteintes par les puces : le titre reste visible sous la rangée de puces collée en haut */
 .sc .card[id^="sc-"], .yt .card[id^="y-"] { scroll-margin-top: 64px; }
 .sc .kv + .faint, .sheet .kv + .faint { margin-top: 14px; }
+
+/* ---------- 5.1.2 : sas d'entrée (vie privée, test du mode avion, limites des exports) ---------- */
+#sas { position: fixed; inset: 0; z-index: 61; background: #000; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; }
+#sas:focus { outline: none; }
+.sas-body { padding-top: calc(var(--safe-t) + 20px); padding-left: max(var(--pad), var(--safe-l)); padding-right: max(var(--pad), var(--safe-r)); }
+.sas-brand { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 17px; color: var(--ink2); }
+.sas-brand svg { width: 24px; height: 24px; }
+.sas-body h1 { margin-top: 18px; }
+.sas-sec { border-top: 1px solid var(--line); padding-top: 14px; margin-top: 18px; }
+.sas-sec h2 { display: flex; align-items: center; gap: 10px; font-size: 18px; }
+.sas-n { display: inline-grid; place-items: center; flex: none; width: 24px; height: 24px; border-radius: 12px; border: 1px solid rgba(167, 123, 255, .5); color: var(--acc2); font-size: 13px; font-weight: 700; }
+.sas-body .g-list, .sas-body .g-steps { font-size: 16px; margin: 8px 0 6px; }
+.sas-body .g-list li, .sas-body .g-steps li { margin: 7px 0; }
+.sas-body > p.faint:last-child { margin-top: 22px; }
+#sas .g-nav { padding-left: max(var(--pad), var(--safe-l)); padding-right: max(var(--pad), var(--safe-r)); }
+#sas .g-nav .btn { min-width: 200px; }

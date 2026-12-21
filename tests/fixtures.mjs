@@ -7,6 +7,29 @@ import { makeZip } from './zip.mjs';
 const T = 1735689600; // 1er janvier 2025
 const at = (d, h = 12) => T + d * 86400 + h * 3600;
 
+// 5.1.2 : le même export pour un compte Instagram réglé en anglais. Dossiers et clés techniques sont les mêmes ;
+// changent les libellés de Meta (label, title, clés de string_map_data), les noms et textes produits par Instagram.
+const EN_LABELS = {
+  'Propriétaire': 'Owner', 'Nom': 'Name', 'Nom de profil': 'Username', 'Partenaire de marque': 'Brand partner', 'Légende': 'Caption', 'Titre': 'Title',
+  'Ta réponse': 'Your answer', 'URL publique de la bibliothèque publicitaire': 'Ad Library public URL', 'Identifiant du compte': 'Account ID',
+  'Services partagés': 'Shared services', 'Site web': 'Website', 'Page Facebook': 'Facebook Page', 'Mode test des publicités': 'Ad test mode', 'Heure de création': 'Creation Time',
+  'Annonceurs qui ont importé une liste d’audience contenant des entrées correspondant à votre profil Instagram': 'Advertisers who uploaded a customer list containing your information',
+  'Annonceurs qui ont importé une liste d’audience correspondant à votre profil en fonction des interactions que vous avez pu avoir avec leur site Web, leur application ou leur boutique': 'Advertisers using your activity or information from their website, app or store',
+  'Annonceurs dont vous avez consulté la boutique': 'Advertisers whose store you visited',
+};
+const EN_TEXT = { 'Appel vocal terminé': 'Audio call ended', 'Utilisateur Instagram': 'Instagram User', 'Nora Test a envoyé une pièce jointe.': 'Nora Test sent an attachment.', 'Vous avez retiré votre réaction': 'You removed your reaction', 'Message supprimé': 'Message deleted' };
+export function toEN(o) {
+  if (Array.isArray(o)) return o.map(toEN);
+  if (!o || typeof o !== 'object') return typeof o === 'string' && EN_TEXT[o] ? EN_TEXT[o] : o;
+  const out = {};
+  for (const [k, v] of Object.entries(o)) {
+    if ((k === 'label' || k === 'title') && typeof v === 'string' && EN_LABELS[v]) out[k] = EN_LABELS[v];
+    else if (k === 'string_map_data' && v && typeof v === 'object') out[k] = Object.fromEntries(Object.entries(v).map(([kk, vv]) => [EN_LABELS[kk] || kk, toEN(vv)]));
+    else out[k] = toEN(v);
+  }
+  return out;
+}
+
 // Meta écrit le texte UTF-8 octet par octet sous forme de \u00XX : on l'imite.
 function metaJSON(obj) {
   const s = JSON.stringify(obj, null, 1);
@@ -35,7 +58,7 @@ const conv = (title, parts, messages) => ({ participants: parts.map(name => ({ n
 
 export const ME_A = 'Robin Test', ME_B = 'Robin Privé';
 
-export function exportA() {
+export function exportA(lang) {
   const likedPosts = { likes_media_likes: [
     // ancien format, auteur dans title (lus par la V2)
     { title: 'alice_a', string_list_data: [{ href: 'https://www.instagram.com/p/SCA00001/', value: '👍', timestamp: at(1) }] },
@@ -215,10 +238,11 @@ export function exportA() {
     [inbox + 'thomas_1000000009/message_1.json', conv('ᴛʜᴏᴍᴀs', ['ᴛʜᴏᴍᴀs', M], [1, 2, 3, 4].map(i => msg(i % 2 ? 'ᴛʜᴏᴍᴀs' : M, 180 + i, 10, 'Yo ' + i)))],
     ['your_instagram_activity/messages/message_requests/carolc_1000000010/message_1.json', conv('Carol C', ['Carol C', M], [msg('Carol C', 190, 10, 'Tu me suis ?'), msg(M, 200, 11, 'Oui'), msg('Carol C', 191, 10, 'Cool'), msg(M, 201, 11, 'Bonne soirée')])],
   ];
-  return { name: 'instagram-test_public-2026-12-01-abc123.zip', buf: makeZip(files.map(([p, j]) => ['instagram-test_public-2026-12-01/' + p, metaJSON(j)])) };
+  const tr = lang === 'en' ? toEN : j => j;
+  return { name: `instagram-test_public-2026-12-01-${lang === 'en' ? 'en1234' : 'abc123'}.zip`, buf: makeZip(files.map(([p, j]) => ['instagram-test_public-2026-12-01/' + p, metaJSON(tr(j))])) };
 }
 
-export function exportB() {
+export function exportB(lang) {
   const M = ME_B;
   const inbox = 'your_instagram_activity/messages/inbox/';
   const files = [
@@ -236,7 +260,8 @@ export function exportB() {
     [inbox + 'u_2000000002/message_1.json', conv('ℳ𝒶𝓉𝒽𝒾𝓈 🌙', ['ℳ𝒶𝓉𝒽𝒾𝓈 🌙', M], [1, 2, 3].map(i => msg(i % 2 ? 'ℳ𝒶𝓉𝒽𝒾𝓈 🌙' : M, 230 + i, 10, 'Message privé ' + i)))],
     [inbox + 'hugoh_2000000003/message_1.json', conv('Hugo H', ['Hugo H', M], [1, 2, 3, 4].map(i => msg(i % 2 ? 'Hugo H' : M, 240 + i, 10, 'Hey ' + i)))],
   ];
-  return { name: 'instagram-test_prive-2026-11-20-def456.zip', buf: makeZip(files.map(([p, j]) => [p, metaJSON(j)])) };
+  const tr = lang === 'en' ? toEN : j => j;
+  return { name: `instagram-test_prive-2026-11-20-${lang === 'en' ? 'en5678' : 'def456'}.zip`, buf: makeZip(files.map(([p, j]) => [p, metaJSON(tr(j))])) };
 }
 
 // 3.1 : exports « abonnés et abonnements » du compte public à d'autres dates, pour l'historique entre instantanés.
