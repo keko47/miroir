@@ -1,10 +1,10 @@
 /* Miroir — interface (V3 : lecteur fiable, rapport de lecture, liaison des conversations, historique, comparaison, bilan annuel, étiquettes, verrouillage, mode avancé ;
  * 5.0 : plusieurs plateformes. Instagram vit ici ; chaque autre plateforme apporte son module moteur (yt-engine.js, snap-engine.js) et son interface
  * (yt-app.js, snap-app.js), branchés au lancement : sélecteur de plateforme en haut, 4 onglets en bas au vocabulaire de la plateforme active.
- * 5.1 : Snapchat ; TikTok reconnu et annoncé pour la 5.2.) */
+ * 5.1 : Snapchat. 5.2 : TikTok (tt-engine.js, tt-app.js), export JSON seulement.) */
 (() => {
   'use strict';
-  const APP_VERSION = '5.1.2';
+  const APP_VERSION = '5.2.0';
   // Modules de plateforme chargés par la page (moteur) : passés au moteur ici et au fil d'arrière-plan à chaque tâche
   const MODS = (typeof self !== 'undefined' && self.MIROIR_MODULES) || [];
   const E = engineMain(MODS);
@@ -417,11 +417,11 @@
   function viewHome() {
     if (!S.accounts.length) {
       main.innerHTML = `<div class="view welcome">
-        <h1>Tes données Instagram, YouTube et Snapchat, lues sur ton téléphone.</h1>
+        <h1>Tes données Instagram, YouTube, Snapchat et TikTok, lues sur ton téléphone.</h1>
         ${MIRROR_SVG}
-        <p class="muted">Importe l'export officiel d'Instagram, de Google (YouTube et YouTube Music) ou de Snapchat. Tout est analysé ici, rien ne sort de l'appareil.</p>
+        <p class="muted">Importe l'export officiel d'Instagram, de Google (YouTube et YouTube Music), de Snapchat ou de TikTok. Tout est analysé ici, rien ne sort de l'appareil.</p>
         <ol class="steps">
-          <li>Télécharge l'archive ZIP reçue (Instagram ou Snapchat en JSON, ou Google Takeout), sans l'ouvrir.</li>
+          <li>Télécharge l'archive ZIP reçue (Instagram, Snapchat ou TikTok en JSON, ou Google Takeout), sans l'ouvrir.</li>
           <li>Appuie sur « Importer » et sélectionne toutes les parties d'un coup : la plateforme est reconnue toute seule.</li>
           <li>Réimporte quand tu veux : seules les nouveautés sont ajoutées.</li>
         </ol>
@@ -2608,7 +2608,7 @@
     const busy = S.busy, lb = S.lastBackup;
     let h = `<div class="view" id="settings"><button class="top-back" data-back>${ICON_BACK}Retour</button><h1 class="ttl">Réglages</h1>
       <p class="lede">Tes archives, leur sauvegarde, le code de verrouillage et les outils.</p>
-      <div class="card" id="import-card"><h2>Importer des archives</h2><p class="faint">Instagram : les archives ZIP de l'export, au format JSON. YouTube et YouTube Music : le ZIP brut de Google Takeout, tel quel (même 2 Go, photos et vidéos comprises : seuls les fichiers de données sont lus), historique en JSON ou en HTML. Snapchat : le ZIP « mydata » au format JSON, toutes ses parties. La plateforme est reconnue toute seule ; réimporter n'ajoute que les nouveautés, sans doublon ni effacement.</p>
+      <div class="card" id="import-card"><h2>Importer des archives</h2><p class="faint">Instagram : les archives ZIP de l'export, au format JSON. YouTube et YouTube Music : le ZIP brut de Google Takeout, tel quel (même 2 Go, photos et vidéos comprises : seuls les fichiers de données sont lus), historique en JSON ou en HTML. Snapchat : le ZIP « mydata » au format JSON, toutes ses parties. TikTok : le ZIP « TikTok_Data » au format JSON (pas TXT), ou user_data_tiktok.json seul ; le lien de TikTok expire au bout de 4 jours. La plateforme est reconnue toute seule ; réimporter n'ajoute que les nouveautés, sans doublon ni effacement.</p>
       <div class="drop-zone"><button class="btn pri" data-act="pick"${busy ? ' disabled' : ''}>${ICON.upload}Choisir les fichiers</button>
       <p>Sélectionne toutes les parties d'un même export d'un coup (ou plus tard : elles se complètent).</p></div>
       <div id="progress">${busy ? progressHTML(busy) : ''}</div>${!busy && S.lastImport ? resultsHTML(S.lastImport) : ''}</div>`;
@@ -2637,7 +2637,7 @@
     h += `<div class="set-group">Application</div><div class="card" id="update-card"><h2>Mises à jour</h2><p class="faint">Miroir ${APP_VERSION}. Une nouvelle version s'installe d'elle-même au lancement suivant ; ici, tu peux la chercher tout de suite.</p>
       <div class="actions"><button class="btn sm" data-act="upd-check">Rechercher des mises à jour</button></div><div class="upd-res" id="upd-res" aria-live="polite"></div></div>`;
     h += `<div class="card" id="sas-card"><h2>Vie privée et limites</h2><p class="faint">Comment Miroir garde tout sur ce téléphone, le test du mode avion pour le vérifier, et ce que les exports ne contiennent pas.</p><div class="actions"><button class="btn sm" data-act="sas">Revoir</button></div></div>`;
-    h += `<div class="card" id="guide-card"><h2>Guide de démarrage</h2><p class="faint">Comment demander ton archive à Instagram, à Google (YouTube et YouTube Music) ou à Snapchat, les bons réglages et l'import, en 4 écrans.</p><div class="actions"><button class="btn sm" data-act="guide">Revoir le guide</button></div></div>`;
+    h += `<div class="card" id="guide-card"><h2>Guide de démarrage</h2><p class="faint">Comment demander ton archive à Instagram, à Google (YouTube et YouTube Music), à Snapchat ou à TikTok, les bons réglages et l'import, en 4 écrans.</p><div class="actions"><button class="btn sm" data-act="guide">Revoir le guide</button></div></div>`;
     h += `<div class="card"><h2>Stockage sur le téléphone</h2><p class="faint" id="store">Calcul…</p><div class="actions" id="store-act"></div></div>`;
     if (S.installEvt) h += `<div class="card"><h2>Installer Miroir</h2><p class="faint">Ajoute l'appli à l'écran d'accueil : plein écran, hors ligne.</p><div class="actions"><button class="btn pri sm" data-act="install">Installer</button></div></div>`;
     if (S.ui.advanced) {
@@ -3251,9 +3251,9 @@
    * à revoir depuis Réglages › Guide de démarrage. */
   const META_DYI = 'https://accountscenter.instagram.com/info_and_permissions/dyi/';
   const GUIDE = [
-    { mood: 'content', h: 'Bienvenue dans Miroir', body: () => `<p>Miroir analyse tes archives Instagram, YouTube et YouTube Music, et Snapchat <b>directement sur ce téléphone</b>.</p>
+    { mood: 'content', h: 'Bienvenue dans Miroir', body: () => `<p>Miroir analyse tes archives Instagram, YouTube et YouTube Music, Snapchat et TikTok <b>directement sur ce téléphone</b>.</p>
       <ul class="g-list"><li>Pas de serveur, pas de compte, pas de mot de passe.</li><li>Aucune connexion réseau : rien ne quitte l'appareil.</li><li>Tes données restent dans le navigateur, effaçables à tout moment depuis les Réglages.</li></ul>
-      <p class="g-q">Quelle archive veux-tu importer ?</p><div class="g-plats" role="radiogroup" aria-label="Plateforme">${[['instagram', 'Instagram', 'export JSON depuis l\'Espace Comptes de Meta'], ['youtube', 'YouTube et YouTube Music', 'export Google Takeout, le .zip tel quel'], ['snapchat', 'Snapchat', 'archive « Mes données » en JSON, le .zip tel quel']].filter(([id]) => id === 'instagram' || UIS[id]).map(([id, l, d]) => `<button role="radio" aria-checked="${guidePlat === id}" class="${guidePlat === id ? 'on' : ''}" data-guide-plat="${id}"><span class="pav">${PLAT_ICON[id]}</span><span><b>${l}</b><span class="faint">${d}</span></span></button>`).join('')}${E.platforms().filter(p => !p.ready && !UIS[p.id]).map(p => `<button role="radio" aria-checked="false" disabled><span class="pav">${PLAT_ICON[p.id] || ''}</span><span><b>${esc(p.label)}</b><span class="faint">arrive avec Miroir ${esc(p.soon || '')}</span></span></button>`).join('')}</div>` },
+      <p class="g-q">Quelle archive veux-tu importer ?</p><div class="g-plats" role="radiogroup" aria-label="Plateforme">${[['instagram', 'Instagram', 'export JSON depuis l\'Espace Comptes de Meta'], ['youtube', 'YouTube et YouTube Music', 'export Google Takeout, le .zip tel quel'], ['snapchat', 'Snapchat', 'archive « Mes données » en JSON, le .zip tel quel'], ['tiktok', 'TikTok', '« Télécharger tes données » en JSON (pas TXT), le .zip tel quel']].filter(([id]) => id === 'instagram' || UIS[id]).map(([id, l, d]) => `<button role="radio" aria-checked="${guidePlat === id}" class="${guidePlat === id ? 'on' : ''}" data-guide-plat="${id}"><span class="pav">${PLAT_ICON[id]}</span><span><b>${l}</b><span class="faint">${d}</span></span></button>`).join('')}${E.platforms().filter(p => !p.ready && !UIS[p.id]).map(p => `<button role="radio" aria-checked="false" disabled><span class="pav">${PLAT_ICON[p.id] || ''}</span><span><b>${esc(p.label)}</b><span class="faint">arrive avec Miroir ${esc(p.soon || '')}</span></span></button>`).join('')}</div>` },
     { mood: 'pensif', h: 'Demande ton archive à Instagram', body: () => `<ol class="g-steps"><li>Ouvre l'<b>Espace Comptes</b> de Meta : bouton ci-dessous, ou Instagram › Paramètres › Espace Comptes.</li>
       <li><b>Vos informations et autorisations</b> › <b>Exporter vos informations</b> › <b>Créer une exportation</b>.</li><li>Choisis ton profil Instagram, puis <b>Exporter sur mon appareil</b>.</li></ol>
       <a class="btn full" data-guide-meta href="${META_DYI}" target="_blank" rel="noopener noreferrer">Ouvrir la page d'export de Meta</a><p class="faint">Elle s'ouvre dans ton navigateur, sur le site de Meta. Miroir n'y a pas accès.</p>` },
@@ -3316,7 +3316,7 @@
     const mirror = '<svg viewBox="0 0 32 32" aria-hidden="true"><ellipse cx="16" cy="16" rx="10.5" ry="13.5" fill="#6200ee"/><ellipse cx="16" cy="16" rx="7.5" ry="10.5" fill="#000"/><path d="M11.5 17.5c.4-4.2 2.4-7.3 5.4-8.6" stroke="#a77bff" stroke-width="2" stroke-linecap="round" fill="none"/></svg>';
     el.innerHTML = `<div class="g-body sas-body"><div class="sas-brand">${mirror}<span>Miroir</span></div>
       <h1 id="sas-h">Avant d'entrer</h1>
-      <p>Miroir lit tes archives Instagram, YouTube et Snapchat sur ce téléphone. Trois choses à savoir.</p>
+      <p>Miroir lit tes archives Instagram, YouTube, Snapchat et TikTok sur ce téléphone. Trois choses à savoir.</p>
       <section class="sas-sec" data-sas="local"><h2><span class="sas-n">1</span>Tout reste ici</h2><ul class="g-list">
         <li>Aucun serveur, aucun compte, aucune publicité ni mesure d'audience.</li>
         <li>La page s'interdit toute connexion réseau : même par erreur, rien ne peut partir.</li>
@@ -3325,12 +3325,13 @@
         <li>Ouvre Miroir une fois avec du réseau : il s'enregistre sur le téléphone.</li>
         <li>Active le mode avion.</li>
         <li>Relance Miroir, importe une archive et parcours tout : tout marche sans réseau.</li></ol>
-        <p class="faint">Les seuls liens vers l'extérieur (page d'export de Meta, carte d'un Souvenir, profil Snapchat) s'ouvrent dans ton navigateur, et seulement si tu appuies dessus.</p></section>
+        <p class="faint">Les seuls liens vers l'extérieur (page d'export de Meta, carte d'un Souvenir, profil Snapchat, vidéo TikTok) s'ouvrent dans ton navigateur, et seulement si tu appuies dessus.</p></section>
       <section class="sas-sec" data-sas="limites"><h2><span class="sas-n">3</span>Ce que les exports ne disent pas</h2><ul class="g-list">
         <li><b>Instagram</b> : tes abonnés sont une photo au jour de l'export ; arrivées et départs se voient d'un export complet à l'autre.</li>
         <li><b>Snapchat</b> : chaque export ne garde qu'une partie de l'historique, et presque aucun snap que tu envoies (seulement ceux enregistrés).</li>
         <li><b>YouTube</b> : rien de ce qui a été effacé ou mis en pause dans ton historique Google.</li>
-        <li>Exports en français ou en anglais. TikTok arrive avec la 5.2.</li></ul>
+        <li><b>TikTok</b> : l'historique de visionnage ne couvre que les derniers mois et compte chaque vidéo ouverte, même une seconde : un nombre de vidéos, jamais un temps regardé. Format JSON seulement.</li>
+        <li>Exports en français ou en anglais.</li></ul>
         <p class="faint">Miroir ne comble jamais un trou par une estimation : sans la donnée, pas de chiffre.</p></section>
       <p class="faint">À revoir dans Réglages › Vie privée et limites.</p></div>
       <div class="g-nav last"><div class="g-btns"><button class="btn pri" data-sas-ok>Entrer dans Miroir</button></div></div>`;
@@ -3985,7 +3986,7 @@
     if (E.VERSION === APP_VERSION && modsOk()) return false;
     let tried = false;
     try { tried = sessionStorage.getItem('miroir-fix') === APP_VERSION; sessionStorage.setItem('miroir-fix', APP_VERSION); } catch (_) { /* ignoré */ }
-    const what = E.VERSION !== APP_VERSION ? `L'interface (${esc(APP_VERSION)}) et le moteur (${esc(E.VERSION || 'ancien')}) ne viennent pas de la même version.` : 'Un module de plateforme (YouTube ou Snapchat) ne vient pas de la même version que l\'appli, ou manque.';
+    const what = E.VERSION !== APP_VERSION ? `L'interface (${esc(APP_VERSION)}) et le moteur (${esc(E.VERSION || 'ancien')}) ne viennent pas de la même version.` : 'Un module de plateforme (YouTube, Snapchat ou TikTok) ne vient pas de la même version que l\'appli, ou manque.';
     main.innerHTML = `<div class="view"><div class="card"><h2>Mise à jour incomplète</h2><p class="faint">${what} ${tried ? "Ferme complètement l'appli puis rouvre-la ; si ça persiste, attends quelques minutes (le site met parfois du temps à se mettre à jour partout)." : 'Réparation en cours…'}</p></div></div>`;
     if (!tried && navigator.serviceWorker && navigator.serviceWorker.controller) {
       navigator.serviceWorker.addEventListener('message', ev => { if (ev.data === 'refreshed') location.reload(); });

@@ -22,8 +22,9 @@ function engineMain(platformModules) {
 
   /* ---------- Base de données locale (IndexedDB) ---------- */
   // Base v4 (5.0) : seuls des magasins s'ajoutent (YouTube), ceux d'Instagram ne bougent pas : rien à réimporter.
-  // Base v5 (5.1) : idem pour Snapchat. Le schéma des données reste le 5 : aucune migration, aucun recalcul.
-  const DB_NAME = 'miroir', DB_VERSION = 5, SCHEMA = 5, VERSION = '5.1.2';
+  // Base v5 (5.1) : idem pour Snapchat. Base v6 (5.2) : idem pour TikTok. Le schéma des données reste le 5 : aucune migration,
+  // aucun recalcul, rien à réimporter.
+  const DB_NAME = 'miroir', DB_VERSION = 6, SCHEMA = 5, VERSION = '5.2.0';
   const STORES = {
     accounts: { keyPath: 'u' },
     imports: { keyPath: 'id', idx: [['acc', 'acc']] },
@@ -346,6 +347,96 @@ function engineMain(platformModules) {
       const keep = Math.min(...[eS, kS, wS].map(x => (x < 0 ? Infinity : x)));
       if (keep === Infinity) buf = '';
       else { buf = s.slice(keep); if (eS >= 0) eS -= keep; if (kS >= 0) kS -= keep; if (wS >= 0) wS -= keep; }
+      if (items.length >= batch) await flush();
+    }
+    reader.cancel().catch(() => { /* déjà fini */ });
+    await flush();
+    return total;
+  }
+
+  /* ---------- Lecture en flux d'un objet JSON imbriqué (5.2) ----------
+   * L'export TikTok est un seul gros objet (user_data_tiktok.json, parfois plus de 100 Mo) dont les listes sont rangées à
+   * plusieurs niveaux (« Your Activity › Watch History › VideoList »). Le texte est parcouru morceau par morceau en suivant
+   * le chemin des clés : chaque élément d'une liste est décodé seul et remis [chemin de la liste, élément, 'e'] ; une valeur
+   * simple d'un objet est remise [chemin jusqu'à sa clé, valeur, 's']. À l'ouverture de chaque objet ('o') ou liste ('a'),
+   * want(chemin, genre) décide : 0 tout ignorer dedans (rien n'est décodé), 1 parcourir, 2 parcourir en remettant aussi les
+   * valeurs simples dont want(chemin de la clé, 's') veut (les autres ne sont jamais décodées). Un null, une liste vide ou une section absente ne remettent rien. Seul le jeton en cours est gardé en
+   * mémoire ; chaînes, échappements, crochets et accolades dans les textes sont sans effet. */
+  async function jsonDeep(stream, onBatch, want, batch) {
+    batch = batch || 2000;
+    want = want || (() => 2);
+    const reader = stream.pipeThrough(new TextDecoderStream('utf-8')).getReader();
+    // Cadres ouverts : a (liste ?), p (chemin), k (clé en cours), ph (objet : 0 clé, 1 deux-points, 2 valeur), m (0 ignoré, 1, 2)
+    const st = [];
+    // Jeton en cours : cS (début), cT ('c' composé, 's' chaîne, 'p' nombre, vrai, faux, null), cU ('k' clé, 'v' valeur, 'e' élément)
+    let cS = -1, cT = '', cU = '', cD = 0, inStr = false, escp = false;
+    let buf = '', items = [], total = 0, started = false, done = false;
+    const flush = async () => { if (items.length) { const b = items; items = []; total += b.length; await onBatch(b); } };
+    const take = (s, e) => {
+      const f = st[st.length - 1], a = cS;
+      cS = -1;
+      if (cU === 'k') { f.k = JSON.parse(s.slice(a, e)); f.ph = 1; return; }
+      if (cU === 'e') { if (f.m) items.push([f.p, JSON.parse(s.slice(a, e).trim()), 'e']); return; }
+      f.ph = 0;
+      // Valeur simple : décodée seulement si sa clé est voulue (want(chemin, 's')) ; les autres ne sont jamais lues
+      if (f.m === 2) { const p = f.p.concat(f.k); if (want(p, 's')) items.push([p, JSON.parse(s.slice(a, e).trim()), 's']); }
+    };
+    const pop = () => { st.pop(); if (!st.length) done = true; };
+    for (;;) {
+      const { value, done: fin } = await reader.read();
+      if (fin) break;
+      let s = buf ? buf + value : value, i = buf.length;
+      if (!started) {
+        const t = s.replace(/^\uFEFF/, '').trimStart();
+        if (!t) { buf = ''; continue; }
+        s = t; i = 0; started = true;
+      }
+      const L = s.length;
+      for (; i < L; i++) {
+        const c = s.charCodeAt(i);
+        if (cS >= 0) {
+          if (cT === 's') { if (escp) escp = false; else if (c === 92) escp = true; else if (c === 34) take(s, i + 1); continue; }
+          if (cT === 'c') {
+            if (inStr) { if (escp) escp = false; else if (c === 92) escp = true; else if (c === 34) inStr = false; continue; }
+            if (c === 34) inStr = true;
+            else if (c === 123 || c === 91) cD++;
+            else if ((c === 125 || c === 93) && --cD === 0) take(s, i + 1);
+            continue;
+          }
+          // Nombre, true, false, null : fini au premier séparateur, qui est ensuite lu normalement
+          if (c !== 44 && c !== 125 && c !== 93 && c > 32) continue;
+          take(s, i);
+        }
+        if (c <= 32) continue;
+        const f = st[st.length - 1];
+        if (!f) {
+          if (c === 123 || c === 91) { const a = c === 91; st.push({ a, p: [], k: null, ph: 0, m: want([], a ? 'a' : 'o') }); continue; }
+          done = true; break; // ni objet ni liste : rien à lire
+        }
+        if (f.a) {
+          if (c === 44) continue;
+          if (c === 93) { pop(); if (done) break; continue; }
+          cS = i; cU = 'e';
+          if (c === 123 || c === 91) { cT = 'c'; cD = 1; inStr = false; escp = false; } else if (c === 34) { cT = 's'; escp = false; } else cT = 'p';
+          continue;
+        }
+        if (f.ph === 0) {
+          if (c === 125) { pop(); if (done) break; continue; }
+          if (c === 34) { cS = i; cT = 's'; cU = 'k'; escp = false; }
+          continue;
+        }
+        if (f.ph === 1) { if (c === 58) f.ph = 2; continue; }
+        if (c === 123 || c === 91) {
+          const a = c === 91, p = f.p.concat(f.k);
+          f.ph = 0;
+          st.push({ a, p, k: null, ph: 0, m: f.m ? want(p, a ? 'a' : 'o') : 0 });
+          continue;
+        }
+        cS = i; cU = 'v';
+        if (c === 34) { cT = 's'; escp = false; } else cT = 'p';
+      }
+      if (done) break;
+      if (cS >= 0) { buf = s.slice(cS); cS = 0; } else buf = '';
       if (items.length >= batch) await flush();
     }
     reader.cancel().catch(() => { /* déjà fini */ });
@@ -1358,8 +1449,8 @@ function engineMain(platformModules) {
   const pathKey = p => String(p || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
   const IG_DETECT = /(^|\/)(personal_information|connections\/followers_and_following|your_instagram_activity|logged_information|ads_information|security_and_login_information|apps_and_websites_off_of_instagram|preferences\/your_topics)\/|(^|\/)messages\/(inbox|message_requests)\/[^/]+\/message_\d+\.json$/;
   const SNAP_DETECT = /(^|\/)json\/(account|account_history|chat_history|snap_history|memories_history|friends|user_profile|location_history|bitmoji)\.json$|(^|\/)(chat_media|memories)\/[^/]+\.(jpe?g|png|mp4|webp)$/;
-  // TikTok (5.1) : reconnu pour l'annoncer, analysé en 5.2. Archive JSON (user_data_tiktok.json, un seul gros fichier)
-  // ou TXT (un dossier par rubrique). Seuls les chemins et, pour un fichier choisi seul, son nom et son début comptent.
+  // TikTok : analysé depuis la 5.2 par son module (tt-engine.js), qui remplace l'entrée ci-dessous ; sans lui (module absent),
+  // l'archive JSON ou TXT est seulement reconnue et refusée poliment. Seuls les chemins et, pour un fichier seul, son nom et son début comptent.
   const TT_JSON = /(^|\/)user_data(?:_tiktok)?\.json$/;
   const TT_TXT = /(^|\/)(?:activity|your activity|direct messages?|profile|comments?|video|ads and data|app settings|tiktok live|tiktok shopping)\/(?:[^/]+\/)?(?:video browsing history|browsing history|watch history|like list|favorite videos|search history|follower list|following list|login history|profile info|chat history[^/]*|comments|share history|hashtag)\.txt$/;
   const TT_HEAD = /"(?:Video Browsing History|VideoList|ItemFavoriteList|ProfileMap|FansList|Like List|Your Activity|Watch History)"\s*:/;
@@ -1378,7 +1469,7 @@ function engineMain(platformModules) {
     // Snapchat : analysé depuis la 5.1 par son module (snap-engine.js), qui remplace cette entrée ; sans lui, archive reconnue et refusée
     { id: 'snapchat', label: 'Snapchat', short: 'Snapchat', ready: false, soon: '5.1',
       detect: z => (z.single ? 0 : z.entries.reduce((t, e) => t + (SNAP_DETECT.test(pathKey(e.name)) ? 1 : 0), 0)) },
-    // TikTok : amorce de la 5.2 (même principe que Snapchat en 5.0)
+    // TikTok : analysé par son module depuis la 5.2 (tt-engine.js), qui remplace cette entrée
     { id: 'tiktok', label: 'TikTok', short: 'TikTok', ready: false, soon: '5.2', detect: tiktokDetect, note: tiktokNote },
   ];
   const platOf = id => PLATS.find(p => p.id === id) || null;
@@ -1414,7 +1505,7 @@ function engineMain(platformModules) {
         else if (p) z.plat = p.id;
         else if (z.single) z.err = /^\s*\{/.test(z.head) && /"[A-Za-z0-9._]{1,30}"\s*:\s*"[^"]*"\s*[,}]/.test(z.head.slice(0, 400)) && !/"(header|title|titleUrl)"/.test(z.head)
           ? "Ce fichier ressemble à un annuaire (pseudo → nom) : importe-le dans Réglages › Annuaire local."
-          : 'Fichier non reconnu : pour Instagram, choisis le ZIP de l\'export ; pour YouTube, le ZIP Google Takeout ou watch-history (.json ou .html) ; pour Snapchat, le ZIP « mydata » ou un de ses fichiers JSON.';
+          : 'Fichier non reconnu : pour Instagram, choisis le ZIP de l\'export ; pour YouTube, le ZIP Google Takeout ou watch-history (.json ou .html) ; pour Snapchat, le ZIP « mydata » ou un de ses fichiers JSON ; pour TikTok, le ZIP « TikTok_Data » au format JSON ou user_data_tiktok.json.';
         else if (z.entries.some(e => /^takeout\//i.test(e.name))) z.err = "Archive Google Takeout sans YouTube : dans Takeout, coche « YouTube et YouTube Music ».";
         else z.plat = 'instagram'; // format inconnu : lu comme Instagram, comme avant la 5.0 (aucune régression)
       } catch (e) { z.err = e.message || String(e); }
@@ -2808,7 +2899,7 @@ function engineMain(platformModules) {
    * n'empêche pas Instagram de fonctionner : il est simplement absent (l'interface le signale). */
   const core = {
     VERSION, IS_WORKER, openDB, getAll, getOne, putOne, putMany, delKeys, countOf, kvGet, kvSet, prefix, reqP, txDone,
-    readEntryText, entryText, entryStream, jsonItems, jsonGroups, parseCSV, csvTables, peekText, pathKey, h53, norm, normText, eachWord, eachEmoji,
+    readEntryText, entryText, entryStream, jsonItems, jsonGroups, jsonDeep, parseCSV, csvTables, peekText, pathKey, h53, norm, normText, eachWord, eachEmoji,
     nameKey, searchPlan, searchIn, buildVocab, hlRanges, onThisDay, ymd, median, longestStreak, dayNum, pool, durFr, fdl, fdk, NF0, DAYS_FR, MFL,
   };
   const MODULES = {};
@@ -2831,7 +2922,7 @@ function engineMain(platformModules) {
 
   return {
     MODULES, platforms, platOf: id => { const p = platOf(id); return p ? { id: p.id, label: p.label, ready: !!p.ready } : null; }, detectPlatform: z => (detectPlatform(z) || {}).id || null,
-    parseCSV, csvTables, jsonItems, jsonGroups, entryStream, entryText, singleEntry, pathKey, DB_VERSION,
+    parseCSV, csvTables, jsonItems, jsonGroups, jsonDeep, entryStream, entryText, singleEntry, pathKey, DB_VERSION,
     crossActivity, crossPeople, igActivity, igPeople,
     openDB, getAll, getOne, putOne, putMany, delKeys, countOf, kvGet, kvSet, prefix, snapRange, reqP, txDone,
     deleteImport, clearActivity, deleteAccount, readHeader,

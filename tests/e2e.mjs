@@ -34,7 +34,12 @@
 // 17 (5.1.2). Exports de comptes réglés en anglais : Instagram (libellés « Owner », « Username », « Brand partner »…) lu comme
 //     le français, puis le même compte réimporté en français sans doublon d'activité ; Takeout YouTube en anglais (dossiers,
 //     en-têtes, « Watched », pages web aux dates anglaises) ; aucun import existant ne change.
-// Lancement : node tests/e2e.mjs <dossier V2> <dossier 3.0> <dossier 3.0.1> <dossier 3.1> <dossier 3.2> <dossier 4.0> <dossier 4.1> <dossier 5.0> <dossier 5.1.1> [dossier des captures]
+// 18 (5.2). Base remplie par la 5.1.2 (Instagram, YouTube, Snapchat) ouverte avec la 5.2.0 : base v6 sans réimport ni recalcul,
+//     rien de perdu ; puis TikTok : ZIP JSON complet, export plus récent en fichier JSON seul (fusion sans doublon), ancien export
+//     réimporté (rien de remplacé), archive TXT et autre compte refusés ; aucun champ sensible dans la base ; accueil (bornes
+//     réelles, jamais de temps regardé), activité et hors TikTok, messages et vidéos aimées, réseau, recherche, mode discret,
+//     effacement puis restauration par la sauvegarde.
+// Lancement : node tests/e2e.mjs <dossier V2> <dossier 3.0> <dossier 3.0.1> <dossier 3.1> <dossier 3.2> <dossier 4.0> <dossier 4.1> <dossier 5.0> <dossier 5.1.1> <dossier 5.1.2> [dossier des captures]
 import http from 'node:http';
 import { readFileSync, writeFileSync, mkdtempSync, mkdirSync, existsSync } from 'node:fs';
 import { join, extname, resolve } from 'node:path';
@@ -44,14 +49,15 @@ import { exportA, exportB, exportA0, exportA3, exportE, ANNUAIRE, EXPECT } from 
 import { ytTakeout, ytWatchOnly, ytTakeoutHtml, ytTakeoutEN, ytHtmlEN } from './fixtures-yt.mjs';
 import { makeZip } from './zip.mjs';
 import { snapExports, snapOldChat, snapHtmlOnly, snapOtherAccount, tiktokArchives } from './fixtures-snap.mjs';
+import { tiktokExport1, tiktokExport2, tiktokTxtOnly, TT_EXPECT, SENSITIVE } from './fixtures-tt.mjs';
 
 const PW = process.env.PLAYWRIGHT_MODULE || '/opt/npm-tools/node_modules/playwright/index.mjs';
 const { chromium } = await import(PW);
 const CUR = resolve(new URL('..', import.meta.url).pathname);
-const V2 = resolve(process.argv[2] || ''), V30 = resolve(process.argv[3] || ''), V301 = resolve(process.argv[4] || ''), V31 = resolve(process.argv[5] || ''), V32 = resolve(process.argv[6] || ''), V40 = resolve(process.argv[7] || ''), V41 = resolve(process.argv[8] || ''), V50 = resolve(process.argv[9] || ''), V511 = resolve(process.argv[10] || '');
-const SHOTS = process.argv[11] || join(tmpdir(), 'miroir-shots');
+const V2 = resolve(process.argv[2] || ''), V30 = resolve(process.argv[3] || ''), V301 = resolve(process.argv[4] || ''), V31 = resolve(process.argv[5] || ''), V32 = resolve(process.argv[6] || ''), V40 = resolve(process.argv[7] || ''), V41 = resolve(process.argv[8] || ''), V50 = resolve(process.argv[9] || ''), V511 = resolve(process.argv[10] || ''), V512 = resolve(process.argv[11] || '');
+const SHOTS = process.argv[12] || join(tmpdir(), 'miroir-shots');
 const CURV = readFileSync(join(CUR, 'app.js'), 'utf8').match(/APP_VERSION = '([^']+)'/)[1];
-for (const d of [V2, V30, V301, V31, V32, V40, V41, V50, V511]) if (!existsSync(join(d, 'engine.js'))) { console.error('Usage : node tests/e2e.mjs <dossier V2> <dossier 3.0> <dossier 3.0.1> <dossier 3.1> <dossier 3.2> <dossier 4.0> <dossier 4.1> <dossier 5.0> <dossier 5.1.1> [captures]'); process.exit(2); }
+for (const d of [V2, V30, V301, V31, V32, V40, V41, V50, V511, V512]) if (!existsSync(join(d, 'engine.js'))) { console.error('Usage : node tests/e2e.mjs <dossier V2> <dossier 3.0> <dossier 3.0.1> <dossier 3.1> <dossier 3.2> <dossier 4.0> <dossier 4.1> <dossier 5.0> <dossier 5.1.1> <dossier 5.1.2> [captures]'); process.exit(2); }
 mkdirSync(SHOTS, { recursive: true });
 
 const work = mkdtempSync(join(tmpdir(), 'miroir-e2e-'));
@@ -101,7 +107,7 @@ async function dump(page) {
     o.links = await all('links'); o.tags = await all('tags');
     o.rels = (await all('rels')).map(r => ({ s: r.s, c: r.c, u: r.u }));
     o.imports = (await all('imports')).map(i => ({ id: i.id, acc: i.acc, at: i.at, moved: i.moved, added: i.added }));
-    o.kv = Object.fromEntries((await all('kv')).filter(r => !/^(corpus|agg|known|rawdate|ytagg|ytcorpus|scagg|sccorpus)\|/.test(r.k)).map(r => [r.k, r.v]));
+    o.kv = Object.fromEntries((await all('kv')).filter(r => !/^(corpus|agg|known|rawdate|ytagg|ytcorpus|scagg|sccorpus|ttagg|ttcorpus)\|/.test(r.k)).map(r => [r.k, r.v]));
     // YouTube (5.0) : compteurs et clés, jamais tout le contenu
     o.ytw = (await all('ytw')).map(r => ({ tm: r.tm, h: r.h, k: r.k, m: r.m, g: r.g || 0, ad: r.ad || 0, t: r.t, x: r.x || 0 }));
     o.yts = (await all('yts')).length; o.ytc = (await all('ytc')).map(r => r.id); o.ytacc = await all('ytacc');
@@ -112,6 +118,11 @@ async function dump(page) {
     o.scs = (await all('scs')).length; const mem = await all('scmem'); o.scmem = mem.length; o.scmemKeys = [...new Set(mem.flatMap(r => Object.keys(r)))].sort();
     o.scfr = (await all('scfr')).map(r => ({ date: r.date, n: (r.F || []).length })); o.scacc = (await all('scacc')).map(a => ({ user: a.user, name: a.name, imports: (a.imports || []).length }));
     o.dir = await all('dir');
+    // TikTok (5.2) : compteurs par genre, messages, listes du réseau datées, compte
+    const tta = await all('tta');
+    o.tta = tta.reduce((m, r) => ((m[r.k] = (m[r.k] || 0) + 1), m), {}); o.ttm = (await all('ttm')).length;
+    o.ttn = (await all('ttn')).map(r => ({ date: r.date, F: r.F ? r.F.length : null, G: r.G ? r.G.length : null, B: r.B ? r.B.length : null })); o.ttacc = (await all('ttacc')).map(a => ({ user: a.user, imports: (a.imports || []).length }));
+    o.ttPosts = tta.filter(r => r.k === 'P').map(r => r.l).sort((x, y) => x - y);
     db.close();
     return o;
   });
@@ -880,8 +891,8 @@ check('3.2 → 4.0 → 4.1 → version de travail : statistiques de messages rec
 check('4.1 → 5.0 : passage au multi-plateformes sans réimport ni recalcul, Instagram intact', () => {
   assert.match(t10, /Données mises à jour \(5\.\d+\.\d+\)/);
   assert.equal(b41.kv.schema, 4); assert.equal(b41.version, 3);
-  assert.equal(a10.kv.schema, 5); assert.equal(a10.version, 5); // 5.1 : base v5 (magasins de Snapchat ajoutés), schéma inchangé
-  for (const st of ['ytw', 'yts', 'ytc', 'ytacc', 'scm', 'scs', 'scmem', 'scfr', 'scacc']) assert.ok(a10.stores.includes(st), 'magasin ' + st);
+  assert.equal(a10.kv.schema, 5); assert.equal(a10.version, 6); // 5.1 : base v5 (Snapchat) ; 5.2 : base v6 (TikTok) ; schéma inchangé
+  for (const st of ['ytw', 'yts', 'ytc', 'ytacc', 'scm', 'scs', 'scmem', 'scfr', 'scacc', 'tta', 'ttm', 'ttn', 'ttacc']) assert.ok(a10.stores.includes(st), 'magasin ' + st);
   assert.equal(a10.kv.platform, 'instagram');
   assert.deepEqual(a10.accounts.map(a => [a.u, a.label]).sort(), b41.accounts.map(a => [a.u, a.label]).sort());
   assert.deepEqual(new Set(a10.act.map(r => r.a + '|' + r.id + '|' + r.u)), new Set(b41.act.map(r => r.a + '|' + r.id + '|' + r.u)));
@@ -1249,13 +1260,11 @@ check('YouTube : watch-history.json importé seul, fusionné sans doublon', () =
   assert.match(res2, new RegExp(`Historique : ${WO.added} visionnages et écoutes ajoutés, ${WO.known} déjà connus`));
   assert.equal(y2.ytacc[0].imports.length, 2);
 });
-const res3 = await importAny([ttJson], /Rien n'a été importé/);
 const res3b = await importAny([ttTxt], /Rien n'a été importé/);
 const y3 = await dump(page);
-check('TikTok : archive JSON et archive TXT reconnues, rien d\'importé, rendez-vous en 5.2 (avec le bon format à demander)', () => {
-  assert.match(res3, /Archive TikTok reconnue : son analyse arrive avec Miroir 5\.2\. Rien n'a été importé\. Garde-la telle quelle/);
-  assert.match(res3b, /Archive TikTok reconnue[\s\S]*Miroir 5\.2[\s\S]*format TXT[\s\S]*redemande-la au format JSON/);
-  assert.equal(y3.ytw.length, y2.ytw.length); assert.equal(y3.act.length, ig12.act.length);
+check('TikTok (5.2) : archive TXT reconnue et refusée avec la marche à suivre (redemander en JSON, lien valable 4 jours), rien d\'importé', () => {
+  assert.match(res3b, /TikTok : Archive TikTok au format TXT : Miroir ne lit que le format JSON\.[\s\S]*Télécharger tes données[\s\S]*format JSON[\s\S]*4 jours\. Rien n'a été importé\./);
+  assert.equal(y3.ytw.length, y2.ytw.length); assert.equal(y3.act.length, ig12.act.length); assert.deepEqual(y3.tta, {}); assert.equal(y3.ttacc.length, 0);
 });
 const nAll = y2.ytw.filter(r => !r.ad).length, nMus = y2.ytw.filter(r => !r.ad && r.m).length, nVid = nAll - nMus;
 // Bascule entre plateformes
@@ -1278,7 +1287,7 @@ await page.waitForSelector('#switch [data-pf]');
 check('sélecteur de plateforme : discret en haut, onglets et filtre au vocabulaire de chaque plateforme', () => {
   assert.deepEqual(navYT, ['Accueil', 'Chaînes & Artistes', 'Activité', 'Anecdotes']);
   assert.deepEqual(swYT, ['Les deux', 'Vidéo', 'Musique']);
-  assert.match(platTxt, /Instagram[\s\S]*2 comptes[\s\S]*YouTube & YouTube Music[\s\S]*Snapchat[\s\S]*Pas encore importé[\s\S]*TikTok[\s\S]*Miroir 5\.2/);
+  assert.match(platTxt, /Instagram[\s\S]*2 comptes[\s\S]*YouTube & YouTube Music[\s\S]*Snapchat[\s\S]*Pas encore importé[\s\S]*TikTok[\s\S]*Pas encore importé/);
   assert.deepEqual(navIG, ['Accueil', 'Relations', 'Activité', 'Anecdotes']);
   assert.equal(swIG[swIG.length - 1], 'Les deux'); assert.equal(swIG.length, 3);
   assert.match(homeIG, /abonnés/);
@@ -1555,8 +1564,8 @@ const gy = [];
 for (let i = 0; i < 3; i++) { await page.click('[data-guide-next]'); gy.push(await page.evaluate(() => { const g = document.querySelector('#guide'), a = g.querySelector('[data-guide-takeout]'); return { step: g.querySelector('.g-body').dataset.step, text: g.innerText, href: a ? a.href : '', last: !!g.querySelector('[data-guide-import]') }; })); }
 await page.screenshot({ path: join(SHOTS, '74-guide-youtube.png') });
 await page.click('[data-guide-skip]');
-check('guide : choix Instagram, YouTube ou Snapchat dès le premier écran (TikTok annoncé), puis les étapes Google Takeout (JSON conseillé, HTML lu)', () => {
-  assert.match(gy0, /Quelle archive veux-tu importer[\s\S]*Instagram[\s\S]*YouTube et YouTube Music[\s\S]*Snapchat[\s\S]*TikTok[\s\S]*5\.2/);
+check('guide : choix Instagram, YouTube, Snapchat ou TikTok dès le premier écran, puis les étapes Google Takeout (JSON conseillé, HTML lu)', () => {
+  assert.match(gy0, /Quelle archive veux-tu importer[\s\S]*Instagram[\s\S]*YouTube et YouTube Music[\s\S]*Snapchat[\s\S]*TikTok[\s\S]*en JSON \(pas TXT\)/);
   assert.deepEqual(gy.map(x => x.step), ['2', '3', '4']);
   assert.equal(gy[0].href, 'https://takeout.google.com/'); assert.match(gy[0].text, /Tout désélectionner[\s\S]*YouTube et YouTube Music/);
   assert.match(gy[1].text, /Historique : JSON[\s\S]*HTML marche aussi[\s\S]*inutile de refaire l'export/);
@@ -1633,7 +1642,7 @@ const scHomeM = await page.textContent('#main .hero .big');
 await page.click('#switch [data-pf="all"]'); await page.waitForTimeout(200);
 const big = t => +String(t).replace(/\D/g, '');
 check('accueil Snapchat : sélecteur à trois plateformes, onglets et filtre au vocabulaire de Snapchat, chiffres clés', () => {
-  assert.match(platTxt3, /Instagram[\s\S]*YouTube & YouTube Music[\s\S]*Snapchat[\s\S]*snaps et messages[\s\S]*TikTok[\s\S]*Miroir 5\.2/);
+  assert.match(platTxt3, /Instagram[\s\S]*YouTube & YouTube Music[\s\S]*Snapchat[\s\S]*snaps et messages[\s\S]*TikTok[\s\S]*Pas encore importé/);
   assert.deepEqual(scNav, ['Accueil', 'Amis', 'Activité', 'Anecdotes']); assert.deepEqual(scSw, ['Tout', 'Snaps', 'Messages']);
   assert.match(scHome, /Snapchat\s*Robin\s*@robin_snap/);
   assert.equal(big(scHome.match(/\n([\d\s\u202f]+)\n/)[1]), scTotal);
@@ -1958,9 +1967,9 @@ await ctx.close();
   const a51 = await dump(page), st51 = await stamps();
   const home14 = await page.innerText('#main');
   await page.screenshot({ path: join(SHOTS, '96-base-50-ouverte-51.png') });
-  check('5.0 → 5.1 : base remplie par la 5.0 ouverte telle quelle (base v5, schéma 5), sans réimport ni recalcul ; Instagram et YouTube intacts', () => {
+  check('5.0 → 5.x : base remplie par la 5.0 ouverte telle quelle (base v6 depuis la 5.2, schéma 5), sans réimport ni recalcul ; Instagram et YouTube intacts', () => {
     assert.equal(b50.version, 4); assert.equal(b50.kv.schema, 5);
-    assert.equal(a51.version, 5); assert.equal(a51.kv.schema, 5);
+    assert.equal(a51.version, 6); assert.equal(a51.kv.schema, 5);
     for (const st of ['scm', 'scs', 'scmem', 'scfr', 'scacc']) { assert.ok(!b50.stores.includes(st)); assert.ok(a51.stores.includes(st), 'magasin ' + st); }
     assert.ok(!/mises à jour|Nouvelles statistiques|Calcul/.test(t14 || ''), 'aucun recalcul : ' + t14);
     assert.deepEqual(st51, st50);
@@ -2109,7 +2118,7 @@ await ctx.close();
   await page.waitForTimeout(400);
   const sasAgain = !!(await page.$('#sas')), sasKv = await kv16('sasSeen'), nav4 = await navOk();
   check('5.1.1 → 5.1.2 : sas d\'entrée sobre (100 % local, test du mode avion, limites des exports), une seule fois, à revoir dans les Réglages', () => {
-    assert.match(sasTxt, /Avant d'entrer[\s\S]*1\s*Tout reste ici[\s\S]*Aucun serveur, aucun compte[\s\S]*s'interdit toute connexion réseau[\s\S]*2\s*Vérifie-le : le test du mode avion[\s\S]*Active le mode avion[\s\S]*Relance Miroir[\s\S]*3\s*Ce que les exports ne disent pas[\s\S]*Instagram[\s\S]*Snapchat[\s\S]*presque aucun snap que tu envoies[\s\S]*YouTube[\s\S]*français ou en anglais[\s\S]*TikTok arrive avec la 5\.2[\s\S]*Entrer dans Miroir/i);
+    assert.match(sasTxt, /Avant d'entrer[\s\S]*1\s*Tout reste ici[\s\S]*Aucun serveur, aucun compte[\s\S]*s'interdit toute connexion réseau[\s\S]*2\s*Vérifie-le : le test du mode avion[\s\S]*Active le mode avion[\s\S]*Relance Miroir[\s\S]*3\s*Ce que les exports ne disent pas[\s\S]*Instagram[\s\S]*Snapchat[\s\S]*presque aucun snap que tu envoies[\s\S]*YouTube[\s\S]*TikTok[\s\S]*derniers mois[\s\S]*jamais un temps regardé[\s\S]*JSON seulement[\s\S]*français ou en anglais[\s\S]*Entrer dans Miroir/i);
     assert.ok(sasNav, 'bouton « Entrer » visible sans défiler');
     assert.ok(!sasAgain, 'pas de sas au lancement suivant'); assert.ok(sasKv);
   });
@@ -2230,6 +2239,268 @@ await ctx.close();
     const X = TE.EXPECT;
     assert.match(resH, new RegExp(`Historique : 0 visionnages et écoutes ajoutés, ${X.watch} déjà connus \\(dont ${X.ads} publicités`));
     assert.match(resH, new RegExp(`Historique lu dans les pages web de Google \\(format HTML[^)]*\\) : ${X.watch} visionnages et écoutes, ${X.searches} recherches`));
+  });
+  await ctx.close();
+}
+
+/* ---------- 18 (5.2). Base remplie par la 5.1.2 ouverte avec la 5.2.0, puis TikTok ---------- */
+{
+  const TX1 = tiktokExport1(), TX2 = tiktokExport2(), TXT = tiktokTxtOnly(), TOTH = tiktokExport1('autre.compte'), XU = TT_EXPECT.union;
+  const d18 = join(work, 'tt18'); mkdirSync(join(d18, 'json'), { recursive: true }); mkdirSync(join(d18, 'autre'), { recursive: true });
+  const fT1 = join(d18, TX1.name), fT2 = join(d18, 'json', 'user_data_tiktok.json'), fTxt = join(d18, TXT.name), fOther = join(d18, 'autre', TOTH.name);
+  writeFileSync(fT1, TX1.buf); writeFileSync(fT2, TX2.buf); writeFileSync(fTxt, TXT.buf); writeFileSync(fOther, TOTH.buf);
+  const igA18 = join(d18, A.name); writeFileSync(igA18, A.buf);
+  const SX18 = snapExports(new Date(2026, 11, 20, 12));
+  const sFiles18 = SX18.exp2.map(p0 => { const f = join(d18, p0.name); writeFileSync(f, p0.buf); return f; });
+  const kvAll = () => page.evaluate(() => new Promise(res => { const q = indexedDB.open('miroir'); q.onsuccess = () => { const db = q.result; const g = db.transaction('kv').objectStore('kv').getAll(); g.onsuccess = () => { db.close(); res(Object.fromEntries(g.result.map(r => [r.k, JSON.stringify(r.v)]))); }; }; }));
+  const rawAll = () => page.evaluate(async () => {
+    const db = await new Promise(r => { const q = indexedDB.open('miroir'); q.onsuccess = () => r(q.result); });
+    const out = {};
+    for (const st of db.objectStoreNames) out[st] = await new Promise(r => { const g = db.transaction(st).objectStore(st).getAll(); g.onsuccess = () => r(g.result); });
+    db.close();
+    return JSON.stringify(out);
+  });
+  // Base remplie par la 5.1.2 : Instagram, YouTube (Takeout en deux parties), Snapchat (export complet en deux parties)
+  ROOT = V512;
+  const prof18 = mkdtempSync(join(tmpdir(), 'miroir-512-'));
+  ({ ctx, page } = await open(prof18));
+  await page.clock.setFixedTime(new Date('2026-12-21T10:00:00'));
+  await page.goto(URL0);
+  await page.waitForSelector('#guide'); await page.click('[data-guide-skip]');
+  await importZips(page, [igA18]);
+  await importAny(ytFiles);
+  await importAny(sFiles18);
+  const b512 = await dump(page), kv512 = await kvAll();
+  await ctx.close();
+  // La même base ouverte avec la 5.2.0
+  ROOT = CUR;
+  ({ ctx, page } = await open(prof18));
+  await page.clock.setFixedTime(new Date('2026-12-21T10:00:00'));
+  await page.goto(URL0);
+  await page.waitForSelector('#nav button.on');
+  await page.waitForTimeout(1200);
+  const t18 = (await page.textContent('#toast')) || '', main18 = await page.innerText('#main');
+  const a520 = await dump(page), kv520 = await kvAll();
+  check('5.1.2 → 5.2.0 : base remplie par la 5.1.2 ouverte telle quelle (base v6, schéma 5), sans réimport ni recalcul ; rien de perdu', () => {
+    assert.equal(b512.version, 5); assert.equal(a520.version, 6); assert.equal(a520.kv.schema, 5);
+    for (const st of ['tta', 'ttm', 'ttn', 'ttacc']) { assert.ok(!b512.stores.includes(st)); assert.ok(a520.stores.includes(st), 'magasin ' + st); }
+    assert.ok(!/mises à jour|Nouvelles statistiques|Calcul|impossible/.test(t18), 'aucun recalcul : ' + t18);
+    assert.ok(!/Mise à jour incomplète/.test(main18));
+    for (const k of ['accounts', 'act', 'msg', 'convs', 'links', 'tags', 'rels', 'imports', 'ev', 'inv', 'dir', 'ytw', 'yts', 'ytc', 'ytacc', 'scm', 'scmMsg', 'scmText', 'scs', 'scmem', 'scmemKeys', 'scfr', 'scacc', 'kv']) assert.deepEqual(a520[k], b512[k], k);
+    // Statistiques gardées telles quelles (Instagram, YouTube, Snapchat) : aucune clé de la 5.1.2 n'a changé
+    for (const [k, v] of Object.entries(kv512)) assert.equal(kv520[k], v, 'kv ' + k);
+    assert.ok(b512.act.length > 0 && b512.ytw.length > 0 && b512.scm > 0);
+  });
+  // TikTok : archive complète (ZIP JSON)
+  const r1 = await importAny([fT1]);
+  const t1 = await dump(page), raw1 = await rawAll();
+  await page.screenshot({ path: join(SHOTS, '100-tt-import.png') });
+  check('TikTok : import du ZIP JSON complet (toutes les listes), sans toucher aux autres plateformes', () => {
+    const X = TT_EXPECT.e1;
+    assert.deepEqual(t1.tta, { C: X.C, F: X.F, L: X.L, O: X.O, P: X.P, Q: X.Q, R: X.R, S: X.S, V: X.V, W: X.W });
+    assert.equal(t1.ttm, X.m); assert.deepEqual(t1.ttn, [{ date: '2026-12-10', F: X.fans, G: X.follow, B: X.blocked }]); assert.deepEqual(t1.ttacc, [{ user: 'robin.tt', imports: 1 }]);
+    assert.match(r1, /TikTok · @robin\.tt · export du 10 déc\. 2026[\s\S]*Historique de visionnage : 56 vidéos ajoutées[\s\S]*Historique de visionnage de cette archive : du 28 nov\. 2026 au 8 déc\. 2026[\s\S]*Messages : 22 messages ajoutés[\s\S]*Activité hors TikTok : 6 événements ajoutés\n[\s\S]*Activité hors TikTok exportée en double par TikTok : 6 doublons écartés[\s\S]*Réseau, liste datée du 10 déc\. 2026 : 5 abonnés, 4 abonnements, 1 bloqué/);
+    for (const k of ['accounts', 'act', 'msg', 'ytw', 'scm', 'scs', 'scfr']) assert.deepEqual(t1[k], a520[k], k);
+  });
+  check('TikTok : aucun champ sensible dans la base (téléphone, e-mail, date de naissance, remplissage, IP, GAID, IDFA, IDFV, Android ID, DID, Web ID, liens signés)', () => {
+    for (const [k, v] of Object.entries(SENSITIVE)) { if (k === 'zip') continue; assert.ok(!raw1.includes(v), k + ' trouvé dans la base'); }
+    assert.ok(!/x-signature|x-expires/.test(raw1));
+  });
+  // Export plus récent du même compte, choisi seul en fichier JSON : fusion sans doublon
+  const r2 = await importAny([fT2]);
+  const t2 = await dump(page);
+  check('TikTok : export plus récent (fichier JSON seul) fusionné sans doubler, réseau daté, j\'aime des publications mis à jour', () => {
+    assert.deepEqual(t2.tta, { C: XU.C, F: XU.F, L: XU.L, O: XU.O, P: XU.P, Q: XU.Q, R: XU.R, S: XU.S, V: XU.V, W: XU.W });
+    assert.equal(t2.ttm, XU.m); assert.deepEqual(t2.ttn, [{ date: '2026-12-10', F: 5, G: 4, B: 1 }, { date: '2026-12-18', F: 5, G: 5, B: 1 }]);
+    assert.deepEqual(t2.ttPosts, [56, 1250]); assert.deepEqual(t2.ttacc, [{ user: 'robin.tt', imports: 2 }]);
+    assert.match(r2, /Historique de visionnage : 19 vidéos ajoutées, 8 déjà connues[\s\S]*J'aime : 2 j'aime ajoutés, 10 déjà connus[\s\S]*Messages : 2 messages ajoutés, 22 déjà connus[\s\S]*Activité hors TikTok : 2 événements ajoutés, 3 déjà connus[\s\S]*5 doublons écartés/);
+  });
+  // L'ancien export réimporté : rien d'ajouté, rien de remplacé ; puis archive TXT et archive d'un autre compte refusées
+  const r3 = await importAny([fT1]);
+  const t3 = await dump(page);
+  const r4 = await importAny([fTxt], /Rien n'a été importé/);
+  const r5 = await importAny([fOther], /Rien n'a été importé/);
+  const t5 = await dump(page);
+  await page.screenshot({ path: join(SHOTS, '101-tt-refus.png') });
+  check('TikTok : ancien export réimporté sans doublon ni remplacement ; archive TXT et autre compte refusés sans rien importer', () => {
+    assert.deepEqual(t3.tta, t2.tta); assert.equal(t3.ttm, t2.ttm); assert.deepEqual(t3.ttPosts, [56, 1250]);
+    assert.match(r3, /Historique de visionnage : 0 vidéo ajoutée, 56 déjà connues/);
+    assert.match(r3, /Archive plus ancienne que la dernière importée/);
+    assert.match(r4, /TikTok : Archive TikTok au format TXT : Miroir ne lit que le format JSON\.[\s\S]*Profil › menu ☰ › Paramètres et confidentialité › Compte › Télécharger tes données[\s\S]*« Toutes les données » et le format JSON[\s\S]*expire au bout de 4 jours\. Rien n'a été importé\./);
+    assert.match(r5, /Cette archive est celle de @autre\.compte, mais Miroir contient déjà le TikTok de @robin\.tt[\s\S]*Rien n'a été importé/);
+    assert.deepEqual(t5.tta, t2.tta); assert.equal(t5.ttm, t2.ttm); assert.deepEqual(t5.ttacc, [{ user: 'robin.tt', imports: 3 }]);
+  });
+  // Interface : sélecteur, onglets, accueil
+  await page.click('[data-back]').catch(() => {});
+  await page.click('#btn-plat'); await page.waitForSelector('.sheet [data-plat="tiktok"]');
+  const platTT = await page.innerText('.sheet .body');
+  await page.click('.sheet [data-plat="tiktok"]');
+  await page.click('#nav button[data-v="accueil"]');
+  await page.waitForSelector('#main .tt .hero');
+  const ttNav = await page.$$eval('#nav .lab', e => e.map(x => x.textContent));
+  const swHidden = await page.evaluate(() => document.querySelector('#switch').classList.contains('hidden'));
+  const ttHome = await page.innerText('#main');
+  const ttBig = await page.textContent('#main .hero .big'), ttSub = await page.textContent('#main .hero .sub');
+  await page.evaluate(() => { document.querySelector('#main').scrollTop = 0; });
+  await page.screenshot({ path: join(SHOTS, '102-tt-accueil.png') });
+  check('TikTok : sélecteur à quatre plateformes, 4 onglets (Accueil, Activité, Messages, Réseau), pas de filtre en haut', () => {
+    assert.match(platTT, /Instagram[\s\S]*YouTube & YouTube Music[\s\S]*Snapchat[\s\S]*TikTok\s*75 vidéos ouvertes · 12 j'aime · 24 messages/);
+    assert.deepEqual(ttNav, ['Accueil', 'Activité', 'Messages', 'Réseau']); assert.ok(swHidden);
+  });
+  check('TikTok : accueil avec le grand chiffre, les bornes réelles du visionnage, jamais de temps regardé ; compteurs et réseau', () => {
+    assert.equal(ttBig, '75');
+    assert.equal(ttSub, 'vidéos ouvertes · historique de visionnage du 28 nov. 2026 au 18 déc. 2026');
+    assert.match(ttHome, /même un swipe d'une seconde : c'est un nombre de vidéos, pas un temps regardé/);
+    assert.ok(!/temps de visionnage|heures regardées|minutes regardées/i.test(ttHome));
+    assert.match(ttHome, /Vues jusqu'au bout\s*31\s600\s*depuis l'inscription/); assert.match(ttHome, /Sessions de visionnage\s*6/);
+    assert.match(ttHome, /Abonnés\s*5\s*dont 4 mutuels/); assert.match(ttHome, /Abonnements\s*5\s*1 sans retour/); assert.match(ttHome, /J'aime reçus\s*1\s310/);
+    assert.match(ttHome, /Activité hors TikTok\s*8\s*4 sources extérieures/);
+    assert.match(ttHome, /Depuis l'inscription[\s\S]*31\s600\s*vidéos vues jusqu'au bout\s*53\s*vidéos commentées\s*14\s*vidéos partagées/);
+    assert.match(ttHome, /Ce que couvre ton archive[\s\S]*Historique de visionnage\s*75 vidéos, du 28 nov\. 2026 au 18 déc\. 2026[\s\S]*J'aime\s*12 j'aime, du 3 oct\. 2026 au 17 déc\. 2026[\s\S]*Activité hors TikTok\s*8 événements, du 15 oct\. 2026 au 16 déc\. 2026/);
+    assert.match(ttHome, /Ton horloge TikTok[\s\S]*entre minuit et 5 h/);
+  });
+  // Activité (dont hors TikTok)
+  await page.click('#nav button[data-v="relations"]'); await page.waitForSelector('#tt-visionnage');
+  const ttAct = await page.innerText('#main'), ttChips = await page.$$eval('#main .chips.jump .chip', e => e.map(x => x.textContent));
+  await page.click('[data-ttgo="hors"]'); await page.waitForTimeout(300);
+  const hors = await page.innerText('#tt-hors');
+  const horsVisible = await page.evaluate(() => { const r = document.querySelector('#tt-hors').getBoundingClientRect(); return r.top < innerHeight && r.bottom > 0; });
+  await page.screenshot({ path: join(SHOTS, '103-tt-hors.png') });
+  check('TikTok : activité — visionnage en sessions et cadence (sans durée), j\'aime et favoris, commentaires, recherches, partages, publications', () => {
+    assert.deepEqual(ttChips, ['Visionnage', "J'aime & favoris", 'Commentaires', 'Recherches', 'Partages', 'Publications', 'Horloge', 'Hors TikTok']);
+    assert.match(ttAct, /Historique de visionnage du 28 nov\. 2026 au 18 déc\. 2026\s*75\s*vidéos ouvertes\s*6\s*sessions/);
+    assert.match(ttAct, /aucune durée de visionnage n'est calculée/);
+    assert.match(ttAct, /Tes plus longues sessions[\s\S]*30 vidéos/);
+    assert.match(ttAct, /12\s*j'aime donnés\s*4\s*vidéos en favoris\s*3\s*sons et effets favoris/);
+    assert.match(ttAct, /Tes commentaires\s*5 commentaires du 2 oct\. 2026 au 16 déc\. 2026/);
+    assert.match(ttAct, /Tes recherches\s*6 recherches \(5 différentes\)[\s\S]*recette crêpes 2/);
+    assert.match(ttAct, /Tes publications\s*2\s*publications\s*1\s306\s*j'aime reçus dessus/);
+  });
+  check('TikTok : activité hors TikTok dédoublonnée — total, sources, types d\'événement, évolution, avec une note factuelle', () => {
+    assert.ok(horsVisible);
+    assert.match(hors, /Des applis, sites et annonceurs partenaires envoient à TikTok ce que tu fais chez eux/);
+    assert.match(hors, /8\s*événements reçus par TikTok\s*4\s*sources extérieures\s*4\s*types d'événement/);
+    assert.match(hors, /exporte cette liste deux fois : chaque événement \(date, source, type\) n'est compté qu'une fois/);
+    assert.match(hors, /Qui envoie le plus\s*Amazon[\s\S]*3[\s\S]*Decathlon[\s\S]*3[\s\S]*Uber Eats[\s\S]*Vinted/);
+    assert.match(hors, /Types d'événement[\s\S]*LaunchAPP\s*3[\s\S]*Purchase\s*3/);
+  });
+  // Messages : classement, vidéos aimées, fiche, discussion dans l'ordre du temps
+  await page.click('#nav button[data-v="activite"]'); await page.waitForSelector('#ttlist .rk');
+  const ttMsg = await page.innerText('#main');
+  await page.click('#ttlist .rk'); await page.waitForSelector('.sheet.on #tt-pm svg');
+  const ttFiche = await page.innerText('.sheet.on .body');
+  await page.click('.sheet.on [data-ttconv]'); await page.waitForSelector('.sheet.on .reader .msg');
+  await page.waitForTimeout(400);
+  const ttConv = await page.innerText('.sheet.on .reader'), ttConvHtml = await page.innerHTML('.sheet.on .reader');
+  await page.screenshot({ path: join(SHOTS, '104-tt-discussion.png') });
+  await closeSheet(); await closeSheet();
+  await page.click('[data-ttmtab="groups"]'); await page.waitForTimeout(150);
+  const ttGroups = await page.innerText('#ttlist');
+  await page.click('[data-ttmtab="back"]'); await page.waitForTimeout(150);
+  const ttBack = await page.innerText('#ttlist');
+  await page.click('[data-ttmtab="people"]');
+  check('TikTok : messages — interlocuteurs et groupes, messages écrits ou vidéos partagées, vidéos reçues finies dans les j\'aime ou favoris', () => {
+    assert.match(ttMsg, /24 messages du 19 nov\. 2026 au 15 déc\. 2026/);
+    assert.match(ttMsg, /Vidéos reçues en message qui ont fini dans tes j'aime ou favoris : 3 sur 7 \(dont 2 après réception\)/);
+    assert.match(ttMsg, /1\s*alice_m\s*16 messages · 7 écrits, 6 vidéos/);
+    assert.match(ttFiche, /16\s*messages[\s\S]*5\s*vidéos reçues de sa part/);
+    assert.match(ttFiche, /3 sur 5 vidéos reçues : 2 j'aime, 1 favori, dont 2 après réception/);
+    assert.match(ttFiche, /Abonnement mutuel/);
+    assert.match(ttGroups, /Groupe 7301234567890\s*5 messages, dont 1 de toi · 3 participants vus/);
+    assert.match(ttBack, /alice_m\s*3 de ses 5 vidéos envoyées dans tes j'aime ou favoris · 2 après réception/);
+  });
+  check('TikTok : discussion dans l\'ordre du temps (le fichier est à l\'envers), vidéos aimées repérées, liens réduits à leur site, autocollants sans lien', () => {
+    const at = t => ttConv.indexOf(t);
+    assert.ok(at('Salut ! Tu as vu la vidéo de Léa ?') >= 0 && at('Salut ! Tu as vu la vidéo de Léa ?') < at('trop drôle celle-là') && at('trop drôle celle-là') < at('Bonne nuit') && at('Bonne nuit') < at('haha'));
+    assert.match(ttConv, /♥ dans tes j'aime/); assert.match(ttConv, /★ en favori/); assert.match(ttConv, /🔗 lien · instagram\.com/); assert.match(ttConv, /autocollant ou média/);
+    assert.equal((ttConv.match(/ok ok/g) || []).length, 2);
+    assert.ok(!/tiktokcdn|x-signature/.test(ttConvHtml));
+  });
+  // Réseau
+  await page.click('#nav button[data-v="anecdotes"]'); await page.waitForSelector('#ttnet');
+  const netChips = await page.$$eval('#main .chips .chip', e => e.map(x => x.textContent.replace(/\s+/g, ' ').trim()));
+  const nets = {};
+  for (const k of ['mutual', 'notBack', 'fansOnly', 'blocked', 'evolution', 'views']) { await page.click(`[data-ttntab="${k}"]`); await page.waitForTimeout(150); nets[k] = await page.innerText('#ttnet'); }
+  await page.click('[data-ttntab="notBack"]'); await page.waitForTimeout(100);
+  await page.click('#ttnet [data-ttu]'); await page.waitForSelector('.sheet.on .ent-head');
+  const ttAcc = await page.innerText('.sheet.on .body');
+  await closeSheet();
+  await page.screenshot({ path: join(SHOTS, '105-tt-reseau.png') });
+  check('TikTok : réseau — mutuels, abonnements sans retour, abonnés non suivis, bloqués, évolution entre exports, vues du profil', () => {
+    assert.deepEqual(netChips, ['Mutuels 4', 'Sans retour 1', 'Non suivis 1', 'Bloqués 1', 'Évolution 2', 'Vues du profil 3']);
+    assert.match(nets.mutual, /zoe_k[\s\S]*alice_m/); assert.match(nets.notBack, /mila_s\s*suivi depuis le 1 avr\. 2026/); assert.match(nets.fansOnly, /dan_d/); assert.match(nets.blocked, /troll_99\s*bloqué le 7 juil\. 2026/);
+    assert.match(nets.evolution, /Abonnés du 10 déc\. 2026 au 18 déc\. 2026 :\s*\+1\s*−1/); assert.match(nets.evolution, /Abonnements du 10 déc\. 2026 au 18 déc\. 2026 :\s*\+1\s*−0/);
+    assert.match(nets.evolution, /Ton plus ancien abonné encore là : @alice_m, depuis le 1 mars 2025/);
+    assert.match(nets.views, /4 vues du 1 déc\. 2026 au 18 déc\. 2026[\s\S]*alice_m\s*2 vues/);
+    assert.match(ttAcc, /@mila_s\s*Tu le suis, il ne te suit pas[\s\S]*Tu le suis depuis le 1 avr\. 2026[\s\S]*1 vue de ton profil/);
+  });
+  // Recherche globale
+  await page.click('#btn-search'); await page.fill('#ttsq', 'drole'); await page.waitForSelector('#ttsres .search-count'); await page.waitForTimeout(300);
+  const ttS1 = await page.innerText('#ttsres');
+  await page.fill('#ttsq', 'crepes'); await page.waitForTimeout(500);
+  const ttS2 = await page.innerText('#ttsres');
+  await closeSheet();
+  check('TikTok : recherche dans les messages écrits, les comptes, les commentaires et les recherches (accents facultatifs)', () => {
+    assert.match(ttS1, /^3 résultats[\s\S]*Messages\s*1[\s\S]*trop drôle celle-là[\s\S]*Commentaires\s*1[\s\S]*Recherches\s*1[\s\S]*chat drôle/);
+    assert.match(ttS2, /^2 résultats[\s\S]*Recherches\s*2/);
+  });
+  // Mode discret : aucun pseudo, message, commentaire ni recherche lisible
+  const TT_SECRET = ['alice_m', 'bob.l', 'chloe_x', 'robin.tt', 'trop drôle', 'Bonne nuit', 'recette crêpes', 'Incroyable', 'mila_s', 'dan_d', 'troll_99', 'zoe_k', 'Mon premier montage', '7301234567890'];
+  const ttLeaks = () => page.evaluate(list => {
+    const out = [];
+    const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let nd = w.nextNode(); nd; nd = w.nextNode()) {
+      const txt = nd.textContent;
+      if (!txt.trim() || !list.some(x => txt.includes(x))) continue;
+      const el = nd.parentElement;
+      if (!el || el.closest('#toast') || !el.getClientRects().length) continue;
+      let hidden = false, blurred = false;
+      for (let e = el; e; e = e.parentElement) { const cs = getComputedStyle(e); if (cs.visibility === 'hidden' || cs.display === 'none') hidden = true; if (cs.filter && cs.filter.includes('blur')) blurred = true; }
+      if (!hidden && !blurred) out.push(txt.trim().slice(0, 70));
+    }
+    return out;
+  }, TT_SECRET);
+  await page.click('#btn-discreet');
+  const ttLeak = {};
+  await page.click('#nav button[data-v="accueil"]'); await page.waitForTimeout(200); ttLeak.accueil = await ttLeaks();
+  await page.click('#nav button[data-v="relations"]'); await page.waitForTimeout(200); ttLeak.activite = await ttLeaks();
+  await page.click('#nav button[data-v="activite"]'); await page.waitForTimeout(200);
+  for (const k of ['people', 'groups', 'back']) { await page.click(`[data-ttmtab="${k}"]`); await page.waitForTimeout(120); ttLeak['messages-' + k] = await ttLeaks(); }
+  await page.click('[data-ttmtab="people"]'); await page.click('#ttlist .rk'); await page.waitForSelector('.sheet.on #tt-pm svg'); ttLeak.fiche = await ttLeaks();
+  await page.click('.sheet.on [data-ttconv]'); await page.waitForSelector('.sheet.on .reader .msg'); ttLeak.discussion = await ttLeaks();
+  await closeSheet(); await closeSheet();
+  await page.click('[data-ttmtab="groups"]'); await page.click('#ttlist [data-ttconv]'); await page.waitForSelector('.sheet.on .reader .msg'); ttLeak.groupe = await ttLeaks(); await closeSheet();
+  await page.click('#nav button[data-v="anecdotes"]'); await page.waitForTimeout(200);
+  for (const k of ['mutual', 'notBack', 'fansOnly', 'blocked', 'evolution', 'views']) { await page.click(`[data-ttntab="${k}"]`); await page.waitForTimeout(120); for (const d of await page.$$('#ttnet details')) await d.click(); ttLeak['reseau-' + k] = await ttLeaks(); }
+  await page.click('[data-ttntab="mutual"]'); await page.click('#ttnet [data-ttu]'); await page.waitForSelector('.sheet.on .ent-head'); ttLeak.compte = await ttLeaks(); await closeSheet();
+  await page.click('#btn-search'); await page.fill('#ttsq', 'drole'); await page.waitForSelector('#ttsres .search-count'); await page.waitForTimeout(300); ttLeak.recherche = await ttLeaks(); await closeSheet();
+  await page.click('#btn-settings'); await page.click('#tt-card summary'); ttLeak.reglages = await ttLeaks();
+  await page.screenshot({ path: join(SHOTS, '106-tt-mode-discret.png') });
+  await page.click('[data-back]');
+  await page.click('#btn-discreet');
+  check('mode discret TikTok : aucun pseudo, message, commentaire, recherche ni groupe lisible ; chiffres lisibles', () => {
+    for (const [k, v] of Object.entries(ttLeak)) assert.deepEqual(v, [], k + ' : ' + v.join(' | '));
+  });
+  // Sauvegarde, effacement de TikTok seul, restauration
+  await page.click('#btn-settings');
+  const [bkTT] = await Promise.all([page.waitForEvent('download'), (async () => { await page.click('[data-act="backup"]'); await page.waitForSelector('.modal'); await page.click('.modal .btn.pri'); })()]);
+  const bkTTPath = join(d18, 'tt.miroir');
+  writeFileSync(bkTTPath, readFileSync(await bkTT.path()));
+  await page.click('[data-ttwipe]').catch(async () => { await page.click('#tt-card summary'); await page.click('[data-ttwipe]'); });
+  await page.click('.modal .btn.danger');
+  await toastWait(page, /TikTok effacé|impossible/);
+  const wipedTT = await dump(page);
+  await page.setInputFiles('#restore-file', bkTTPath);
+  await page.click('.modal .btn.danger');
+  await toastWait(page, /Restauration terminée|incorrect|impossible/, 120000);
+  const restTT = await dump(page);
+  check('TikTok : effacé seul (Instagram, YouTube et Snapchat intacts), puis rendu par la sauvegarde avec ses statistiques', () => {
+    assert.deepEqual(wipedTT.tta, {}); assert.equal(wipedTT.ttm, 0); assert.deepEqual(wipedTT.ttn, []); assert.deepEqual(wipedTT.ttacc, []);
+    assert.ok(!Object.keys(wipedTT.kv).some(k => /^tt/.test(k)));
+    for (const k of ['act', 'msg', 'ytw', 'scm', 'scs']) assert.deepEqual(wipedTT[k], t5[k], k);
+    assert.deepEqual(restTT.tta, t5.tta); assert.equal(restTT.ttm, t5.ttm); assert.deepEqual(restTT.ttn, t5.ttn); assert.deepEqual(restTT.ttPosts, t5.ttPosts);
+    assert.equal(restTT.kv['ttaggv|tt'], 1); assert.ok(restTT.kv['ttprof|tt']);
+    assert.equal(restTT.act.length, t5.act.length); assert.equal(restTT.ytw.length, t5.ytw.length); assert.equal(restTT.scm, t5.scm);
   });
   await ctx.close();
 }

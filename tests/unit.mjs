@@ -5,9 +5,9 @@ import assert from 'node:assert/strict';
 
 const here = new URL('..', import.meta.url);
 const ctx = vm.createContext({ TextDecoder, TextEncoder, TextDecoderStream, ReadableStream, TransformStream, DecompressionStream, Response, Blob, console, crypto: globalThis.crypto, btoa, atob });
-// Moteur commun + modules YouTube et Snapchat, comme dans l'appli (engineMain(modules))
-vm.runInContext(readFileSync(new URL('engine.js', here), 'utf8') + '\n' + readFileSync(new URL('yt-engine.js', here), 'utf8') + '\n' + readFileSync(new URL('snap-engine.js', here), 'utf8') + '\nthis.E = engineMain([youtubeEngine, snapchatEngine]);', ctx);
-const E = ctx.E, Y = E.MODULES.youtube.api, Sc = E.MODULES.snapchat.api;
+// Moteur commun + modules YouTube, Snapchat et TikTok, comme dans l'appli (engineMain(modules))
+vm.runInContext(readFileSync(new URL('engine.js', here), 'utf8') + '\n' + readFileSync(new URL('yt-engine.js', here), 'utf8') + '\n' + readFileSync(new URL('snap-engine.js', here), 'utf8') + '\n' + readFileSync(new URL('tt-engine.js', here), 'utf8') + '\nthis.E = engineMain([youtubeEngine, snapchatEngine, tiktokEngine]);', ctx);
+const E = ctx.E, Y = E.MODULES.youtube.api, Sc = E.MODULES.snapchat.api, Tt = E.MODULES.tiktok.api;
 let n = 0;
 const ok = (name, fn) => { fn(); n++; console.log('ok', name); };
 
@@ -711,9 +711,9 @@ ok('recherche YouTube : titres, chaînes et artistes, recherches et commentaires
   assert.ok(find('relativ', { mode: 'contains' }).length >= 2);
   eq(C.items.find(it => it[0] === 'DAMBALLAH')[4], 20);
 });
-ok('plateformes : Instagram, YouTube, Snapchat, TikTok (pour la 5.2) et Takeout sans YouTube reconnus', () => {
+ok('plateformes : Instagram, YouTube, Snapchat, TikTok (depuis la 5.2) et Takeout sans YouTube reconnus', () => {
   const z = (names, name) => ({ name: name || 'x.zip', entries: names.map(n0 => ({ name: n0, usize: 1, csize: 1 })) });
-  eq(E.platforms().map(p => [p.id, p.ready]), [['instagram', true], ['youtube', true], ['snapchat', true], ['tiktok', false]]);
+  eq(E.platforms().map(p => [p.id, p.ready]), [['instagram', true], ['youtube', true], ['snapchat', true], ['tiktok', true]]);
   eq(E.detectPlatform(z(['personal_information/personal_information/personal_information.json', 'your_instagram_activity/likes/liked_posts.json'])), 'instagram');
   eq(E.detectPlatform(z(['Takeout/YouTube et YouTube Music/historique/watch-history.json', 'Takeout/YouTube et YouTube Music/vidéos/a.mp4'])), 'youtube');
   eq(E.detectPlatform(z(['json/account.json', 'json/chat_history.json', 'chat_media/a.jpg'])), 'snapchat');
@@ -1094,7 +1094,7 @@ await (async () => {
   });
 })();
 
-/* ---------- 5.1 : TikTok reconnu, annoncé pour la 5.2 ---------- */
+/* ---------- 5.1 → 5.2 : TikTok reconnu (et, depuis la 5.2, lu par son module) ---------- */
 ok('TikTok : archive JSON (user_data_tiktok.json), archive TXT, fichier seul ; jamais pris pour une autre plateforme', () => {
   const z = (names, name) => ({ name: name || 'x.zip', entries: names.map(n0 => ({ name: n0, usize: 1, csize: 1 })) });
   eq(E.detectPlatform(z(['user_data_tiktok.json'], 'TikTok_Data_1797000000.zip')), 'tiktok');
@@ -1107,7 +1107,12 @@ ok('TikTok : archive JSON (user_data_tiktok.json), archive TXT, fichier seul ; j
   eq(E.detectPlatform(z(['Takeout/YouTube et YouTube Music/historique/watch-history.json'])), 'youtube');
   eq(E.detectPlatform(z(['json/chat_history.json'])), 'snapchat');
   const p = E.platforms().find(x => x.id === 'tiktok');
-  eq([p.ready, p.soon, p.label], [false, '5.2', 'TikTok']);
+  eq([p.ready, p.label, p.VERSION], [true, 'TikTok', E.VERSION]);
+  // Sans son module (version 5.1 de l'appli, ou module absent), l'archive reste reconnue et refusée poliment
+  const E0 = vm.runInContext('engineMain([youtubeEngine, snapchatEngine])', ctx);
+  const p0 = E0.platforms().find(x => x.id === 'tiktok');
+  eq([p0.ready, p0.soon], [false, '5.2']);
+  eq(E0.detectPlatform(z(['user_data_tiktok.json'], 'TikTok_Data_1797000000.zip')), 'tiktok');
 });
 
 /* ---------- 5.1 : socle commun pour croiser les plateformes ---------- */
@@ -1120,5 +1125,7 @@ ok('croisement des plateformes : activité sur un même calendrier, personnes en
   eq(E.igActivity({ monthly: { '2026-01': { like: 2, comment: 1, view: 9 } }, msg: { months: { '2026-01': [3, 4] } } }).months, { '2026-01': 10 });
   eq(E.igPeople({ people: { bob: { like: 2, comment: 1, view: 5, last: 1 } } })[0].n, 3);
 });
+
+await import(new URL('tests/unit-tt.mjs', here)).then(m => m.run({ E, Tt, Y, Sc, ctx, vm, ok, eq, assert, chunked, readFileSync, here }));
 
 console.log(`\n${n} groupes de tests réussis`);
