@@ -658,3 +658,14 @@ button.word:active { opacity: .7; }
 .sas-body > p.faint:last-child { margin-top: 22px; }
 #sas .g-nav { padding-left: max(var(--pad), var(--safe-l)); padding-right: max(var(--pad), var(--safe-r)); }
 #sas .g-nav .btn { min-width: 200px; }
+
+/* ---------- 5.2 : TikTok ---------- */
+.tt .hero .who .pii { color: var(--ink); }
+.tt .hero .who .pii.faint { color: var(--ink3); }
+.tt .hero .tt-honest { margin-top: 10px; font-size: 14px; }
+.tt .card[id^="tt-"] { scroll-margin-top: 64px; }
+.tt .kv + .faint, .tt .kv + .kv { margin-top: 14px; }
+.tt-bounds { color: var(--ink); font-weight: 600; font-size: 15px; margin-top: 4px; }
+.tt .bal { margin-top: 12px; }
+.tt .change + .lede { margin-top: 14px; }
+.msg .ext { font-size: 13px; margin-left: 4px; }
