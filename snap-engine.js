@@ -19,9 +19,11 @@
  * réimporter n'ajoute que les nouveautés, et un texte connu n'est jamais effacé par un export où il manque. */
 function snapchatEngine(core) {
   'use strict';
-  const VERSION = '5.1.1';
+  const VERSION = '5.1.2';
   const ACC = 'sc'; // un seul compte Snapchat par appareil (le champ « a » garde la porte ouverte à plusieurs)
-  const AGG_V = 2;  // version des statistiques Snapchat : plus ancienne → recalcul local au lancement (2 : séries d'échanges, pseudos associés)
+  // version des statistiques Snapchat : plus ancienne → recalcul local au lancement (2 : séries d'échanges, pseudos associés ;
+  // 3 : Score Snap lu sans facteur ×10, séries en cours datées, « sans retour » qui ne compte plus les envois absents de l'export)
+  const AGG_V = 3;
   const STORES = {
     scm: { keyPath: ['a', 'c', 'tm', 'h'], idx: [['at', ['a', 'tm']]] },   // messages, par conversation puis dans l'ordre du temps
     scs: { keyPath: ['a', 'c', 'tm', 'h'], idx: [['at', ['a', 'tm']]] },   // snaps envoyés et reçus (sans le contenu)
@@ -128,7 +130,7 @@ function snapchatEngine(core) {
   }
 
   /* ---------- Fichiers lus d'un bloc : amis, profil ---------- */
-  const FR_LISTS = [[/^friends$/i, 'F'], [/deleted/i, 'deleted'], [/blocked/i, 'blocked'], [/(requests? sent|sent requests?)/i, 'sent'], [/pending/i, 'pending'], [/ignored/i, 'ignored'], [/(hidden|suggestion)/i, 'hidden']];
+  const FR_LISTS = [[/^(friends|amis)$/i, 'F'], [/deleted|supprim/i, 'deleted'], [/blocked|bloqu/i, 'blocked'], [/(requests? sent|sent requests?|demandes? envoy)/i, 'sent'], [/pending|en attente/i, 'pending'], [/ignored|ignor/i, 'ignored'], [/(hidden|suggestion|masqu)/i, 'hidden']];
   // friends.json → { F: [[pseudo, nom, ajouté le (ms), source, modifié le]], lists: { deleted, blocked, sent, pending, ignored, hidden } }
   function readFriends(j) {
     const out = { F: [], lists: {} };
@@ -146,12 +148,13 @@ function snapchatEngine(core) {
     }
     return out;
   }
-  const SOURCES = [[/added me back|added you back|\bback\b/i, 'Ajouté en retour'], [/quick ?add|suggest/i, 'Ajout rapide'], [/snapcode|scan|qr/i, 'Snapcode'],
-    [/phone|contact|address/i, 'Contacts du téléphone'], [/group/i, 'Discussion de groupe'], [/mention/i, 'Mention'], [/story|spotlight|discover|subscription/i, 'Story ou Spotlight'],
-    [/nearby|community|school|club/i, 'Communauté'], [/link|share|invite|url|deep/i, 'Lien partagé'], [/search|username|name/i, 'Recherche du pseudo']];
-  // Comment l'ami a été ajouté, en français (« added by added me back » → « Ajouté en retour »)
+  // Valeurs anglaises (compte en anglais) et françaises (compte en français) : même libellé dans Miroir
+  const SOURCES = [[/added me back|added you back|\bback\b|en retour|m.a ajout[ée]/i, 'Ajouté en retour'], [/quick ?add|suggest|ajout rapide/i, 'Ajout rapide'], [/snapcode|scan|qr|code snap/i, 'Snapcode'],
+    [/phone|contact|address|r[ée]pertoire|t[ée]l[ée]phone/i, 'Contacts du téléphone'], [/group|groupe/i, 'Discussion de groupe'], [/mention/i, 'Mention'], [/story|spotlight|discover|subscription|d[ée]couvrir|abonnement/i, 'Story ou Spotlight'],
+    [/nearby|community|school|club|communaut|[ée]cole|[àa] proximit/i, 'Communauté'], [/link|share|invite|url|deep|lien|partag|invitation/i, 'Lien partagé'], [/search|username|name|recherche|pseudo|nom d.utilisateur/i, 'Recherche du pseudo']];
+  // Comment l'ami a été ajouté, en français (« added by added me back » → « Ajouté en retour » ; « Ajouté par Ajout rapide » aussi)
   function srcLabel(s) {
-    s = String(s || '').replace(/^added by\s*/i, '').trim();
+    s = String(s || '').replace(/^(?:added by|ajout[ée]e?s?\s+(?:par|via))\s*/i, '').trim();
     if (!s) return 'Inconnue';
     const m = SOURCES.find(([re]) => re.test(s));
     return m ? m[1] : s.charAt(0).toUpperCase() + s.slice(1);
@@ -161,8 +164,29 @@ function snapchatEngine(core) {
   const ENG_FR = { 'application opens': "ouvertures de l'appli", 'story views': 'stories regardées', 'snaps sent': 'snaps envoyés', 'snaps received': 'snaps reçus',
     'snaps viewed in a story': 'snaps regardés en story', 'discover editions viewed': 'éditions Discover vues', 'discover snap views': 'snaps Discover vus', 'lens swipes': 'filtres essayés',
     'geofilter swipes': 'géofiltres essayés', 'snap map opens': 'ouvertures de la Snap Map', 'chats sent': 'messages envoyés', 'spotlight views': 'vidéos Spotlight vues' };
+  // Score Snap (5.1.2) : ranking.json l'écrit en nombre décimal (« 59307.0 ») ; garder tous les chiffres donnait 593 070.
+  // Lu comme un nombre : « 59307.0 », 59307, « 59 307 », « 59,307 » (anglais), « 59.307 » (groupes de 3) → 59307.
+  function scoreNum(v) {
+    if (typeof v === 'number') return Number.isFinite(v) && v >= 0 ? Math.round(v) : null;
+    const s = String(v == null ? '' : v).trim().replace(/[\s\u00a0\u202f'’_]/g, '');
+    if (!s) return null;
+    let m;
+    if ((m = s.match(/^(\d{1,3}(?:,\d{3})+)(\.\d+)?$/))) return Math.round(+(m[1].replace(/,/g, '') + (m[2] || '')));
+    if ((m = s.match(/^(\d{1,3}(?:\.\d{3})+)(,\d+)?$/))) return Math.round(+(m[1].replace(/\./g, '') + (m[2] ? '.' + m[2].slice(1) : '')));
+    if (/^\d+(?:[.,]\d+)?$/.test(s)) return Math.round(+s.replace(',', '.'));
+    if (/^\d+(?:\.\d+)?e\+?\d+$/i.test(s)) return Math.round(+s);
+    return null;
+  }
+  // Score gardé par la 5.1.1 ou avant (sans sa valeur brute) : « 59307.0 » y devenait 593070. Corrigé une fois, sans réimport,
+  // quand il finit par 0 (la forme décimale de Snapchat) ; réimporter l'export le relit de toute façon depuis sa valeur brute.
+  function fixLegacyScore(P) {
+    if (!P || P.score == null || P.sraw !== undefined || P.sfix) return null;
+    const out = Object.assign({}, P, { sfix: 1 });
+    if (P.score > 0 && P.score % 10 === 0) out.score = P.score / 10;
+    return out;
+  }
   function readProfile(j, P) {
-    P = P || { user: '', name: '', created: 0, score: null, eng: [], interests: [] };
+    P = P || { user: '', name: '', created: 0, score: null, sraw: null, eng: [], interests: [] };
     (function walk(o, path) {
       if (Array.isArray(o)) {
         if (/engagement$/i.test(path) && o.length && o.every(x => x && typeof x === 'object')) {
@@ -183,7 +207,7 @@ function snapchatEngine(core) {
         if (kk === 'username' && typeof v === 'string' && v.trim() && !P.user && !/(device|login|bitmoji|connected|friend|block|request)/i.test(path)) P.user = v.trim();
         else if ((kk === 'name' || kk === 'displayname') && typeof v === 'string' && v.trim() && !P.name && /(basic|profile|account)/i.test(path) && !/(device|bitmoji|connected|lens)/i.test(path)) P.name = v.normalize('NFC').trim();
         else if (/^(creationdate|creationtime|created|accountcreationdate|registrationdate|datecreated)$/.test(kk) && /(basic|profile|account)/i.test(path) && !/(login|device|connected)/i.test(path)) { const t = snapTime(v); if (t && (!P.created || t < P.created)) P.created = t; }
-        else if (/snapscore|snapchatscore/.test(kk)) { const x = +String(v).replace(/[^\d]/g, ''); if (x >= 0 && String(v).trim() !== '') P.score = x; }
+        else if (/snapscore|snapchatscore|scoresnap/.test(kk)) { const x = scoreNum(v); if (x != null) { P.score = x; P.sraw = String(v).slice(0, 40); } }
       }
     })(j, '');
     return P;
@@ -532,9 +556,15 @@ function snapchatEngine(core) {
       const fr = runs([...p.d4].sort(), endDay);
       p.ser = fr.best && fr.best.n >= 2 ? fr.best : null;
       p.serCur = fr.cur && fr.cur.n >= 2 ? fr.cur : null;
-      if (p.ser) series.push([p.u, nameOf(p.u), p.ser.n, p.ser.from, p.ser.to, p.serCur ? p.serCur.n : 0]);
-      if (p.sS >= 5 && !p.sR) noBack.push([p.u, nameOf(p.u), p.sS, p.last]);
-      if (p.sR >= 5 && !p.sS) noReply.push([p.u, nameOf(p.u), p.sR, p.last]);
+      // 5.1.2 : une série en cours aussi longue que le record EST le record (jamais deux fois le même nombre de jours)
+      if (p.serCur && (!p.ser || p.serCur.n >= p.ser.n)) p.ser = p.serCur;
+      // [pseudo, nom, record, du, au, jours en cours (0 : terminée), début de la série en cours]
+      if (p.ser) series.push([p.u, nameOf(p.u), p.ser.n, p.ser.from, p.ser.to, p.serCur ? p.serCur.n : 0, p.serCur ? p.serCur.from : '']);
+      // Sans retour : les snaps reçus sont tous exportés, les tiens presque jamais (seuls ceux enregistrés le sont).
+      // « Ils ne te renvoient pas » : tes snaps retrouvés, aucun des siens (ses messages sont donnés à côté) ;
+      // « Aucune trace de réponse » : ses snaps, et ni snap ni message de toi dans l'export. Rien n'est estimé.
+      if (p.sS >= 5 && !p.sR) noBack.push([p.u, nameOf(p.u), p.sS, p.last, p.mR]);
+      if (p.sR >= 5 && !p.sS && !p.mS) noReply.push([p.u, nameOf(p.u), p.sR, p.last, p.mR]);
     }
     series.sort((x, y) => y[2] - x[2] || (y[5] ? 1 : 0) - (x[5] ? 1 : 0));
     noBack.sort((x, y) => y[2] - x[2]); noReply.sort((x, y) => y[2] - x[2]);
@@ -684,6 +714,8 @@ function snapchatEngine(core) {
     const Mem = await core.getAll(db, 'scmem', core.prefix(a));
     const acc = (await core.getOne(db, 'scacc', a)) || {};
     const prof = await core.kvGet(db, 'scprof|' + a);
+    const fixed = prof && fixLegacyScore(prof.v);
+    if (fixed) { prof.v = fixed; await core.kvSet(db, 'scprof|' + a, prof); }
     const X = { me: acc.user || '', titles: (await core.kvGet(db, 'scconv|' + a)) || {}, friends: await core.getAll(db, 'scfr', core.prefix(a)), profile: prof ? prof.v : null, created: acc.created || 0, alias: (await core.kvGet(db, 'scalias|' + a)) || {} };
     const agg = buildAgg(M, Sn, Mem, X);
     await core.kvSet(db, 'scagg|' + a, agg);
@@ -761,8 +793,9 @@ function snapchatEngine(core) {
     const fdl = tm => core.fdl(tm / 1000);
     if (B && B.ranks[0] && B.ranks[0][2] >= 5) { const r = B.ranks[0]; add('ami1', 'fier', `Ton n° 1 sur Snapchat${snaps ? ' (snaps)' : msgs ? ' (messages)' : ''} : ${r[1]}, ${nf(r[2])} ${what} échangés.`, [r[1]], { person: r[0] }); }
     const sr = agg.series && agg.series[0];
-    if (sr && sr[2] >= 3) add('serie-ami', 'fier', `Ta plus longue série d'échanges : ${nf(sr[2])} jours de suite avec ${sr[1]}, du ${core.fdk(sr[3])} au ${core.fdk(sr[4])}.`, [sr[1]], { person: sr[0] });
-    const cur = (agg.series || []).filter(f => f[5] >= 3).sort((x, y) => y[5] - x[5])[0];
+    const live = sr && sr[5] && sr[5] >= sr[2]; // le record est la série en cours : dit une fois
+    if (sr && sr[2] >= 3) add('serie-ami', 'fier', live ? `Ta plus longue série d'échanges : ${nf(sr[2])} jours de suite avec ${sr[1]}, depuis le ${core.fdk(sr[3])}, toujours en cours à ton dernier export.` : `Ta plus longue série d'échanges : ${nf(sr[2])} jours de suite avec ${sr[1]}, du ${core.fdk(sr[3])} au ${core.fdk(sr[4])}.`, [sr[1]], { person: sr[0] });
+    const cur = (agg.series || []).filter(f => f[5] >= 3 && !(live && f === sr)).sort((x, y) => y[5] - x[5])[0];
     if (cur) add('serie-cours', 'content', `Série en cours à la date de ton dernier export : ${nf(cur[5])} jours d'échanges de suite avec ${cur[1]}.`, [cur[1]], { person: cur[0] });
     const nb = agg.balance && agg.balance.noBack;
     if (!msgs && nb && nb[0]) add('sans-retour', 'pensif', `${nb[0][1]} a reçu ${nf(nb[0][2])} snaps de toi sans t'en renvoyer un seul${nb.length > 1 ? ` ; ${nf(nb.length - 1)} autre${nb.length > 2 ? 's' : ''} dans ce cas` : ''}, sur la période de tes exports.`, [nb[0][1]], { list: 'noBack' });
@@ -812,7 +845,7 @@ function snapchatEngine(core) {
     id: 'snapchat', label: 'Snapchat', short: 'Snapchat', VERSION, AGG_V, ACC, stores: STORES,
     rebuiltKv: /^(scagg|sccorpus)\|/, detect, importArchives, aggregateAll, task,
     api: {
-      VERSION, AGG_V, ACC, fld, snapTime, numTime, whenOf, msgFam, isMsgFam, FAM_FR, classify, classifySingle, readFriends, readProfile, srcLabel, latLon,
+      VERSION, AGG_V, ACC, fld, snapTime, numTime, whenOf, msgFam, isMsgFam, FAM_FR, classify, classifySingle, readFriends, readProfile, scoreNum, fixLegacyScore, srcLabel, latLon,
       convRec, memRec, newRead, mergeMsgs, buildAgg, buildCorpus, runs, day4, ALIAS_WIN, setAlias, otdItems, anecdotes, activity, people, convRecords, dayRecords, load, loadCorpus, stale, dkOf, ymOf, KM,
     },
   };

@@ -178,3 +178,71 @@ export function ytTakeoutHtml(TK, tz = 'vrai') {
     [ROOT2 + 'vidéos/Ma vidéo.mp4', Buffer.alloc(200000, 7)],
   ]) };
 }
+
+// 5.1.2 : le même Takeout pour un compte Google réglé en anglais : dossiers et fichiers (« YouTube and YouTube Music »,
+// history/, subscriptions/, comments/, channels/, playlists/), en-têtes de colonnes, libellés (« Watched », « Searched for »,
+// « From Google Ads », vidéo supprimée) ; et l'historique en pages web aux dates anglaises (« Dec 20, 2026, 3:27:34 PM CET »).
+export function ytTakeoutEN(now = new Date()) {
+  const TK = ytTakeout(now);
+  const RT = 'Takeout/YouTube and YouTube Music/';
+  const en = s => String(s).replace(/^Vous avez regardé une vidéo qui a été supprimée$/, 'Watched a video that has been removed')
+    .replace(/^Vous avez regardé /, 'Watched ').replace(/^Vous avez recherché /, 'Searched for ');
+  const tr = it => Object.assign({}, it, { title: en(it.title) }, it.details ? { details: [{ name: 'From Google Ads' }] } : {});
+  const W = TK.W.map(tr), S = TK.S.map(tr);
+  const q = s => '"' + String(s).replace(/"/g, '""') + '"';
+  const csv = rows => '\uFEFF' + rows.map(r => r.map(q).join(',')).join('\r\n') + '\r\n';
+  const C_HEAD = ['Comment ID', 'Channel ID', 'Comment Create Timestamp', 'Price', 'Parent Comment ID', 'Post ID', 'Video ID', 'Comment Text'];
+  const sci5 = TK.idOf('Le paradoxe n°5');
+  const c1 = csv([C_HEAD,
+    ['Ugx1', 'UCmoi', '2022-05-08T20:31:00.123+00:00', '0', '', '', sci5, '{"takeoutSegments":[{"text":"Génial, "},{"text":"merci pour l\'explication 😂"}]}'],
+    ['Ugx2', 'UCmoi', '2023-01-02T10:00:00+00:00', '0', 'Ugparent', '', 'autreVideo1', '{"text":"Tout à fait d\'accord, la foule a raison"}']]);
+  const c2 = csv([C_HEAD,
+    ['Ugx2', 'UCmoi', '2023-01-02T10:00:00+00:00', '0', 'Ugparent', '', 'autreVideo1', '{"text":"Tout à fait d\'accord, la foule a raison"}'],
+    ['Ugx3', 'UCmoi', '2026-06-02 22:15:00 UTC', '0', '', '', TK.idOf('Les bouchons expliqués'), 'Incroyable cette vidéo sur les bouchons, vraiment']]);
+  const ghostSubs = Array.from({ length: 40 }, (_, i) => ['UCfantome' + String(i + 1).padStart(14, '0'), 'http://www.youtube.com/channel/UCfantome' + String(i + 1).padStart(14, '0'), 'Chaîne fantôme ' + String(i + 1).padStart(2, '0')]);
+  const subs = csv([['Channel Id', 'Channel Url', 'Channel Title'], ...['sci', 'noz', 'fou', 'cui', 'old', 'jd'].map(k => [CH[k][1], 'http://www.youtube.com/channel/' + CH[k][1], CH[k][0]]), ...ghostSubs]);
+  const plRoad = csv([['Video ID', 'Playlist Video Creation Timestamp'], [TK.idOf('Le paradoxe n°1'), '2022-07-01T10:00:00+00:00'], [TK.idOf('Expérience folle 2'), '2026-02-20T10:00:00+00:00'], ['inconnue0001', '2026-03-01T10:00:00+00:00']]);
+  const plWL = csv([['Video ID', 'Playlist Video Creation Timestamp'], ['wl000000001', '2025-01-01T10:00:00+00:00'], ['wl000000002', '2025-01-02T10:00:00+00:00'], ['wl000000003', '2025-01-03T10:00:00+00:00'], [TK.idOf('Marcher en groupe'), '2026-05-30T10:00:00+00:00']]);
+  const plIndex = csv([['Playlist ID', 'Add new videos to top', 'Playlist Title (Original)', 'Playlist Title (Original) Language', 'Playlist Create Timestamp', 'Playlist Visibility'], ['PL1', 'False', 'Road trip', '', '2022-07-01T10:00:00+00:00', 'Private']]);
+  const lib = csv([['Song Title', 'Album Title', 'Artist Name 1', 'Artist Name 2'], ['DAMBALLAH', 'Saison 00', 'Luidji', ''], ['Trop beau', 'Jeannine', 'Lomepal', ''], ['Θ. Macarena', 'Lithopédion', 'Damso', '']]);
+  const chan = csv([['Channel ID', 'Channel Title (Original)', 'Channel Visibility'], ['UCmoi', 'Robin Test', 'Public']]);
+  const fake = k => Buffer.alloc(k, 7);
+  const stamp = 'takeout-20261220T171500Z';
+  const p1 = [
+    ['Takeout/archive_browser.html', '<html><body>Archive</body></html>'],
+    [RT + 'history/watch-history.json', JSON.stringify(W, null, 2)],
+    [RT + 'history/search-history.json', JSON.stringify(S, null, 2)],
+    [RT + 'subscriptions/subscriptions.csv', subs],
+    [RT + 'comments/comments.csv', c1],
+    [RT + 'channels/channel.csv', chan],
+    [RT + 'channels/channel feature data.csv', csv([['Feature', 'State'], ['Subscribers visible', 'Yes']])],
+    [RT + 'playlists/playlists.csv', plIndex],
+    [RT + 'playlists/Road trip-videos.csv', plRoad],
+    [RT + 'playlists/Watch later-videos.csv', plWL],
+    [RT + 'playlists/Road trip.jpg', fake(40000)],
+  ];
+  const p2 = [
+    [RT + 'comments/comments(1).csv', c2],
+    [RT + 'music (library and uploads)/music library songs.csv', lib],
+    [RT + 'videos/My first video.mp4', fake(600000)],
+    [RT + 'videos/My first video.json', '{"title":"My first video"}'],
+    [RT + 'channels/chat_media/thumbnail.jpg', fake(30000)],
+  ];
+  return { parts: [{ name: stamp + '-001.zip', buf: makeZip(p1) }, { name: stamp + '-002.zip', buf: makeZip(p2) }], W, S, EXPECT: TK.EXPECT, idOf: TK.idOf };
+}
+// Historique en pages web d'un compte en anglais : « Watched … », « Products: », « Details: », dates anglaises (heure de Paris)
+const END = new Intl.DateTimeFormat('en-US', { timeZone: 'Europe/Paris', month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit', hour12: true, timeZoneName: 'short' });
+export function ytHtmlEN(items) {
+  const cells = items.map(it => {
+    const raw = String(it.title || '');
+    const pre = (raw.match(/^(Watched|Searched for)\s+/) || [])[0] || '';
+    const label = raw.slice(pre.length);
+    const act = it.titleUrl ? `${esc(pre.trim())}&nbsp;<a href="${esc(it.titleUrl)}">${esc(label)}</a>` : esc(raw);
+    const ch = it.subtitles && it.subtitles[0] ? `<br><a href="${esc(it.subtitles[0].url)}">${esc(it.subtitles[0].name)}</a>` : '';
+    const det = it.details ? `<b>Details:</b><br>&emsp;${esc(it.details[0].name)}<br>` : '';
+    // « Dec 20, 2026, 3:27:34 PM GMT+1 » (Chrome) → « … PM CET », comme Takeout
+    const when = END.format(new Date(Date.parse(it.time))).replace(/GMT\+1$/, 'CET').replace(/GMT\+2$/, 'CEST');
+    return `<div class="outer-cell mdl-cell mdl-cell--12-col mdl-shadow--2dp"><div class="mdl-grid"><div class="header-cell mdl-cell mdl-cell--12-col"><p class="mdl-typography--title">${esc(it.header)}<br></p></div><div class="content-cell mdl-cell mdl-cell--6-col mdl-typography--body-1">${act}${ch}<br>${when}</div><div class="content-cell mdl-cell mdl-cell--6-col mdl-typography--body-1 mdl-typography--text-right"></div><div class="content-cell mdl-cell mdl-cell--12-col mdl-typography--caption"><b>Products:</b><br>&emsp;YouTube<br>${det}<b>Why is this here?</b><br>&emsp;This activity was saved to your Google Account because the following settings were on:&nbsp;YouTube watch history.</div></div></div>`;
+  });
+  return '<html><head><meta charset="utf-8"></head><body><div class="mdl-grid">' + cells.join('') + '</div></body></html>';
+}

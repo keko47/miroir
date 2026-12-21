@@ -63,14 +63,14 @@ function youtubeUI(U, Y) {
     const A = st.agg, b = B(), m = st.mode;
     let h = '<div class="view yt">';
     if (!b || !b.n) {
-      h += `<div class="hero"><div class="who"><span class="badge acc">YouTube</span></div><div class="big">0</div><div class="sub">${m === 'music' ? 'écoute' : m === 'video' ? 'vidéo' : 'visionnage'} dans l'historique importé${m !== 'all' ? ' avec ce filtre' : ''}</div></div>
+      h += `<div class="hero"><div class="who"><span class="badge acc">YouTube</span></div>${U.bigNum(0)}<div class="sub">${m === 'music' ? 'écoute' : m === 'video' ? 'vidéo' : 'visionnage'} dans l'historique importé${m !== 'all' ? ' avec ce filtre' : ''}</div></div>
         <p class="muted">${A.B.all.n ? 'Change de filtre en haut pour voir le reste.' : "Ton archive ne contenait pas d'historique des vidéos regardées (watch-history.json). Les abonnements, playlists et commentaires sont dans Activité."}</p></div>`;
       main.innerHTML = h;
       return;
     }
     const who = A.profile && A.profile.name ? P(A.profile.name) : '';
     h += `<div class="hero"><div class="who"><span class="badge acc">${m === 'music' ? 'YouTube Music' : m === 'video' ? 'YouTube' : 'YouTube et YouTube Music'}</span>${who}</div>
-      <div class="big">${n(b.n)}</div><div class="sub">${m === 'music' ? (b.n > 1 ? 'écoutes' : 'écoute') : m === 'video' ? (b.n > 1 ? 'vidéos regardées' : 'vidéo regardée') : 'visionnages et écoutes'} · du ${fdm(b.first)} au ${fdm(b.last)}</div></div>`;
+      ${U.bigNum(b.n)}<div class="sub">${m === 'music' ? (b.n > 1 ? 'écoutes' : 'écoute') : m === 'video' ? (b.n > 1 ? 'vidéos regardées' : 'vidéo regardée') : 'visionnages et écoutes'} · du ${fdm(b.first)} au ${fdm(b.last)}</div></div>`;
     // Chiffres clés : chaîne n° 1, artiste n° 1, morceau n° 1 (selon le filtre)
     const V = A.B.video, M = A.B.music, tiles = [];
     const ch = V.ents[0], ar = M.ents[0], tr = M.items[0], vi = V.items[0];
@@ -521,5 +521,5 @@ function youtubeUI(U, Y) {
 
   return { id: 'youtube', label: 'YouTube & YouTube Music', nav, switchLabel: 'Vidéo ou musique', load, hasData, summary, switchOpts, setFilter, view, click, openSearch, settingsHTML, resultHTML, guide, entSheet, daySheet };
 }
-youtubeUI.VERSION = '5.1.1';
+youtubeUI.VERSION = '5.1.2';
 if (typeof self !== 'undefined') (self.MIROIR_UI = self.MIROIR_UI || {}).youtube = youtubeUI;

@@ -23,7 +23,7 @@ function engineMain(platformModules) {
   /* ---------- Base de données locale (IndexedDB) ---------- */
   // Base v4 (5.0) : seuls des magasins s'ajoutent (YouTube), ceux d'Instagram ne bougent pas : rien à réimporter.
   // Base v5 (5.1) : idem pour Snapchat. Le schéma des données reste le 5 : aucune migration, aucun recalcul.
-  const DB_NAME = 'miroir', DB_VERSION = 5, SCHEMA = 5, VERSION = '5.1.1';
+  const DB_NAME = 'miroir', DB_VERSION = 5, SCHEMA = 5, VERSION = '5.1.2';
   const STORES = {
     accounts: { keyPath: 'u' },
     imports: { keyPath: 'id', idx: [['acc', 'acc']] },
@@ -575,11 +575,15 @@ function engineMain(platformModules) {
     if (!r || typeof r !== 'object') return null;
     // Dans les réponses aux stories (sondage, question…), « value » est la réponse, jamais un pseudo
     const story = kind === 'story' || kind === 'story_like';
-    if (!story) { const v2 = ownerOfV2(r, kind); if (v2) return v2; }
-    else if (looksUser(r.title)) return r.title;
     const pairs = lvPairs(r);
     const last = p => p.path[p.path.length - 1] || '';
     const other = p => p.path.slice(0, -1).some(s => OTHER_SEG.test(s));
+    // 5.1.2 : la recherche de la V2 lit « Username » partout ; dans un export en anglais, elle prenait ainsi le pseudo
+    // du partenaire de marque (« Brand partner › Username »). Sa réponse n'est gardée que si elle ne vient pas d'un tel bloc.
+    if (!story) {
+      const v2 = ownerOfV2(r, kind);
+      if (v2 && !(r.label_values && pairs.some(p => other(p) && cleanUser(p.v) === v2) && !pairs.some(p => !other(p) && cleanUser(p.v) === v2))) return v2;
+    } else if (looksUser(r.title)) return r.title;
     const owned = p => p.path.slice(0, -1).some(s => OWNER_SEG.test(s)) || OWNER_SEG.test(last(p));
     // 1. Propriétaire › Nom de profil (ou Owner › Username)
     for (const p of pairs) if (owned(p) && !other(p) && USER_SEG.test(last(p))) { const u = cleanUser(p.v); if (u) return u; }
@@ -1294,12 +1298,17 @@ function engineMain(platformModules) {
   const isFollowPath = p => !isThreadsPath(p) && /(^|\/)(followers(_\d+)?|following)\.json$/i.test(p);
   const baseOf = p => p.split('/').pop().replace(/\.json$/i, '');
 
+  // Empreinte jumelle d'un élément numéroté dans la seconde : « …|#3 » ↔ « …|#n3 » (même rang, l'autre série)
+  function rankTwin(id) {
+    const m = /^(.*\|)#(n?)(\d+)((?:\|#c\d+)?)$/.exec(String(id || ''));
+    return m ? m[1] + '#' + (m[2] ? '' : 'n') + m[3] + m[4] : null;
+  }
   // Écritures par lots. Export plus ancien que le dernier importé : un élément déjà présent
   // n'est pas remplacé (ajout seulement, l'erreur « clé existante » est ignorée).
   // Les suppressions (copies rangées autrement par la V2) passent dans la même transaction.
   class Sink {
-    constructor(db, insertOnly) { this.db = db; this.insertOnly = insertOnly; this.buf = {}; this.dels = {}; this.n = 0; this.chain = Promise.resolve(); this.done = {}; }
-    add(store, rec) { (this.buf[store] || (this.buf[store] = [])).push(rec); this.n++; this.done[store] = (this.done[store] || 0) + 1; }
+    constructor(db, insertOnly) { this.db = db; this.insertOnly = insertOnly; this.buf = {}; this.dels = {}; this.n = 0; this.chain = Promise.resolve(); this.done = {}; this.ids = new Set(); }
+    add(store, rec) { (this.buf[store] || (this.buf[store] = [])).push(rec); this.n++; this.done[store] = (this.done[store] || 0) + 1; if (store === 'act') this.ids.add(rec.id); }
     del(store, key) { (this.dels[store] || (this.dels[store] = [])).push(key); this.n++; }
     delRange(store, range) { this.del(store, range); }
     maybeFlush() { return this.n >= 4000 ? this.flush() : this.chain; }
@@ -1313,9 +1322,22 @@ function engineMain(platformModules) {
           const st = t.objectStore(s);
           for (const k of dels[s] || []) st.delete(k);
           const keep = this.insertOnly && (s === 'act' || s === 'msg' || s === 'ev' || s === 'relx');
-          for (const r of buf[s] || []) {
+          const write = r => {
             // Un élément sans pseudo n'écrase jamais le même élément déjà connu, qui a peut-être son auteur
             if (keep || (s === 'act' && !r.u)) { const q = st.add(r); q.onerror = ev => { ev.preventDefault(); ev.stopPropagation(); }; } else st.put(r);
+          };
+          for (const r of buf[s] || []) {
+            // 5.1.2 : un élément sans lien (réponse à un sondage…) est numéroté dans la seconde, dans la série « V2 » (#) ou non (#n)
+            // selon que la V2 lisait son auteur, ce qui dépend de la langue des libellés (« Username » oui, « Nom de profil » non).
+            // Le même élément déjà en base sous l'autre série est le même : complété s'il le faut, jamais dupliqué.
+            const sib = s === 'act' ? rankTwin(r.id) : null;
+            if (!sib || this.ids.has(sib)) { write(r); continue; } // jumelle venue de ce même export : un autre élément
+            const g = st.get([r.a, sib]);
+            g.onsuccess = () => {
+              const e = g.result;
+              if (!e) return write(r);
+              if (!e.u && r.u && !keep) st.put(Object.assign({}, e, { u: r.u }));
+            };
           }
         }
         return txDone(t);
@@ -2813,7 +2835,7 @@ function engineMain(platformModules) {
     crossActivity, crossPeople, igActivity, igPeople,
     openDB, getAll, getOne, putOne, putMany, delKeys, countOf, kvGet, kvSet, prefix, snapRange, reqP, txDone,
     deleteImport, clearActivity, deleteAccount, readHeader,
-    readZipIndex, readEntryText, fixMoji, personalInfo, relLists, relItem, ownerOf, ownerOfV2, tsOf, textOf, hrefOf, shortcode,
+    readZipIndex, readEntryText, fixMoji, personalInfo, relLists, relItem, ownerOf, ownerOfV2, rankTwin, tsOf, textOf, hrefOf, shortcode,
     actKind, scanStats, realCount, recordsOf, tsOfEv, labelInventory, relFileCat, VERSION, norm, normText, looksUser, describe, folderOf, eachWord, eachEmoji, h53, canon, STORES, LEGACY, SCHEMA,
     lvPairs, userFromUrl, uaInfo, nameExact, nameKey, skeleton, evKey, isThreadsPath, buildDir, linkAll, computeLinksAll,
     linkKind, platformOf, scrubKeys, scrubText, scrubSkel, scrubLabs, scrubPath, relHistory, snapDiff, snapTime, uniqueTitles,

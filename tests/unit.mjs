@@ -897,6 +897,8 @@ await (async () => {
   ok('séries d\'échanges (snap ou message, envoyé ou reçu, journée basculant à 4 h) : 26 jours en cours avec Emma, 6 terminés avec Lucas ; snaps sans retour', () => {
     const f = AG.series.find(x => x[0] === X.serie.u), g = AG.series.find(x => x[0] === X.serie2.u);
     eq([f[2], f[5]], [X.serie.n, X.serie.cur]); eq([g[2], g[5]], [X.serie2.n, 0]);
+    // 5.1.2 : début de la série en cours ; record = série en cours (mêmes dates), jamais deux séries de même longueur
+    eq(f[6], f[3]); eq(AG.P.emma_s.ser, AG.P.emma_s.serCur); eq(g[6], '');
     eq(AG.series[0][0], X.serie.u); eq(AG.P.emma_s.ser.n, X.serie.n);
     // Zoé : snaps envoyés seulement, une série quand même (8 jours) ; Nina : 2 h du matin, une seule journée → pas de série
     eq(AG.series.find(x => x[0] === 'zoe_r')[2], 8); assert.ok(!AG.series.some(x => x[0] === 'nina_k'));
@@ -956,9 +958,12 @@ await (async () => {
   });
   ok('anecdotes Snapchat : faits présents seulement, noms à flouter, source de chacune', () => {
     const F = Sc.anecdotes(AG, 'all'), ids = F.map(f => f.id);
-    for (const id of ['ami1', 'serie-ami', 'serie-cours', 'sans-retour', 'ancien-ami', 'souvenirs', 'loin', 'escapades', 'vocaux', 'captures', 'groupe', 'score', 'anciennete']) assert.ok(ids.includes(id), id + ' / ' + ids.join(','));
+    for (const id of ['ami1', 'serie-ami', 'sans-retour', 'ancien-ami', 'souvenirs', 'loin', 'escapades', 'vocaux', 'captures', 'groupe', 'score', 'anciennete']) assert.ok(ids.includes(id), id + ' / ' + ids.join(','));
     const fl = F.find(f => f.id === 'serie-ami');
-    assert.match(fl.text, /^Ta plus longue série d'échanges : 26 jours de suite avec Emma 🌸/); eq(fl.hide, ['Emma 🌸']);
+    // 5.1.2 : la plus longue série est celle en cours → dite une seule fois, sans seconde anecdote « série en cours » aux mêmes 26 jours
+    assert.match(fl.text, /^Ta plus longue série d'échanges : 26 jours de suite avec Emma 🌸, depuis le .+, toujours en cours à ton dernier export\.$/); eq(fl.hide, ['Emma 🌸']);
+    assert.ok(!ids.includes('serie-cours'), ids.join(','));
+    assert.match(F.find(f => f.id === 'score').text, /45\s678\.$/);
     assert.ok(F.every(f => f.src));
     const FM = Sc.anecdotes(AG, 'msgs').map(f => f.id);
     assert.ok(!FM.includes('sans-retour') && FM.includes('vocaux'));
@@ -1003,6 +1008,91 @@ ok('reconnaissance Snapchat : archive JSON, pages HTML seules, fichiers seuls, s
   eq(single('annuaire.json', '{"alice_a":"Alice"}'), null);
   assert.ok(snapHtmlOnly().buf.length && snapOtherAccount().buf.length);
 });
+
+/* ---------- 5.1.2 : correctifs Snapchat ---------- */
+ok('Score Snap : nombre décimal de ranking.json lu sans facteur ×10, formats anglais et français ; ancienne valeur corrigée une fois', () => {
+  const f = Sc.scoreNum;
+  eq(['59307.0', 59307, 59307.0, '59 307', '59\u202f307', '59,307', '59.307', '1,234,567.0', '1.234.567', '45678', '0', '0.0', '1.5e4'].map(f),
+    [59307, 59307, 59307, 59307, 59307, 59307, 59307, 1234567, 1234567, 45678, 0, 0, 15000]);
+  eq(['', null, undefined, 'abc', '-3', 'n/a'].map(f), [null, null, null, null, null, null]);
+  const P = Sc.readProfile({ Statistics: { Snapscore: '59307.0' } });
+  eq([P.score, P.sraw], [59307, '59307.0']);
+  eq(Sc.readProfile({ 'Basic Information': { 'Snap Score': 1200 } }).score, 1200);
+  // Base 5.1.1 : la valeur gardée sans sa forme brute (« 59307.0 » lu 593070) est divisée par 10 une fois, puis marquée
+  eq(Sc.fixLegacyScore({ score: 593070, user: 'x' }), { score: 59307, user: 'x', sfix: 1 });
+  eq(Sc.fixLegacyScore({ score: 45677 }), { score: 45677, sfix: 1 });
+  eq([Sc.fixLegacyScore({ score: 59307, sraw: '59307.0' }), Sc.fixLegacyScore({ score: 59307, sfix: 1 }), Sc.fixLegacyScore({ score: null }), Sc.fixLegacyScore(null)], [null, null, null, null]);
+});
+ok('« Sans retour » : seuls les envois absents de l\'export ne comptent plus (aucune trace de réponse : ni snap ni message de toi)', () => {
+  const T = d => Date.UTC(2026, 11, d, 12);
+  const sn = (u, me, d) => ({ a: 'sc', c: u, tm: T(d), h: u + d + me, me: me ? 1 : 0, f: me ? 'moi' : u, v: 0 });
+  const ms = (u, me, d) => ({ a: 'sc', c: u, tm: T(d) + 60000, h: 'm' + u + d + me, me: me ? 1 : 0, f: me ? 'moi' : u, t: 'T', x: 'ok' });
+  // a : 5 snaps reçus, rien de toi → aucune trace ; b : 5 snaps reçus, tu lui écris → tu as répondu (par message) ;
+  // c : 5 de tes snaps, ses messages seulement → « ne te renvoie pas tes snaps », ses messages comptés à côté
+  const Sn = [1, 2, 3, 4, 5].flatMap(d => [sn('a', 0, d), sn('b', 0, d), sn('c', 1, d)]).sort((x, y) => x.tm - y.tm);
+  const M = [ms('b', 1, 2), ms('c', 0, 3), ms('c', 0, 4)];
+  const ag = Sc.buildAgg(M, Sn, [], { me: 'moi', friends: [] });
+  eq(ag.balance.noReply.map(r => [r[0], r[2], r[4]]), [['a', 5, 0]]);
+  eq(ag.balance.noBack.map(r => [r[0], r[2], r[4]]), [['c', 5, 2]]);
+});
+ok('Snapchat, compte réglé en français ou en anglais : sources et listes d\'amis reconnues dans les deux langues', () => {
+  eq(['Ajouté par Ajout rapide', 'ajouté via recherche', "M'a ajouté en retour", 'Ajouté par Snapcode', 'Ajouté par discussion de groupe', 'Added by Quick Add', 'Added by Search'].map(Sc.srcLabel),
+    ['Ajout rapide', 'Recherche du pseudo', 'Ajouté en retour', 'Snapcode', 'Discussion de groupe', 'Ajout rapide', 'Recherche du pseudo']);
+  const fr = { 'Display Name': 'X', 'Creation Timestamp': '2024-01-01 10:00:00 UTC', Source: 'Ajout rapide' };
+  const F = Sc.readFriends({ Amis: [Object.assign({ Username: 'a' }, fr)], 'Amis supprimés': [Object.assign({ Username: 'b' }, fr)], 'Utilisateurs bloqués': [Object.assign({ Username: 'c' }, fr)], 'Demandes envoyées': [Object.assign({ Username: 'd' }, fr)] });
+  eq([F.F.map(f => f[0]), F.lists.deleted.map(f => f[0]), F.lists.blocked.map(f => f[0]), F.lists.sent.map(f => f[0])], [['a'], ['b'], ['c'], ['d']]);
+});
+
+/* ---------- 5.1.2 : exports de comptes réglés en anglais ---------- */
+ok('Instagram en anglais : « Brand partner › Username » jamais pris pour l\'auteur ; empreinte jumelle d\'un élément numéroté', () => {
+  const post = (owner, partner) => ({ timestamp: 1, media: [], label_values: [{ label: 'URL', value: 'https://www.instagram.com/p/RP3/', href: 'https://www.instagram.com/p/RP3/' },
+    { title: 'Owner', dict: [{ title: '', dict: [{ label: 'Name', value: 'Zed' }, ...(owner ? [{ label: 'Username', value: owner }] : [])] }] },
+    { title: 'Brand partner', dict: [{ title: '', dict: [{ label: 'Name', value: 'Brand X' }, { label: 'Username', value: partner }] }] }] });
+  eq(E.ownerOf(post(null, 'marque_x'), 'like'), null);
+  eq(E.ownerOf(post('iris_i', 'marque_x'), 'like'), 'iris_i');
+  eq(E.ownerOf(post('marque_x', 'marque_x'), 'like'), 'marque_x'); // le propriétaire est aussi le partenaire : gardé
+  // Même chose en français (« Propriétaire », « Partenaire de marque », « Nom de profil ») : inchangé
+  const fr = { timestamp: 1, media: [], label_values: [{ title: 'Propriétaire', dict: [{ title: '', dict: [{ label: 'Nom', value: 'Zed' }] }] }, { title: 'Partenaire de marque', dict: [{ title: '', dict: [{ label: 'Nom de profil', value: 'marque_x' }] }] }] };
+  eq(E.ownerOf(fr, 'like'), null);
+  eq([E.rankTwin('story|polls|1740232800|#0'), E.rankTwin('story|polls|1740232800|#n12'), E.rankTwin('like_c||5|#n1|#c2'), E.rankTwin('like||5|RP3'), E.rankTwin('')],
+    ['story|polls|1740232800|#n0', 'story|polls|1740232800|#12', 'like_c||5|#1|#c2', null, null]);
+});
+const { ytTakeoutEN, ytHtmlEN } = await import(new URL('tests/fixtures-yt.mjs', here));
+await (async () => {
+  const TF = ytTakeout(new Date(2026, 11, 21)), TE = ytTakeoutEN(new Date(2026, 11, 21));
+  ok('YouTube en anglais : dossiers et fichiers de Takeout (« YouTube and YouTube Music », history/, channels/…) reconnus comme en français', () => {
+    const R = 'Takeout/YouTube and YouTube Music/';
+    const k = p => (Y.classify(R + p) || {}).kind || null;
+    eq(['history/watch-history.json', 'history/search-history.json', 'history/watch-history.html', 'subscriptions/subscriptions.csv', 'comments/comments(1).csv', 'channels/channel.csv', 'channels/channel feature data.csv', 'playlists/Road trip-videos.csv', 'music (library and uploads)/music library songs.csv', 'videos/My first video.json'].map(k),
+      ['watch', 'search', 'watch', 'subs', 'comments', 'channel', null, 'playlist', 'library', null]);
+    eq(E.detectPlatform({ name: 'takeout-20261220T171500Z-001.zip', entries: [{ name: R + 'history/watch-history.json' }, { name: R + 'videos/x.mp4' }] }), 'youtube');
+  });
+  ok('YouTube en anglais : historique (« Watched », « Searched for », « From Google Ads », vidéo supprimée), mêmes entrées et mêmes empreintes qu\'en français', () => {
+    const wF = TF.W.map(x => Y.watchEntry(x, 'yt')).filter(Boolean), wE = TE.W.map(x => Y.watchEntry(x, 'yt')).filter(Boolean);
+    eq(wE.length, TE.EXPECT.watch); eq(wE.filter(r => r.ad).length, TE.EXPECT.ads); eq(wE.filter(r => r.g).length, TE.EXPECT.gone);
+    eq(wE.filter(r => !r.ad && r.m).length, TE.EXPECT.music);
+    eq(wE.filter(r => !r.g).map(r => [r.tm, r.h, r.t, r.c, r.m]), wF.filter(r => !r.g).map(r => [r.tm, r.h, r.t, r.c, r.m]));
+    const sE = TE.S.map(x => Y.searchEntry(x, 'yt')).filter(Boolean), sF = TF.S.map(x => Y.searchEntry(x, 'yt')).filter(Boolean);
+    eq(sE.map(r => [r.tm, r.h, r.q]), sF.map(r => [r.tm, r.h, r.q]));
+  });
+  ok('YouTube en anglais : tableaux CSV aux en-têtes anglais (abonnements, commentaires, playlists, bibliothèque, chaîne)', () => {
+    const subs = 'Channel Id,Channel Url,Channel Title\r\nUC1,http://www.youtube.com/channel/UC1,Science Étonnante\r\nUC2,,Luidji - Topic\r\n';
+    eq(Y.readSubs(subs).map(r => [r.c, r.id]), [['Science Étonnante', 'UC1'], ['Luidji', 'UC2']]);
+    const com = 'Comment ID,Channel ID,Comment Create Timestamp,Price,Parent Comment ID,Post ID,Video ID,Comment Text\r\nUgx1,UCmoi,2022-05-08T20:31:00.123+00:00,0,,,vid1,"{""text"":""Great""}"\r\n';
+    eq(Y.readComments(com, 'yt').map(r => [r.id, r.tm, r.v, r.x]), [['Ugx1', Date.parse('2022-05-08T20:31:00.123Z'), 'vid1', 'Great']]);
+    eq(Y.readPlaylist('Video ID,Playlist Video Creation Timestamp\r\nv1,2025-01-01T10:00:00+00:00\r\n', 'Watch later-videos'), { name: 'À regarder plus tard', wl: true, items: [['v1', Date.parse('2025-01-01T10:00:00Z')]] });
+    eq(Y.readLibrary('Song Title,Album Title,Artist Name 1\r\nDAMBALLAH,Saison 00,Luidji\r\n'), [{ t: 'DAMBALLAH', al: 'Saison 00', ar: ['Luidji'] }]);
+    eq(Y.readChannel('Channel ID,Channel Title (Original),Channel Visibility\r\nUCmoi,Robin Test,Public\r\n'), { name: 'Robin Test', id: 'UCmoi' });
+  });
+  const want = TE.W.slice(0, 40), cells = [];
+  await Y.htmlItems(chunked(ytHtmlEN(want), 7, 900), async b => { for (const it of b) cells.push(it); });
+  ok('YouTube en anglais : pages web aux dates anglaises (« Jun 4, 2026, 3:27:34 PM CEST », « Details: From Google Ads »), lues à la seconde comme le JSON', () => {
+    eq(cells.length, want.length);
+    eq(cells.map(c => [Date.parse(c.time), Y.cleanTitle(c.title), c.titleUrl || '', c.tzg || 0, !!c.details]), want.map(w => [Math.floor(Date.parse(w.time) / 1000) * 1000, Y.cleanTitle(w.title), w.titleUrl || '', 0, !!w.details]));
+    // Même empreinte que l'entrée lue en JSON : jamais de doublon entre les deux formats
+    eq(cells.map(c => Y.watchEntry(c, 'yt')).filter(Boolean).map(r => r.h), want.map(w => Y.watchEntry(w, 'yt')).filter(Boolean).map(r => r.h));
+  });
+})();
 
 /* ---------- 5.1 : TikTok reconnu, annoncé pour la 5.2 ---------- */
 ok('TikTok : archive JSON (user_data_tiktok.json), archive TXT, fichier seul ; jamais pris pour une autre plateforme', () => {

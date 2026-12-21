@@ -72,14 +72,18 @@ function snapchatUI(U, Sc) {
     let h = '<div class="view sc">';
     const acc = st.acc, whoMe = acc.name || acc.user ? `${acc.name ? P(acc.name) : ''}${acc.user ? ` <span class="pii faint">@${esc(acc.user)}</span>` : ''}` : '';
     h += `<div class="hero"><div class="who"><span class="badge acc">Snapchat</span>${whoMe}</div>`;
-    if (b && b.n) h += `<div class="big">${n(b.n)}</div><div class="sub">${unitW(m)} échangés · du ${fdm(b.first)} au ${fdm(b.last)}</div></div>`;
-    else h += `<div class="big">0</div><div class="sub">${m === 'snaps' ? 'snap' : m === 'msgs' ? 'message' : 'snap ni message'} dans tes exports${m !== 'all' ? ' avec ce filtre' : ''}</div></div>`;
+    if (b && b.n) h += `${U.bigNum(b.n)}<div class="sub">${unitW(m)} échangés · du ${fdm(b.first)} au ${fdm(b.last)}</div></div>`;
+    else h += `${U.bigNum(0)}<div class="sub">${m === 'snaps' ? 'snap' : m === 'msgs' ? 'message' : 'snap ni message'} dans tes exports${m !== 'all' ? ' avec ce filtre' : ''}</div></div>`;
     const Hs = A.friends && A.friends.hist && A.friends.hist[A.friends.hist.length - 1];
     if (Hs) h += `<button class="change" data-sclist="hist"><span>Entre le ${fdk(Hs.from)} et le ${fdk(Hs.to)} : <b class="plus">+${n(Hs.plus.length)}</b> ami${Hs.plus.length > 1 ? 's' : ''}, <b class="minus">−${n(Hs.minus.length)}</b></span></button>`;
     const tiles = [], r0 = b && b.ranks[0], fl = A.series && A.series[0];
     if (r0) tiles.push(`<button class="tile" data-scp="${esc(r0[0])}"><span class="l">Ami n° 1</span><span class="v vt">${P(r0[1])}</span><span class="d">${unit(m, r0[2])}</span></button>`);
     if (fl) tiles.push(`<button class="tile" data-scp="${esc(fl[0])}"><span class="l">Plus longue série</span><span class="v">${n(fl[2])} <span class="faint">jours</span></span><span class="d">avec ${P(fl[1])}${fl[5] ? ' · en cours' : ''}</span></button>`);
-    if (b && b.n) tiles.push(`<button class="tile" data-scjump="${m === 'msgs' ? 'messages' : 'snaps'}"><span class="l">Envoyés / reçus</span><span class="v">${n(b.sent)} <span class="faint">/ ${n(b.recv)}</span></span><span class="d">${Math.round((100 * b.sent) / Math.max(1, b.n))} % venus de toi</span></button>`);
+    // Envoyés / reçus (5.1.2) : Snapchat n'exporte presque aucun snap envoyé (seuls ceux enregistrés). Les messages, eux,
+    // sont exportés dans les deux sens : la part « venue de toi » ne se calcule que sur eux ; pour les snaps, seul le reçu est sûr.
+    const bm = A.B && A.B.msgs, bs = A.B && A.B.snaps;
+    if (m !== 'snaps' && bm && bm.n) tiles.push(`<button class="tile" data-scjump="messages"><span class="l">Messages envoyés / reçus</span><span class="v">${n(bm.sent)} <span class="faint">/ ${n(bm.recv)}</span></span><span class="d">${Math.round((100 * bm.sent) / Math.max(1, bm.n))} % venus de toi${m === 'all' ? ' · snaps à part' : ''}</span></button>`);
+    else if (m !== 'msgs' && bs && bs.n) tiles.push(`<button class="tile" data-scjump="snaps"><span class="l">Snaps reçus</span><span class="v">${n(bs.recv)}</span><span class="d">${bs.sent ? `+ ${pl(bs.sent, 'envoyé retrouvé', 'envoyés retrouvés')}` : 'tes envois ne sont pas exportés'}</span></button>`);
     if (A.friends) tiles.push(`<button class="tile" data-sctab="tous"><span class="l">Amis</span><span class="v">${n(A.friends.n)}</span><span class="d">liste du ${fdk(A.friends.date)}</span></button>`);
     if (A.mem) tiles.push(`<button class="tile" data-scjump="souvenirs"><span class="l">Souvenirs</span><span class="v">${n(A.mem.n)}</span><span class="d">depuis le ${fdm(A.mem.first)}</span></button>`);
     if (A.profile && A.profile.score) tiles.push(`<button class="tile" data-scjump="profil"><span class="l">Score Snap</span><span class="v">${n(A.profile.score)}</span><span class="d">d'après ton export</span></button>`);
@@ -137,7 +141,7 @@ function snapchatUI(U, Sc) {
     const ok = TABS.filter(([k]) => k === 'top' || k === 'tous' || cnt[k] || (k === 'historique' && A.friends));
     if (!ok.some(([k]) => k === st.tab2)) st.tab2 = ok[0][0];
     const lede = { top: `${unitW(st.mode).replace(/^./, c => c.toUpperCase())} échangés dans tes conversations à deux, du plus au moins.`, series: 'Séries : jours de suite avec au moins un échange, snap ou message, envoyé ou reçu. La journée bascule à 4 h (heure du téléphone) : un échange après minuit compte pour la veille. « En cours » : dernier échange le dernier jour couvert par tes exports, ou la veille.',
-      equilibre: 'Sur la période de tes exports, les amis à qui tu envoies des snaps sans en recevoir, et l\'inverse (au moins 5 snaps d\'un seul côté).', tous: 'Ta liste d\'amis au dernier export, avec la date de l\'ajout et la façon dont vous vous êtes ajoutés.',
+      equilibre: 'Sur la période de tes exports, au moins 5 snaps d\'un seul côté. Seuls les snaps reçus sont exportés en entier : tes envois ne le sont presque jamais, Miroir n\'en invente aucun.', tous: 'Ta liste d\'amis au dernier export, avec la date de l\'ajout et la façon dont vous vous êtes ajoutés.',
       groupes: 'Tes discussions de groupe, de la plus bavarde à la plus calme.', historique: 'Ce qui a changé dans ta liste d\'amis d\'un export à l\'autre, et les listes que Snapchat garde (supprimés, bloqués, demandes).' }[st.tab2];
     main.innerHTML = `<div class="view sc"><h1 class="ttl">Amis</h1><p class="lede">${esc(lede)}</p>
       <div class="chips" role="tablist">${ok.map(([k, l]) => `<button class="chip${st.tab2 === k ? ' on' : ''}" data-sctab="${k}" role="tab" aria-selected="${st.tab2 === k}">${l} <b>${n(cnt[k])}</b></button>`).join('')}</div>
@@ -145,6 +149,22 @@ function snapchatUI(U, Sc) {
       ${st.tab2 === 'tous' ? `<div class="chips small">${[['az', 'A → Z'], ['old', 'Amis depuis longtemps'], ['new', 'Ajouts récents']].map(([k, l]) => `<button class="chip${st.sort === k ? ' on' : ''}" data-scsort="${k}">${l}</button>`).join('')}</div>` : ''}
       <div id="sclist"></div></div>`;
     drawList();
+  }
+  // Séries (5.1.2) : en cours d'abord (depuis quand, et le record seulement s'il est plus long), puis les terminées.
+  // Un même nombre de jours n'est jamais écrit deux fois sur une ligne.
+  function seriesHTML(L) {
+    const row = f => {
+      const cur = f[5], best = f[2];
+      const s = !cur ? `du ${fdk(f[3])} au ${fdk(f[4])}`
+        : cur >= best ? `depuis le ${fdk(f[6] || f[3])} · <b class="lit">son record</b>`
+          : `depuis le ${fdk(f[6])} · record : ${pl(best, 'jour', 'jours')}, du ${fdk(f[3])} au ${fdk(f[4])}`;
+      return `<button class="prow" data-scp="${esc(f[0])}"><span class="pav fl${cur ? '' : ' off'}">${FLAME}</span><div class="main">${who(f[0], f[1])}<div class="s">${s}</div></div><span class="end num">${n(cur || best)} j</span></button>`;
+    };
+    const on = L.filter(f => f[5]).sort((x, y) => y[5] - x[5] || y[2] - x[2]), off = L.filter(f => !f[5]);
+    let h = '';
+    if (on.length) h += `<h3 class="sec">En cours <span class="faint">${n(on.length)}</span></h3><div class="plist">${moreList(on.map(row), 25)}</div>`;
+    if (off.length) h += `<h3 class="sec">Terminées <span class="faint">${n(off.length)}</span></h3><div class="plist">${moreList(off.map(row), 25)}</div>`;
+    return h || '<p class="empty">Aucune série de 2 jours ou plus.</p>';
   }
   function drawList() {
     const box = $('#sclist');
@@ -156,11 +176,11 @@ function snapchatUI(U, Sc) {
       const rows = (b ? b.ranks : []).filter(r => match(r[0], r[1])).map((r, i) => rankRow(r, i));
       h = `<div class="plist ranks">${moreList(rows, 25) || '<p class="empty">Personne ici.</p>'}</div>`;
     } else if (st.tab2 === 'series') {
-      h = `<div class="plist">${moreList(A.series.map(f => `<button class="prow" data-scp="${esc(f[0])}"><span class="pav fl">${FLAME}</span><div class="main">${who(f[0], f[1])}<div class="s">du ${fdk(f[3])} au ${fdk(f[4])}</div>${f[5] ? `<div class="s"><b class="lit">en cours : ${pl(f[5], 'jour', 'jours')}</b></div>` : ''}</div><span class="end num">${n(f[2])} j</span></button>`), 25)}</div>`;
+      h = seriesHTML(A.series || []);
     } else if (st.tab2 === 'equilibre') {
-      const Bl = A.balance;
-      h = `<h3 class="sec">Ils ne te renvoient pas tes snaps <span class="faint">${n(Bl.noBack.length)}</span></h3><div class="plist">${moreList(Bl.noBack.map(r => `<button class="prow" data-scp="${esc(r[0])}">${avatar(r[1])}<div class="main">${who(r[0], r[1])}<div class="s">${pl(r[2], 'snap envoyé', 'snaps envoyés')}, aucun reçu · dernier échange le ${fdm(r[3])}</div></div></button>`), 10) || '<p class="faint">Personne : tout le monde te répond.</p>'}</div>
-        <h3 class="sec">Tu ne leur renvoies pas <span class="faint">${n(Bl.noReply.length)}</span></h3><div class="plist">${moreList(Bl.noReply.map(r => `<button class="prow" data-scp="${esc(r[0])}">${avatar(r[1])}<div class="main">${who(r[0], r[1])}<div class="s">${pl(r[2], 'snap reçu', 'snaps reçus')}, aucun envoyé · dernier le ${fdm(r[3])}</div></div></button>`), 10) || '<p class="faint">Personne.</p>'}</div>`;
+      const Bl = A.balance, mr = r => (r[4] ? ` · ${pl(r[4], 'message reçu', 'messages reçus')}` : '');
+      h = `<h3 class="sec">Ils ne te renvoient pas tes snaps <span class="faint">${n(Bl.noBack.length)}</span></h3><p class="faint">Tes snaps retrouvés dans l'export, aucun des leurs. Leurs messages sont indiqués à côté.</p><div class="plist">${moreList(Bl.noBack.map(r => `<button class="prow" data-scp="${esc(r[0])}">${avatar(r[1])}<div class="main">${who(r[0], r[1])}<div class="s">${pl(r[2], 'snap envoyé', 'snaps envoyés')}, aucun reçu${mr(r)} · dernier échange le ${fdm(r[3])}</div></div></button>`), 10) || '<p class="faint">Personne : tout le monde te répond.</p>'}</div>
+        <h3 class="sec">Aucune trace de réponse de ta part <span class="faint">${n(Bl.noReply.length)}</span></h3><p class="faint">Ils t'ont envoyé des snaps, et l'export ne contient ni snap ni message de toi pour eux. Snapchat ne garde presque aucun snap envoyé : tu as pu leur répondre par snap sans que ça apparaisse ici.</p><div class="plist">${moreList(Bl.noReply.map(r => `<button class="prow" data-scp="${esc(r[0])}">${avatar(r[1])}<div class="main">${who(r[0], r[1])}<div class="s">${pl(r[2], 'snap reçu', 'snaps reçus')}${mr(r)} · dernier le ${fdm(r[3])}</div></div></button>`), 10) || '<p class="faint">Personne.</p>'}</div>`;
     } else if (st.tab2 === 'tous') {
       if (!A.friends) h = '<p class="empty">Pas de liste d\'amis dans tes exports (friends.json).</p>';
       else {
@@ -265,7 +285,12 @@ function snapchatUI(U, Sc) {
       <h3 class="sec">Qui envoie quoi</h3><div class="bal">${p.sS + p.sR ? `<div class="balrow"><span class="l">Snaps</span>${split(p.sS, p.sR)}<span class="v num">${n(p.sS)} / ${n(p.sR)}</span></div>` : ''}${p.mS + p.mR ? `<div class="balrow"><span class="l">Messages</span>${split(p.mS, p.mR)}<span class="v num">${n(p.mS)} / ${n(p.mR)}</span></div>` : ''}</div>
       <p class="faint">Violet : toi ; vert : ${P(name)}.${p.rtMe != null && p.rtThem != null ? ` En médiane, tu réponds en ${esc(fmtDur(p.rtMe))} ; on te répond en ${esc(fmtDur(p.rtThem))}.` : ''}</p>
       ${p.sS + p.sR ? '<p class="faint sc-under">Snapchat n\'exporte pas les Snaps envoyés non enregistrés en Souvenirs : tes envois sont donc sous-estimés.</p>' : ''}`;
-    if (p.ser) h += `<h3 class="sec">Plus longue série</h3><div class="frow"><span class="pav fl">${FLAME}</span><div class="main"><div class="t">${pl(p.ser.n, 'jour', 'jours')} d'échanges de suite</div><div class="faint">du ${fdk(p.ser.from)} au ${fdk(p.ser.to)}${p.serCur ? ` · <b class="lit">en cours au dernier export (${pl(p.serCur.n, 'jour', 'jours')})</b>` : ''}</div></div></div>`;
+    if (p.ser) {
+      // 5.1.2 : série en cours = record → dit une seule fois ; sinon le record, puis la série en cours à part
+      const same = p.serCur && p.serCur.n >= p.ser.n;
+      h += `<h3 class="sec">Plus longue série</h3><div class="frow"><span class="pav fl">${FLAME}</span><div class="main"><div class="t">${pl(p.ser.n, 'jour', 'jours')} d'échanges de suite</div><div class="faint">${same ? `depuis le ${fdk(p.ser.from)} · <b class="lit">toujours en cours au dernier export</b>` : `du ${fdk(p.ser.from)} au ${fdk(p.ser.to)}`}</div></div></div>`;
+      if (p.serCur && !same) h += `<div class="frow"><span class="pav fl">${FLAME}</span><div class="main"><div class="t">Série en cours : ${pl(p.serCur.n, 'jour', 'jours')}</div><div class="faint">depuis le ${fdk(p.serCur.from)}, au dernier export</div></div></div>`;
+    }
     h += `<h3 class="sec">Repères</h3><div class="plist">
       <button class="frow" data-scday="${esc(Sc.dkOf(p.first))}"><div class="main"><div class="t">Premier échange dans tes exports</div><div class="faint">le ${esc(DAYF.format(new Date(p.first)))} à ${HM.format(new Date(p.first))}</div></div><div class="end">Journée ›</div></button>
       <button class="frow" data-scday="${esc(Sc.dkOf(p.last))}"><div class="main"><div class="t">Dernier échange</div><div class="faint">le ${esc(DAYF.format(new Date(p.last)))} à ${HM.format(new Date(p.last))}</div></div><div class="end">Journée ›</div></button></div>`;
@@ -371,7 +396,8 @@ function snapchatUI(U, Sc) {
     if (A.snaps.n) {
       const s = A.snaps, sent = s.sentI + s.sentV, recv = s.recvI + s.recvV;
       h += `<div class="card" id="sc-snaps"><h2>Tes snaps</h2><p class="faint">${pl(s.n, 'snap', 'snaps')} du ${fdm(s.first)} au ${fdm(s.last)}. Snapchat n'en livre que la date, l'ami et le genre : jamais l'image.</p>
-        <div class="kv"><div><b>${n(sent)}</b><span>envoyés</span></div><div><b>${n(recv)}</b><span>reçus</span></div><div><b>${sent + recv ? Math.round((100 * (s.sentV + s.recvV)) / (sent + recv)) : 0} %</b><span>de vidéos</span></div></div>
+        <div class="kv"><div><b>${n(recv)}</b><span>reçus</span></div><div><b>${n(sent)}</b><span>envoyés retrouvés</span></div><div><b>${sent + recv ? Math.round((100 * (s.sentV + s.recvV)) / (sent + recv)) : 0} %</b><span>de vidéos</span></div></div>
+        <p class="faint">Snapchat exporte tous les snaps reçus, mais presque aucun de ceux que tu envoies (seulement ceux enregistrés) : « envoyés retrouvés » n'est qu'un minimum.</p>
         <h3 class="sec">Photos et vidéos</h3>${hbars([['Photos envoyées', s.sentI], ['Vidéos envoyées', s.sentV], ['Photos reçues', s.recvI, 'mu'], ['Vidéos reçues', s.recvV, 'mu']])}
         <div class="actions"><button class="btn sm" data-sctab="series">Séries</button><button class="btn sm" data-sctab="equilibre">Sans retour</button></div></div>`;
     }
@@ -615,5 +641,5 @@ function snapchatUI(U, Sc) {
 
   return { id: 'snapchat', label: 'Snapchat', nav, switchLabel: 'Snaps ou messages', load, hasData, summary, switchOpts, setFilter, view, click, openSearch, settingsHTML, resultHTML, guide, personSheet, daySheet, convSheet };
 }
-snapchatUI.VERSION = '5.1.1';
+snapchatUI.VERSION = '5.1.2';
 if (typeof self !== 'undefined') (self.MIROIR_UI = self.MIROIR_UI || {}).snapchat = snapchatUI;

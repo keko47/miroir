@@ -28,23 +28,30 @@
 // 14 (5.1). Base remplie par la 5.0 (Instagram et YouTube) ouverte avec la 5.1 : base v5 sans réimport ni recalcul.
 // 15 (5.1). YouTube avec l'historique en HTML (format par défaut de Google), comme l'amie : lu, puis précisé par le JSON
 //     sans doublon, et une page au fuseau faux recalée sur les données déjà là.
-// Lancement : node tests/e2e.mjs <dossier V2> <dossier 3.0> <dossier 3.0.1> <dossier 3.1> <dossier 3.2> <dossier 4.0> <dossier 4.1> <dossier 5.0> [dossier des captures]
+// 16 (5.1.2). Base remplie par la 5.1.1 (Instagram et Snapchat, Score Snap lu 456 780 au lieu de 45 678) ouverte avec la 5.1.2 :
+//     sas d'entrée une seule fois, recalcul sans réimport (Score Snap, séries, « sans retour »), barre du bas toujours à l'écran
+//     (après migration, après recalcul, et quand la page devient plus haute que l'écran), reflet du grand chiffre tenu à sa place.
+// 17 (5.1.2). Exports de comptes réglés en anglais : Instagram (libellés « Owner », « Username », « Brand partner »…) lu comme
+//     le français, puis le même compte réimporté en français sans doublon d'activité ; Takeout YouTube en anglais (dossiers,
+//     en-têtes, « Watched », pages web aux dates anglaises) ; aucun import existant ne change.
+// Lancement : node tests/e2e.mjs <dossier V2> <dossier 3.0> <dossier 3.0.1> <dossier 3.1> <dossier 3.2> <dossier 4.0> <dossier 4.1> <dossier 5.0> <dossier 5.1.1> [dossier des captures]
 import http from 'node:http';
 import { readFileSync, writeFileSync, mkdtempSync, mkdirSync, existsSync } from 'node:fs';
 import { join, extname, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import assert from 'node:assert/strict';
 import { exportA, exportB, exportA0, exportA3, exportE, ANNUAIRE, EXPECT } from './fixtures.mjs';
-import { ytTakeout, ytWatchOnly, ytTakeoutHtml } from './fixtures-yt.mjs';
+import { ytTakeout, ytWatchOnly, ytTakeoutHtml, ytTakeoutEN, ytHtmlEN } from './fixtures-yt.mjs';
+import { makeZip } from './zip.mjs';
 import { snapExports, snapOldChat, snapHtmlOnly, snapOtherAccount, tiktokArchives } from './fixtures-snap.mjs';
 
 const PW = process.env.PLAYWRIGHT_MODULE || '/opt/npm-tools/node_modules/playwright/index.mjs';
 const { chromium } = await import(PW);
 const CUR = resolve(new URL('..', import.meta.url).pathname);
-const V2 = resolve(process.argv[2] || ''), V30 = resolve(process.argv[3] || ''), V301 = resolve(process.argv[4] || ''), V31 = resolve(process.argv[5] || ''), V32 = resolve(process.argv[6] || ''), V40 = resolve(process.argv[7] || ''), V41 = resolve(process.argv[8] || ''), V50 = resolve(process.argv[9] || '');
-const SHOTS = process.argv[10] || join(tmpdir(), 'miroir-shots');
+const V2 = resolve(process.argv[2] || ''), V30 = resolve(process.argv[3] || ''), V301 = resolve(process.argv[4] || ''), V31 = resolve(process.argv[5] || ''), V32 = resolve(process.argv[6] || ''), V40 = resolve(process.argv[7] || ''), V41 = resolve(process.argv[8] || ''), V50 = resolve(process.argv[9] || ''), V511 = resolve(process.argv[10] || '');
+const SHOTS = process.argv[11] || join(tmpdir(), 'miroir-shots');
 const CURV = readFileSync(join(CUR, 'app.js'), 'utf8').match(/APP_VERSION = '([^']+)'/)[1];
-for (const d of [V2, V30, V301, V31, V32, V40, V41, V50]) if (!existsSync(join(d, 'engine.js'))) { console.error('Usage : node tests/e2e.mjs <dossier V2> <dossier 3.0> <dossier 3.0.1> <dossier 3.1> <dossier 3.2> <dossier 4.0> <dossier 4.1> <dossier 5.0> [captures]'); process.exit(2); }
+for (const d of [V2, V30, V301, V31, V32, V40, V41, V50, V511]) if (!existsSync(join(d, 'engine.js'))) { console.error('Usage : node tests/e2e.mjs <dossier V2> <dossier 3.0> <dossier 3.0.1> <dossier 3.1> <dossier 3.2> <dossier 4.0> <dossier 4.1> <dossier 5.0> <dossier 5.1.1> [captures]'); process.exit(2); }
 mkdirSync(SHOTS, { recursive: true });
 
 const work = mkdtempSync(join(tmpdir(), 'miroir-e2e-'));
@@ -71,8 +78,11 @@ await new Promise(r => server.listen(0, '127.0.0.1', r));
 const URL0 = `http://127.0.0.1:${server.address().port}/`;
 
 const errors = [];
-async function open(profile) {
+// 5.1.2 : le sas d'entrée (vie privée) est déjà « vu » dans les contextes de test, sauf où il est lui-même vérifié (sas: true)
+const skipSas = ctx => ctx.addInitScript(() => { try { localStorage.setItem('miroir-sas', 'test'); } catch (_) { /* ignoré */ } });
+async function open(profile, o = {}) {
   const ctx = await chromium.launchPersistentContext(profile, { serviceWorkers: 'block', acceptDownloads: true, viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, colorScheme: 'dark' });
+  if (!o.sas) await skipSas(ctx);
   const page = ctx.pages()[0] || await ctx.newPage();
   page.on('pageerror', e => errors.push(String(e)));
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
@@ -771,6 +781,7 @@ await dl.saveAs(bk);
 await toastWait(page, /Sauvegarde enregistrée/);
 const fresh9 = mkdtempSync(join(tmpdir(), 'miroir-restore-'));
 const ctxR = await chromium.launchPersistentContext(fresh9, { serviceWorkers: 'block', viewport: { width: 390, height: 844 } });
+await skipSas(ctxR);
 const pr = ctxR.pages()[0] || await ctxR.newPage();
 pr.on('pageerror', e => errors.push(String(e)));
 await pr.goto(URL0);
@@ -1661,9 +1672,11 @@ await page.fill('#scq', ''); await page.click('[data-scsort="old"]'); await page
 const tousOld = await page.$$eval('#sclist .prow .main > .t', e => e.map(x => x.textContent));
 check('amis Snapchat : classement (My AI et le groupe exclus), séries, sans retour, liste triée et filtrée, groupes, historique', () => {
   assert.equal(frTop[0], 'Emma 🌸'); assert.ok(!frTop.some(t => /my_ai|potes/i.test(t)), frTop.join(','));
-  assert.match(tabTxt.series, /Séries : jours de suite avec au moins un échange, snap ou message, envoyé ou reçu\. La journée bascule à 4 h[\s\S]*Séries\s*5[\s\S]*Emma 🌸[\s\S]*en cours : 26 jours[\s\S]*26 j[\s\S]*Lucas[\s\S]*6 j[\s\S]*tom_old[\s\S]*3 j/);
+  assert.match(tabTxt.series, /Séries : jours de suite avec au moins un échange, snap ou message, envoyé ou reçu\. La journée bascule à 4 h[\s\S]*Séries\s*5[\s\S]*En cours\s*1[\s\S]*Emma 🌸[\s\S]*depuis le 25 nov\. 2026 · son record\s*26 j[\s\S]*Terminées\s*4[\s\S]*Lucas[\s\S]*6 j[\s\S]*tom_old[\s\S]*3 j/);
+  assert.equal((tabTxt.series.match(/\b26\b/g) || []).length, 1, 'série en cours = record : 26 écrit une seule fois');
   assert.ok(!/Flamme/i.test(tabTxt.series));
-  assert.match(tabTxt.equilibre, /Ils ne te renvoient pas tes snaps\s*1[\s\S]*Zoé[\s\S]*8 snaps envoyés, aucun reçu[\s\S]*Tu ne leur renvoies pas\s*1[\s\S]*hugo_m[\s\S]*6 snaps reçus/);
+  assert.match(tabTxt.equilibre, /Ils ne te renvoient pas tes snaps\s*1[\s\S]*Zoé[\s\S]*8 snaps envoyés, aucun reçu[\s\S]*Aucune trace de réponse de ta part\s*1[\s\S]*Snapchat ne garde presque aucun snap envoyé[\s\S]*hugo_m[\s\S]*6 snaps reçus/);
+  assert.ok(!/Tu ne leur renvoies pas/.test(tabTxt.equilibre));
   assert.match(tabTxt.tous, /Tous tes amis\s*7[\s\S]*Ajouté en retour/);
   assert.equal(tousZoe, 1); assert.equal(tousOld[0], 'Paul');
   assert.match(tabTxt.groupes, /Les potes 🍕[\s\S]*15 messages, dont 3 de toi · 4 participants vus/);
@@ -1687,7 +1700,8 @@ check('fiche Snapchat : ami depuis (source), qui envoie quoi (envois sous-estim�
   assert.match(ficheEmma, /Emma 🌸\s*@emma_s\s*Ami depuis le 2 sept\. 2019 · Ajouté en retour/);
   assert.match(ficheEmma, /snaps échangés[\s\S]*messages[\s\S]*jours d'échange[\s\S]*Qui envoie quoi[\s\S]*Snaps[\s\S]*Messages/);
   assert.match(ficheEmma, /Qui envoie quoi[\s\S]*Snapchat n'exporte pas les Snaps envoyés non enregistrés en Souvenirs : tes envois sont donc sous-estimés\./);
-  assert.match(ficheEmma, /Plus longue série\s*26 jours d'échanges de suite\s*du 25 nov\. 2026 au 20 déc\. 2026 · en cours au dernier export \(26 jours\)/);
+  assert.match(ficheEmma, /Plus longue série\s*26 jours d'échanges de suite\s*depuis le 25 nov\. 2026 · toujours en cours au dernier export/);
+  assert.ok(!/Série en cours :/.test(ficheEmma) && (ficheEmma.match(/26 jours/g) || []).length === 1, 'série en cours = record, dite une fois');
   assert.ok(!/Pseudo probablement changé|Associer à un ami/.test(ficheEmma));
   assert.match(ficheEmma, /En médiane, tu réponds en/);
   assert.match(discEmma.text, /Premier[\s\S]*Second/); assert.match(discEmma.text, /note vocale/); assert.match(discEmma.text, /Snap envoyé · (photo|vidéo)/);
@@ -1761,7 +1775,7 @@ const kvGet = k => page.evaluate(k0 => new Promise(res => { const q = indexedDB.
 await page.evaluate(() => new Promise(res => { const q = indexedDB.open('miroir'); q.onsuccess = () => { const db = q.result, t = db.transaction('kv', 'readwrite'), o = t.objectStore('kv'); const g = o.get('scagg|sc'); g.onsuccess = () => { const v = g.result.v; v.v = 1; v.flames = v.series; delete v.series; delete v.renamed; delete v.alias; o.put({ k: 'scagg|sc', v }); o.put({ k: 'scaggv|sc', v: 1 }); }; t.oncomplete = () => { db.close(); res(); }; }; }));
 const s510 = await dump(page);
 await page.goto(URL0);
-await page.waitForFunction(() => new Promise(res => { const q = indexedDB.open('miroir'); q.onsuccess = () => { const g = q.result.transaction('kv').objectStore('kv').get('scaggv|sc'); g.onsuccess = () => { res(!!g.result && g.result.v === 2); q.result.close(); }; }; }), null, { timeout: 60000 });
+await page.waitForFunction(() => new Promise(res => { const q = indexedDB.open('miroir'); q.onsuccess = () => { const g = q.result.transaction('kv').objectStore('kv').get('scaggv|sc'); g.onsuccess = () => { res(!!g.result && g.result.v >= 2); q.result.close(); }; }; }), null, { timeout: 60000 });
 await page.waitForSelector('#btn-plat:not(.hidden)');
 const agg511 = await kvGet('scagg|sc');
 const s511 = await dump(page);
@@ -1819,9 +1833,10 @@ writeFileSync(join(SHOTS, '92-snap-partage.png'), scImg1.buf); writeFileSync(joi
 const sp1 = await pxStats(scImg1.buf), sp2 = await pxStats(scImg2.buf);
 check('anecdotes Snapchat : faits tirés des exports, chacun avec sa source ; image de partage aux noms floutés en mode discret', () => {
   const ids = scFacts.map(f => f.id);
-  for (const id of ['ami1', 'serie-ami', 'serie-cours', 'sans-retour', 'ancien-ami', 'souvenirs', 'loin', 'escapades', 'vocaux', 'captures', 'groupe', 'score', 'anciennete']) assert.ok(ids.includes(id), id + ' / ' + ids.join(','));
+  for (const id of ['ami1', 'serie-ami', 'sans-retour', 'ancien-ami', 'souvenirs', 'loin', 'escapades', 'vocaux', 'captures', 'groupe', 'score', 'anciennete']) assert.ok(ids.includes(id), id + ' / ' + ids.join(','));
   assert.ok(scFacts.every(f => f.src));
-  assert.match(scFacts.find(f => f.id === 'serie-ami').t, /Ta plus longue série d'échanges\s*: 26 jours de suite avec Emma 🌸/);
+  assert.match(scFacts.find(f => f.id === 'serie-ami').t, /Ta plus longue série d'échanges\s*: 26 jours de suite avec Emma 🌸, depuis le .+, toujours en cours/);
+  assert.ok(!ids.includes('serie-cours'));
   assert.ok(!scFacts.some(f => /flamme/i.test(f.t)));
   assert.match(scFacts.find(f => f.id === 'loin').t, /Ton Souvenir le plus lointain a été pris à 5\s?8\d\d km/);
   assert.match(scSrc, /Emma 🌸/);
@@ -1909,7 +1924,7 @@ check('Snapchat : effacé seul (Instagram intact), puis rendu par la sauvegarde 
   assert.equal(wipedSC.scm, 0); assert.equal(wipedSC.scs, 0); assert.equal(wipedSC.scmem, 0); assert.equal(wipedSC.scfr.length, 0); assert.equal(wipedSC.scacc.length, 0);
   assert.equal(wipedSC.act.length, ig12.act.length);
   assert.equal(restoredYT.scm, sd5.scm); assert.equal(restoredYT.scs, sd5.scs); assert.equal(restoredYT.scmem, sd5.scmem); assert.deepEqual(restoredYT.scfr, sd5.scfr);
-  assert.equal(restoredYT.kv['scaggv|sc'], 2); assert.deepEqual(restoredYT.kv['scalias|sc'], { tom_old: 'tom_v' }); // pseudo associé gardé par la sauvegarde
+  assert.equal(restoredYT.kv['scaggv|sc'], 3); assert.deepEqual(restoredYT.kv['scalias|sc'], { tom_old: 'tom_v' }); // pseudo associé gardé par la sauvegarde
 });
 await ctx.close();
 
@@ -2017,10 +2032,213 @@ await ctx.close();
   await ctx.close();
 }
 
+
+/* ---------- 16 (5.1.2). Base remplie par la 5.1.1, ouverte avec la 5.1.2 ---------- */
+{
+  const SX16 = snapExports(new Date(2026, 11, 20, 12));
+  const sFiles16 = SX16.exp2.map(p0 => { const f = join(work, '16-' + p0.name); writeFileSync(f, p0.buf); return f; }); // export complet (avec ranking.json), en deux parties
+  const igA16 = join(work, '16-' + A.name); writeFileSync(igA16, A.buf);
+  ROOT = V511;
+  const prof16 = mkdtempSync(join(tmpdir(), 'miroir-511-'));
+  ({ ctx, page } = await open(prof16, { sas: true })); // la 5.1.1 n'a pas de sas ; rien ne doit le marquer « vu » d'avance
+  await page.clock.setFixedTime(new Date('2026-12-20T10:00:00'));
+  await page.goto(URL0);
+  await page.waitForSelector('#guide'); await page.click('[data-guide-skip]');
+  await importZips(page, [igA16]);
+  await page.click('#btn-settings');
+  await page.evaluate(() => { document.querySelector('#toast').innerHTML = ''; });
+  await page.setInputFiles('#file', sFiles16);
+  await toastWait(page, /Import terminé|Import interrompu|Rien n'a été importé/, 120000);
+  await page.waitForFunction(() => document.querySelector('#iprog').classList.contains('hidden'));
+  const kv16 = k => page.evaluate(k0 => new Promise(res => { const q = indexedDB.open('miroir'); q.onsuccess = () => { const g = q.result.transaction('kv').objectStore('kv').get(k0); g.onsuccess = () => { res(g.result ? g.result.v : null); q.result.close(); }; }; }), k);
+  const prof511 = await kv16('scprof|sc'), d511 = await dump(page);
+  await ctx.close();
+  // La 5.1.2 sur la même base : profil de test neuf pour le sas (jamais vu sur ce téléphone)
+  ROOT = CUR;
+  ({ ctx, page } = await open(prof16, { sas: true }));
+  await page.clock.setFixedTime(new Date('2026-12-20T10:00:00'));
+  await page.goto(URL0);
+  await page.waitForSelector('#sas [data-sas-ok]', { timeout: 60000 });
+  const sasTxt = await page.innerText('#sas');
+  const sasNav = await page.evaluate(() => { const r = document.querySelector('#sas [data-sas-ok]').getBoundingClientRect(); return r.bottom <= innerHeight && r.height > 30; });
+  await page.screenshot({ path: join(SHOTS, '95-sas.png') });
+  await page.click('#sas [data-sas-ok]');
+  await page.waitForSelector('#sas', { state: 'detached' });
+  const after16 = await dump(page), agg16 = await kv16('scagg|sc'), aggv16 = await kv16('scaggv|sc');
+  const navOk = () => page.evaluate(() => { const n = document.querySelector('#nav'), r = n.getBoundingClientRect(), cs = getComputedStyle(n); return { bottom: Math.round(r.bottom), vh: innerHeight, h: Math.round(r.height), vis: cs.visibility, disp: cs.display, on: [...n.querySelectorAll('button.on')].map(b => b.dataset.v) }; });
+  const nav1 = await navOk();
+  // Snapchat : accueil, amis (séries, sans retour), activité (snaps)
+  await page.click('#btn-plat'); await page.waitForSelector('.sheet [data-plat="snapchat"]'); await page.click('.sheet [data-plat="snapchat"]');
+  await page.waitForSelector('#main .sc .hero');
+  await page.click('#switch [data-pf="all"]'); await page.waitForTimeout(150);
+  const home16 = await page.innerText('#main');
+  const hero = await page.evaluate(() => {
+    const big = document.querySelector('.hero .big'), sub0 = document.querySelector('.hero .sub'), cs = getComputedStyle(big), af = getComputedStyle(big, '::after');
+    const rb = big.getBoundingClientRect(), rs = sub0.getBoundingClientRect(), fs = parseFloat(cs.fontSize);
+    const clip = (af.clipPath.match(/inset\(([\d.]+)%/) || [])[1];
+    const visible = 2 + parseFloat(af.height) * (1 - (+clip || 0) / 100); // part du reflet visible sous le chiffre (px)
+    return { reflect: cs.webkitBoxReflect || 'none', content: af.content, n: big.dataset.n, txt: big.textContent, room: Math.round(rs.top - rb.bottom), visible: Math.round(visible), fs,
+      fits: big.scrollWidth <= big.parentElement.clientWidth + 1, main: document.querySelector('#main').scrollWidth <= document.querySelector('#main').clientWidth + 1 };
+  });
+  await page.screenshot({ path: join(SHOTS, '96-accueil-reflet.png') });
+  await page.click('#switch [data-pf="snaps"]'); await page.waitForTimeout(150);
+  const homeSnaps16 = await page.innerText('#main .row2');
+  await page.click('#switch [data-pf="all"]'); await page.waitForTimeout(150);
+  await page.click('#nav button[data-v="relations"]'); await page.waitForSelector('[data-sctab="series"]');
+  await page.click('[data-sctab="series"]'); await page.waitForTimeout(150);
+  const ser16 = await page.innerText('#sclist');
+  await page.click('[data-sctab="equilibre"]'); await page.waitForTimeout(150);
+  const eq16 = await page.innerText('#main');
+  await page.click('#nav button[data-v="activite"]'); await page.waitForSelector('#sc-snaps');
+  const snaps16 = await page.innerText('#sc-snaps'), prof16t = await page.innerText('#main');
+  const nav2 = await navOk();
+  // Page plus haute que l'écran (hauteur périmée, vue sur Android après une mise à jour) : la barre revient à l'écran
+  // (styles posés en ligne par le script : la politique de sécurité de la page refuse toute feuille de style ajoutée)
+  await page.evaluate(() => { const b = document.body.style; b.position = 'static'; b.inset = 'auto'; b.height = '1300px'; });
+  const navBug = await navOk();
+  await page.evaluate(() => window.dispatchEvent(new Event('resize')));
+  await page.waitForTimeout(200);
+  const nav3 = await navOk(), fixh = await page.evaluate(() => document.body.classList.contains('fixh') && getComputedStyle(document.documentElement).getPropertyValue('--app-h').trim());
+  await page.screenshot({ path: join(SHOTS, '97-barre-du-bas.png') });
+  // Réglages : le sas se revoit ; relancé, il ne revient pas tout seul
+  await page.click('#btn-settings'); await page.waitForSelector('#sas-card');
+  await page.click('#sas-card [data-act="sas"]'); await page.waitForSelector('#sas [data-sas-ok]');
+  await page.click('#sas [data-sas-ok]'); await page.waitForSelector('#sas', { state: 'detached' });
+  await page.reload();
+  await page.waitForSelector('#nav button.on');
+  await page.waitForTimeout(400);
+  const sasAgain = !!(await page.$('#sas')), sasKv = await kv16('sasSeen'), nav4 = await navOk();
+  check('5.1.1 → 5.1.2 : sas d\'entrée sobre (100 % local, test du mode avion, limites des exports), une seule fois, à revoir dans les Réglages', () => {
+    assert.match(sasTxt, /Avant d'entrer[\s\S]*1\s*Tout reste ici[\s\S]*Aucun serveur, aucun compte[\s\S]*s'interdit toute connexion réseau[\s\S]*2\s*Vérifie-le : le test du mode avion[\s\S]*Active le mode avion[\s\S]*Relance Miroir[\s\S]*3\s*Ce que les exports ne disent pas[\s\S]*Instagram[\s\S]*Snapchat[\s\S]*presque aucun snap que tu envoies[\s\S]*YouTube[\s\S]*français ou en anglais[\s\S]*TikTok arrive avec la 5\.2[\s\S]*Entrer dans Miroir/i);
+    assert.ok(sasNav, 'bouton « Entrer » visible sans défiler');
+    assert.ok(!sasAgain, 'pas de sas au lancement suivant'); assert.ok(sasKv);
+  });
+  check('5.1.1 → 5.1.2 : recalcul au lancement, sans réimport ; Score Snap 45 678 (et non 456 780) ; rien d\'autre ne bouge', () => {
+    assert.equal(prof511.v.score, 456780, 'la 5.1.1 lisait « 45678.0 » ×10 (défaut reproduit)');
+    assert.equal(aggv16, 3); assert.equal(agg16.profile.score, 45678); assert.equal(agg16.profile.sfix, 1);
+    assert.match(home16, /Score Snap\s*45\s678/); assert.ok(!/456\s780/.test(home16 + prof16t), 'plus de 456 780 nulle part');
+    assert.match(prof16t, /45\s678\s*Score Snap/);
+    for (const k of ['scm', 'scs', 'scmem', 'msg']) assert.equal(after16[k], d511[k], k);
+    assert.deepEqual(after16.scfr, d511.scfr); assert.deepEqual(after16.act, d511.act); assert.deepEqual(after16.scacc, d511.scacc);
+  });
+  check('5.1.2 : « Envoyés / reçus » sur les messages seuls (snaps envoyés absents des archives), « Snaps reçus » sûrs, rien d\'inventé', () => {
+    const bm = agg16.B.msgs, bs = agg16.B.snaps;
+    assert.match(home16, new RegExp(`Messages envoyés / reçus\\s*${nf(bm.sent)}\\s*/\\s*${nf(bm.recv)}\\s*${Math.round((100 * bm.sent) / bm.n)} % venus de toi · snaps à part`));
+    assert.ok(!/(^|\n)Envoyés \/ reçus/.test(home16));
+    assert.match(homeSnaps16, new RegExp(`Snaps reçus\\s*${nf(bs.recv)}\\s*\\+ ${nf(bs.sent)} envoyés retrouvés`));
+    assert.match(snaps16, new RegExp(`${nf(bs.recv)}\\s*reçus\\s*${nf(bs.sent)}\\s*envoyés retrouvés[\\s\\S]*« envoyés retrouvés » n'est qu'un minimum`));
+    assert.match(eq16, /Seuls les snaps reçus sont exportés en entier[\s\S]*Ils ne te renvoient pas tes snaps\s*1[\s\S]*Aucune trace de réponse de ta part\s*1[\s\S]*hugo_m/);
+  });
+  check('5.1.2 : onglet « Séries » en cours puis terminées, un même nombre de jours jamais répété', () => {
+    assert.match(ser16, /^En cours\s*1\s*Emma 🌸[\s\S]*depuis le 25 nov\. 2026 · son record\s*26 j\s*Terminées\s*4/);
+    assert.equal((ser16.match(/\b26\b/g) || []).length, 1);
+    assert.ok(!/en cours : /.test(ser16));
+    assert.ok(agg16.series.every(f => f.length === 7) && agg16.series.find(f => f[0] === 'emma_s')[6] === '2026-11-25');
+  });
+  check('5.1.2 : grand chiffre de l\'accueil, reflet tenu sous le chiffre (plus de débordement), jamais plus large que l\'écran', () => {
+    assert.equal(hero.reflect, 'none');
+    assert.ok(hero.content === `"${hero.n}"` || /attr\(data-n\)/.test(hero.content), hero.content); assert.equal(hero.txt, hero.n);
+    assert.ok(hero.visible < hero.room, `reflet ${hero.visible} px pour ${hero.room} px de place`);
+    assert.ok(hero.fits && hero.main);
+  });
+  check('5.1.2 : barre du bas toujours à l\'écran (après migration et recalcul, en changeant d\'onglet, page trop haute, relance)', () => {
+    for (const nv of [nav1, nav2, nav3, nav4]) { assert.ok(nv.bottom <= nv.vh && nv.h >= 40, JSON.stringify(nv)); assert.equal(nv.vis, 'visible'); assert.notEqual(nv.disp, 'none'); }
+    assert.deepEqual(nav1.on, ['accueil']); assert.deepEqual(nav2.on, ['activite']);
+    assert.ok(navBug.bottom > navBug.vh, 'défaut simulé : barre poussée hors de l\'écran');
+    assert.equal(fixh, nav3.vh + 'px');
+  });
+  await ctx.close();
+}
+
+/* ---------- 17 (5.1.2). Exports de comptes réglés en anglais ---------- */
+{
+  ROOT = CUR;
+  const AE = exportA('en'), BE = exportB('en');
+  const fAE = join(work, AE.name), fBE = join(work, BE.name);
+  writeFileSync(fAE, AE.buf); writeFileSync(fBE, BE.buf);
+  const TE = ytTakeoutEN(new Date('2026-12-20T10:00:00'));
+  const yEN = TE.parts.map(p0 => { const f = join(work, 'en-' + p0.name); writeFileSync(f, p0.buf); return f; });
+  const ytHtmlZip = join(work, 'takeout-20261221T090000Z-en-001.zip');
+  writeFileSync(ytHtmlZip, makeZip([['Takeout/YouTube and YouTube Music/history/watch-history.html', ytHtmlEN(TE.W)], ['Takeout/YouTube and YouTube Music/history/search-history.html', ytHtmlEN(TE.S)], ['Takeout/YouTube and YouTube Music/videos/My video.mp4', Buffer.alloc(100000, 7)]]));
+  const prof17 = mkdtempSync(join(tmpdir(), 'miroir-en-'));
+  ({ ctx, page } = await open(prof17));
+  await page.clock.setFixedTime(new Date('2026-12-20T10:00:00'));
+  await page.goto(URL0);
+  await page.waitForSelector('#guide'); await page.click('[data-guide-skip]');
+  await importZips(page, [fAE, fBE]);
+  const e1 = await dump(page);
+  const actE = byAcc(e1.act, 'test_public');
+  await page.click('[data-back]').catch(() => {});
+  await page.click('#nav button[data-v="activite"]'); await page.waitForSelector('[data-atab="sait"]');
+  await page.click('[data-atab="sait"]'); await page.waitForTimeout(400);
+  const saitEN = await page.innerText('#main');
+  check('Instagram en anglais (« Owner › Username », « Brand partner », « Your answer », « Instagram User »…) : lu comme le français', () => {
+    assert.deepEqual(countKinds(actE), EXPECT.actA);
+    assert.deepEqual(actE.filter(r => !r.u).reduce((m, r) => ((m[r.k] = (m[r.k] || 0) + 1), m), {}), EXPECT.anonA);
+    for (const [sc, u] of Object.entries(EXPECT.owners)) { const r = actE.find(x => x.h.includes(sc)); assert.ok(r, sc); assert.equal(r.u, u, sc + ' (jamais le partenaire de marque)'); }
+    assert.ok(actE.filter(r => r.k === 'story' && r.h === '' && r.u === 'bob_b').length >= 2, 'sondages : « Your answer » n\'est jamais un pseudo');
+    assert.equal(byAcc(e1.act, 'test_prive').length, EXPECT.actB_v301);
+    const cA = e1.convs.filter(c => c.a === 'test_public');
+    for (const [slug, [st]] of Object.entries(EXPECT.links.test_public)) { const c = cA.find(x => x.slug === slug); assert.ok(c, slug); if (st === 'supprime' || st === 'moi') assert.equal(c.st || c.conf, st, slug); }
+    assert.match(saitEN, /Liste de clients contenant tes coordonnées[\s\S]*D'après tes interactions avec leur site, appli ou boutique/);
+  });
+  // Le même compte, exporté ensuite en français : l'activité, les messages et les abonnés ne doublent pas
+  const fA17 = join(work, '17-' + A.name); writeFileSync(fA17, A.buf);
+  await importZips(page, [fA17]);
+  const e2 = await dump(page);
+  check('Instagram : même compte réimporté en français après l\'anglais, sans doublon d\'activité ni de messages', () => {
+    assert.equal(byAcc(e2.act, 'test_public').length, actE.length);
+    assert.equal(e2.msg, e1.msg);
+    assert.deepEqual(countKinds(byAcc(e2.act, 'test_public')), EXPECT.actA);
+  });
+  // YouTube en anglais : Takeout JSON en deux parties, puis les mêmes historiques en pages web aux dates anglaises
+  await page.click('[data-back]').catch(() => {});
+  const impYT = async files => {
+    await page.click('#btn-settings');
+    await page.evaluate(() => { document.querySelector('#toast').innerHTML = ''; });
+    await page.setInputFiles('#file', files);
+    await toastWait(page, /Import terminé|Import interrompu|Rien n'a été importé/, 120000);
+    await page.waitForFunction(() => document.querySelector('#iprog').classList.contains('hidden'));
+    const t = await page.textContent('#toast');
+    assert.ok(/Import terminé/.test(t), 'import : ' + t);
+    return page.innerText('#import-card');
+  };
+  await impYT(yEN);
+  const y1 = await dump(page);
+  const resH = await impYT([ytHtmlZip]);
+  const y2 = await dump(page);
+  await page.click('[data-back]').catch(() => {});
+  await page.waitForSelector('#btn-plat:not(.hidden)');
+  await page.click('#btn-plat'); await page.waitForSelector('.sheet [data-plat="youtube"]'); await page.click('.sheet [data-plat="youtube"]');
+  await page.click('#nav button[data-v="accueil"]');
+  await page.waitForSelector('#main .yt .hero');
+  const ytHome = await page.innerText('#main');
+  check('YouTube en anglais (« YouTube and YouTube Music », history/, en-têtes anglais, « Watched », « From Google Ads ») : comme en français', () => {
+    const X = TE.EXPECT;
+    assert.equal(y1.ytw.length, X.watch); assert.equal(y1.ytw.filter(r => r.ad).length, X.ads); assert.equal(y1.ytw.filter(r => r.g).length, X.gone);
+    assert.equal(y1.ytw.filter(r => !r.ad && r.m).length, X.music); assert.equal(y1.yts, X.searches);
+    assert.equal(y1.ytc.length, X.comments, 'comments.csv + comments(1).csv, doublon fusionné');
+    assert.equal(y1.ytacc[0].name, X.profile);
+    assert.equal(y1.kv['ytsubs|yt'].v.length, X.subs);
+    const pls = y1.kv['ytpl|yt'].v;
+    assert.equal(pls.length, X.playlists); assert.equal(pls.find(p0 => p0.wl).items.length, X.wl); assert.ok(pls.some(p0 => p0.name === 'Road trip'));
+    assert.equal(y1.kv['ytlib|yt'].v.length, X.lib);
+    assert.match(ytHome, /Artiste n° 1\s*Luidji/); assert.match(ytHome, /Morceau n° 1\s*DAMBALLAH/);
+  });
+  check('YouTube en anglais : pages web aux dates anglaises (« Jun 4, 2026, 3:27:34 PM CEST ») reconnues sans doublon', () => {
+    assert.equal(y2.ytw.length, y1.ytw.length); assert.equal(y2.yts, y1.yts);
+    const X = TE.EXPECT;
+    assert.match(resH, new RegExp(`Historique : 0 visionnages et écoutes ajoutés, ${X.watch} déjà connus \\(dont ${X.ads} publicités`));
+    assert.match(resH, new RegExp(`Historique lu dans les pages web de Google \\(format HTML[^)]*\\) : ${X.watch} visionnages et écoutes, ${X.searches} recherches`));
+  });
+  await ctx.close();
+}
+
 /* ---------- 11. Bouton « Rechercher des mises à jour » (script hors ligne actif) ---------- */
 {
   ROOT = CUR; SWTAG = '';
   const ctxU = await chromium.launchPersistentContext(mkdtempSync(join(tmpdir(), 'miroir-upd-')), { viewport: { width: 390, height: 844 } });
+  await skipSas(ctxU);
   const pu = ctxU.pages()[0] || await ctxU.newPage();
   pu.on('pageerror', e => errors.push(String(e)));
   await pu.goto(URL0);
