@@ -1,6 +1,6 @@
-/* Miroir 5.0 — module YouTube & YouTube Music (moteur).
+/* Miroir 5.1 — module YouTube & YouTube Music (moteur).
  * Branché sur le cœur par engineMain([youtubeEngine]) : la page comme le fil d'arrière-plan le reçoivent.
- * Lit un export Google Takeout (français ou anglais) : historique des vidéos regardées et des recherches (JSON),
+ * Lit un export Google Takeout (français ou anglais) : historique des vidéos regardées et des recherches (JSON, ou pages HTML depuis la 5.1),
  * abonnements, commentaires, playlists, bibliothèque musicale et chaîne (CSV). Le reste de l'archive (vidéos,
  * miniatures, pages HTML) n'est jamais décompressé.
  *
@@ -13,7 +13,7 @@
  */
 function youtubeEngine(core) {
   'use strict';
-  const VERSION = '5.0.0';
+  const VERSION = '5.1.0';
   const ACC = 'yt'; // un seul profil YouTube par appareil (le champ « a » garde la porte ouverte à plusieurs)
   const AGG_V = 1;  // version des statistiques YouTube : plus ancienne → recalcul local au lancement
   const STORES = {
@@ -96,6 +96,125 @@ function youtubeEngine(core) {
     return t > 0 ? t : 0;
   }
 
+  /* ---------- Historique au format HTML (5.1) ----------
+   * Google Takeout sort l'historique en pages web par défaut. Plutôt que de faire refaire l'export (des heures, parfois
+   * des jours), Miroir lit ces pages : une « carte » par entrée (outer-cell), avec l'en-tête (YouTube ou YouTube Music),
+   * l'action et son lien, la chaîne, la date écrite dans la langue du compte, et les détails (publicité).
+   * Seule différence avec le JSON : l'heure est à la seconde, et le fuseau est celui écrit dans la page. */
+  const MON3 = { jan: 1, ene: 1, gen: 1, sty: 1, ian: 1, feb: 2, fev: 2, lut: 2, mar: 3, maa: 3, mrt: 3, apr: 4, avr: 4, abr: 4, kwi: 4, may: 5, mai: 5, mag: 5, mei: 5, maj: 5,
+    jun: 6, giu: 6, cze: 6, jul: 7, lug: 7, lip: 7, aug: 8, aou: 8, ago: 8, sie: 8, sep: 9, set: 9, wrz: 9, oct: 10, okt: 10, ott: 10, out: 10, paz: 10, nov: 11, lis: 11, dec: 12, dez: 12, dic: 12, gru: 12 };
+  const monthOf = w => (w.startsWith('juin') ? 6 : w.startsWith('juil') ? 7 : w.length >= 3 && w !== 'jui' ? MON3[w.slice(0, 3)] || 0 : 0);
+  // Abréviations de fuseau (minutes par rapport à UTC) ; plusieurs valeurs : ambiguë, tranchée par le fuseau du téléphone
+  const TZ = { UTC: [0], GMT: [0], UT: [0], Z: [0], WET: [0], WEZ: [0], WEST: [60], BST: [60], IST: [330, 60, 120], CET: [60], CEST: [120], MEZ: [60], MESZ: [120], HNEC: [60], HAEC: [120],
+    EET: [120], EEST: [180], OEZ: [120], OESZ: [180], MSK: [180], TRT: [180], EST: [-300], EDT: [-240], CST: [-360, 480], CDT: [-300], MST: [-420], MDT: [-360], PST: [-480], PDT: [-420],
+    AKST: [-540], AKDT: [-480], HST: [-600], AST: [-240, 180], ADT: [-180], NST: [-210], NDT: [-150], HNE: [-300], HAE: [-240], HNC: [-360], HAC: [-300], HNR: [-420], HAR: [-360],
+    HNP: [-480], HAP: [-420], HNA: [-240], HAA: [-180], HNT: [-210], HAT: [-150], JST: [540], KST: [540], HKT: [480], SGT: [480], AWST: [480], ACST: [570], ACDT: [630], AEST: [600], AEDT: [660],
+    NZST: [720], NZDT: [780], WIB: [420], ICT: [420], PHT: [480], PKT: [300], BRT: [-180], ART: [-180], CLT: [-240], CLST: [-180], COT: [-300], PET: [-300], SAST: [120], WAT: [60], CAT: [120], EAT: [180] };
+  const TIME_RE = /(\d{1,2})(?::|\s?h\s?)(\d{2})(?::|\s?min\s?)(\d{2})(?:\s?s\b)?(?:\s?([ap])\.?\s?m\.?(?![a-z]))?/i;
+  // « 20 déc. 2026, 15:27:34 UTC+1 », « Dec 20, 2026, 3:27:34 PM EST », « 20.12.2026, 15:27:34 MEZ », « 20 de dez. de 2026, 15:27:34 GMT-3 »…
+  // → { tm (ms), guess } ; guess : aucun fuseau lisible, heure du téléphone. null si la date est illisible.
+  function takeoutTime(raw) {
+    const s = String(raw || '').replace(/[\u00a0\u202f\u2009]/g, ' ').replace(/\u2212/g, '-').replace(/\s+/g, ' ').trim();
+    const t = s.match(TIME_RE);
+    if (!t) return null;
+    let h = +t[1];
+    const mi = +t[2], se = +t[3];
+    if (t[4]) { const pm = /p/i.test(t[4]); h = h === 12 ? (pm ? 12 : 0) : pm ? h + 12 : h; }
+    const dp = s.slice(0, t.index), tz = s.slice(t.index + t[0].length).trim();
+    let y = 0, mo = 0, d = 0, x;
+    if ((x = dp.match(/(\d{4})[./-](\d{1,2})[./-](\d{1,2})/))) { y = +x[1]; mo = +x[2]; d = +x[3]; }
+    else if ((x = dp.match(/(\d{1,2})[./-](\d{1,2})[./-](\d{2,4})/))) { y = +x[3]; if (y < 100) y += 2000; const p = +x[1], q = +x[2]; if (q > 12) { mo = p; d = q; } else { d = p; mo = q; } }
+    else {
+      for (const w of dp.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').match(/\p{L}+/gu) || []) { const k = monthOf(w); if (k) { mo = k; break; } }
+      const nums = (dp.match(/\d+/g) || []).map(Number);
+      y = nums.find(v => v >= 1900 && v < 2200) || 0; d = nums.find(v => v >= 1 && v <= 31 && v !== y) || 0;
+    }
+    if (!(y && mo >= 1 && mo <= 12 && d >= 1 && d <= 31 && h < 24 && mi < 60 && se < 61)) return null;
+    let off = null, m;
+    if ((m = tz.match(/^(?:UTC|GMT|UT)?\s?([+-])(\d{1,2})(?::?(\d{2}))?$/i))) off = (m[1] === '-' ? -1 : 1) * (+m[2] * 60 + (+m[3] || 0));
+    else if ((m = tz.match(/^([A-Za-z]{1,5})$/)) && TZ[m[1].toUpperCase()]) {
+      const c = TZ[m[1].toUpperCase()], loc = -new Date(y, mo - 1, d, h, mi, se).getTimezoneOffset();
+      off = c.includes(loc) ? loc : c[0];
+    }
+    if (off == null) return { tm: new Date(y, mo - 1, d, h, mi, se).getTime(), guess: true };
+    return { tm: Date.UTC(y, mo - 1, d, h, mi, se) - off * 60000, guess: false };
+  }
+  const ENT = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', emsp: ' ', ensp: ' ', thinsp: ' ' };
+  const cp = n => { try { return String.fromCodePoint(n); } catch (_) { return ''; } };
+  const unHtml = s => String(s || '').replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]*>/g, '')
+    .replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (z, e) => (e[0] === '#' ? cp(/^#x/i.test(e) ? parseInt(e.slice(2), 16) : +e.slice(1)) : ENT[e.toLowerCase()] != null ? ENT[e.toLowerCase()] : z));
+  const A_RE = /<a\s[^>]*?href="([^"]*)"[^>]*>([\s\S]*?)<\/a>/i;
+  // Une carte de la page → la même forme qu'un élément du JSON (header, title, titleUrl, subtitles, time, details)
+  function htmlCell(cell) {
+    const cm = cell.match(/<div class="content-cell[^"]*mdl-typography--body-1(?![^"]*text-right)[^"]*">([\s\S]*?)<\/div>/);
+    if (!cm) return null;
+    const parts = cm[1].split(/<br\s*\/?>/i);
+    let when = '';
+    while (parts.length && !(when = unHtml(parts[parts.length - 1]).trim())) parts.pop();
+    parts.pop();
+    const T = takeoutTime(when);
+    if (!T) return { bad: true };
+    const hm = cell.match(/<p class="mdl-typography--title">([\s\S]*?)<\/p>/);
+    const it = { header: hm ? unHtml(hm[1]).trim() : '', time: new Date(T.tm).toISOString(), html: 1 };
+    if (T.guess) it.tzg = 1;
+    const first = parts[0] || '', a = first.match(A_RE);
+    if (a) { it.titleUrl = unHtml(a[1]); it.title = unHtml(a[2]).replace(/\s+/g, ' ').trim(); }
+    else it.title = unHtml(first).replace(/\s+/g, ' ').trim();
+    for (const p of parts.slice(1)) { const c = p.match(A_RE); if (c) { it.subtitles = [{ name: unHtml(c[2]).replace(/\s+/g, ' ').trim(), url: unHtml(c[1]) }]; break; } }
+    const cap = cell.match(/mdl-typography--caption"[^>]*>([\s\S]*?)<\/div>/);
+    if (cap) { const tx = unHtml(cap[1]); const ad = tx.split(/\n/).map(z => z.trim()).find(z => AD.test(z)); if (ad) it.details = [{ name: ad }]; }
+    return it;
+  }
+  // Lecture en flux d'une page d'historique : carte par carte, par paquets (une page de 150 Mo n'est jamais gardée entière)
+  async function htmlItems(stream, onBatch, batch) {
+    batch = batch || 2000;
+    const reader = stream.pipeThrough(new TextDecoderStream('utf-8')).getReader();
+    const MARK = '<div class="outer-cell';
+    let buf = '', items = [], total = 0, bad = 0;
+    const flush = async () => { if (items.length) { const b = items; items = []; total += b.length; await onBatch(b); } };
+    const take = cell => { const it = htmlCell(cell); if (it && it.bad) bad++; else if (it) items.push(it); };
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += value;
+      let i = buf.indexOf(MARK), j;
+      if (i < 0) { buf = buf.slice(-MARK.length); continue; }
+      while ((j = buf.indexOf(MARK, i + MARK.length)) >= 0) { take(buf.slice(i, j)); i = j; if (items.length >= batch) await flush(); }
+      buf = buf.slice(i);
+    }
+    if (buf.startsWith(MARK)) take(buf);
+    await flush();
+    return { total, bad };
+  }
+  // Décalage (multiple d'un quart d'heure, au plus 14 h) qui fait coïncider le plus d'entrées lues « à la seconde » avec
+  // celles déjà connues (même empreinte, même seconde une fois décalée). Sert quand le fuseau écrit dans la page ne
+  // concorde pas avec les données déjà là (abréviation ambiguë, compte réglé sur un autre fuseau). Deux hypothèses :
+  // un décalage fixe, ou « heure du téléphone » (le décalage suit l'heure d'été et d'hiver, entrée par entrée).
+  const tzo = tm => new Date(tm).getTimezoneOffset() * 60000; // ms à ajouter à une heure locale lue comme UTC
+  function tzShift(recs, known) {
+    const by = new Map();
+    for (const e of known) { const s = Math.floor(e.tm / 1000), L = by.get(e.h); if (L) L.push(s); else by.set(e.h, [s]); }
+    const votes = new Map();
+    let tot = 0, loc = 0;
+    for (const r of recs) {
+      const L = by.get(r.h);
+      if (!L) continue;
+      const s = Math.floor(r.tm / 1000), sl = Math.floor((r.tm + tzo(r.tm)) / 1000);
+      let hit = false, hl = false;
+      for (const k of L) { const dd = k - s; if (Math.abs(dd) <= 14 * 3600 && dd % 900 === 0) { votes.set(dd, (votes.get(dd) || 0) + 1); hit = true; } if (k === sl) hl = true; }
+      if (hit) tot++;
+      if (hl && sl !== s) loc++;
+    }
+    let best = 0, bn = 0;
+    for (const [dd, v] of votes) if (v > bn) { bn = v; best = dd; }
+    const zero = votes.get(0) || 0;
+    // Décalages bien appuyés (l'heure d'été et d'hiver peuvent en donner deux dans un même paquet)
+    const cands = [...votes].filter(([dd, v]) => dd !== 0 && v >= Math.max(3, 0.1 * tot) && v > zero).sort((x, y) => y[1] - x[1]).map(([dd]) => dd * 1000);
+    const strong = n0 => n0 >= 5 && n0 >= 0.3 * tot && n0 > 3 * zero;
+    // « Heure du téléphone » quand elle explique plus d'entrées que le meilleur décalage fixe
+    if (strong(loc) && loc > bn) return { delta: 0, local: true, evidence: tot, cands };
+    return { delta: strong(bn) && best !== 0 ? best * 1000 : 0, local: false, evidence: tot, cands };
+  }
   /* ---------- Reconnaissance des fichiers d'un export Takeout ---------- */
   const YT_ROOT = /^youtube(?: (?:et|and|y|e|und|i|og|en) youtube music)?$/;
   // Chemin → genre de fichier utile, ou null (médias, pages web, fichiers sans intérêt : jamais décompressés)
@@ -110,7 +229,8 @@ function youtubeEngine(core) {
     const inYT = ri >= 0;
     const isWatch = /watch history|historique des videos regardees|videos regardees|historique de visionnage/.test(base);
     const isSearch = /search history|historique des recherches/.test(base);
-    if (ext === 'html' && (isWatch || isSearch)) return { kind: 'html', rel: rel.join('/'), inYT };
+    // 5.1 : l'historique en pages web (format par défaut de Takeout) est lu aussi ; le JSON reste préféré quand les deux sont là
+    if (ext === 'html' && (isWatch || isSearch)) return { kind: isWatch ? 'watch' : 'search', html: true, rel: rel.join('/'), inYT };
     if (ext === 'json') {
       if (isWatch) return { kind: 'watch', rel: rel.join('/'), inYT };
       if (isSearch) return { kind: 'search', rel: rel.join('/'), inYT };
@@ -129,8 +249,13 @@ function youtubeEngine(core) {
   // Fichier choisi seul : son nom, sinon son contenu (en-têtes de colonnes, champs « header »/« titleUrl »)
   function classifySingle(name, head) {
     const c = classify(name);
-    if (c && c.kind !== 'html') return c;
+    if (c) return c;
     const h = String(head || '').slice(0, 20000);
+    // Page d'historique renommée : cartes de Takeout et liens YouTube
+    if (/\.html?$/i.test(name) || /^\s*<(?:!doctype|html)/i.test(h)) {
+      if (!/outer-cell/.test(h) || !/youtube\.com/i.test(h)) return null;
+      return { kind: /(?:Vous avez recherch|Searched for)/i.test(h) && !/(?:Vous avez regard|Watched)/i.test(h) ? 'search' : 'watch', html: true, rel: name, inYT: true };
+    }
     if (/\.json$/i.test(name) || /^\s*\[/.test(h)) {
       if (!/"(header|titleUrl)"\s*:/.test(h) || !/youtube/i.test(h)) return null;
       return { kind: /"title"\s*:\s*"(?:Vous avez recherch|Searched for)/i.test(h) && !/"title"\s*:\s*"(?:Vous avez regard|Watched)/i.test(h) ? 'search' : 'watch', rel: name, inYT: true };
@@ -147,8 +272,13 @@ function youtubeEngine(core) {
   function detect(z) {
     if (z.single) return classifySingle(z.name, z.head) ? 40 : 0;
     let s = 0, root = 0;
-    for (const e of z.entries) { const c = classify(e.name); if (c) { s += c.kind === 'html' ? 1 : 3; if (c.inYT) root = 30; } }
-    return s ? s + root : 0;
+    for (const e of z.entries) {
+      const c = classify(e.name);
+      if (c) { s += c.html ? 1 : 3; if (c.inYT) root = 30; }
+      // 5.1 : partie de Takeout sans fichier de données (vos vidéos seulement) : reconnue grâce à son dossier YouTube
+      else if (!root && pathKey(e.name).replace(/\\/g, '/').split('/').some(sg => YT_ROOT.test(sg.trim()))) root = 30;
+    }
+    return s || root ? s + root : 0;
   }
 
   /* ---------- Tableaux CSV : colonnes reconnues en français et en anglais ---------- */
@@ -234,15 +364,62 @@ function youtubeEngine(core) {
     for (const r of recs) { if (insertOnly) { const q = st.add(r); q.onerror = ev => { ev.preventDefault(); ev.stopPropagation(); }; } else st.put(r); }
     return core.txDone(t);
   }
+  // Fusion d'un paquet d'historique (5.1). Une entrée lue dans une page HTML (x : 1, heure à la seconde) et la même lue
+  // dans un JSON (à la milliseconde) ont la même empreinte et la même seconde : elles se reconnaissent, jamais de doublon.
+  //  - paquet HTML : une entrée déjà connue (JSON ou HTML) est laissée telle quelle ;
+  //  - paquet JSON : il remplace sa jumelle HTML (même entrée, heure plus précise) ; le reste s'ajoute comme avant.
+  // Le fuseau écrit dans la page est recalé sur les données déjà là s'il ne concorde pas (tzShift), paquet par paquet ;
+  // à défaut d'indice dans un paquet, le dernier recalage du même fichier vaut.
+  const H14 = 14 * 3600000;
+  async function mergeBatch(db, store, recs, st) {
+    if (!recs.length) return;
+    let lo = Infinity, hi = -Infinity;
+    for (const r of recs) { if (r.tm < lo) lo = r.tm; if (r.tm > hi) hi = r.tm; }
+    const a = recs[0].a, html = !!st.html;
+    const ex = await core.getAll(db, store, IDBKeyRange.bound([a, lo - H14 - 1000], [a, hi + H14 + 1000, []]));
+    // Données de l'autre format dans la plage : de quoi recaler le fuseau de la page
+    const other = ex.filter(e => (html ? !e.x : e.x));
+    let cands = [];
+    if (other.length) {
+      const z = html ? tzShift(recs, other) : tzShift(other, recs);
+      if (z.local) { st.local = true; st.delta = 0; }
+      else if (z.delta) { st.delta = z.delta; st.local = false; }
+      else if (z.evidence >= 5) { st.delta = 0; st.local = false; }
+      cands = z.cands;
+    }
+    const D = st.delta || 0, fixed = [...new Set([0, D, ...cands])];
+    // Décalages à essayer pour une entrée : fixes, plus « heure du téléphone » si c'est l'hypothèse retenue
+    const shifts = tm => (st.local ? fixed.concat(tzo(tm)) : fixed);
+    const key = (tm, h) => Math.floor(tm / 1000) + '|' + h;
+    const all = new Set(ex.map(e => key(e.tm, e.h))), twins = new Map();
+    if (!html) for (const e of ex) if (e.x) twins.set(key(e.tm, e.h), e);
+    const t = db.transaction(store, 'readwrite'), os = t.objectStore(store);
+    for (const r of recs) {
+      if (html) {
+        // Déjà connue, à l'heure écrite ou une fois recalée (été comme hiver) : laissée telle quelle
+        if (shifts(r.tm).some(d => all.has(key(r.tm + d, r.h)))) continue;
+        r.tm += st.local ? tzo(r.tm) : D;
+        if (all.has(key(r.tm, r.h))) continue;
+        all.add(key(r.tm, r.h));
+      } else {
+        // Jumelle lue en HTML : remplacée par l'entrée JSON, plus précise
+        let e = null;
+        for (const d of shifts(r.tm)) if ((e = twins.get(key(r.tm - d, r.h)))) break;
+        if (e) { os.delete([e.a, e.tm, e.h]); twins.delete(key(e.tm, e.h)); st.up++; os.put(r); continue; }
+      }
+      if (st.older) { const q = os.add(r); q.onerror = ev => { ev.preventDefault(); ev.stopPropagation(); }; } else os.put(r);
+    }
+    await core.txDone(t);
+  }
   async function importArchives(db, zips, io) {
     const a = ACC, at = Date.now();
     const files = new Map(), seenRel = new Map();
-    let media = 0, mediaSize = 0, html = false, size = 0;
+    let media = 0, mediaSize = 0, size = 0;
     for (const z of zips) {
       size += z.size;
       for (const e of z.entries) {
         const c = z.single ? classifySingle(z.name, z.head) : classify(e.name);
-        if (!c || c.kind === 'html') { if (c) html = true; media++; mediaSize += e.usize || 0; continue; }
+        if (!c) { media++; mediaSize += e.usize || 0; continue; }
         // Parties d'un même export (-001, -002…) : fusionnées par chemin, la plus grande copie gardée
         const prev = seenRel.get(c.rel);
         if (prev && (prev.e.usize || 0) >= (e.usize || 0)) continue;
@@ -251,7 +428,13 @@ function youtubeEngine(core) {
         files.set(c.rel, it);
       }
     }
-    if (!files.size) throw new Error(html ? 'Historique YouTube au format HTML : dans Takeout, choisis « Formats multiples » › Historique › JSON, puis refais l\'export.' : "Aucun fichier YouTube utile dans cette archive (historique, abonnements, commentaires, playlists).");
+    if (!files.size) throw new Error("Aucun fichier YouTube utile dans cette archive (historique, abonnements, commentaires, playlists).");
+    // Même historique en JSON et en pages web : le JSON, plus précis, suffit (la page n'est pas ouverte)
+    let htmlDup = 0;
+    for (const kind of ['watch', 'search']) {
+      const all = [...files.values()].filter(x => x.c.kind === kind);
+      if (all.some(x => !x.c.html)) for (const x of all.filter(y => y.c.html)) { files.delete(x.c.rel); htmlDup++; media++; mediaSize += x.e.usize || 0; }
+    }
     const list = [...files.values()];
     const date = zips.map(z => dateFromName(z.name)).filter(Boolean).sort().pop() || core.ymd(at / 1000);
     const prevAcc = (await core.getOne(db, 'ytacc', a)) || { u: a, name: '', imports: [] };
@@ -260,6 +443,8 @@ function youtubeEngine(core) {
     const count = async () => ({ w: await core.countOf(db, 'ytw', core.prefix(a)), s: await core.countOf(db, 'yts', core.prefix(a)), c: await core.countOf(db, 'ytc', core.prefix(a)) });
     const before = await count();
     const seen = { w: 0, s: 0, c: 0, ads: 0, gone: 0 }, errors = [], kinds = {};
+    // Pages HTML lues : entrées, heures sans fuseau lisible (heure du téléphone), dates illisibles, recalage du fuseau
+    const H = { files: 0, w: 0, s: 0, guess: 0, bad: 0, shift: 0, local: false, up: 0 };
     for (const x of list) kinds[x.c.kind] = (kinds[x.c.kind] || 0) + 1;
     const streamed = list.filter(x => x.c.kind === 'watch' || x.c.kind === 'search');
     const totalBytes = streamed.reduce((t, x) => t + (x.e.csize || 0), 0) || 1;
@@ -293,29 +478,45 @@ function youtubeEngine(core) {
       else for (const p of pls) if (!by.has(p.name)) by.set(p.name, p);
       await core.kvSet(db, 'ytpl|' + a, { date: cur.date && cur.date > date ? cur.date : date, v: [...by.values()] });
     }
-    // Historiques : lus en flux, par paquets de 2 000 éléments (le fichier de 50 Mo n'est jamais chargé d'un bloc)
+    // Historiques : lus en flux, par paquets de 2 000 éléments (le fichier de 50 Mo n'est jamais chargé d'un bloc) ;
+    // JSON d'abord, pour que les pages HTML d'un même import se calent sur lui
+    streamed.sort((p, q) => (p.c.html ? 1 : 0) - (q.c.html ? 1 : 0));
     for (const x of streamed) {
       const store = x.c.kind === 'watch' ? 'ytw' : 'yts', make = x.c.kind === 'watch' ? watchEntry : searchEntry;
+      const st = { html: !!x.c.html, older, delta: 0, local: false, up: 0 };
+      const onBatch = async items => {
+        const recs = [];
+        for (const it of items) {
+          const r = make(it, a);
+          if (!r) continue;
+          if (it.html) { r.x = 1; if (it.tzg) H.guess++; }
+          recs.push(r); if (r.ad) seen.ads++; if (r.g) seen.gone++;
+        }
+        if (store === 'ytw') seen.w += recs.length; else seen.s += recs.length;
+        if (st.html) { if (store === 'ytw') H.w += recs.length; else H.s += recs.length; }
+        await mergeBatch(db, store, recs, st);
+        if (st.html && st.delta) H.shift = st.delta;
+        if (st.html && st.local) H.local = true;
+        post((x.c.kind === 'watch' ? 'Historique des vidéos : ' : 'Recherches : ') + x.c.rel);
+      };
       try {
         const s = await core.entryStream(x.z.file, x.e, nb => { bytes += nb; });
-        await core.jsonItems(s, async items => {
-          const recs = [];
-          for (const it of items) { const r = make(it, a); if (r) { recs.push(r); if (r.ad) seen.ads++; if (r.g) seen.gone++; } }
-          if (store === 'ytw') seen.w += recs.length; else seen.s += recs.length;
-          await putBatch(db, store, recs, older);
-          post((x.c.kind === 'watch' ? 'Historique des vidéos : ' : 'Recherches : ') + x.c.rel);
-        });
+        if (x.c.html) { H.files++; const r = await htmlItems(s, onBatch); H.bad += r.bad; }
+        else await core.jsonItems(s, onBatch);
       } catch (e) { errors.push(x.c.rel + ' : ' + (e.message || e)); }
+      H.up += st.up;
     }
     post('Calcul des statistiques YouTube…', true);
     const after = await count();
     const added = { w: after.w - before.w, s: after.s - before.s, c: after.c - before.c };
     const acct = Object.assign({ u: a, name: '', imports: [] }, prevAcc);
     if (profile && profile.name && !older) { acct.name = profile.name; acct.cid = profile.id || acct.cid || ''; }
-    acct.imports = (acct.imports || []).concat([{ at, date, older, parts: zips.map(z => z.name), size, media, mediaSize, files: kinds, added, seen, errors: errors.length }]);
+    const html = H.files ? H : null;
+    acct.imports = (acct.imports || []).concat([{ at, date, older, parts: zips.map(z => z.name), size, media, mediaSize, files: kinds, added, seen, errors: errors.length, html, htmlDup }]);
     await core.putOne(db, 'ytacc', acct);
     await aggregate(db, a, io);
-    return { date, older, parts: zips.length, size, media, mediaSize, files: kinds, added, known: { w: seen.w - added.w, s: seen.s - added.s, c: seen.c - added.c }, seen, errors, subs: subs ? subs.length : null, pl: pls.length, lib: lib ? lib.length : null, name: acct.name };
+    return { date, older, parts: zips.length, size, media, mediaSize, files: kinds, added, known: { w: seen.w - added.w, s: seen.s - added.s, c: seen.c - added.c }, seen, errors, subs: subs ? subs.length : null, pl: pls.length, lib: lib ? lib.length : null, name: acct.name,
+      html, htmlDup, upgraded: H.up, noWatch: !kinds.watch };
   }
 
   /* ---------- Statistiques ----------
@@ -635,11 +836,22 @@ function youtubeEngine(core) {
     return F;
   }
 
+  // Socle commun pour croiser les plateformes (voir engine.js) : activité par mois et par jour ; pas de personnes ici
+  function activity(agg) {
+    const B = agg && agg.B && agg.B.all;
+    if (!B) return { unit: 'vidéos et morceaux', months: {}, days: {} };
+    const days = {};
+    for (const [k, v] of Object.entries(B.days || {})) days[k] = v[0];
+    return { unit: 'vidéos et morceaux', months: Object.assign({}, B.months), days };
+  }
+  const people = () => [];
+
   return {
     id: 'youtube', label: 'YouTube & YouTube Music', short: 'YouTube', VERSION, AGG_V, ACC, stores: STORES,
     rebuiltKv: /^(ytagg|ytcorpus)\|/, detect, importArchives, aggregateAll, task,
     api: {
       VERSION, AGG_V, ACC, cleanTitle, cleanArtist, keyOf, videoId, channelId, watchEntry, searchEntry, commentText, parseTime, classify, classifySingle,
+      takeoutTime, htmlCell, htmlItems, tzShift, tzo, mergeBatch, activity, people,
       readSubs, readComments, mergeComments, readPlaylist, readLibrary, readChannel, playlistName, buildAgg, buildCorpus, obsessions, entDetail, otdItems, anecdotes,
       entRecords, dayRecords, load, loadCorpus, stale, itemKey, dkOf, ymOf,
     },

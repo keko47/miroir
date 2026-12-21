@@ -19,22 +19,30 @@
 //     puis d'un watch-history.json seul (sans doublon), archive Snapchat refusée poliment, sélecteur de plateforme,
 //     filtres Vidéo / Musique / Les deux, fiches artiste et chaîne, « Ce jour-là », activité, anecdotes cliquables et image,
 //     recherche globale, « Voir les X autres › », mode discret, Instagram intact après la bascule.
-// Lancement : node tests/e2e.mjs <dossier V2> <dossier 3.0> <dossier 3.0.1> <dossier 3.1> <dossier 3.2> <dossier 4.0> <dossier 4.1> [dossier des captures]
+// 13 (5.1). Snapchat sur cette même base : deux exports qui se recouvrent (le second en deux parties), réimport sans doublon,
+//     ancienne forme en fichier seul, archive HTML seule et archive d'un autre compte refusées avec la marche à suivre, TikTok
+//     annoncé (JSON et TXT), accueil, amis (classement, flammes, sans retour, liste, groupes, historique), fiche, discussion,
+//     activité (lieux des Souvenirs), « Ce jour-là », anecdotes et image, recherche, mode discret, effacement et sauvegarde.
+// 14 (5.1). Base remplie par la 5.0 (Instagram et YouTube) ouverte avec la 5.1 : base v5 sans réimport ni recalcul.
+// 15 (5.1). YouTube avec l'historique en HTML (format par défaut de Google), comme l'amie : lu, puis précisé par le JSON
+//     sans doublon, et une page au fuseau faux recalée sur les données déjà là.
+// Lancement : node tests/e2e.mjs <dossier V2> <dossier 3.0> <dossier 3.0.1> <dossier 3.1> <dossier 3.2> <dossier 4.0> <dossier 4.1> <dossier 5.0> [dossier des captures]
 import http from 'node:http';
 import { readFileSync, writeFileSync, mkdtempSync, mkdirSync, existsSync } from 'node:fs';
 import { join, extname, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import assert from 'node:assert/strict';
 import { exportA, exportB, exportA0, exportA3, exportE, ANNUAIRE, EXPECT } from './fixtures.mjs';
-import { ytTakeout, ytWatchOnly, snapArchive } from './fixtures-yt.mjs';
+import { ytTakeout, ytWatchOnly, ytTakeoutHtml } from './fixtures-yt.mjs';
+import { snapExports, snapOldChat, snapHtmlOnly, snapOtherAccount, tiktokArchives } from './fixtures-snap.mjs';
 
 const PW = process.env.PLAYWRIGHT_MODULE || '/opt/npm-tools/node_modules/playwright/index.mjs';
 const { chromium } = await import(PW);
 const CUR = resolve(new URL('..', import.meta.url).pathname);
-const V2 = resolve(process.argv[2] || ''), V30 = resolve(process.argv[3] || ''), V301 = resolve(process.argv[4] || ''), V31 = resolve(process.argv[5] || ''), V32 = resolve(process.argv[6] || ''), V40 = resolve(process.argv[7] || ''), V41 = resolve(process.argv[8] || '');
-const SHOTS = process.argv[9] || join(tmpdir(), 'miroir-shots');
+const V2 = resolve(process.argv[2] || ''), V30 = resolve(process.argv[3] || ''), V301 = resolve(process.argv[4] || ''), V31 = resolve(process.argv[5] || ''), V32 = resolve(process.argv[6] || ''), V40 = resolve(process.argv[7] || ''), V41 = resolve(process.argv[8] || ''), V50 = resolve(process.argv[9] || '');
+const SHOTS = process.argv[10] || join(tmpdir(), 'miroir-shots');
 const CURV = readFileSync(join(CUR, 'app.js'), 'utf8').match(/APP_VERSION = '([^']+)'/)[1];
-for (const d of [V2, V30, V301, V31, V32, V40, V41]) if (!existsSync(join(d, 'engine.js'))) { console.error('Usage : node tests/e2e.mjs <dossier V2> <dossier 3.0> <dossier 3.0.1> <dossier 3.1> <dossier 3.2> <dossier 4.0> <dossier 4.1> [captures]'); process.exit(2); }
+for (const d of [V2, V30, V301, V31, V32, V40, V41, V50]) if (!existsSync(join(d, 'engine.js'))) { console.error('Usage : node tests/e2e.mjs <dossier V2> <dossier 3.0> <dossier 3.0.1> <dossier 3.1> <dossier 3.2> <dossier 4.0> <dossier 4.1> <dossier 5.0> [captures]'); process.exit(2); }
 mkdirSync(SHOTS, { recursive: true });
 
 const work = mkdtempSync(join(tmpdir(), 'miroir-e2e-'));
@@ -81,11 +89,16 @@ async function dump(page) {
     o.links = await all('links'); o.tags = await all('tags');
     o.rels = (await all('rels')).map(r => ({ s: r.s, c: r.c, u: r.u }));
     o.imports = (await all('imports')).map(i => ({ id: i.id, acc: i.acc, at: i.at, moved: i.moved, added: i.added }));
-    o.kv = Object.fromEntries((await all('kv')).filter(r => !/^(corpus|agg|known|rawdate|ytagg|ytcorpus)\|/.test(r.k)).map(r => [r.k, r.v]));
+    o.kv = Object.fromEntries((await all('kv')).filter(r => !/^(corpus|agg|known|rawdate|ytagg|ytcorpus|scagg|sccorpus)\|/.test(r.k)).map(r => [r.k, r.v]));
     // YouTube (5.0) : compteurs et clés, jamais tout le contenu
-    o.ytw = (await all('ytw')).map(r => ({ tm: r.tm, h: r.h, k: r.k, m: r.m, g: r.g || 0, ad: r.ad || 0, t: r.t }));
+    o.ytw = (await all('ytw')).map(r => ({ tm: r.tm, h: r.h, k: r.k, m: r.m, g: r.g || 0, ad: r.ad || 0, t: r.t, x: r.x || 0 }));
     o.yts = (await all('yts')).length; o.ytc = (await all('ytc')).map(r => r.id); o.ytacc = await all('ytacc');
     o.inv = (await all('inv')).map(r => ({ s: r.s, p: r.p, kind: r.kind, count: r.count, rd: r.rd || null, skel: !!r.skel, labs: !!r.labs, raw: r.raw }));
+    // Snapchat (5.1) : compteurs, genres, clés des Souvenirs (jamais de lien de téléchargement), listes d'amis datées
+    const scm = await all('scm');
+    o.scm = scm.length; o.scmMsg = scm.filter(r => !['X', 'E', 'Z', 'C'].includes(r.t)).length; o.scmText = scm.filter(r => r.x).length;
+    o.scs = (await all('scs')).length; const mem = await all('scmem'); o.scmem = mem.length; o.scmemKeys = [...new Set(mem.flatMap(r => Object.keys(r)))].sort();
+    o.scfr = (await all('scfr')).map(r => ({ date: r.date, n: (r.F || []).length })); o.scacc = (await all('scacc')).map(a => ({ user: a.user, name: a.name, imports: (a.imports || []).length }));
     o.dir = await all('dir');
     db.close();
     return o;
@@ -854,8 +867,8 @@ check('3.2 → 4.0 → 4.1 → version de travail : statistiques de messages rec
 check('4.1 → 5.0 : passage au multi-plateformes sans réimport ni recalcul, Instagram intact', () => {
   assert.match(t10, /Données mises à jour \(5\.\d+\.\d+\)/);
   assert.equal(b41.kv.schema, 4); assert.equal(b41.version, 3);
-  assert.equal(a10.kv.schema, 5); assert.equal(a10.version, 4);
-  for (const st of ['ytw', 'yts', 'ytc', 'ytacc']) assert.ok(a10.stores.includes(st), 'magasin ' + st);
+  assert.equal(a10.kv.schema, 5); assert.equal(a10.version, 5); // 5.1 : base v5 (magasins de Snapchat ajoutés), schéma inchangé
+  for (const st of ['ytw', 'yts', 'ytc', 'ytacc', 'scm', 'scs', 'scmem', 'scfr', 'scacc']) assert.ok(a10.stores.includes(st), 'magasin ' + st);
   assert.equal(a10.kv.platform, 'instagram');
   assert.deepEqual(a10.accounts.map(a => [a.u, a.label]).sort(), b41.accounts.map(a => [a.u, a.label]).sort());
   assert.deepEqual(new Set(a10.act.map(r => r.a + '|' + r.id + '|' + r.u)), new Set(b41.act.map(r => r.a + '|' + r.id + '|' + r.u)));
@@ -1179,8 +1192,8 @@ const TK = ytTakeout(new Date(2026, 11, 20, 12));
 const ytFiles = TK.parts.map(p => { const f = join(work, p.name); writeFileSync(f, p.buf); return f; });
 const WO = ytWatchOnly(TK.W), woFile = join(work, WO.name);
 writeFileSync(woFile, WO.buf);
-const SN = snapArchive(), snFile = join(work, SN.name);
-writeFileSync(snFile, SN.buf);
+const TT = tiktokArchives(), ttJson = join(work, TT.json.name), ttTxt = join(work, TT.txt.name);
+writeFileSync(ttJson, TT.json.buf); writeFileSync(ttTxt, TT.txt.buf);
 ({ ctx, page } = await open(prof10));
 await page.clock.setFixedTime(new Date('2026-12-20T10:00:00'));
 await page.goto(URL0);
@@ -1223,10 +1236,12 @@ check('YouTube : watch-history.json importé seul, fusionné sans doublon', () =
   assert.match(res2, new RegExp(`Historique : ${WO.added} visionnages et écoutes ajoutés, ${WO.known} déjà connus`));
   assert.equal(y2.ytacc[0].imports.length, 2);
 });
-const res3 = await importAny([snFile], /Rien n'a été importé/);
+const res3 = await importAny([ttJson], /Rien n'a été importé/);
+const res3b = await importAny([ttTxt], /Rien n'a été importé/);
 const y3 = await dump(page);
-check('Snapchat : archive reconnue, rien d\'importé, rendez-vous en 5.1', () => {
-  assert.match(res3, /Archive Snapchat reconnue : son analyse arrive avec Miroir 5\.1/);
+check('TikTok : archive JSON et archive TXT reconnues, rien d\'importé, rendez-vous en 5.2 (avec le bon format à demander)', () => {
+  assert.match(res3, /Archive TikTok reconnue : son analyse arrive avec Miroir 5\.2\. Rien n'a été importé\. Garde-la telle quelle/);
+  assert.match(res3b, /Archive TikTok reconnue[\s\S]*Miroir 5\.2[\s\S]*format TXT[\s\S]*redemande-la au format JSON/);
   assert.equal(y3.ytw.length, y2.ytw.length); assert.equal(y3.act.length, ig12.act.length);
 });
 const nAll = y2.ytw.filter(r => !r.ad).length, nMus = y2.ytw.filter(r => !r.ad && r.m).length, nVid = nAll - nMus;
@@ -1250,7 +1265,7 @@ await page.waitForSelector('#switch [data-pf]');
 check('sélecteur de plateforme : discret en haut, onglets et filtre au vocabulaire de chaque plateforme', () => {
   assert.deepEqual(navYT, ['Accueil', 'Chaînes & Artistes', 'Activité', 'Anecdotes']);
   assert.deepEqual(swYT, ['Les deux', 'Vidéo', 'Musique']);
-  assert.match(platTxt, /Instagram[\s\S]*2 comptes[\s\S]*YouTube & YouTube Music[\s\S]*Snapchat[\s\S]*Miroir 5\.1/);
+  assert.match(platTxt, /Instagram[\s\S]*2 comptes[\s\S]*YouTube & YouTube Music[\s\S]*Snapchat[\s\S]*Pas encore importé[\s\S]*TikTok[\s\S]*Miroir 5\.2/);
   assert.deepEqual(navIG, ['Accueil', 'Relations', 'Activité', 'Anecdotes']);
   assert.equal(swIG[swIG.length - 1], 'Les deux'); assert.equal(swIG.length, 3);
   assert.match(homeIG, /abonnés/);
@@ -1527,14 +1542,260 @@ const gy = [];
 for (let i = 0; i < 3; i++) { await page.click('[data-guide-next]'); gy.push(await page.evaluate(() => { const g = document.querySelector('#guide'), a = g.querySelector('[data-guide-takeout]'); return { step: g.querySelector('.g-body').dataset.step, text: g.innerText, href: a ? a.href : '', last: !!g.querySelector('[data-guide-import]') }; })); }
 await page.screenshot({ path: join(SHOTS, '74-guide-youtube.png') });
 await page.click('[data-guide-skip]');
-check('guide : choix Instagram ou YouTube dès le premier écran, puis les étapes Google Takeout (JSON, .zip brut)', () => {
-  assert.match(gy0, /Quelle archive veux-tu importer[\s\S]*Instagram[\s\S]*YouTube et YouTube Music[\s\S]*Snapchat[\s\S]*5\.1/);
+check('guide : choix Instagram, YouTube ou Snapchat dès le premier écran (TikTok annoncé), puis les étapes Google Takeout (JSON conseillé, HTML lu)', () => {
+  assert.match(gy0, /Quelle archive veux-tu importer[\s\S]*Instagram[\s\S]*YouTube et YouTube Music[\s\S]*Snapchat[\s\S]*TikTok[\s\S]*5\.2/);
   assert.deepEqual(gy.map(x => x.step), ['2', '3', '4']);
   assert.equal(gy[0].href, 'https://takeout.google.com/'); assert.match(gy[0].text, /Tout désélectionner[\s\S]*YouTube et YouTube Music/);
-  assert.match(gy[1].text, /Historique : JSON[\s\S]*Pas HTML/);
+  assert.match(gy[1].text, /Historique : JSON[\s\S]*HTML marche aussi[\s\S]*inutile de refaire l'export/);
   assert.match(gy[2].text, /sans le décompresser[\s\S]*watch-history\.json/); assert.ok(gy[2].last);
 });
-// Sauvegarde et restauration : les données YouTube suivent
+/* ---------- 13. Snapchat (5.1), sur la même base (Instagram et YouTube déjà là) ---------- */
+const SX = snapExports(new Date(2026, 11, 20, 12)), SXE = SX.EXPECT;
+const scDir = join(work, 'snap'); mkdirSync(join(scDir, 'ancien'), { recursive: true });
+const sc1 = join(scDir, SX.exp1.name); writeFileSync(sc1, SX.exp1.buf);
+const sc2 = SX.exp2.map(p => { const f = join(scDir, p.name); writeFileSync(f, p.buf); return f; });
+const OC = snapOldChat(), ocFile = join(scDir, 'ancien', OC.name); writeFileSync(ocFile, OC.buf);
+const HO = snapHtmlOnly(), hoFile = join(scDir, HO.name); writeFileSync(hoFile, HO.buf);
+const OA = snapOtherAccount(), oaFile = join(scDir, OA.name); writeFileSync(oaFile, OA.buf);
+const sResA = await importAny([sc1]);
+await page.screenshot({ path: join(SHOTS, '80-snap-import.png') });
+const sd1 = await dump(page);
+check('Snapchat : premier export importé (discussions, snaps, amis, profil) ; médias et pages web jamais ouverts ; Instagram et YouTube intacts', () => {
+  assert.equal(sd1.scm, SXE.chat1); assert.equal(sd1.scs, SXE.snaps1); assert.equal(sd1.scmem, 0);
+  assert.deepEqual(sd1.scfr, [{ date: SXE.date1, n: SXE.friends1 }]); assert.equal(sd1.scacc[0].user, SXE.user);
+  assert.match(sResA, /Snapchat\s*·\s*@robin_snap\s*·\s*export du 11 déc\. 2026/);
+  assert.match(sResA, new RegExp(`Discussions : ${SXE.chat1} messages ajoutés`)); assert.match(sResA, new RegExp(`Snaps : ${SXE.snaps1} ajoutés`));
+  assert.match(sResA, /Liste d'amis : 7 amis, datée du 11 déc\. 2026/);
+  assert.match(sResA, /3 fichiers ignorés sans être ouverts/); assert.match(sResA, /1 autre fichier de données pas encore analysé/);
+  assert.equal(sd1.act.length, ig12.act.length); assert.equal(sd1.msg, ig12.msg); assert.equal(sd1.ytw.length, y2.ytw.length);
+});
+const sResB = await importAny(sc2);
+const sd2 = await dump(page);
+check('Snapchat : second export (deux parties) fusionné sans doublon, Souvenirs sans lien de téléchargement, seconde liste d\'amis datée', () => {
+  assert.equal(sd2.scm, SXE.chat); assert.equal(sd2.scs, SXE.snaps); assert.equal(sd2.scmem, SXE.mem);
+  assert.deepEqual(sd2.scfr, [{ date: SXE.date1, n: SXE.friends1 }, { date: SXE.date2, n: SXE.friends2 }]);
+  assert.match(sResB, new RegExp(`Discussions : ${SXE.chat - SXE.chat1} messages ajoutés, ${SXE.chat1} déjà connus`));
+  assert.match(sResB, new RegExp(`Snaps : ${SXE.snaps - SXE.snaps1} ajoutés, ${SXE.snaps1} déjà connus`));
+  assert.match(sResB, new RegExp(`Souvenirs : ${SXE.mem} ajoutés \\(liste seulement`));
+  assert.match(sResB, new RegExp(`${SXE.media2} fichiers ignorés sans être ouverts`));
+  assert.deepEqual(sd2.scmemKeys, ['a', 'h', 'lat', 'lon', 'tm', 'v']);
+});
+const sResC = await importAny(sc2);
+const sd3 = await dump(page);
+const sResD = await importAny([ocFile]);
+const sd4 = await dump(page);
+check('Snapchat : même export réimporté sans rien ajouter ; ancienne forme (fichier seul, 2021) ajoutée', () => {
+  assert.equal(sd3.scm, sd2.scm); assert.equal(sd3.scs, sd2.scs); assert.equal(sd3.scmem, sd2.scmem); assert.equal(sd3.scfr.length, 2);
+  assert.match(sResC, new RegExp(`Discussions : 0 messages ajoutés, ${SXE.chat} déjà connus`));
+  assert.equal(sd4.scm, sd2.scm + OC.n); assert.match(sResD, /Discussions : 4 messages ajoutés/);
+});
+const sResE = await importAny([hoFile], /Rien n'a été importé/);
+const sResF = await importAny([oaFile], /Rien n'a été importé/);
+const sd5 = await dump(page);
+check('Snapchat en HTML seulement, ou archive d\'un autre compte : expliqué pas à pas, rien d\'importé', () => {
+  assert.match(sResE, /Archive Snapchat au format HTML seulement[\s\S]*Mes données[\s\S]*Exporter des fichiers JSON/);
+  assert.match(sResF, /celle de @quelqu_un, mais Miroir contient déjà le Snapchat de @robin_snap/);
+  assert.equal(sd5.scm, sd4.scm); assert.equal(sd5.scfr.length, 2); assert.equal(sd5.scacc.length, 1);
+});
+const scTotal = sd5.scs + sd5.scmMsg;
+await page.click('[data-back]');
+await page.waitForSelector('#btn-plat:not(.hidden)');
+await page.click('#btn-plat');
+await page.waitForSelector('.sheet [data-plat="snapchat"]');
+const platTxt3 = await page.innerText('.sheet .body');
+await page.click('.sheet [data-plat="snapchat"]');
+await page.waitForSelector('#switch [data-pf="snaps"]');
+await page.click('#nav button[data-v="accueil"]');
+await page.click('#switch [data-pf="all"]');
+await page.waitForSelector('#main .sc .hero');
+const scNav = await labs(), scSw = await sws(), scHome = await page.innerText('#main');
+await page.screenshot({ path: join(SHOTS, '81-snap-accueil.png') });
+await page.evaluate(() => { document.querySelector('#main').scrollTop = 1400; });
+await page.waitForTimeout(200);
+await page.screenshot({ path: join(SHOTS, '82-snap-accueil-suite.png') });
+await page.click('#switch [data-pf="snaps"]'); await page.waitForTimeout(200);
+const scHomeS = await page.textContent('#main .hero .big');
+await page.click('#switch [data-pf="msgs"]'); await page.waitForTimeout(200);
+const scHomeM = await page.textContent('#main .hero .big');
+await page.click('#switch [data-pf="all"]'); await page.waitForTimeout(200);
+const big = t => +String(t).replace(/\D/g, '');
+check('accueil Snapchat : sélecteur à trois plateformes, onglets et filtre au vocabulaire de Snapchat, chiffres clés', () => {
+  assert.match(platTxt3, /Instagram[\s\S]*YouTube & YouTube Music[\s\S]*Snapchat[\s\S]*snaps et messages[\s\S]*TikTok[\s\S]*Miroir 5\.2/);
+  assert.deepEqual(scNav, ['Accueil', 'Amis', 'Activité', 'Anecdotes']); assert.deepEqual(scSw, ['Tout', 'Snaps', 'Messages']);
+  assert.match(scHome, /Snapchat\s*Robin\s*@robin_snap/);
+  assert.equal(big(scHome.match(/\n([\d\s\u202f]+)\n/)[1]), scTotal);
+  assert.equal(big(scHomeS), sd5.scs); assert.equal(big(scHomeM), sd5.scmMsg);
+  assert.match(scHome, /Entre le 11 déc\. 2026 et le 20 déc\. 2026 : \+1 ami, −1/);
+  assert.match(scHome, /Ami n° 1\s*Emma 🌸/); assert.match(scHome, /Plus longue flamme\s*12\s*jours\s*avec Emma 🌸 · en cours/);
+  assert.match(scHome, /Score Snap\s*45\s678/); assert.match(scHome, /Souvenirs\s*32/);
+  assert.match(scHome, /Tes meilleurs amis[\s\S]*Emma 🌸[\s\S]*@emma_s/);
+  assert.match(scHome, /Ce que couvre ton archive[\s\S]*Snapchat ne garde qu'une partie[\s\S]*Discussions[\s\S]*Snaps[\s\S]*Souvenirs[\s\S]*2 listes datées/);
+});
+// « Ce jour-là » (horloge fixée au 20 décembre 2026) : Souvenirs, échanges et amitiés à la même date
+const scOtd = await page.innerText('#scotd');
+await page.click('#scotd [data-scday="2025-12-20"]');
+await page.waitForSelector('.sheet.day-sheet .plist');
+const scDay = await page.evaluate(() => [...document.querySelectorAll('.sheet.on')].pop().innerText);
+await page.screenshot({ path: join(SHOTS, '83-snap-journee.png') });
+await closeSheet();
+check('ce jour-là Snapchat : Souvenirs, échanges et nouvelle amitié le 20 décembre des années précédentes, détail de la journée', () => {
+  assert.match(scOtd, /2025[\s\S]*Souvenir enregistré[\s\S]*2 échanges[\s\S]*Emma 🌸[\s\S]*2024[\s\S]*Souvenir[\s\S]*2023[\s\S]*Nina rejoint tes amis/);
+  assert.match(scDay, /Samedi 20 décembre 2025[\s\S]*1 Souvenir enregistré[\s\S]*Joyeux anniversaire de rencontre[\s\S]*Déjà un an, incroyable/);
+});
+// Amis : classement, flammes, sans retour, liste, groupes, historique
+await page.click('#nav button[data-v="relations"]');
+await page.waitForSelector('#sclist .rk');
+const frTop = await page.$$eval('#sclist .rk .main > .t', e => e.map(x => x.textContent));
+await page.screenshot({ path: join(SHOTS, '84-snap-amis.png') });
+const tabTxt = {};
+for (const k of ['flammes', 'equilibre', 'tous', 'groupes', 'historique']) {
+  await page.click(`[data-sctab="${k}"]`); await page.waitForTimeout(150);
+  tabTxt[k] = await page.innerText('#main');
+  if (k === 'flammes') await page.screenshot({ path: join(SHOTS, '85-snap-flammes.png') });
+}
+await page.click('[data-sctab="tous"]'); await page.fill('#scq', 'zoe'); await page.waitForTimeout(150);
+const tousZoe = await page.$$eval('#sclist .prow', e => e.length);
+await page.fill('#scq', ''); await page.click('[data-scsort="old"]'); await page.waitForTimeout(150);
+const tousOld = await page.$$eval('#sclist .prow .main > .t', e => e.map(x => x.textContent));
+check('amis Snapchat : classement (My AI et le groupe exclus), flammes, sans retour, liste triée et filtrée, groupes, historique', () => {
+  assert.equal(frTop[0], 'Emma 🌸'); assert.ok(!frTop.some(t => /my_ai|potes/i.test(t)), frTop.join(','));
+  assert.match(tabTxt.flammes, /Flammes reconstituées[\s\S]*Emma 🌸[\s\S]*en cours : 12 jours[\s\S]*12 j[\s\S]*Lucas[\s\S]*5 j/);
+  assert.match(tabTxt.equilibre, /Ils ne te renvoient pas tes snaps\s*1[\s\S]*Zoé[\s\S]*8 snaps envoyés, aucun reçu[\s\S]*Tu ne leur renvoies pas\s*1[\s\S]*hugo_m[\s\S]*6 snaps reçus/);
+  assert.match(tabTxt.tous, /Tous tes amis\s*7[\s\S]*Ajouté en retour/);
+  assert.equal(tousZoe, 1); assert.equal(tousOld[0], 'Paul');
+  assert.match(tabTxt.groupes, /Les potes 🍕[\s\S]*15 messages, dont 3 de toi · 4 participants vus/);
+  assert.match(tabTxt.historique, /D'un export à l'autre[\s\S]*Du 11 déc\. 2026 au 20 déc\. 2026 :\s*\+1\s*−1[\s\S]*Supprimés de tes amis\s*1[\s\S]*Ancien pote[\s\S]*Bloqués\s*1[\s\S]*Demandes envoyées, sans réponse\s*1[\s\S]*Demandes reçues, en attente\s*1/);
+});
+// Fiche d'un ami et discussion
+await page.click('[data-sctab="top"]');
+await page.waitForSelector('#sclist .rk');
+await page.click('#sclist .rk');
+await page.waitForSelector('.sheet.on #sc-pm svg');
+await page.waitForTimeout(400);
+const ficheEmma = await page.evaluate(() => [...document.querySelectorAll('.sheet.on')].pop().innerText);
+await page.screenshot({ path: join(SHOTS, '86-snap-fiche.png') });
+await page.click('.sheet.on [data-scconv]');
+await page.waitForSelector('.sheet.on .reader .msg');
+await page.waitForTimeout(400);
+const discEmma = await page.evaluate(() => { const s0 = [...document.querySelectorAll('.sheet.on')].pop(); return { text: s0.innerText, me: s0.querySelectorAll('.msg.me').length, sys: s0.querySelectorAll('.msg.sys').length, older: !s0.querySelector('[data-scolder]').classList.contains('hidden') }; });
+await page.screenshot({ path: join(SHOTS, '87-snap-discussion.png') });
+await closeSheet(); await closeSheet();
+check('fiche Snapchat : ami depuis (source), qui envoie quoi, flamme en cours, repères, mois et heures ; discussion avec snaps et messages', () => {
+  assert.match(ficheEmma, /Emma 🌸\s*@emma_s\s*Ami depuis le 2 sept\. 2019 · Ajouté en retour/);
+  assert.match(ficheEmma, /snaps échangés[\s\S]*messages[\s\S]*jours d'échange[\s\S]*Qui envoie quoi[\s\S]*Snaps[\s\S]*Messages/);
+  assert.match(ficheEmma, /12 jours de suite[\s\S]*encore allumée au dernier export/);
+  assert.match(ficheEmma, /En médiane, tu réponds en/);
+  assert.match(discEmma.text, /Premier[\s\S]*Second/); assert.match(discEmma.text, /note vocale/); assert.match(discEmma.text, /Snap envoyé · (photo|vidéo)/);
+  assert.match(discEmma.text, /message non conservé/); assert.match(discEmma.text, /enregistré/);
+  assert.ok(discEmma.me > 10 && discEmma.sys > 10);
+});
+// Activité : années, horloge, snaps, messages, Souvenirs, lieux, amis, profil
+await page.click('#nav button[data-v="activite"]');
+await page.waitForSelector('#sc-annees .hb');
+const scAct = await page.innerText('#main');
+const radar = await page.evaluate(() => ({ pts: document.querySelectorAll('#sc-lieux svg.radar .pt').length, home: !!document.querySelector('#sc-lieux svg.radar .home'), rings: document.querySelectorAll('#sc-lieux svg.radar .ring').length }));
+await page.screenshot({ path: join(SHOTS, '88-snap-activite.png') });
+await page.click('[data-scjump="lieux"]'); await page.waitForTimeout(300);
+await page.screenshot({ path: join(SHOTS, '89-snap-lieux.png') });
+await page.click('[data-scjump="profil"]'); await page.waitForTimeout(300);
+await page.screenshot({ path: join(SHOTS, '90-snap-profil.png') });
+check('activité Snapchat : années, horloge, snaps, messages, Souvenirs, rayon d\'action, amis, ce que Snapchat sait (sans e-mail, téléphone ni IP)', () => {
+  for (const h2 of ['Année par année', 'Ton horloge', 'Tes snaps', 'Tes messages', 'Tes Souvenirs', 'Lieux de tes Souvenirs', 'Tes amis', 'Ce que Snapchat sait de toi']) assert.ok(scAct.includes(h2), h2);
+  assert.match(scAct, /Qui fait des captures d'écran[\s\S]*Lucas/);
+  assert.match(scAct, /Notes vocales\s*\d+/);
+  assert.match(scAct, /4\s*lieux différents[\s\S]*5\s?8\d\d\s?km[\s\S]*3\s*escapades/);
+  assert.match(scAct, /Comment vous vous êtes ajoutés[\s\S]*Ajout rapide/);
+  assert.match(scAct, /Score Snap[\s\S]*Ouvertures de l'appli\s*12\s345[\s\S]*Comédie/);
+  assert.ok(!/203\.0\.113|example\.invalid|\+336/.test(scAct));
+  assert.deepEqual(radar, { pts: 3, home: true, rings: 5 });
+});
+// Anecdotes : faits Snapchat, sources cliquables, image de partage
+await page.click('#nav button[data-v="anecdotes"]');
+await page.waitForSelector('#anec .bubble[data-fact]');
+const scN = +(await page.textContent('#anec .anec-nav .faint')).split(' sur ')[1];
+const scFacts = [];
+for (let i = 0; i < scN; i++) { scFacts.push(await page.evaluate(() => ({ id: document.querySelector('#anec .bubble').dataset.fact, t: document.querySelector('#anec .fact').innerText, src: !!document.querySelector('#anec [data-scfsrc]') }))); if (i < scN - 1) await page.click('[data-scanec="next"]'); }
+const toScFact = async id => { for (let i = 0; i < scN + 1; i++) { if ((await page.getAttribute('#anec .bubble', 'data-fact')) === id) return; await page.click('[data-scanec="next"]'); } throw new Error('anecdote absente : ' + id); };
+await toScFact('flamme');
+await page.screenshot({ path: join(SHOTS, '91-snap-anecdote.png') });
+await page.click('[data-scfsrc]');
+await page.waitForSelector('.sheet.on .ent-head');
+const scSrc = await page.evaluate(() => [...document.querySelectorAll('.sheet.on')].pop().querySelector('.ent-head').innerText);
+await closeSheet();
+const scPng = async () => { const [dl] = await Promise.all([page.waitForEvent('download'), page.click('[data-scanec="share"]')]); return { name: dl.suggestedFilename(), buf: readFileSync(await dl.path()) }; };
+const scImg1 = await scPng();
+await page.click('#btn-discreet');
+const scImg2 = await scPng();
+await page.click('#btn-discreet');
+writeFileSync(join(SHOTS, '92-snap-partage.png'), scImg1.buf); writeFileSync(join(SHOTS, '93-snap-partage-discret.png'), scImg2.buf);
+const sp1 = await pxStats(scImg1.buf), sp2 = await pxStats(scImg2.buf);
+check('anecdotes Snapchat : faits tirés des exports, chacun avec sa source ; image de partage aux noms floutés en mode discret', () => {
+  const ids = scFacts.map(f => f.id);
+  for (const id of ['ami1', 'flamme', 'flamme-cours', 'sans-retour', 'ancien-ami', 'souvenirs', 'loin', 'escapades', 'vocaux', 'captures', 'groupe', 'score', 'anciennete']) assert.ok(ids.includes(id), id + ' / ' + ids.join(','));
+  assert.ok(scFacts.every(f => f.src));
+  assert.match(scFacts.find(f => f.id === 'flamme').t, /Ta plus longue flamme reconstituée\s*: 12 jours de suite avec Emma 🌸/);
+  assert.match(scFacts.find(f => f.id === 'loin').t, /Ton Souvenir le plus lointain a été pris à 5\s?8\d\d km/);
+  assert.match(scSrc, /Emma 🌸/);
+  assert.equal(scImg1.name, 'miroir-anecdote-snap-flamme.png'); assert.equal(sp1.w, 1080); assert.equal(sp1.h, 1350);
+  assert.ok(sp2.white < sp1.white - 150, 'noms floutés : ' + sp1.white + ' → ' + sp2.white);
+});
+// Recherche globale : messages écrits, amis, groupes
+await page.click('#btn-search');
+await page.waitForSelector('#scsq');
+const scSearch = async q => { await page.fill('#scsq', q); await page.waitForFunction(q0 => document.querySelector('#scsq').value === q0 && /résultat/.test((document.querySelector('#scsres .search-count') || {}).textContent || ''), q); await page.waitForTimeout(300); return page.innerText('#scsres'); };
+const ss1 = await scSearch('cafe'), ss2 = await scSearch('LUCAS'), ss3 = await scSearch('potes'), ss4 = await scSearch('gard');
+await page.click('[data-scsmode="contains"]'); await page.waitForTimeout(300);
+const ss5 = await page.innerText('#scsres');
+await page.click('[data-scsmode="word"]');
+await scSearch('cafe');
+await page.screenshot({ path: join(SHOTS, '94-snap-recherche.png') });
+await page.click('#scsres [data-scfocus]');
+await page.waitForSelector('.sheet.on .mwrap.focus');
+const ssFocus = await page.evaluate(() => [...document.querySelectorAll('.sheet.on')].pop().querySelector('.mwrap.focus').innerText);
+await closeSheet(); await closeSheet();
+check('recherche Snapchat : messages (sans accents), amis par nom ou pseudo, groupes, « contient » ; ouverture au bon message', () => {
+  assert.match(ss1, /^7 résultats[\s\S]*Messages\s*7[\s\S]*On se voit au café demain/);
+  assert.match(ss2, /Amis\s*1[\s\S]*Lucas/); assert.match(ss3, /Groupes\s*1[\s\S]*Les potes 🍕/);
+  assert.match(ss4, /^0 résultat/); assert.match(ss5, /gardé/);
+  assert.match(ssFocus, /café/);
+});
+// Mode discret : aucun nom, pseudo, texte, groupe ni lieu lisible sur les écrans Snapchat
+const SC_SECRET = ['Emma', 'emma_s', 'Lucas', 'lucas_b', 'Zoé', 'zoe_r', 'hugo_m', 'Les potes', 'au café', 'robin_snap', 'Joyeux anniversaire', 'Ancien pote', '48.8566', '40.7128'];
+const scLeaks = () => page.evaluate(list => {
+  const out = [];
+  const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let nd = w.nextNode(); nd; nd = w.nextNode()) {
+    const txt = nd.textContent;
+    if (!txt.trim() || !list.some(x => txt.includes(x))) continue;
+    const el = nd.parentElement;
+    if (!el || el.closest('#toast') || !el.getClientRects().length) continue;
+    let hidden = false, blurred = false;
+    for (let e = el; e; e = e.parentElement) { const cs = getComputedStyle(e); if (cs.visibility === 'hidden' || cs.display === 'none') hidden = true; if (cs.filter && cs.filter.includes('blur')) blurred = true; }
+    if (!hidden && !blurred) out.push(txt.trim().slice(0, 70));
+  }
+  return out;
+}, SC_SECRET);
+await page.click('#btn-discreet');
+const scLeak = {};
+await page.click('#nav button[data-v="accueil"]'); await page.waitForTimeout(200); scLeak.accueil = await scLeaks();
+await page.click('#scotd [data-scday="2025-12-20"]'); await page.waitForSelector('.sheet.day-sheet .plist'); scLeak.journee = await scLeaks(); await closeSheet();
+await page.click('#nav button[data-v="relations"]'); await page.waitForTimeout(200);
+for (const k of ['top', 'flammes', 'equilibre', 'tous', 'groupes', 'historique']) { await page.click(`[data-sctab="${k}"]`); await page.waitForTimeout(120); const [d] = await page.$$('#sclist details'); if (d) await d.click(); scLeak['amis-' + k] = await scLeaks(); }
+await page.click('[data-sctab="top"]'); await page.click('#sclist .rk'); await page.waitForSelector('.sheet.on #sc-pm svg'); scLeak.fiche = await scLeaks();
+await page.click('.sheet.on [data-scconv]'); await page.waitForSelector('.sheet.on .reader .msg'); scLeak.discussion = await scLeaks();
+await page.screenshot({ path: join(SHOTS, '95-snap-mode-discret.png') });
+await closeSheet(); await closeSheet();
+await page.click('#nav button[data-v="activite"]'); await page.waitForTimeout(200); scLeak.activite = await scLeaks();
+await page.click('#nav button[data-v="anecdotes"]'); await page.waitForTimeout(200); scLeak.anecdotes = await scLeaks();
+await page.click('#btn-search'); await page.fill('#scsq', 'cafe'); await page.waitForSelector('#scsres .search-count'); await page.waitForTimeout(300); scLeak.recherche = await scLeaks(); await closeSheet();
+await page.click('#btn-settings'); await page.click('#sc-card summary'); scLeak.reglages = await scLeaks();
+await page.click('[data-back]');
+await page.click('#btn-discreet');
+check('mode discret Snapchat : aucun nom, pseudo, message, groupe ni coordonnée lisible ; chiffres lisibles', () => {
+  for (const [k, v] of Object.entries(scLeak)) assert.deepEqual(v, [], k + ' : ' + v.join(' | '));
+});
+await page.click('#btn-settings');
+// Sauvegarde et restauration : les données YouTube et Snapchat suivent
 const [bkYT] = await Promise.all([page.waitForEvent('download'), (async () => { await page.click('[data-act="backup"]'); await page.waitForSelector('.modal'); await page.click('.modal .btn.pri'); })()]);
 const bkPath = join(work, 'yt.miroir');
 writeFileSync(bkPath, readFileSync(await bkYT.path()));
@@ -1542,6 +1803,10 @@ await page.click('[data-ywipe]').catch(async () => { await page.click('#yt-card 
 await page.click('.modal .btn.danger');
 await toastWait(page, /YouTube effacé|impossible/);
 const wipedYT = await dump(page);
+await page.click('[data-scwipe]').catch(async () => { await page.click('#sc-card summary'); await page.click('[data-scwipe]'); });
+await page.click('.modal .btn.danger');
+await toastWait(page, /Snapchat effacé|impossible/);
+const wipedSC = await dump(page);
 await page.setInputFiles('#restore-file', bkPath);
 await page.click('.modal .btn.danger');
 await toastWait(page, /Restauration terminée|incorrect|impossible/, 120000);
@@ -1551,7 +1816,117 @@ check('YouTube : effacé seul (Instagram intact), puis rendu par la sauvegarde',
   assert.equal(restoredYT.ytw.length, y2.ytw.length); assert.equal(restoredYT.yts, y2.yts); assert.equal(restoredYT.ytc.length, y2.ytc.length);
   assert.equal(restoredYT.act.length, ig12.act.length);
 });
+check('Snapchat : effacé seul (Instagram intact), puis rendu par la sauvegarde avec ses statistiques', () => {
+  assert.equal(wipedSC.scm, 0); assert.equal(wipedSC.scs, 0); assert.equal(wipedSC.scmem, 0); assert.equal(wipedSC.scfr.length, 0); assert.equal(wipedSC.scacc.length, 0);
+  assert.equal(wipedSC.act.length, ig12.act.length);
+  assert.equal(restoredYT.scm, sd5.scm); assert.equal(restoredYT.scs, sd5.scs); assert.equal(restoredYT.scmem, sd5.scmem); assert.deepEqual(restoredYT.scfr, sd5.scfr);
+  assert.equal(restoredYT.kv['scaggv|sc'], 1);
+});
 await ctx.close();
+
+/* ---------- 14. Base remplie par la 5.0 (Instagram et YouTube) ouverte avec la 5.1 : ni réimport ni recalcul ---------- */
+{
+  const prof14 = mkdtempSync(join(tmpdir(), 'miroir-50-'));
+  ROOT = V50;
+  ({ ctx, page } = await open(prof14));
+  await page.goto(URL0);
+  await page.waitForSelector('[data-act="pick"]');
+  await page.waitForTimeout(400);
+  if (await page.$('#guide')) await page.click('[data-guide-skip]');
+  await importZips(page, [zipA, zipB]);
+  await importAny(ytFiles);
+  const b50 = await dump(page);
+  const stamps = () => page.evaluate(async () => {
+    const db = await new Promise(r => { const q = indexedDB.open('miroir'); q.onsuccess = () => r(q.result); });
+    const get = k => new Promise(r => { const q = db.transaction('kv').objectStore('kv').get(k); q.onsuccess = () => r(q.result && q.result.v); });
+    const o = { ig: (await get('agg|test_public')).at, yt: (await get('ytagg|yt')).at, ytv: await get('ytaggv|yt') };
+    db.close();
+    return o;
+  });
+  const st50 = await stamps();
+  await ctx.close();
+  ROOT = CUR;
+  ({ ctx, page } = await open(prof14));
+  await page.goto(URL0);
+  await page.waitForSelector('#switch button');
+  await page.waitForTimeout(1200);
+  const t14 = await page.textContent('#toast');
+  const a51 = await dump(page), st51 = await stamps();
+  const home14 = await page.innerText('#main');
+  await page.screenshot({ path: join(SHOTS, '96-base-50-ouverte-51.png') });
+  check('5.0 → 5.1 : base remplie par la 5.0 ouverte telle quelle (base v5, schéma 5), sans réimport ni recalcul ; Instagram et YouTube intacts', () => {
+    assert.equal(b50.version, 4); assert.equal(b50.kv.schema, 5);
+    assert.equal(a51.version, 5); assert.equal(a51.kv.schema, 5);
+    for (const st of ['scm', 'scs', 'scmem', 'scfr', 'scacc']) { assert.ok(!b50.stores.includes(st)); assert.ok(a51.stores.includes(st), 'magasin ' + st); }
+    assert.ok(!/mises à jour|Nouvelles statistiques|Calcul/.test(t14 || ''), 'aucun recalcul : ' + t14);
+    assert.deepEqual(st51, st50);
+    assert.deepEqual(a51.accounts, b50.accounts); assert.deepEqual(a51.act, b50.act); assert.equal(a51.msg, b50.msg); assert.deepEqual(a51.convs, b50.convs);
+    assert.deepEqual(a51.links, b50.links); assert.deepEqual(a51.rels, b50.rels); assert.deepEqual(a51.ytw, b50.ytw); assert.equal(a51.yts, b50.yts); assert.deepEqual(a51.ytc, b50.ytc); assert.deepEqual(a51.ytacc, b50.ytacc);
+    assert.match(home14, /YouTube/);
+  });
+  // Snapchat s'ajoute à côté, sans rien toucher
+  const r14 = await importAny([sc1]);
+  const c51 = await dump(page);
+  await page.click('[data-back]');
+  await page.click('#btn-plat');
+  await page.waitForSelector('.sheet [data-plat="snapchat"]');
+  const plat14 = await page.innerText('.sheet .body');
+  await closeSheet();
+  check('5.1 : Snapchat ajouté à côté d\'Instagram et de YouTube venus de la 5.0', () => {
+    assert.match(r14, /Snapchat/); assert.equal(c51.scm, SXE.chat1);
+    assert.deepEqual(c51.act, b50.act); assert.deepEqual(c51.ytw, b50.ytw);
+    assert.match(plat14, /Instagram[\s\S]*2 comptes[\s\S]*YouTube[\s\S]*Snapchat[\s\S]*snaps et messages/);
+  });
+  await ctx.close();
+}
+
+/* ---------- 15. YouTube : historique en HTML (format par défaut de Google), le cas de l'amie ---------- */
+{
+  const prof15 = mkdtempSync(join(tmpdir(), 'miroir-ythtml-'));
+  ROOT = CUR;
+  ({ ctx, page } = await open(prof15));
+  await page.goto(URL0);
+  await page.waitForSelector('[data-act="pick"]');
+  await page.waitForTimeout(400);
+  if (await page.$('#guide')) await page.click('[data-guide-skip]');
+  const TH = ytTakeoutHtml(TK, 'vrai'), thFile = join(work, 'html-' + TH.name); writeFileSync(thFile, TH.buf);
+  const TF = ytTakeoutHtml(TK, 'faux'), tfFile = join(work, 'faux-' + TF.name); writeFileSync(tfFile, TF.buf);
+  const h1 = await importAny([thFile]);
+  await page.screenshot({ path: join(SHOTS, '97-yt-html-import.png') });
+  const d1 = await dump(page);
+  const real = TK.W.filter(w => !w.details);
+  check('YouTube en HTML : l\'historique des pages web est lu (fini les « 0 visionnages » et les 2 fichiers ignorés), mêmes entrées que le JSON', () => {
+    assert.equal(d1.ytw.length, TK.EXPECT.watch); assert.equal(d1.yts, TK.EXPECT.searches);
+    assert.equal(d1.ytw.filter(r => r.ad).length, TK.EXPECT.ads); assert.equal(d1.ytw.filter(r => r.g).length, TK.EXPECT.gone);
+    assert.equal(d1.ytw.filter(r => !r.ad && r.m).length, real.filter(w => w.header === 'YouTube Music').length);
+    assert.ok(d1.ytw.every(r => r.x === 1));
+    assert.match(h1, new RegExp(`Historique : ${TK.EXPECT.watch} visionnages et écoutes ajoutés`));
+    assert.match(h1, new RegExp(`Historique lu dans les pages web de Google \\(format HTML, celui par défaut\\) : ${TK.EXPECT.watch} visionnages et écoutes, ${TK.EXPECT.searches} recherches\\. Heures à la seconde près`));
+    assert.match(h1, /2 fichiers ignorés sans être ouverts/); // la vidéo et la page d'accueil de l'archive, plus l'historique
+    assert.ok(!/fuseau|recalé/.test(h1));
+  });
+  await page.click('[data-back]');
+  await page.waitForSelector('#switch [data-pf]');
+  const htmlHome = await page.innerText('#main');
+  const h2 = await importAny(ytFiles);
+  const d2 = await dump(page);
+  const h3 = await importAny([thFile]);
+  const d3 = await dump(page);
+  const h4 = await importAny([tfFile]);
+  const d4 = await dump(page);
+  check('YouTube : le JSON importé ensuite précise les entrées HTML (à la milliseconde) sans doublon ; la page HTML réimportée n\'ajoute rien', () => {
+    assert.match(htmlHome, /DAMBALLAH|Science Étonnante/);
+    assert.equal(d2.ytw.length, TK.EXPECT.watch); assert.ok(d2.ytw.every(r => !r.x)); assert.equal(d2.yts, TK.EXPECT.searches);
+    assert.match(h2, new RegExp(`Historique : 0 visionnages et écoutes ajoutés, ${TK.EXPECT.watch} déjà connus`));
+    assert.match(h2, new RegExp(`${TK.EXPECT.watch + TK.EXPECT.searches} entrées lues auparavant en HTML, précisées à la milliseconde par ce JSON`));
+    assert.equal(d3.ytw.length, TK.EXPECT.watch); assert.match(h3, new RegExp(`Historique : 0 visionnages et écoutes ajoutés, ${TK.EXPECT.watch} déjà connus`));
+  });
+  check('YouTube : page HTML au fuseau faux (« UTC » au lieu de l\'heure de Paris) recalée sur les données déjà là, été comme hiver : aucun doublon', () => {
+    assert.equal(d4.ytw.length, TK.EXPECT.watch); assert.equal(d4.yts, TK.EXPECT.searches);
+    assert.match(h4, /Fuseau horaire des pages recalé sur l'heure du téléphone \(heure d'été comprise\)/);
+  });
+  await ctx.close();
+}
 
 /* ---------- 11. Bouton « Rechercher des mises à jour » (script hors ligne actif) ---------- */
 {

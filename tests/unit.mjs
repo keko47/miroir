@@ -5,9 +5,9 @@ import assert from 'node:assert/strict';
 
 const here = new URL('..', import.meta.url);
 const ctx = vm.createContext({ TextDecoder, TextEncoder, TextDecoderStream, ReadableStream, TransformStream, DecompressionStream, Response, Blob, console, crypto: globalThis.crypto, btoa, atob });
-// Moteur commun + module YouTube, comme dans l'appli (engineMain(modules))
-vm.runInContext(readFileSync(new URL('engine.js', here), 'utf8') + '\n' + readFileSync(new URL('yt-engine.js', here), 'utf8') + '\nthis.E = engineMain([youtubeEngine]);', ctx);
-const E = ctx.E, Y = E.MODULES.youtube.api;
+// Moteur commun + modules YouTube et Snapchat, comme dans l'appli (engineMain(modules))
+vm.runInContext(readFileSync(new URL('engine.js', here), 'utf8') + '\n' + readFileSync(new URL('yt-engine.js', here), 'utf8') + '\n' + readFileSync(new URL('snap-engine.js', here), 'utf8') + '\nthis.E = engineMain([youtubeEngine, snapchatEngine]);', ctx);
+const E = ctx.E, Y = E.MODULES.youtube.api, Sc = E.MODULES.snapchat.api;
 let n = 0;
 const ok = (name, fn) => { fn(); n++; console.log('ok', name); };
 
@@ -564,13 +564,13 @@ ok('CSV : guillemets, guillemets doublés, retours à la ligne, BOM, point-virgu
   eq(T.map(t => [t.head, t.rows]), [[['Playlist Id', 'Title'], [['PL1', 'Road trip']]], [['Video Id', 'Time Added'], [['abc', '2022-01-01 10:00:00 UTC']]]]);
   eq(Y.parseTime('2023-05-04 18:22:10 UTC'), Date.UTC(2023, 4, 4, 18, 22, 10));
 });
-ok('YouTube : fichiers Takeout reconnus (français et anglais), médias et pages web ignorés', () => {
+ok('YouTube : fichiers Takeout reconnus (français et anglais), médias et pages web sans données ignorés, historique HTML lu (5.1)', () => {
   const R = 'Takeout/YouTube et YouTube Music/';
   const k = p => (Y.classify(p) || {}).kind || null;
   eq([k(R + 'historique/watch-history.json'), k(R + 'historique/historique-des-vidéos-regardées.json'), k('Takeout/YouTube and YouTube Music/history/search-history.json'), k(R + 'historique/Historique des recherches.json')], ['watch', 'watch', 'search', 'search']);
   eq([k(R + 'abonnements/abonnements.csv'), k('Takeout/YouTube and YouTube Music/subscriptions/subscriptions.csv'), k(R + 'commentaires/commentaires.csv'), k(R + 'commentaires/commentaires(2).csv'), k('Takeout/YouTube and YouTube Music/comments/comments (1).csv')], ['subs', 'subs', 'comments', 'comments', 'comments']);
   eq([k(R + 'playlists/Vidéos de Road trip.csv'), k(R + 'playlists/playlists.csv'), k(R + 'music (library and uploads)/music library songs.csv'), k(R + 'chaînes/chaîne.csv'), k('Takeout/YouTube and YouTube Music/channels/channel.csv')], ['playlist', 'plindex', 'library', 'channel', 'channel']);
-  eq([k(R + 'vidéos/Ma vidéo.mp4'), k(R + 'playlists/Road trip.jpg'), k('Takeout/archive_browser.html'), k(R + 'vidéos/Ma vidéo.json'), k(R + 'chaînes/Fonctionnalités de la chaîne.csv'), k(R + 'historique/watch-history.html')], [null, null, null, null, null, 'html']);
+  eq([k(R + 'vidéos/Ma vidéo.mp4'), k(R + 'playlists/Road trip.jpg'), k('Takeout/archive_browser.html'), k(R + 'vidéos/Ma vidéo.json'), k(R + 'chaînes/Fonctionnalités de la chaîne.csv'), k(R + 'historique/watch-history.html')], [null, null, null, null, null, 'watch']);
   eq(Y.playlistName('Vidéos de Road trip').name, 'Road trip');
   eq([Y.playlistName('Watch later-videos').name, Y.playlistName('Watch later-videos').wl], ['À regarder plus tard', true]);
   eq(Y.playlistName('Ma liste-vidéos').name, 'Ma liste');
@@ -587,7 +587,7 @@ await (async () => {
   const ent1 = await E.readZipIndex(f1), ent2 = await E.readZipIndex(f2);
   // Le sommaire se lit à la fin de l'archive (qui couvre ici tout le fichier, minuscule) : on ne compte que les lectures suivantes
   f1.reads.length = 0; f2.reads.length = 0;
-  const useful = ent1.concat(ent2).filter(e => { const c = Y.classify(e.name); return c && c.kind !== 'html'; });
+  const useful = ent1.concat(ent2).filter(e => { const c = Y.classify(e.name); return c && !c.html; });
   const ignored = ent1.concat(ent2).filter(e => !Y.classify(e.name));
   const watch = ent1.find(e => Y.classify(e.name) && Y.classify(e.name).kind === 'watch');
   let nb = 0, got = 0, batches = 0;
@@ -711,9 +711,9 @@ ok('recherche YouTube : titres, chaînes et artistes, recherches et commentaires
   assert.ok(find('relativ', { mode: 'contains' }).length >= 2);
   eq(C.items.find(it => it[0] === 'DAMBALLAH')[4], 20);
 });
-ok('plateformes : Instagram, YouTube, Snapchat (pour la 5.1) et Takeout sans YouTube reconnus', () => {
+ok('plateformes : Instagram, YouTube, Snapchat, TikTok (pour la 5.2) et Takeout sans YouTube reconnus', () => {
   const z = (names, name) => ({ name: name || 'x.zip', entries: names.map(n0 => ({ name: n0, usize: 1, csize: 1 })) });
-  eq(E.platforms().map(p => [p.id, p.ready]), [['instagram', true], ['youtube', true], ['snapchat', false]]);
+  eq(E.platforms().map(p => [p.id, p.ready]), [['instagram', true], ['youtube', true], ['snapchat', true], ['tiktok', false]]);
   eq(E.detectPlatform(z(['personal_information/personal_information/personal_information.json', 'your_instagram_activity/likes/liked_posts.json'])), 'instagram');
   eq(E.detectPlatform(z(['Takeout/YouTube et YouTube Music/historique/watch-history.json', 'Takeout/YouTube et YouTube Music/vidéos/a.mp4'])), 'youtube');
   eq(E.detectPlatform(z(['json/account.json', 'json/chat_history.json', 'chat_media/a.jpg'])), 'snapchat');
@@ -724,6 +724,276 @@ ok('plateformes : Instagram, YouTube, Snapchat (pour la 5.1) et Takeout sans You
   eq(E.detectPlatform({ name: 'annuaire.json', single: true, head: '{"alice_a":"Alice"}', entries: [{ name: 'annuaire.json' }] }), null);
   const sn = snapArchive();
   assert.ok(sn.buf.length > 0);
+});
+
+
+/* ---------- 5.1 : lecture en flux d'un objet de listes ---------- */
+const chunked = (text, seed, max) => { const enc = new TextEncoder().encode(text); let pos = 0, x = seed; return new ReadableStream({ pull(c) { if (pos >= enc.length) return c.close(); x = (x * 9301 + 49297) % 233280; const k = 1 + (x % (max || 997)); c.enqueue(enc.slice(pos, pos + k)); pos += k; } }); };
+await (async () => {
+  const obj = { 'ami "1"': Array.from({ length: 1500 }, (_, i) => ({ From: 'x', Content: i % 7 ? `texte ${i} [crochet] {accolade} \\ "guillemets" é 😂` : null, n: i, a: [1, { b: ']}' }] })),
+    vide: [], 'Conversation:2': [1, 'deux', null, true, { z: [] }, 3.5], titre: 'une valeur seule', nombre: 42, rien: null, reglage: { a: [1, 2], b: { c: '}' } }, fin: Array.from({ length: 30 }, (_, i) => ({ i })) };
+  const text = '\uFEFF ' + JSON.stringify(obj, null, 1);
+  for (const seed of [1, 2, 3, 4]) {
+    const got = [];
+    const tot = await E.jsonGroups(chunked(text, seed, seed === 4 ? 7 : 997), async b => { got.push(...b); }, 400);
+    ok(`lecture en flux : objet de listes en morceaux aléatoires (essai ${seed}), clés et éléments intacts`, () => {
+      const lists = {}, whole = {};
+      for (const [k, v, w] of got) { if (w) whole[k] = v; else (lists[k] || (lists[k] = [])).push(v); }
+      eq(tot, got.length);
+      assert.deepEqual(JSON.parse(JSON.stringify(lists['ami "1"'])), obj['ami "1"']);
+      assert.deepEqual(JSON.parse(JSON.stringify(lists['Conversation:2'])), obj['Conversation:2']);
+      assert.deepEqual(JSON.parse(JSON.stringify(lists.fin)), obj.fin);
+      assert.ok(!lists.vide);
+      assert.deepEqual(JSON.parse(JSON.stringify(whole)), { titre: 'une valeur seule', nombre: 42, rien: null, reglage: obj.reglage });
+    });
+  }
+  const arr = [];
+  await E.jsonGroups(chunked(JSON.stringify([{ a: 1 }, { a: 2 }, 'x']), 5, 3), async b => { arr.push(...b); });
+  ok('lecture en flux : liste au premier niveau, clé vide', () => eq(JSON.parse(JSON.stringify(arr)), [['', { a: 1 }], ['', { a: 2 }], ['', 'x']]));
+})();
+
+/* ---------- 5.1 : historique YouTube en pages HTML ---------- */
+const { ytHtml } = await import(new URL('tests/fixtures-yt.mjs', here));
+ok('dates de Takeout : langues, AM/PM, fuseaux écrits (abréviations, UTC±h, signe moins Unicode), sans fuseau', () => {
+  const t = s0 => { const r = Y.takeoutTime(s0); return r && [new Date(r.tm).toISOString(), r.guess]; };
+  eq(t('20 déc. 2026, 15:27:34 UTC+1'), ['2026-12-20T14:27:34.000Z', false]);
+  eq(t('3 juil. 2026, 22:05:09 UTC+2'), ['2026-07-03T20:05:09.000Z', false]);
+  eq(t('Dec 20, 2026, 3:27:34\u202fPM EST'), ['2026-12-20T20:27:34.000Z', false]);
+  eq(t('Dec 20, 2026, 12:05:00 AM GMT+1'), ['2026-12-19T23:05:00.000Z', false]);
+  eq(t('20 Dec 2026, 15:27:34 CET'), ['2026-12-20T14:27:34.000Z', false]);
+  eq(t('20.12.2026, 15:27:34 MEZ'), ['2026-12-20T14:27:34.000Z', false]);
+  eq(t('20 de dez. de 2026, 15:27:34 GMT-3'), ['2026-12-20T18:27:34.000Z', false]);
+  eq(t('3 juill. 2026, 22 h 05 min 09 s UTC\u22124'), ['2026-07-04T02:05:09.000Z', false]);
+  eq(t('4 juil. 2026, 01:35:09 UTC+5:30'), ['2026-07-03T20:05:09.000Z', false]);
+  eq(t('20 gru 2026, 15:27:34 CET'), ['2026-12-20T14:27:34.000Z', false]);
+  assert.equal(t('20 déc. 2026, 15:27:34')[1], true);
+  eq(t('n\'importe quoi'), null);
+});
+await (async () => {
+  const W = TK.W, html = ytHtml(W, 'vrai');
+  const items = [];
+  const r = await Y.htmlItems(chunked(html, 7, 4000), async b => { items.push(...b); }, 30);
+  const H = items.map(it => Y.watchEntry(it)).filter(Boolean).sort((a, b) => a.tm - b.tm);
+  ok('page HTML de Takeout : chaque carte relue comme son élément JSON (même empreinte, même seconde), publicités et vidéos supprimées comprises', () => {
+    eq([r.total, r.bad], [W.length, 0]);
+    eq(H.length, W0.length);
+    const key = x => x.h + '|' + Math.floor(x.tm / 1000);
+    eq(H.map(key).sort(), W0.map(key).sort());
+    eq(H.filter(x => x.ad).length, W0.filter(x => x.ad).length); eq(H.filter(x => x.g).length, W0.filter(x => x.g).length); eq(H.filter(x => x.m).length, W0.filter(x => x.m).length);
+    const a = H.find(x => x.t === 'DAMBALLAH'), b = W0.find(x => x.t === 'DAMBALLAH');
+    eq([a.c, a.k, a.v, a.m], [b.c, b.k, b.v, b.m]);
+    assert.ok(items.every(it => it.html && !it.tzg));
+  });
+  const S2 = [];
+  await Y.htmlItems(chunked(ytHtml(TK.S, 'vrai'), 3, 999), async b => { S2.push(...b); });
+  ok('page HTML des recherches : mêmes recherches que le JSON (publicité écartée)', () => eq(S2.map(it => Y.searchEntry(it)).filter(Boolean).map(x => x.q).sort(), S0.map(x => x.q).sort()));
+  // Fuseau faux dans la page (« UTC » au lieu de l'heure de Paris) : recalé sur les données déjà connues
+  const winter = W.filter(w => { const m = new Date(w.time).getUTCMonth(); return m <= 1 || m >= 10; });
+  const wrong = [];
+  await Y.htmlItems(chunked(ytHtml(winter, 'faux'), 1, 5000), async b => { wrong.push(...b); });
+  const WR = wrong.map(it => Y.watchEntry(it)).filter(Boolean);
+  const known = W0.filter(x => WR.some(y => y.h === x.h));
+  ok('recalage du fuseau : page écrite en « UTC » au lieu de l\'heure de Paris (+1 h l\'hiver), décalage retrouvé sur les données connues', () => {
+    const z = Y.tzShift(WR, known);
+    eq(z.delta, -3600000);
+    eq(Y.tzShift(H, W0).delta, 0); // fuseau juste : aucun recalage
+    eq(Y.tzShift([], W0).delta, 0);
+  });
+  // Été et hiver mêlés (« UTC » écrit partout) : seule l'hypothèse « heure du téléphone » explique tout (si le téléphone est à l'heure de Paris)
+  const paris = new Date(2026, 0, 1).getTimezoneOffset() === -60 && new Date(2026, 6, 1).getTimezoneOffset() === -120;
+  if (paris) {
+    const mixed = [];
+    await Y.htmlItems(chunked(ytHtml(W, 'faux'), 2, 5000), async b => { mixed.push(...b); });
+    const MX = mixed.map(it => Y.watchEntry(it)).filter(Boolean);
+    ok('recalage du fuseau : été et hiver mêlés dans la même page, « heure du téléphone » retenue (le décalage suit l\'heure d\'été)', () => {
+      const z = Y.tzShift(MX, W0);
+      eq([z.local, z.delta], [true, 0]);
+      const ok2 = MX.every(r => W0.some(k => k.h === r.h && Math.floor(k.tm / 1000) === Math.floor((r.tm + Y.tzo(r.tm)) / 1000)));
+      assert.ok(ok2, 'chaque entrée retrouve sa jumelle');
+    });
+  }
+})();
+ok('YouTube : pages HTML de l\'historique reconnues (dans le ZIP et seules), plus jamais « ignorées sans être ouvertes »', () => {
+  eq([Y.classify('Takeout/YouTube et YouTube Music/historique/watch-history.html').kind, Y.classify('Takeout/YouTube et YouTube Music/historique/watch-history.html').html], ['watch', true]);
+  eq(Y.classify('Takeout/YouTube and YouTube Music/history/search-history.html').kind, 'search');
+  eq(Y.classify('Takeout/YouTube et YouTube Music/historique/historique-des-vidéos-regardées.html').kind, 'watch');
+  eq(Y.classify('Takeout/archive_browser.html'), null);
+  eq(Y.classifySingle('mon-historique.html', '<!DOCTYPE html><html><body><div class="outer-cell"><a href="https://www.youtube.com/watch?v=x">a</a> Vous avez regardé</div>').kind, 'watch');
+  eq(E.detectPlatform({ name: 'watch-history.html', single: true, head: '<html><div class="outer-cell">Vous avez regardé <a href="https://www.youtube.com/watch?v=x">x</a></div>', entries: [{ name: 'watch-history.html' }] }), 'youtube');
+});
+
+/* ---------- 5.1 : Snapchat ---------- */
+const { snapExports, snapOldChat, snapHtmlOnly, snapOtherAccount, tiktokArchives, ME } = await import(new URL('tests/fixtures-snap.mjs', here));
+const SX = snapExports(new Date(2026, 11, 20, 12));
+const readGroups = async (obj, fn) => { const out = []; await E.jsonGroups(chunked(JSON.stringify(obj), 11, 3000), async b => { for (const [k, it, w] of b) if (!w) { const r = fn(k, it); if (r) out.push(r); } }, 50); return out; };
+await (async () => {
+  const R = Sc.newRead();
+  const M = (await readGroups(SX.chat, (k, it) => Sc.convRec(k, it, false, R, ME, 'sc'))).sort((a, b) => a.tm - b.tm || (a.ms || 0) - (b.ms || 0));
+  R.rankConv = null; R.ranks.clear();
+  const Sn = (await readGroups(SX.snaps, (k, it) => Sc.convRec(k, it, true, R, ME, 'sc'))).sort((a, b) => a.tm - b.tm);
+  const R2 = Sc.newRead();
+  const Mem = await readGroups({ 'Saved Media': SX.M }, (k, it) => Sc.memRec(it, R2, 'sc'));
+  const X = SX.EXPECT;
+  ok('Snapchat : extrait réel relu tel quel (« Created(microseconds) » en millisecondes, Content null, NOTE, IsSaved, Media IDs)', () => {
+    const r1 = Sc.convRec('ami_1', { From: 'ami_1', 'Media Type': 'NOTE', Created: '2026-12-20 15:27:34 UTC', Content: null, 'Conversation Title': null, IsSender: false, 'Created(microseconds)': 1797780454142, IsSaved: false, 'Media IDs': '' }, false, Sc.newRead(), 'moi', 'sc');
+    eq([r1.c, r1.tm, r1.ms, r1.f, r1.me, r1.t, r1.x, r1.sv], ['ami_1', Date.UTC(2026, 11, 20, 15, 27, 34), 142, 'ami_1', 0, 'N', undefined, undefined]);
+    const r2 = Sc.convRec('ami_1', { From: 'moi', 'Media Type': 'TEXT', Created: '2026-12-20 15:23:22 UTC', Content: 'Salut', 'Conversation Title': null, IsSender: true, 'Created(microseconds)': 1797780202471, IsSaved: true, 'Media IDs': '' }, false, Sc.newRead(), '', 'sc');
+    eq([r2.me, r2.t, r2.x, r2.sv, r2.ms], [1, 'T', 'Salut', 1, 471]);
+    const s1 = Sc.convRec('ami_2', { From: 'ami_2', 'Media Type': 'IMAGE', Created: '2026-12-20 16:32:47 UTC', 'Conversation Title': null, IsSender: false, 'Created(microseconds)': 1797784367679 }, true, Sc.newRead(), '', 'sc');
+    eq([s1.c, s1.me, s1.v, s1.ms], ['ami_2', 0, 0, 679]);
+    // Grandeur du nombre : secondes, millisecondes ou vraies microsecondes ; incohérent avec la date écrite : ignoré
+    eq([Sc.numTime(1797780454), Sc.numTime(1797780454142), Sc.numTime(1797780454142000)], [1797780454000, 1797780454142, 1797780454142]);
+    eq(Sc.whenOf({ Created: '2026-12-20 15:27:34 UTC', 'Created(microseconds)': 1 }), Date.UTC(2026, 11, 20, 15, 27, 34));
+    eq(Sc.snapTime('2021/05/02 08:00:00 UTC'), Date.UTC(2021, 4, 2, 8));
+  });
+  ok('Snapchat : « isSender » en minuscules, deux messages dans la même seconde, genres et statuts', () => {
+    eq(M.length, X.chat);
+    const em = M.filter(r => r.c === 'emma_s');
+    assert.ok(em.some(r => !r.me && r.x), 'messages d\'Emma (isSender) reconnus comme reçus');
+    eq(em.filter(r => r.me).length + em.filter(r => !r.me).length, em.length);
+    const same = em.filter(r => r.x === 'Premier' || r.x === 'Second');
+    eq(same.length, 2); assert.notEqual(same[0].h, same[1].h); eq(same[0].tm, same[1].tm);
+    eq(Sc.msgFam('STATUSCONVERSATIONCAPTURESCREENSHOT'), 'X'); eq(Sc.msgFam('STATUSERASEDMESSAGE'), 'E'); eq(Sc.msgFam('STATUSCALLMISSEDAUDIO'), 'C');
+    eq(Sc.msgFam('STATUSSAVETOCAMERAROLL'), 'Z'); eq(Sc.msgFam('NOTE'), 'N'); eq(Sc.msgFam('SHARESAVEDSTORY'), 'S'); eq(Sc.msgFam('MEDIA'), 'M'); eq(Sc.msgFam('TRUC_INCONNU'), 'O'); eq(Sc.msgFam('', true), 'T');
+    eq(M.find(r => r.t === 'M' && r.nm).nm, 2);
+    assert.ok(M.every(r => !('Download Link' in r)));
+  });
+  ok('Souvenirs : deux Souvenirs identiques gardés tous les deux, « 0.0, 0.0 » et lieu vide = sans lieu, liens jamais gardés', () => {
+    eq(Mem.length, X.mem);
+    const twin = Mem.filter(r => r.tm === Date.UTC(2026, 11, 18, 16, 43, 44));
+    eq(twin.length, 2); assert.notEqual(twin[0].h, twin[1].h);
+    eq(Mem.filter(r => r.lat == null).length, X.memNoLoc);
+    eq(Sc.latLon('Latitude, Longitude: 48.8566, 2.3522'), [48.8566, 2.3522]);
+    eq([Sc.latLon('Latitude, Longitude: 0.0, 0.0'), Sc.latLon(''), Sc.latLon('Latitude, Longitude: 95, 2')], [null, null, null]);
+    assert.ok(Mem.every(r => Object.keys(r).every(k => ['a', 'tm', 'h', 'v', 'lat', 'lon'].includes(k))));
+  });
+  ok('amis : listes reconnues, nom vide remplacé par le pseudo, sources en français ; profil sans e-mail, téléphone ni IP', () => {
+    const F = Sc.readFriends(SX.friends);
+    eq(F.F.length, X.friends2);
+    eq(F.F.find(f => f[0] === 'hugo_m')[1], '');
+    eq([F.lists.deleted.length, F.lists.blocked.length, F.lists.sent.length, F.lists.pending.length, F.lists.ignored.length], [1, 1, 1, 1, 1]);
+    eq([Sc.srcLabel('added by added me back'), Sc.srcLabel('added by group chat'), Sc.srcLabel('added by quick add'), Sc.srcLabel('added by username'), Sc.srcLabel('added by snapcode'), Sc.srcLabel('added by phone'), Sc.srcLabel('')],
+      ['Ajouté en retour', 'Discussion de groupe', 'Ajout rapide', 'Recherche du pseudo', 'Snapcode', 'Contacts du téléphone', 'Inconnue']);
+    let P = Sc.readProfile(SX.account); P = Sc.readProfile(SX.profile, P); P = Sc.readProfile(SX.ranking, P);
+    eq([P.user, P.name, new Date(P.created).toISOString().slice(0, 10), P.score], [ME, 'Robin', X.created, X.score]);
+    eq(P.eng[0], ["ouvertures de l'appli", 12345]); eq(P.interests, ['Comédie', 'Jeux vidéo', 'Musique']);
+    assert.ok(!/example\.invalid|\+336|203\.0\.113/.test(JSON.stringify(P)), 'aucune donnée sensible');
+  });
+  const FS = [{ a: 'sc', date: X.date1, F: Sc.readFriends({ Friends: SX.friends.Friends.filter(f => f.Username !== 'tom_v').concat([{ Username: 'lea_t', 'Display Name': 'Léa', 'Creation Timestamp': '2022-01-01 12:00:00 UTC', Source: 'added by quick add' }]) }).F, lists: {} },
+    { a: 'sc', date: X.date2, ...Sc.readFriends(SX.friends) }];
+  const AG = Sc.buildAgg(M, Sn, Mem.slice().sort((a, b) => a.tm - b.tm), { me: ME, titles: { [SX.GROUP]: X.group }, friends: FS, profile: Sc.readProfile(SX.ranking, Sc.readProfile(SX.account)) });
+  ok('statistiques Snapchat : totaux par filtre, statuts à part, My AI et groupes hors classement des amis', () => {
+    eq([AG.B.snaps.n, AG.B.msgs.n, AG.B.all.n], [X.snaps, X.msgs, X.snaps + X.msgs]);
+    eq(AG.B.all.ranks[0][0], X.top);
+    assert.ok(!AG.B.all.ranks.some(r => r[0] === 'my_ai'), 'My AI n\'est pas un ami');
+    eq(AG.msgs.fam.N, X.notes); eq([AG.msgs.erased, AG.msgs.calls], [1, 1]);
+    eq(AG.msgs.shots[0].slice(0, 1).concat(AG.msgs.shots[0][2]), X.shots);
+    eq([AG.groups[0][1], AG.groups[0][2], AG.groups[0][4]], [X.group, X.groupN, 4]);
+    eq(AG.convs[SX.GROUP][0], 1);
+    eq(Object.values(AG.B.all.years).reduce((a, b) => a + b, 0), AG.B.all.n);
+    eq(AG.B.all.heat.reduce((a, b) => a + b, 0), AG.B.all.n);
+    assert.ok(AG.P.emma_s.rtMe != null && AG.P.emma_s.rtThem != null);
+  });
+  ok('flammes reconstituées (snaps seulement) : 12 jours en cours avec Emma, 5 jours éteints avec Lucas ; snaps sans retour dans les deux sens', () => {
+    const f = AG.flames.find(x => x[0] === X.flame.u), g = AG.flames.find(x => x[0] === X.flame2.u);
+    eq([f[2], f[5]], [X.flame.n, X.flame.cur]); eq([g[2], g[5]], [X.flame2.n, 0]);
+    eq(AG.flames[0][0], X.flame.u);
+    eq(AG.balance.noBack.map(r => r[0]), [X.noBack]); eq(AG.balance.noReply.map(r => r[0]), [X.noReply]);
+    eq(Sc.runs(['2026-12-01', '2026-12-02', '2026-12-04'], '2026-12-05').best.n, 2);
+    eq(Sc.runs(['2026-12-01', '2026-12-02', '2026-12-04'], '2026-12-05').cur.n, 1);
+  });
+  ok('amis Snapchat : années, sources, plus anciens, arrivées et départs entre deux exports, listes', () => {
+    const F = AG.friends;
+    eq(F.n, X.friends2); eq(F.oldest[0][0], 'paul_d');
+    eq(F.hist[0].plus, [X.newFriend]); eq(F.hist[0].minus, [X.goneFriend]);
+    eq(F.bySrc[0], ['Ajout rapide', 2]);
+    eq(F.list.find(f => f[0] === 'hugo_m')[1], 'hugo_m');
+    eq([F.deleted[0][0], F.blocked[0][0], F.sent[0][0], F.pending[0][0]], ['old_pal', 'spam_bot', 'star_x', 'fan_1']);
+    eq(F.silent.map(s0 => s0[0]).sort(), ['paul_d', 'tom_v']);
+  });
+  ok('Souvenirs et lieux : lieu habituel, le plus loin, escapades à plus de 50 km', () => {
+    const Mm = AG.mem;
+    eq([Mm.n, Mm.vid, Mm.noLoc], [X.mem, X.memVid, X.memNoLoc]);
+    eq([Mm.home.lat, Mm.home.lon], [48.8566, 2.3522]);
+    assert.ok(Mm.maxKm >= X.maxKmMin && Mm.maxKm < 6000, 'Paris → New York : ' + Mm.maxKm);
+    eq(Mm.nTrips, X.trips);
+    eq(Mm.trips.find(t => t[0] === '2025-07-14').slice(0, 4), ['2025-07-14', '2025-07-16', 3, 6]);
+  });
+  ok('anecdotes Snapchat : faits présents seulement, noms à flouter, source de chacune', () => {
+    const F = Sc.anecdotes(AG, 'all'), ids = F.map(f => f.id);
+    for (const id of ['ami1', 'flamme', 'flamme-cours', 'sans-retour', 'ancien-ami', 'souvenirs', 'loin', 'escapades', 'vocaux', 'captures', 'groupe', 'score', 'anciennete']) assert.ok(ids.includes(id), id + ' / ' + ids.join(','));
+    const fl = F.find(f => f.id === 'flamme');
+    assert.match(fl.text, /12 jours de suite avec Emma 🌸/); eq(fl.hide, ['Emma 🌸']);
+    assert.ok(F.every(f => f.src));
+    const FM = Sc.anecdotes(AG, 'msgs').map(f => f.id);
+    assert.ok(!FM.includes('flamme') && !FM.includes('sans-retour') && FM.includes('vocaux'));
+    eq(Sc.anecdotes({ B: { all: { n: 0, ranks: [] } } }, 'all'), []);
+  });
+  ok('ce jour-là Snapchat : Souvenirs, échanges et amitiés à la même date, les années précédentes', () => {
+    const G = E.onThisDay(Sc.otdItems(AG, 'all'), new Date(2026, X.md[0] - 1, X.md[1], 12));
+    eq(G.map(g => g.year), [2025, 2024, 2023]);
+    eq(G[0].list.map(i => i.k).sort(), ['day', 'mem']); eq(G[2].list[0].k, 'ami');
+  });
+  ok('recherche Snapchat : messages écrits, amis (nom et pseudo), groupes, sans accents', () => {
+    const C = Sc.buildCorpus(M, AG);
+    const kinds = q => [...new Set(E.searchIn(C, E.searchPlan(q, {}), {}).hits.map(h0 => C.ci[h0.i]))].sort();
+    eq(kinds('cafe'), [0]); eq(kinds('emma'), [1]); eq(kinds('potes'), [2]);
+    eq(E.searchIn(C, E.searchPlan('anniversaire', {}), { who: 'them' }).total, 1);
+    eq(C.msgs.length, M.filter(r => r.t === 'T' && r.x).length);
+  });
+  const OC = snapOldChat(), R3 = Sc.newRead();
+  const OM = await readGroups(JSON.parse(OC.buf.toString()), (k, it) => Sc.convRec(k, it, false, R3, ME, 'sc'));
+  ok('ancienne forme (« Received / Sent Saved Chat History », « To », « Text », date à barres obliques) : conversations par ami, envoyés et reçus', () => {
+    eq(OM.length, OC.n);
+    eq(OM.filter(r => r.c === 'emma_s').map(r => [r.me, r.t, r.x || '']), [[0, 'T', 'Ancien message gardé'], [0, 'M', ''], [1, 'T', 'Je l\'ai gardé aussi']]);
+    eq(OM.find(r => r.c === 'paul_d').tm, Date.UTC(2021, 4, 2, 8));
+    eq(OM.find(r => r.c === 'paul_d').f, ME);
+  });
+})();
+ok('reconnaissance Snapchat : archive JSON, pages HTML seules, fichiers seuls, sans voler ceux de YouTube', () => {
+  const z = (names, name) => ({ name: name || 'x.zip', entries: names.map(n0 => ({ name: n0, usize: 1, csize: 1 })) });
+  eq(E.detectPlatform(z(['mydata~1/json/chat_history.json', 'mydata~1/json/friends.json', 'mydata~1/memories/a.jpg'], 'mydata~1797780000000.zip')), 'snapchat');
+  eq(E.detectPlatform(z(['index.html', 'html/chat_history.html', 'html/friends.html'], 'mydata~1790000000000.zip')), 'snapchat');
+  // Seconde partie d'un gros export, sans fichier de données : rangée avec Snapchat (ou YouTube), jamais lue comme Instagram
+  eq(E.detectPlatform(z(['memories/2025-07-14_bbb-main.mp4', 'memories/2025-07-15_ccc-main.jpg'], 'mydata~1797780000000-2.zip')), 'snapchat');
+  eq(E.detectPlatform(z(['Takeout/YouTube et YouTube Music/vidéos/Ma vidéo.mp4'], 'takeout-20261220T171500Z-003.zip')), 'youtube');
+  eq(E.detectPlatform(z(['photos/a.jpg'], 'vacances.zip')), null);
+  eq([Sc.classify('json/chat_history.json').kind, Sc.classify('a/json/memories_history.json').kind, Sc.classify('json/location_history.json').kind, Sc.classify('memories/x.jpg')], ['chat', 'mem', 'other', null]);
+  const single = (name, head) => E.detectPlatform({ name, single: true, head, entries: [{ name }] });
+  eq(single('friends.json', '{"Friends":[{"Username":"a","Display Name":"A"}]}'), 'snapchat');
+  eq(single('export.json', '{"emma":[{"From":"emma","Media Type":"TEXT","Created":"2026-12-20 15:23:22 UTC","Content":"x","IsSender":false}]}'), 'snapchat');
+  eq(Sc.classifySingle('x.json', '{"emma":[{"From":"emma","Media Type":"IMAGE","Created":"2026-12-20 15:23:22 UTC","IsSender":false}]}').kind, 'snap');
+  eq(Sc.classifySingle('memories.json', '{"Saved Media":[{"Date":"2026-12-18 16:43:44 UTC"}]}').kind, 'mem');
+  eq(single('watch-history.json', '[{"header":"YouTube","title":"Watched x","titleUrl":"https://www.youtube.com/watch?v=abcdefg"}]'), 'youtube');
+  eq(single('annuaire.json', '{"alice_a":"Alice"}'), null);
+  assert.ok(snapHtmlOnly().buf.length && snapOtherAccount().buf.length);
+});
+
+/* ---------- 5.1 : TikTok reconnu, annoncé pour la 5.2 ---------- */
+ok('TikTok : archive JSON (user_data_tiktok.json), archive TXT, fichier seul ; jamais pris pour une autre plateforme', () => {
+  const z = (names, name) => ({ name: name || 'x.zip', entries: names.map(n0 => ({ name: n0, usize: 1, csize: 1 })) });
+  eq(E.detectPlatform(z(['user_data_tiktok.json'], 'TikTok_Data_1797000000.zip')), 'tiktok');
+  eq(E.detectPlatform(z(['user_data.json'], 'export.zip')), 'tiktok');
+  eq(E.detectPlatform(z(['Activity/Browsing History.txt', 'Activity/Like List.txt', 'Profile/Profile Info.txt'], 'TikTok_Data_1.zip')), 'tiktok');
+  const TT = tiktokArchives();
+  const head = TT.single.buf.toString().slice(0, 2000);
+  eq(E.detectPlatform({ name: 'user_data_tiktok.json', single: true, head, entries: [{ name: 'user_data_tiktok.json' }] }), 'tiktok');
+  eq(E.detectPlatform({ name: 'mes-donnees.json', single: true, head, entries: [{ name: 'mes-donnees.json' }] }), 'tiktok');
+  eq(E.detectPlatform(z(['Takeout/YouTube et YouTube Music/historique/watch-history.json'])), 'youtube');
+  eq(E.detectPlatform(z(['json/chat_history.json'])), 'snapchat');
+  const p = E.platforms().find(x => x.id === 'tiktok');
+  eq([p.ready, p.soon, p.label], [false, '5.2', 'TikTok']);
+});
+
+/* ---------- 5.1 : socle commun pour croiser les plateformes ---------- */
+ok('croisement des plateformes : activité sur un même calendrier, personnes en piste seulement (jamais reliées d\'office)', () => {
+  const X = E.crossActivity([{ plat: 'youtube', months: { '2026-01': 3, '2026-02': 1 }, days: { '2026-01-05': 3 } }, { plat: 'snapchat', months: { '2026-01': 2 }, days: { '2026-01-05': 2, '2026-01-06': 0 } }, null]);
+  eq(X.plats, ['youtube', 'snapchat']); eq(X.months['2026-01'], { youtube: 3, snapchat: 2 }); eq(X.days['2026-01-05'], { youtube: 3, snapchat: 2 }); assert.ok(!X.days['2026-01-06']);
+  const C = E.crossPeople([{ plat: 'instagram', people: [{ id: 'emma.m1', name: 'Emma 🌸' }, { id: 'jo', name: 'Jo' }, { id: 'lu1', name: 'Lucas' }, { id: 'lu2', name: 'Lucas' }] }, { plat: 'snapchat', people: [{ id: 'emma_s', name: 'EMMA' }, { id: 'jo_s', name: 'Jo' }, { id: 'lucas_b', name: 'Lucas' }] }]);
+  eq(C.map(c => [c.key, c.plats.instagram[0].id, c.plats.snapchat[0].id]), [['emma', 'emma.m1', 'emma_s']]); // « Jo » trop court, « Lucas » porté par deux personnes
+  eq(Y.people(), []); eq(Object.keys(Y.activity(AG).months).length > 0, true);
+  eq(E.igActivity({ monthly: { '2026-01': { like: 2, comment: 1, view: 9 } }, msg: { months: { '2026-01': [3, 4] } } }).months, { '2026-01': 10 });
+  eq(E.igPeople({ people: { bob: { like: 2, comment: 1, view: 5, last: 1 } } })[0].n, 3);
 });
 
 console.log(`\n${n} groupes de tests réussis`);
