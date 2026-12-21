@@ -894,10 +894,22 @@ await (async () => {
     eq(AG.B.all.heat.reduce((a, b) => a + b, 0), AG.B.all.n);
     assert.ok(AG.P.emma_s.rtMe != null && AG.P.emma_s.rtThem != null);
   });
-  ok('flammes reconstituées (snaps seulement) : 12 jours en cours avec Emma, 5 jours éteints avec Lucas ; snaps sans retour dans les deux sens', () => {
-    const f = AG.flames.find(x => x[0] === X.flame.u), g = AG.flames.find(x => x[0] === X.flame2.u);
-    eq([f[2], f[5]], [X.flame.n, X.flame.cur]); eq([g[2], g[5]], [X.flame2.n, 0]);
-    eq(AG.flames[0][0], X.flame.u);
+  ok('séries d\'échanges (snap ou message, envoyé ou reçu, journée basculant à 4 h) : 26 jours en cours avec Emma, 6 terminés avec Lucas ; snaps sans retour', () => {
+    const f = AG.series.find(x => x[0] === X.serie.u), g = AG.series.find(x => x[0] === X.serie2.u);
+    eq([f[2], f[5]], [X.serie.n, X.serie.cur]); eq([g[2], g[5]], [X.serie2.n, 0]);
+    eq(AG.series[0][0], X.serie.u); eq(AG.P.emma_s.ser.n, X.serie.n);
+    // Zoé : snaps envoyés seulement, une série quand même (8 jours) ; Nina : 2 h du matin, une seule journée → pas de série
+    eq(AG.series.find(x => x[0] === 'zoe_r')[2], 8); assert.ok(!AG.series.some(x => x[0] === 'nina_k'));
+    // Tom (ancien pseudo) : 14 déc. 13 h, 16 déc. 1 h 30 (→ 15 déc.), 16 déc. 20 h → 3 jours ; au calendrier ordinaire, il y aurait un trou
+    eq(AG.P.tom_old.ser.n, X.serieTom); eq(AG.P.tom_old.serCur, null);
+    eq([Sc.day4(new Date(2026, 11, 16, 3, 59).getTime()), Sc.day4(new Date(2026, 11, 16, 4, 0).getTime()), Sc.day4(new Date(2026, 0, 1, 0, 30).getTime())], ['2026-12-15', '2026-12-16', '2025-12-31']);
+    // « En cours » : dernier échange le dernier jour couvert ou la veille
+    const mk = (u, ts) => ts.map((t, i) => ({ a: 'sc', c: u, tm: t, h: 'h' + i, me: false, f: u, v: false }));
+    const T = (d, h, mi = 0) => new Date(2026, 11, d, h, mi).getTime();
+    const ag2 = Sc.buildAgg([], mk('ami', [T(10, 20), T(11, 20), T(12, 2)]).concat(mk('fin', [T(13, 1)])).sort((a, b) => a.tm - b.tm), [], { friends: [] });
+    eq([ag2.P.ami.ser.n, ag2.P.ami.serCur && ag2.P.ami.serCur.n], [2, 2]); // 12 déc. 2 h → le 11 ; dernier jour couvert : le 12 (13 déc. 1 h) → la veille : en cours
+    const ag3 = Sc.buildAgg([], mk('ami', [T(10, 20), T(11, 20)]).concat(mk('fin', [T(13, 5)])).sort((a, b) => a.tm - b.tm), [], { friends: [] });
+    eq(ag3.P.ami.serCur, null); // dernier jour couvert : le 13 (13 déc. 5 h) → le 11 est trop loin
     eq(AG.balance.noBack.map(r => r[0]), [X.noBack]); eq(AG.balance.noReply.map(r => r[0]), [X.noReply]);
     eq(Sc.runs(['2026-12-01', '2026-12-02', '2026-12-04'], '2026-12-05').best.n, 2);
     eq(Sc.runs(['2026-12-01', '2026-12-02', '2026-12-04'], '2026-12-05').cur.n, 1);
@@ -911,6 +923,29 @@ await (async () => {
     eq([F.deleted[0][0], F.blocked[0][0], F.sent[0][0], F.pending[0][0]], ['old_pal', 'spam_bot', 'star_x', 'fan_1']);
     eq(F.silent.map(s0 => s0[0]).sort(), ['paul_d', 'tom_v']);
   });
+  ok('pseudos renommés : piste horaire proposée, jamais appliquée seule ; association et dissociation réversibles', () => {
+    // Sans association : tom_old reste à part, une piste vers tom_v (ajouté 9 s avant le premier échange), Tom toujours « silencieux »
+    eq(AG.renamed, { [X.renamed.from]: [X.renamed.to, X.renamed.d] });
+    assert.ok(AG.P.tom_old && !AG.P.tom_v); eq(AG.friends.silent.map(s0 => s0[0]).sort(), ['paul_d', 'tom_v']);
+    // Hors fenêtre (premier échange 61 min après l'ajout, ou 6 min avant) : aucune piste ; plusieurs candidats : le plus proche
+    const fr0 = (u, t) => [u, u.toUpperCase(), t, 'added by quick add'];
+    const one = (first, F) => Sc.buildAgg([{ a: 'sc', c: 'old1', tm: first, h: 'x', me: false, f: 'old1', t: 'T', x: 'salut' }], [], [], { friends: [{ a: 'sc', date: '2026-12-20', F, lists: {} }] }).renamed;
+    const t0 = Date.UTC(2026, 5, 1, 12);
+    eq(one(t0 + 61 * 60000, [fr0('n1', t0)]), {}); eq(one(t0 - 6 * 60000, [fr0('n1', t0)]), {});
+    eq(one(t0 + 4 * 60000, [fr0('n1', t0), fr0('n2', t0 + 3 * 60000)]), { old1: ['n2', 60000] });
+    eq(one(t0 - 4 * 60000, [fr0('n1', t0)]), { old1: ['n1', -4 * 60000] });
+    // Associé : nom d'affichage, pseudo, date d'ajout et source partout ; plus silencieux ; recherche par l'ancien pseudo
+    const AL = Sc.buildAgg(M, Sn, Mem.slice().sort((a, b) => a.tm - b.tm), { me: ME, titles: { [SX.GROUP]: X.group }, friends: FS, alias: { tom_old: 'tom_v' } });
+    assert.ok(!AL.P.tom_old && AL.P.tom_v); eq(AL.P.tom_v.name, 'Tom'); eq(AL.P.tom_v.old, ['tom_old']); eq(AL.P.tom_v.c, 'tom_old');
+    eq(AL.P.tom_v.ser.n, X.serieTom); eq(AL.renamed, {}); eq(AL.alias, { tom_old: 'tom_v' });
+    eq(AL.friends.silent.map(s0 => s0[0]), ['paul_d']);
+    eq(AL.convs.tom_old.slice(1, 3), ['Tom', 'tom_v']);
+    assert.ok(AL.B.all.ranks.some(r => r[0] === 'tom_v' && r[1] === 'Tom') && !AL.B.all.ranks.some(r => r[0] === 'tom_old'));
+    const C = Sc.buildCorpus(M, AL), k = C.people.indexOf('tom_v');
+    assert.ok(k >= 0 && /tom_old/.test(C.text.split('\n')[[...C.ci].findIndex((c, i) => c === 1 && C.ref[i] === k)]));
+    // Totaux inchangés : l'association ne crée ni ne perd aucun échange
+    eq([AL.B.all.n, AL.B.snaps.n, AL.B.msgs.n], [AG.B.all.n, AG.B.snaps.n, AG.B.msgs.n]);
+  });
   ok('Souvenirs et lieux : lieu habituel, le plus loin, escapades à plus de 50 km', () => {
     const Mm = AG.mem;
     eq([Mm.n, Mm.vid, Mm.noLoc], [X.mem, X.memVid, X.memNoLoc]);
@@ -921,12 +956,12 @@ await (async () => {
   });
   ok('anecdotes Snapchat : faits présents seulement, noms à flouter, source de chacune', () => {
     const F = Sc.anecdotes(AG, 'all'), ids = F.map(f => f.id);
-    for (const id of ['ami1', 'flamme', 'flamme-cours', 'sans-retour', 'ancien-ami', 'souvenirs', 'loin', 'escapades', 'vocaux', 'captures', 'groupe', 'score', 'anciennete']) assert.ok(ids.includes(id), id + ' / ' + ids.join(','));
-    const fl = F.find(f => f.id === 'flamme');
-    assert.match(fl.text, /12 jours de suite avec Emma 🌸/); eq(fl.hide, ['Emma 🌸']);
+    for (const id of ['ami1', 'serie-ami', 'serie-cours', 'sans-retour', 'ancien-ami', 'souvenirs', 'loin', 'escapades', 'vocaux', 'captures', 'groupe', 'score', 'anciennete']) assert.ok(ids.includes(id), id + ' / ' + ids.join(','));
+    const fl = F.find(f => f.id === 'serie-ami');
+    assert.match(fl.text, /^Ta plus longue série d'échanges : 26 jours de suite avec Emma 🌸/); eq(fl.hide, ['Emma 🌸']);
     assert.ok(F.every(f => f.src));
     const FM = Sc.anecdotes(AG, 'msgs').map(f => f.id);
-    assert.ok(!FM.includes('flamme') && !FM.includes('sans-retour') && FM.includes('vocaux'));
+    assert.ok(!FM.includes('sans-retour') && FM.includes('vocaux'));
     eq(Sc.anecdotes({ B: { all: { n: 0, ranks: [] } } }, 'all'), []);
   });
   ok('ce jour-là Snapchat : Souvenirs, échanges et amitiés à la même date, les années précédentes', () => {

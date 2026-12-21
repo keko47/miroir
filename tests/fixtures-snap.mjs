@@ -28,7 +28,7 @@ export function snapExports(now = new Date(2026, 11, 20, 12)) {
   const md = [now.getMonth() + 1, now.getDate()];
   const GROUP = '9c2f1e7a-4b1d-4e0a-9d3c-1a2b3c4d5e6f';
   // ---- Discussions ----
-  const chat = { emma_s: [], lucas_b: [], [GROUP]: [], my_ai: [], nina_k: [] };
+  const chat = { emma_s: [], lucas_b: [], [GROUP]: [], my_ai: [], nina_k: [], tom_old: [] };
   // Emma : la meilleure amie, discussions mêlées (textes accentués, notes vocales, médias, autocollants, partages)
   const E = chat.emma_s;
   for (let d = 0; d < 20; d++) {
@@ -62,9 +62,11 @@ export function snapExports(now = new Date(2026, 11, 20, 12)) {
   // Nina : une note vocale reçue, de nuit (heure locale : 2 h à Paris)
   chat.nina_k.push(msg('nina_k', 'NOTE', U(2026, 12, 8, 1), null));
   chat.nina_k.push(msg(ME, 'TEXT', U(2026, 12, 8, 1, 4), 'Je dors pas non plus haha'));
+  // Tom a changé de pseudo : l'historique garde « tom_old », la liste d'amis n'a que « tom_v » (ajouté 9 s avant le premier échange)
+  chat.tom_old.push(msg('tom_old', 'TEXT', U(2026, 12, 14, 12, 0, 9), 'Coucou, ça roule ?'));
   for (const k of Object.keys(chat)) chat[k].sort((a, b) => Date.parse(b.Created.replace(' UTC', 'Z').replace(' ', 'T')) - Date.parse(a.Created.replace(' UTC', 'Z').replace(' ', 'T'))); // le plus récent d'abord
   // ---- Snaps ----
-  const snaps = { emma_s: [], lucas_b: [], zoe_r: [], hugo_m: [], [GROUP]: [] };
+  const snaps = { emma_s: [], lucas_b: [], zoe_r: [], hugo_m: [], tom_old: [], [GROUP]: [] };
   // Emma : 12 jours de suite dans les deux sens jusqu'au 20 déc. (flamme en cours), un trou, puis 4 jours plus tôt
   for (let d = 0; d < 12; d++) { const day = U(2026, 12, 9 + d, 11); snaps.emma_s.push(snap(ME, d % 3 ? 'IMAGE' : 'VIDEO', day)); snaps.emma_s.push(snap('emma_s', 'IMAGE', day + 3600000)); }
   for (let d = 0; d < 4; d++) { const day = U(2026, 11, 28 + d, 11); snaps.emma_s.push(snap(ME, 'IMAGE', day)); snaps.emma_s.push(snap('emma_s', 'VIDEO', day + 3600000)); }
@@ -74,6 +76,8 @@ export function snapExports(now = new Date(2026, 11, 20, 12)) {
   for (let i = 0; i < 8; i++) snaps.zoe_r.push(snap(ME, 'IMAGE', U(2026, 12, 1 + i, 20)));
   for (let i = 0; i < 6; i++) snaps.hugo_m.push(snap('hugo_m', 'VIDEO', U(2026, 12, 3 + i, 21)));
   snaps[GROUP].push(snap('nina_k', 'IMAGE', U(2026, 12, 7, 19), gt));
+  // Tom : 14 déc. 13 h, 16 déc. 1 h 30 (compte pour le 15 : journée basculant à 4 h), 16 déc. 20 h (heure de Paris) → série de 3 jours
+  snaps.tom_old.push(snap('tom_old', 'IMAGE', U(2026, 12, 16, 0, 30)), snap('tom_old', 'IMAGE', U(2026, 12, 16, 19)));
   for (const k of Object.keys(snaps)) snaps[k].sort((a, b) => b['Created(microseconds)'] - a['Created(microseconds)']);
   // ---- Amis ----
   const friendsJ = (extra) => ({
@@ -138,7 +142,8 @@ export function snapExports(now = new Date(2026, 11, 20, 12)) {
     chat1: all(chat1).length, snaps1: all(snaps1).length, chat: all(chat).length, snaps: all(snaps).length, mem: M.length,
     msgs: msgs.length, msgsMe: msgs.filter(m => m.From === ME).length, notes: msgs.filter(m => m['Media Type'] === 'NOTE').length,
     friends1: 7, friends2: 7, newFriend: 'tom_v', goneFriend: 'lea_t', score: 45678, created: '2018-03-04',
-    top: 'emma_s', flame: { u: 'emma_s', n: 12, cur: 12 }, flame2: { u: 'lucas_b', n: 5 }, noBack: 'zoe_r', noReply: 'hugo_m', shots: ['lucas_b', 2],
+    top: 'emma_s', serie: { u: 'emma_s', n: 26, cur: 26 }, serie2: { u: 'lucas_b', n: 6 }, serieTom: 3, renamed: { from: 'tom_old', to: 'tom_v', d: 9000 },
+    noBack: 'zoe_r', noReply: 'hugo_m', shots: ['lucas_b', 2],
     group: 'Les potes 🍕', groupN: 15, memNoLoc: 2, memVid: M.filter(m => m['Media Type'] === 'Video').length, maxKmMin: 5800, trips: 3, md,
     media2: 6, // fichiers jamais ouverts dans l'export n° 2 : 2 pages web, 2 médias de la 1re partie, 2 de la 2e
   };

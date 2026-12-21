@@ -1,6 +1,6 @@
 /* Miroir — script hors ligne.
  * Il ne télécharge que les fichiers de l'appli elle-même (cœur et modules de plateforme), jamais tes données. */
-const VERSION = 'miroir-5.1.0';
+const VERSION = 'miroir-5.1.1';
 const SHELL = ['./', './index.html', './style.css', './engine.js', './yt-engine.js', './yt-app.js', './snap-engine.js', './snap-app.js', './app.js', './manifest.webmanifest', './icon-192.png', './icon-512.png', './icon-maskable-512.png'];
 
 self.addEventListener('install', e => {

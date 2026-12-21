@@ -4,7 +4,7 @@
  * 5.1 : Snapchat ; TikTok reconnu et annoncé pour la 5.2.) */
 (() => {
   'use strict';
-  const APP_VERSION = '5.1.0';
+  const APP_VERSION = '5.1.1';
   // Modules de plateforme chargés par la page (moteur) : passés au moteur ici et au fil d'arrière-plan à chaque tâche
   const MODS = (typeof self !== 'undefined' && self.MIROIR_MODULES) || [];
   const E = engineMain(MODS);
