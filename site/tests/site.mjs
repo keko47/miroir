@@ -152,7 +152,7 @@ ok('mise en page de 320 à 1920 px : aucun débordement, zones tactiles de 44 px
     assert.deepEqual(r.bad, [], where + ' : chiffre coupé');
     assert.ok(r.nav.every(x => x <= 0), where + ' : barre du bas');
   };
-  for (const p of ['instagram', 'youtube', 'snapchat', 'tiktok']) {
+  for (const p of ['instagram', 'youtube', 'snapchat', 'tiktok', 'facebook', 'messenger']) {
     await s.page.evaluate(x => window.MiroirDemo.setPlat(x), p);
     for (let v = 0; v < 4; v++) {
       await s.page.click(`#phone .d-nav button:nth-child(${v + 1})`);
@@ -174,7 +174,7 @@ ok('mise en page de 320 à 1920 px : aucun débordement, zones tactiles de 44 px
     }
   }
   // Cohérence des chiffres affichés
-  const c = await s.page.evaluate(() => { const { IG, SC, TT, YT } = window.MiroirDemo.data, S = a => a.reduce((x, y) => x + y, 0); return [S(IG.heat) === IG.mine, S(IG.months.map(m => m[1])) === IG.mine + IG.recv, S(TT.sizes.map(x => x[1])) === TT.sessions, S(TT.hours) === TT.nW, S(TT.heat) === TT.nW, S(YT.hV) === YT.nV, S(YT.hM) === YT.nM, S(SC.hours.snaps) === SC.sS + SC.sR, IG.curve.at(-1)[1] === IG.F, IG.curve.at(-1)[1] - IG.curve.at(-2)[1] === IG.plus - IG.minus, S(YT.artists.map(a => a[1])) < YT.nM, S(YT.chans.map(a => a[1])) < YT.nV]; });
+  const c = await s.page.evaluate(() => { const { IG, SC, TT, YT, FB, MS, fbOff } = window.MiroirDemo.data, S = a => a.reduce((x, y) => x + y, 0), V = (o, i) => S(Object.values(o).map(x => x[i])); return [S(FB.codes.map(x => x[1])) === FB.react, S(FB.months.map(m => m[1])) === FB.react, S(FB.hours) === FB.react + FB.comments, V(FB.p, 0) < FB.react, V(FB.p, 1) < FB.comments, S(FB.types.map(x => x[1])) === fbOff, S(MS.H) === MS.me, S(MS.months.map(m => m[1])) === MS.n, S(MS.formats.map(x => x[1])) === MS.n, V(MS.p, 2) === MS.calls, V(MS.p, 3) === MS.min, MS.me + MS.th === MS.n, S(IG.heat) === IG.mine, S(IG.months.map(m => m[1])) === IG.mine + IG.recv, S(TT.sizes.map(x => x[1])) === TT.sessions, S(TT.hours) === TT.nW, S(TT.heat) === TT.nW, S(YT.hV) === YT.nV, S(YT.hM) === YT.nM, S(SC.hours.snaps) === SC.sS + SC.sR, IG.curve.at(-1)[1] === IG.F, IG.curve.at(-1)[1] - IG.curve.at(-2)[1] === IG.plus - IG.minus, S(YT.artists.map(a => a[1])) < YT.nM, S(YT.chans.map(a => a[1])) < YT.nV]; });
   assert.ok(c.every(Boolean), 'chiffres incohérents ' + c);
   // Recherche sans accents, surlignée ; mode discret ; case de l'horloge ; info-bulle
   await s.page.evaluate(() => window.MiroirDemo.setPlat('instagram'));
