@@ -59,6 +59,9 @@ function tiktokUI(U, T) {
   function jump(sec) { goSlot('activity', () => { const el = document.getElementById('tt-' + sec); if (el) el.scrollIntoView({ block: 'start' }); }); }
 
   /* ---------- Morceaux communs ---------- */
+  // Nombre et son libellé accordé (5.2.1)
+  const kvn = (v, one, many) => `<div><b>${n(v)}</b><span>${v > 1 ? many : one}</span></div>`;
+  const visFr = v => { const l = T.valueFr(v); return l === v ? v : 'visible par ' + l.charAt(0).toLowerCase() + l.slice(1); };
   const split = (a, b) => { const t = Math.max(1, a + b); return `<span class="split" role="img" aria-label="${n(a)} de toi, ${n(b)} de l'autre"><i class="me" data-w="${(100 * a) / t}"></i><i class="th" data-w="${(100 * b) / t}"></i></span>`; };
   function hbars(entries) {
     const max = Math.max(1, ...entries.map(e => e[1]));
@@ -81,14 +84,14 @@ function tiktokUI(U, T) {
   function home() {
     const A = st.agg, W = A.watch, Pr = A.profile || {}, acc = st.acc, N = A.net;
     const whoMe = acc.name || acc.user ? `${acc.name ? P(acc.name) : ''}${acc.user ? ` <span class="pii faint">@${esc(acc.user)}</span>` : ''}` : '';
-    let h = `<div class="view tt"><div class="hero"><div class="who"><span class="badge acc">TikTok</span>${whoMe}</div>`;
+    let h = `<div class="view tt">${U.backupReminder()}<div class="hero"><div class="who"><span class="badge acc">TikTok</span>${whoMe}</div>`;
     if (W) h += `${U.bigNum(W.n)}<div class="sub">vidéos ouvertes · historique de visionnage du ${fdm(W.first)} au ${fdm(W.last)}</div>`;
     else if (A.likes.n) h += `${U.bigNum(A.likes.n)}<div class="sub">j'aime donnés · du ${fdm(A.likes.first)} au ${fdm(A.likes.last)}</div>`;
     else h += `${U.bigNum(A.msgs.n)}<div class="sub">messages · ${range(A.period.m) || 'aucune date'}</div>`;
     h += `<p class="faint tt-honest">${W ? "TikTok note chaque vidéo qui s'affiche, même un swipe d'une seconde : c'est un nombre de vidéos, pas un temps regardé." : "Pas d'historique de visionnage dans tes exports."}</p></div>`;
     const tiles = [], sum = Pr.sum || {};
     if (sum.watchedEnd != null) tiles.push(`<button class="tile" data-ttsec="inscription"><span class="l">Vues jusqu'au bout</span><span class="v">${n(sum.watchedEnd)}</span><span class="d">depuis l'inscription</span></button>`);
-    if (W) tiles.push(`<button class="tile" data-ttgo="visionnage"><span class="l">Sessions de visionnage</span><span class="v">${n(W.sessions)}</span><span class="d">${n(W.perSession)} vidéos par session en médiane</span></button>`);
+    if (W) tiles.push(`<button class="tile" data-ttgo="visionnage"><span class="l">Sessions de visionnage</span><span class="v">${n(W.sessions)}</span><span class="d">${pl(W.perSession, 'vidéo', 'vidéos')} par session en médiane</span></button>`);
     const fol = Pr.followers != null ? Pr.followers : N && N.nF;
     if (fol != null) tiles.push(`<button class="tile" data-ttnet="fans"><span class="l">Abonnés</span><span class="v">${n(fol)}</span><span class="d">${N && N.mutual ? `dont ${n(N.mutual.length)} mutuels` : 'd\'après ton profil'}</span></button>`);
     const fing = Pr.following != null ? Pr.following : N && N.nG;
@@ -96,7 +99,7 @@ function tiktokUI(U, T) {
     if (Pr.likes != null) tiles.push(`<button class="tile" data-ttsec="reseau"><span class="l">J'aime reçus</span><span class="v">${n(Pr.likes)}</span><span class="d">sur tes publications</span></button>`);
     if (A.likes.n) tiles.push(`<button class="tile" data-ttgo="likes"><span class="l">J'aime donnés</span><span class="v">${n(A.likes.n)}</span><span class="d">depuis le ${fdm(A.likes.first)}</span></button>`);
     if (A.msgs.n) tiles.push(`<button class="tile" data-ttslot="messages"><span class="l">Messages</span><span class="v">${n(A.msgs.n)}</span><span class="d">${pl(A.msgs.nPeople, 'personne', 'personnes')}${A.msgs.groups.length ? ', ' + pl(A.msgs.groups.length, 'groupe', 'groupes') : ''}</span></button>`);
-    if (A.off) tiles.push(`<button class="tile" data-ttgo="hors"><span class="l">Activité hors TikTok</span><span class="v">${n(A.off.n)}</span><span class="d">${pl(A.off.nSources, 'source', 'sources')} extérieures</span></button>`);
+    if (A.off) tiles.push(`<button class="tile" data-ttgo="hors"><span class="l">Activité hors TikTok</span><span class="v">${n(A.off.n)}</span><span class="d">${pl(A.off.nSources, 'source extérieure', 'sources extérieures')}</span></button>`);
     if (tiles.length % 2 && A.comments.n) tiles.push(`<button class="tile" data-ttgo="commentaires"><span class="l">Commentaires</span><span class="v">${n(A.comments.n)}</span><span class="d">depuis le ${fdm(A.comments.first)}</span></button>`);
     if (tiles.length) h += `<div class="row2">${tiles.join('')}</div>`;
     // Compteurs depuis l'inscription (résumé de TikTok)
@@ -117,7 +120,7 @@ function tiktokUI(U, T) {
       h += `<div class="card" id="tt-horloge-home"><h2>Ton horloge TikTok</h2><p class="faint">Toutes tes actions datées (vidéos ouvertes, j'aime, favoris, commentaires, recherches, partages, publications, messages envoyés), heure du téléphone.</p>${hoursHTML(C.hours, 'de tes actions')}
         ${C.bestNight ? `<p class="faint">Ta nuit la plus active : le ${esc(dayTitle(C.bestNight.dk).toLowerCase())}, ${pl(C.bestNight.n, 'action', 'actions')} entre minuit et 5 h.</p>` : ''}</div>`;
     }
-    h += coverHTML() + '</div>';
+    h += U.yearTile() + coverHTML() + '</div>';
     main.innerHTML = h;
     fill(main);
   }
@@ -143,9 +146,9 @@ function tiktokUI(U, T) {
     if (W) {
       const gap = W.gap == null ? null : Math.round(W.gap / 1000);
       h += `<div class="card" id="tt-visionnage"><h2>Visionnage</h2><p class="tt-bounds">Historique de visionnage du ${fdm(W.first)} au ${fdm(W.last)}</p>
-        <div class="kv"><div><b>${n(W.n)}</b><span>vidéos ouvertes</span></div><div><b>${n(W.sessions)}</b><span>sessions</span></div><div><b>${n(W.perSession)}</b><span>vidéos par session (médiane)</span></div></div>
+        <div class="kv">${kvn(W.n, 'vidéo ouverte', 'vidéos ouvertes')}${kvn(W.sessions, 'session', 'sessions')}${kvn(W.perSession, 'vidéo par session (médiane)', 'vidéos par session (médiane)')}</div>
         <p class="faint">Une session : des vidéos ouvertes à moins de ${Math.round(A.session / 60000)} min d'écart.${gap != null ? ` Dans une session, une nouvelle vidéo toutes les ${esc(gap < 60 ? gap + ' s' : Math.round(gap / 6) / 10 + ' min')} en médiane.` : ''} TikTok ne dit pas combien de temps chaque vidéo est restée à l'écran : aucune durée de visionnage n'est calculée.</p>
-        <div class="kv"><div><b>${n(W.distinct)}</b><span>vidéos différentes</span></div><div><b>${n(W.days)}</b><span>jours avec au moins une vidéo</span></div><div><b>${n(W.perDay)}</b><span>sessions par jour (médiane)</span></div></div>
+        <div class="kv">${kvn(W.distinct, 'vidéo différente', 'vidéos différentes')}${kvn(W.days, 'jour avec au moins une vidéo', 'jours avec au moins une vidéo')}${kvn(W.perDay, 'session par jour (médiane)', 'sessions par jour (médiane)')}</div>
         <h3 class="sec">Taille des sessions</h3>${hbars(W.sizes.map(([l, v]) => [l, v]))}
         <h3 class="sec">Tes plus longues sessions</h3><div class="plist">${moreList(W.top.map(s => `<div class="frow"><div class="main"><div class="t">${esc(dayTitle(T.dkOf(s[0])))}</div><div class="faint">de ${HM.format(new Date(s[0]))} à ${HM.format(new Date(s[1]))} · entre la première et la dernière vidéo</div></div><div class="end num">${pl(s[2], 'vidéo', 'vidéos')}</div></div>`), 5)}</div>
         <h3 class="sec">Mois par mois</h3><div class="chart" id="ttw-m"></div>
@@ -178,7 +181,7 @@ function tiktokUI(U, T) {
       h += `<div class="card" id="tt-partages"><h2>Partages et republications</h2>
         <div class="kv"><div><b>${n(Sh.n)}</b><span>partages</span></div><div><b>${n(Rp.n)}</b><span>republications</span></div></div>
         <p class="faint">${Sh.n ? `Partages ${range([Sh.first, Sh.last])}.` : ''} ${Rp.n ? `Republications ${range([Rp.first, Rp.last])}.` : ''}</p>
-        ${Sh.how.length ? `<h3 class="sec">Comment tu partages</h3>${hbars(Sh.how)}` : ''}${Sh.what.length > 1 ? `<h3 class="sec">Ce que tu partages</h3>${hbars(Sh.what)}` : ''}
+        ${Sh.how.length ? `<h3 class="sec">Comment tu partages</h3>${hbars(T.valuesFr(Sh.how))}` : ''}${Sh.what.length > 1 ? `<h3 class="sec">Ce que tu partages</h3>${hbars(Sh.what)}` : ''}
         ${Rp.n ? '<h3 class="sec">Republications, mois par mois</h3><div class="chart" id="ttr-m"></div>' : ''}</div>`;
     }
     if (A.posts.n) {
@@ -186,8 +189,8 @@ function tiktokUI(U, T) {
       h += `<div class="card" id="tt-publications"><h2>Tes publications</h2>
         <div class="kv"><div><b>${n(Po.n)}</b><span>publications</span></div><div><b>${n(Po.likes)}</b><span>j'aime reçus dessus</span></div>${Po.best && Po.best[2] != null ? `<div><b>${n(Po.best[2])}</b><span>pour la plus aimée</span></div>` : ''}</div>
         <p class="faint">${range([Po.first, Po.last]).replace(/^./, c => c.toUpperCase())}. Miroir ne garde ni la vidéo, ni sa couverture, ni ses liens.</p>
-        <div class="plist">${moreList(Po.list.map(p0 => `<div class="frow"><div class="main"><div class="t pii">${esc(p0[1] || 'Sans titre')}</div><div class="faint">${fdm(p0[0])}${p0[3] ? ' · ' + esc(p0[3]) : ''}${p0[4] ? ' · <span class="pii">' + esc(p0[4]) + '</span>' : ''}</div></div><div class="end num">${p0[2] != null ? n(p0[2]) + ' ♥' : ''}</div></div>`), 5)}</div>
-        ${Po.vis.length > 1 ? `<h3 class="sec">Qui peut les voir</h3>${hbars(Po.vis)}` : ''}</div>`;
+        <div class="plist">${moreList(Po.list.map(p0 => `<div class="frow"><div class="main"><div class="t pii">${esc(p0[1] || 'Sans titre')}</div><div class="faint">${fdm(p0[0])}${p0[3] ? ' · ' + esc(visFr(p0[3])) : ''}${p0[4] ? ' · <span class="pii">' + esc(p0[4]) + '</span>' : ''}</div></div><div class="end num">${p0[2] != null ? n(p0[2]) + ' ♥' : ''}</div></div>`), 5)}</div>
+        ${Po.vis.length > 1 ? `<h3 class="sec">Qui peut les voir</h3>${hbars(T.valuesFr(Po.vis))}` : ''}</div>`;
     }
     if (A.clock.n) {
       const C = A.clock, wd = new Array(7).fill(0);
@@ -211,7 +214,7 @@ function tiktokUI(U, T) {
   function offHTML(O) {
     return `<div class="card" id="tt-hors"><h2>Activité hors TikTok</h2>
       <p class="faint">Des applis, sites et annonceurs partenaires envoient à TikTok ce que tu fais chez eux (ouvrir une appli, consulter un produit, acheter, t'inscrire…), pour mesurer et cibler la publicité. TikTok les rattache à ton compte, même quand tu n'es pas sur TikTok.</p>
-      <div class="kv"><div><b>${n(O.n)}</b><span>événements reçus par TikTok</span></div><div><b>${n(O.nSources)}</b><span>sources extérieures</span></div><div><b>${n(O.events.length)}</b><span>types d'événement</span></div></div>
+      <div class="kv">${kvn(O.n, 'événement reçu par TikTok', 'événements reçus par TikTok')}${kvn(O.nSources, 'source extérieure', 'sources extérieures')}${kvn(O.events.length, "type d'événement", "types d'événement")}</div>
       <p class="faint">${range([O.first, O.last]).replace(/^./, c => c.toUpperCase())}. TikTok exporte cette liste deux fois : chaque événement (date, source, type) n'est compté qu'une fois.</p>
       <h3 class="sec">Qui envoie le plus</h3><div class="plist">${moreList(O.sources.map(s0 => `<div class="frow"><div class="main"><div class="t">${esc(s0[0])}</div><div class="faint">${esc(s0[4].map(e => `${e[0]} (${n(e[1])})`).join(', '))} · ${s0[2] === s0[3] ? 'le ' + fdm(s0[2]) : `du ${fdm(s0[2])} au ${fdm(s0[3])}`}</div></div><div class="end num">${n(s0[1])}</div></div>`), 8)}</div>
       <h3 class="sec">Types d'événement</h3>${hbars(O.events.slice(0, 12))}
@@ -528,7 +531,7 @@ function tiktokUI(U, T) {
       ${S.installEvt ? '<button class="btn" data-guide-install>Installer Miroir</button>' : ''}` },
   ];
 
-  return { id: 'tiktok', label: 'TikTok', nav, switchLabel: 'Filtre', load, hasData, summary, switchOpts, setFilter, view, click, openSearch, settingsHTML, resultHTML, guide, personSheet, convSheet, accountSheet };
+  return { id: 'tiktok', label: 'TikTok', nav, switchLabel: 'Filtre', load, hasData, summary, switchOpts, setFilter, view, click, openSearch, settingsHTML, resultHTML, guide, personSheet, convSheet, accountSheet, cardRows: year => (hasData() ? T.cardRows(st.agg, year) : []) };
 }
-tiktokUI.VERSION = '5.2.0';
+tiktokUI.VERSION = '5.2.1';
 if (typeof self !== 'undefined') (self.MIROIR_UI = self.MIROIR_UI || {}).tiktok = tiktokUI;

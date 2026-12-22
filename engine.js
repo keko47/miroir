@@ -24,7 +24,7 @@ function engineMain(platformModules) {
   // Base v4 (5.0) : seuls des magasins s'ajoutent (YouTube), ceux d'Instagram ne bougent pas : rien à réimporter.
   // Base v5 (5.1) : idem pour Snapchat. Base v6 (5.2) : idem pour TikTok. Le schéma des données reste le 5 : aucune migration,
   // aucun recalcul, rien à réimporter.
-  const DB_NAME = 'miroir', DB_VERSION = 6, SCHEMA = 5, VERSION = '5.2.0';
+  const DB_NAME = 'miroir', DB_VERSION = 6, SCHEMA = 5, VERSION = '5.2.1';
   const STORES = {
     accounts: { keyPath: 'u' },
     imports: { keyPath: 'id', idx: [['acc', 'acc']] },
@@ -2893,6 +2893,55 @@ function engineMain(platformModules) {
       .filter(p => p.n > 0).sort((a, b) => b.n - a.n);
   }
 
+  /* ---------- Bilan en image, toutes plateformes (5.2.1) ----------
+   * Chaque plateforme rend ses lignes au même format, tirées des statistiques déjà en base :
+   *   cardRows(agg, année) → [{ k, one, many, months: { 'AAAA-MM': n }, first, last }]   (first et last en millisecondes)
+   * L'image est faite pour être publique : ces lignes ne portent que des libellés fixes, des nombres et des dates de début et
+   * de fin. Aucun nom, pseudo, mot, titre ni recherche n'y entre, donc aucun ne peut être dessiné.
+   * La période est celle de la liste elle-même (première et dernière entrée), coupée à l'année : jamais étendue ni devinée. */
+  const CARD_MONTHS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
+  function cardSpan(from, to) {
+    if (!from || !to) return '';
+    const a = new Date(from), b = new Date(to), f = d => (d.getDate() === 1 ? '1er' : d.getDate()) + ' ' + CARD_MONTHS[d.getMonth()];
+    if (f(a) === '1er janv.' && f(b) === '31 déc.') return 'année entière';
+    return f(a) === f(b) ? 'le ' + f(a) : `du ${f(a)} au ${f(b)}`;
+  }
+  // Les 3 premières lignes non vides de l'année. La première donne aussi les 12 cases (une par mois).
+  // Une seule période si toutes les lignes couvrent la même ; sinon chaque nombre porte la sienne.
+  function yearCard(id, label, rows, year) {
+    const t0 = new Date(year, 0, 1).getTime(), t1 = new Date(year + 1, 0, 1).getTime() - 1, DAY = 86400000, M = [];
+    for (const r of rows || []) {
+      const months = new Array(12).fill(0);
+      for (const [k, v] of Object.entries(r.months || {})) if (k.startsWith(year + '-')) months[+k.slice(5, 7) - 1] += v;
+      const nb = months.reduce((a, b) => a + b, 0);
+      if (nb > 0) M.push({ k: r.k, n: nb, label: nb > 1 ? r.many : r.one, months, from: r.first ? Math.max(r.first, t0) : 0, to: r.last ? Math.min(r.last, t1) : 0 });
+    }
+    if (!M.length) return null;
+    const top = M.slice(0, 3), H = top[0];
+    const same = top.every(m => Math.abs(m.from - H.from) <= 7 * DAY && Math.abs(m.to - H.to) <= 14 * DAY);
+    return { id, label, year, months: H.months, period: same ? cardSpan(H.from, H.to) : '', rows: top.map(m => ({ k: m.k, n: m.n, label: m.label, period: same ? '' : cardSpan(m.from, m.to) })) };
+  }
+  const cardYears = rows => [...new Set((rows || []).flatMap(r => Object.keys(r.months || {}).filter(k => r.months[k] > 0).map(k => +k.slice(0, 4))))].filter(y => y > 2004).sort((a, b) => b - a);
+  // Instagram : mêmes règles que le bilan annuel (yearStats). acts : { k, ts } ; convs : { months: { mois: [envoyés, reçus] }, first, last }
+  function igCardRows(acts, convs) {
+    const mk = (k, one, many) => ({ k, one, many, months: {}, first: 0, last: 0 });
+    const L = { like: mk('like', 'like donné', 'likes donnés'), sent: mk('sent', 'message envoyé', 'messages envoyés'), story: mk('story', 'réaction aux stories', 'réactions aux stories'),
+      comment: mk('comment', 'commentaire', 'commentaires'), saved: mk('saved', 'enregistrement', 'enregistrements') };
+    const seen = (r, a, b) => { if (a && (!r.first || a < r.first)) r.first = a; if (b > r.last) r.last = b; };
+    for (const a of acts || []) {
+      const r = a.ts && L[a.k === 'like_c' ? 'like' : a.k === 'story_like' ? 'story' : a.k];
+      if (!r || r === L.sent) continue;
+      const mo = ym(a.ts);
+      r.months[mo] = (r.months[mo] || 0) + 1;
+      seen(r, a.ts * 1000, a.ts * 1000);
+    }
+    for (const c of convs || []) {
+      for (const [mo, v] of Object.entries(c.months || {})) if (v[0] > 0) L.sent.months[mo] = (L.sent.months[mo] || 0) + v[0];
+      seen(L.sent, (c.first || 0) * 1000, (c.last || 0) * 1000);
+    }
+    return Object.values(L);
+  }
+
   /* ---------- Modules de plateforme (5.0) ----------
    * Une fabrique par plateforme reçoit les outils communs et rend son adaptateur : magasins, reconnaissance,
    * import, statistiques, et les fonctions pures dont l'interface a besoin (api). Un module en panne
@@ -2923,7 +2972,7 @@ function engineMain(platformModules) {
   return {
     MODULES, platforms, platOf: id => { const p = platOf(id); return p ? { id: p.id, label: p.label, ready: !!p.ready } : null; }, detectPlatform: z => (detectPlatform(z) || {}).id || null,
     parseCSV, csvTables, jsonItems, jsonGroups, jsonDeep, entryStream, entryText, singleEntry, pathKey, DB_VERSION,
-    crossActivity, crossPeople, igActivity, igPeople,
+    crossActivity, crossPeople, igActivity, igPeople, cardSpan, yearCard, cardYears, igCardRows,
     openDB, getAll, getOne, putOne, putMany, delKeys, countOf, kvGet, kvSet, prefix, snapRange, reqP, txDone,
     deleteImport, clearActivity, deleteAccount, readHeader,
     readZipIndex, readEntryText, fixMoji, personalInfo, relLists, relItem, ownerOf, ownerOfV2, rankTwin, tsOf, textOf, hrefOf, shortcode,

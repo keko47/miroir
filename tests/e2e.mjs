@@ -39,7 +39,12 @@
 //     réimporté (rien de remplacé), archive TXT et autre compte refusés ; aucun champ sensible dans la base ; accueil (bornes
 //     réelles, jamais de temps regardé), activité et hors TikTok, messages et vidéos aimées, réseau, recherche, mode discret,
 //     effacement puis restauration par la sauvegarde.
-// Lancement : node tests/e2e.mjs <dossier V2> <dossier 3.0> <dossier 3.0.1> <dossier 3.1> <dossier 3.2> <dossier 4.0> <dossier 4.1> <dossier 5.0> <dossier 5.1.1> <dossier 5.1.2> [dossier des captures]
+// 19 (5.2.1). Base remplie par la 5.2.0 avec TikTok seul (aucun rappel de sauvegarde : le défaut corrigé) ouverte avec la 5.2.1 :
+//     sans réimport ni recalcul, rappel visible, puis éteint par une sauvegarde et rallumé 91 jours après, sur les 4 accueils ;
+//     libellés TikTok en français, « 1 session » au singulier ; bilan en image : chaque texte dessiné est intercepté et doit
+//     être un libellé connu, un nombre ou une date ; vraies périodes, signature, mêmes totaux que le bilan d'Instagram,
+//     plateformes à retirer, PNG 1080 × 1350 téléchargé ou donné au partage du téléphone.
+// Lancement : node tests/e2e.mjs <dossier V2> <dossier 3.0> <dossier 3.0.1> <dossier 3.1> <dossier 3.2> <dossier 4.0> <dossier 4.1> <dossier 5.0> <dossier 5.1.1> <dossier 5.1.2> <dossier 5.2.0> [dossier des captures]
 import http from 'node:http';
 import { readFileSync, writeFileSync, mkdtempSync, mkdirSync, existsSync } from 'node:fs';
 import { join, extname, resolve } from 'node:path';
@@ -54,10 +59,10 @@ import { tiktokExport1, tiktokExport2, tiktokTxtOnly, TT_EXPECT, SENSITIVE } fro
 const PW = process.env.PLAYWRIGHT_MODULE || '/opt/npm-tools/node_modules/playwright/index.mjs';
 const { chromium } = await import(PW);
 const CUR = resolve(new URL('..', import.meta.url).pathname);
-const V2 = resolve(process.argv[2] || ''), V30 = resolve(process.argv[3] || ''), V301 = resolve(process.argv[4] || ''), V31 = resolve(process.argv[5] || ''), V32 = resolve(process.argv[6] || ''), V40 = resolve(process.argv[7] || ''), V41 = resolve(process.argv[8] || ''), V50 = resolve(process.argv[9] || ''), V511 = resolve(process.argv[10] || ''), V512 = resolve(process.argv[11] || '');
-const SHOTS = process.argv[12] || join(tmpdir(), 'miroir-shots');
+const V2 = resolve(process.argv[2] || ''), V30 = resolve(process.argv[3] || ''), V301 = resolve(process.argv[4] || ''), V31 = resolve(process.argv[5] || ''), V32 = resolve(process.argv[6] || ''), V40 = resolve(process.argv[7] || ''), V41 = resolve(process.argv[8] || ''), V50 = resolve(process.argv[9] || ''), V511 = resolve(process.argv[10] || ''), V512 = resolve(process.argv[11] || ''), V520 = resolve(process.argv[12] || '');
+const SHOTS = process.argv[13] || join(tmpdir(), 'miroir-shots');
 const CURV = readFileSync(join(CUR, 'app.js'), 'utf8').match(/APP_VERSION = '([^']+)'/)[1];
-for (const d of [V2, V30, V301, V31, V32, V40, V41, V50, V511, V512]) if (!existsSync(join(d, 'engine.js'))) { console.error('Usage : node tests/e2e.mjs <dossier V2> <dossier 3.0> <dossier 3.0.1> <dossier 3.1> <dossier 3.2> <dossier 4.0> <dossier 4.1> <dossier 5.0> <dossier 5.1.1> <dossier 5.1.2> [captures]'); process.exit(2); }
+for (const d of [V2, V30, V301, V31, V32, V40, V41, V50, V511, V512, V520]) if (!existsSync(join(d, 'engine.js'))) { console.error('Usage : node tests/e2e.mjs <dossier V2> <dossier 3.0> <dossier 3.0.1> <dossier 3.1> <dossier 3.2> <dossier 4.0> <dossier 4.1> <dossier 5.0> <dossier 5.1.1> <dossier 5.1.2> <dossier 5.2.0> [captures]'); process.exit(2); }
 mkdirSync(SHOTS, { recursive: true });
 
 const work = mkdtempSync(join(tmpdir(), 'miroir-e2e-'));
@@ -2501,6 +2506,151 @@ await ctx.close();
     assert.deepEqual(restTT.tta, t5.tta); assert.equal(restTT.ttm, t5.ttm); assert.deepEqual(restTT.ttn, t5.ttn); assert.deepEqual(restTT.ttPosts, t5.ttPosts);
     assert.equal(restTT.kv['ttaggv|tt'], 1); assert.ok(restTT.kv['ttprof|tt']);
     assert.equal(restTT.act.length, t5.act.length); assert.equal(restTT.ytw.length, t5.ytw.length); assert.equal(restTT.scm, t5.scm);
+  });
+  await ctx.close();
+}
+
+/* ---------- 19 (5.2.1). Rappel de sauvegarde partout, bilan en image, libellés TikTok ---------- */
+{
+  const d19 = join(work, 'img19'); mkdirSync(join(d19, 'un'), { recursive: true });
+  const put19 = (dir, p0) => { const f = join(d19, dir, p0.name); writeFileSync(f, p0.buf); return f; };
+  // Export réel réduit à une session d'une vidéo, avec les trois valeurs brutes vues dans une vraie archive
+  const j1 = JSON.parse(tiktokExport1().text.replace('"chat_merge"', '"chat_head"').replace('"copy_link"', '"copy"').replace('"Friends"', '"Only You"'));
+  j1['Your Activity']['Watch History'].VideoList = j1['Your Activity']['Watch History'].VideoList.slice(0, 1);
+  const fUn = put19('un', { name: 'user_data_tiktok.json', buf: Buffer.from(JSON.stringify(j1)) });
+  const f1 = put19('', tiktokExport1()), fIg = put19('', A), fYt = TK.parts.map(p0 => put19('', p0)), fSc = snapExports(new Date(2026, 11, 20, 12)).exp2.map(p0 => put19('', p0));
+  const REM = '#main [data-act="goto-backup"]', homeOf = async plat => {
+    if (await page.evaluate(() => !document.querySelector('#btn-plat').classList.contains('hidden'))) { await page.click('#btn-plat'); await page.click(`.sheet.on [data-plat="${plat}"]`); await page.waitForTimeout(450); }
+    await page.click('#nav button[data-v="accueil"]'); await page.waitForTimeout(200);
+  };
+  // Tout texte dessiné sur un canvas est noté, avec sa place et sa largeur
+  const spy = c => c.addInitScript(() => {
+    const o = CanvasRenderingContext2D.prototype.fillText; window.__drawn = [];
+    CanvasRenderingContext2D.prototype.fillText = function (s, x, y) { const w = this.measureText(s).width, x0 = this.textAlign === 'right' ? x - w : this.textAlign === 'center' ? x - w / 2 : x; window.__drawn.push({ s, x: x0, y, r: x0 + w, fs: +(this.font.match(/([\d.]+)px/) || [])[1] }); return o.apply(this, arguments); };
+  });
+  const redraw = async act => { await page.evaluate(() => { window.__drawn = []; const i = document.querySelector('.yearimg'); if (i) i.dataset.old = '1'; }); await act(); await page.waitForFunction(() => { const i = document.querySelector('.sheet.on .yearimg'); return i && !i.dataset.old && i.complete && i.naturalWidth > 0; }, null, { timeout: 30000 }); return page.evaluate(() => window.__drawn); };
+
+  // 5.2.0, TikTok seul : aucun rappel, alors que rien n'est sauvegardé
+  ROOT = V520;
+  const prof19 = mkdtempSync(join(tmpdir(), 'miroir-520-'));
+  ({ ctx, page } = await open(prof19));
+  await page.clock.setFixedTime(new Date('2026-12-21T10:00:00'));
+  await page.goto(URL0);
+  await page.waitForSelector('#guide'); await page.click('[data-guide-skip]');
+  await importAny([fUn]);
+  await homeOf('tiktok');
+  const rem520 = await page.$(REM), b520 = await dump(page);
+  await ctx.close();
+
+  ROOT = CUR;
+  ({ ctx, page } = await open(prof19));
+  await spy(ctx);
+  await page.clock.setFixedTime(new Date('2026-12-21T10:00:00'));
+  await page.goto(URL0);
+  await page.waitForSelector('#main .tt .hero'); await page.waitForTimeout(800);
+  const a521 = await dump(page), t19 = (await page.textContent('#toast')) || '', rem521 = await page.$(REM), remTxt = rem521 ? await page.innerText(REM) : '';
+  await page.screenshot({ path: join(SHOTS, '110-rappel-tiktok.png') });
+  check('5.2.0 → 5.2.1 : base ouverte telle quelle, sans réimport ni recalcul ; rappel de sauvegarde visible avec TikTok seul (absent avant)', () => {
+    assert.deepEqual(a521, b520); assert.ok(!/Statistiques|Calcul|impossible/.test(t19), t19);
+    assert.equal(rem520, null); assert.ok(rem521); assert.match(remTxt, /^Aucune sauvegarde pour l'instant\.[\s\S]*si ton navigateur vide ses données\.$/);
+  });
+  const home1 = await page.innerText('#main');
+  await page.click('#nav button[data-v="relations"]'); await page.waitForSelector('#tt-visionnage');
+  const vis1 = await page.innerText('#tt-visionnage'), par1 = await page.innerText('#tt-partages'), pub1 = await page.innerText('#tt-publications');
+  check('TikTok : « 1 session » au singulier ; Only You, chat_head et copy dits en français', () => {
+    assert.match(home1, /Sessions de visionnage\s*1\s*1 vidéo par session en médiane/);
+    assert.match(vis1, /1\s*vidéo ouverte\s*1\s*session\s*1\s*vidéo par session \(médiane\)/); assert.match(vis1, /1\s*vidéo différente\s*1\s*jour avec au moins une vidéo\s*1\s*session par jour \(médiane\)/);
+    assert.ok(!/\b1\s+(sessions|vidéos)\b/.test(vis1), vis1);
+    assert.match(par1, /Message privé\s*1/); assert.match(par1, /Lien copié\s*1/); assert.match(pub1, /visible par toi uniquement/); assert.match(pub1, /Qui peut les voir[\s\S]*Toi uniquement\s*1/);
+    assert.ok(!/chat_|\bcopy\b|Only You|Everyone|Friends/.test(par1 + pub1), par1 + pub1);
+  });
+
+  // Une sauvegarde l'éteint ; 91 jours après, il revient sur l'accueil des quatre plateformes
+  await page.click('#nav button[data-v="accueil"]');
+  await page.click(REM); await page.waitForSelector('#backup-card');
+  await Promise.all([page.waitForEvent('download'), (async () => { await page.click('[data-act="backup"]'); await page.waitForSelector('.modal'); await page.click('.modal .btn.pri'); })()]);
+  await toastWait(page, /Sauvegarde enregistrée/);
+  // La date de sauvegarde est écrite par le script de calcul (worker), où l'horloge simulée de la page ne joue pas : on part d'elle
+  const bkAt = await page.evaluate(() => new Promise(res => { const q = indexedDB.open('miroir'); q.onsuccess = () => { const db = q.result; const g = db.transaction('kv').objectStore('kv').get('lastBackup'); g.onsuccess = () => { db.close(); res(g.result.v.at); }; }; }));
+  await page.clock.setFixedTime(new Date(bkAt + 3600000));
+  await homeOf('tiktok');
+  const remAfter = await page.$(REM);
+  await page.clock.setFixedTime(new Date('2026-12-21T10:00:00'));
+  await importAny([f1]); await importAny(fYt); await importAny(fSc);
+  await importZips(page, [fIg]);
+  await page.clock.setFixedTime(new Date(bkAt + 91.5 * 86400000));
+  const rems = {}, tiles = {};
+  for (const id of ['instagram', 'youtube', 'snapchat', 'tiktok']) {
+    await homeOf(id);
+    rems[id] = await page.$$eval(REM, L => L.map(e => e.innerText)); tiles[id] = await page.$$eval('#main [data-act^="bilan"]', L => L.length);
+    await page.screenshot({ path: join(SHOTS, `111-rappel-${id}.png`) });
+  }
+  check('rappel de sauvegarde : éteint par une sauvegarde, revenu 91 jours après, une fois sur chacun des quatre accueils', () => {
+    assert.equal(remAfter, null);
+    for (const [id, L] of Object.entries(rems)) { assert.equal(L.length, 1, id); assert.match(L[0], /^Dernière sauvegarde il y a 91 jours\./, id); }
+    for (const [id, k] of Object.entries(tiles)) assert.equal(k, 1, 'bilan proposé sur ' + id);
+  });
+  await page.clock.setFixedTime(new Date('2026-12-21T10:00:00'));
+
+  // Bilan en image. Rien d'autre que des libellés connus, des nombres et des dates ne peut être dessiné
+  const DAY = '(?:1er|[1-9]|[12]\\d|3[01]) (?:janv\\.|févr\\.|mars|avr\\.|mai|juin|juil\\.|août|sept\\.|oct\\.|nov\\.|déc\\.)', PERIOD = `(?:du ${DAY} au ${DAY}|le ${DAY}|année entière)`;
+  const LAB = "likes? donnés?|messages? envoyés?|messages? reçus?|réactions? aux stories|commentaires?|enregistrements?|vidéos? regardées?|écoutes? musicales?|recherches?|snaps? reçus?|vidéos? ouvertes?|j'aime donnés?|favoris?";
+  const OKTXT = new RegExp(`^(?:Mon année sur (?:les réseaux|Instagram|YouTube|Snapchat|TikTok)|20\\d\\d|[\\d\\s]+|Instagram|YouTube|Snapchat|TikTok|(?:${LAB})(?:, ${PERIOD})?|${PERIOD}|[JFMASOND]|Une case par mois\\. Vide : rien dans l'archive ce mois-là\\.|Miroir|keko47\\.github\\.io/miroir/site/)$`);
+  const fine = L => { for (const d of L) { assert.match(d.s, OKTXT); assert.ok(d.x >= 60 && d.r <= 1020 && d.y > 40 && d.y < 1340, 'hors cadre : ' + JSON.stringify(d)); assert.ok(d.fs >= 20, 'trop petit : ' + JSON.stringify(d)); } };
+  const four = await redraw(() => page.click('[data-act="bilan-img"]'));
+  const alt4 = await page.getAttribute('.yearimg', 'alt'), dim = await page.$eval('.yearimg', i => [i.naturalWidth, i.naturalHeight]);
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: join(SHOTS, '112-bilan-image.png') });
+  const plats26 = await page.$$eval('.sheet.on [data-cplat]', L => L.map(e => e.textContent));
+  const [dl19] = await Promise.all([page.waitForEvent('download'), page.click('.sheet.on [data-csave]')]);
+  const png19 = readFileSync(await dl19.path()); writeFileSync(join(SHOTS, '113-bilan-2026.png'), png19);
+  const T19 = await dump(page), in26 = (L, k) => L.filter(r => r[k] && new Date(r[k]).getFullYear() === 2026).length;
+  check('bilan en image : PNG 1080 × 1350, plusieurs plateformes, chaque texte dessiné est un libellé connu, un nombre ou une date', () => {
+    fine(four); assert.deepEqual(dim, [1080, 1350]); assert.equal(png19.readUInt32BE(16), 1080); assert.equal(png19.readUInt32BE(20), 1350);
+    assert.equal(dl19.suggestedFilename(), 'miroir-bilan-2026.png'); assert.ok(plats26.length >= 3, plats26.join());
+    for (const w of ['alice', 'robin', 'Robin', 'test_public', 'test_prive', 'recette', TK.EXPECT.profile]) assert.ok(!four.some(d => d.s.includes(w)) && !alt4.includes(w), w);
+  });
+  check('bilan en image : vraies périodes de chaque liste, totaux de la base, signature avec l\'adresse du site', () => {
+    const S4 = four.map(d => d.s);
+    assert.equal(S4.filter(s => s === 'keko47.github.io/miroir/site/').length, 1); assert.ok(S4.includes('Miroir'));
+    assert.match(alt4, new RegExp(`TikTok : ${TT_EXPECT.e1.W} vidéos ouvertes \\(du 28 nov\\. au 8 déc\\.\\), ${TT_EXPECT.e1.L} j'aime donnés \\(du 3 oct\\. au 8 déc\\.\\), ${TT_EXPECT.e1.C} commentaires`));
+    assert.ok(S4.includes('du 28 nov. au 8 déc.'));
+    const w26 = T19.ytw.filter(r => !r.ad && new Date(r.tm).getFullYear() === 2026), num = s => +(alt4.match(new RegExp('([\\d\\s]+) ' + s)) || [0, '0'])[1].replace(/\s/g, '');
+    assert.equal(num('écoutes musicales'), w26.filter(r => r.m).length); assert.equal(num('vidéos regardées'), w26.filter(r => !r.m).length); assert.ok(in26(T19.ytw, 'tm') > 0);
+  });
+  // Une plateforme retirée disparaît ; la dernière ne peut pas l'être ; une seule plateforme a son propre titre
+  const names26 = { YouTube: 'youtube', Snapchat: 'snapchat', TikTok: 'tiktok', Instagram: 'instagram' };
+  let less = null;
+  for (const nm of plats26.filter(x => x !== 'TikTok')) less = await redraw(() => page.click(`.sheet.on [data-cplat="${names26[nm]}"]`));
+  await page.screenshot({ path: join(SHOTS, '114-bilan-tiktok-seul.png') });
+  const back = await redraw(() => page.click('.sheet.on [data-cplat="tiktok"]'));
+  check('bilan en image : plateformes à retirer une à une, jamais une image vide', () => {
+    fine(less); assert.ok(less.some(d => d.s === 'Mon année sur TikTok')); assert.ok(!less.some(d => /^(YouTube|Snapchat|Instagram)$/.test(d.s)));
+    fine(back); assert.ok(back.some(d => d.s === 'Mon année sur les réseaux')); assert.equal(back.length, four.length);
+  });
+  // Partage du téléphone : le PNG est donné au système ; une annulation ne télécharge rien
+  await page.evaluate(() => { window.__sh = []; navigator.canShare = () => true; navigator.share = async o => { window.__sh.push({ n: o.files[0].name, t: o.files[0].type, k: Object.keys(o).sort().join(), size: o.files[0].size }); if (window.__sh.length > 1) throw new DOMException('non', 'AbortError'); }; document.querySelector('#toast').innerHTML = ''; });
+  let dls = 0; page.on('download', () => { dls++; });
+  await page.click('.sheet.on [data-cshare]'); await page.waitForTimeout(200); await page.click('.sheet.on [data-cshare]'); await page.waitForTimeout(400);
+  const sh19 = await page.evaluate(() => window.__sh), toast19 = await page.textContent('#toast');
+  check('bilan en image : partage natif du PNG, annulation sans effet', () => {
+    assert.equal(sh19.length, 2); assert.equal(sh19[0].n, 'miroir-bilan-2026.png'); assert.equal(sh19[0].t, 'image/png'); assert.equal(sh19[0].k, 'files,title'); assert.ok(sh19[0].size > 20000);
+    assert.equal(dls, 0); assert.equal(toast19, '');
+  });
+  await closeSheet();
+  // Depuis le bilan annuel d'Instagram : même année, même compte, mêmes nombres
+  await homeOf('instagram');
+  await page.click('[data-act="bilan"]'); await page.waitForSelector('.sheet.on #bil-m svg'); await page.waitForTimeout(300);
+  const igBil = await sheetText();
+  const igImg = await redraw(() => page.evaluate(() => [...document.querySelectorAll('.sheet')].pop().querySelector('[data-act="bilan-img"]').click()));
+  const igAlt = await page.evaluate(() => [...document.querySelectorAll('.yearimg')].pop().alt), yOn = await page.evaluate(() => [...document.querySelectorAll('.sheet')].pop().querySelector('[data-cyear].on').textContent);
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: join(SHOTS, '115-bilan-instagram.png') });
+  check('bilan en image : ouvert depuis le bilan d\'Instagram, même année et mêmes totaux', () => {
+    fine(igImg); assert.ok(igBil.includes('Ton année ' + yOn), yOn);
+    const kv = l => (igBil.match(new RegExp('([\\d\\s]+)\\n+' + l)) || [0, ''])[1].replace(/\s/g, ''), im = l => (igAlt.match(new RegExp('([\\d\\s]+) ' + l)) || [0, ''])[1].replace(/\s/g, '');
+    for (const l of ['likes donnés', 'messages envoyés']) { assert.ok(+kv(l) > 1, l + ' : ' + kv(l)); assert.equal(im(l), kv(l), l); }
+    for (const w of ['@', 'test_', 'alice', 'bob']) assert.ok(!igAlt.includes(w), w);
   });
   await ctx.close();
 }

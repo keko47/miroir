@@ -276,6 +276,21 @@ export async function run({ E, Tt, Y, Sc, ctx, vm, ok, eq, assert, chunked, read
       assert.match(msg, /^Archive TikTok au format TXT : Miroir ne lit que le format JSON\.[\s\S]*Télécharger tes données[\s\S]*format JSON[\s\S]*expire au bout de 4 jours\. Rien n'a été importé\.$/);
     });
   })();
+  ok('TikTok 5.2.1 : valeurs techniques dites en français (Only You, chat_head, copy), même sens additionné, inconnue laissée telle quelle', () => {
+    eq(['Only You', 'chat_head', 'copy', 'Friends', 'Everyone', 'instagram', '', null].map(Tt.valueFr), ['Toi uniquement', 'Message privé', 'Lien copié', 'Tes amis', 'Tout le monde', 'instagram', '', null]);
+    eq(Tt.valuesFr([['chat_head', 4], ['instagram', 5], ['chat_merge', 3], ['copy', 1], ['constructor', 1]]), [['Message privé', 7], ['instagram', 5], ['Lien copié', 1], ['constructor', 1]]);
+    // La base garde la valeur d'origine : rien à recalculer
+    eq(agg1.shares.how.map(x => x[0]).sort(), ['chat_merge', 'copy_link', 'instagram']);
+  });
+  ok('bilan en image, TikTok : chaque liste garde sa vraie période, aucun nom ni texte personnel dans les lignes', () => {
+    const rows = Tt.cardRows(agg1, 2026), C = E.yearCard('tiktok', 'TikTok', rows, 2026);
+    eq(C.rows.map(r => [r.k, r.n, r.label, r.period]), [['watch', X.W, 'vidéos ouvertes', 'du 28 nov. au 8 déc.'], ['likes', X.L, "j'aime donnés", 'du 3 oct. au 8 déc.'], ['comments', X.C, 'commentaires', 'du 2 oct. au 8 déc.']]);
+    eq(C.period, ''); // périodes différentes : aucune n'est donnée pour toute la plateforme
+    eq(C.months.map(v => (v ? 1 : 0)), [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1]); eq(C.months.reduce((a, b) => a + b, 0), X.W);
+    eq(E.cardYears(rows), [2026]); eq(E.yearCard('tiktok', 'TikTok', rows, 2025), null); eq(Tt.cardRows(null), []);
+    const txt = JSON.stringify([rows, C]);
+    for (const w of [TT_ME, 'alice', 'bob', 'dan_d', 'zoe_k', 'troll', 'Robin', 'recette', 'drôle', 'astuce', 'Dupont', 'montage']) assert.ok(!txt.includes(w), w);
+  });
   ok('5.1.2 → 5.2.0 : migration sans perte (mêmes magasins et mêmes statistiques ; TikTok ajoute les siens ; versions alignées)', () => {
     // Magasins de la 5.1.2, à l'identique (clés et index) : rien n'est converti ni recalculé, la base passe seulement en v6
     const before = { accounts: 'u', imports: 'id', snaps: 'id', rels: 's,c,u', relx: 'a,c,u', act: 'a,id', convs: 'a,c', msg: 'a,c,ts,o', ev: 'a,f,id', inv: 's,p', rawx: 'a,p', links: 'k', tags: 'k', dir: 'k', kv: 'k',
@@ -286,7 +301,7 @@ export async function run({ E, Tt, Y, Sc, ctx, vm, ok, eq, assert, chunked, read
     // Toutes les versions de modules identiques (sinon « mise à jour incomplète »)
     const V = E.VERSION, files = {};
     for (const f of ['app.js', 'yt-app.js', 'snap-app.js', 'tt-app.js', 'sw.js']) files[f] = readFileSync(new URL(f, here), 'utf8');
-    eq([V, Y.VERSION, Sc.VERSION, Tt.VERSION], ['5.2.0', '5.2.0', '5.2.0', '5.2.0']);
+    eq([V, Y.VERSION, Sc.VERSION, Tt.VERSION], ['5.2.1', '5.2.1', '5.2.1', '5.2.1']);
     eq(files['app.js'].match(/APP_VERSION = '([^']+)'/)[1], V);
     for (const f of ['yt-app.js', 'snap-app.js', 'tt-app.js']) eq(files[f].match(/UI\.VERSION = '([^']+)'/)[1], V);
     eq(files['sw.js'].match(/const VERSION = 'miroir-([^']+)'/)[1], V);

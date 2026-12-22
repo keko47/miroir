@@ -19,7 +19,7 @@
  * réimporter n'ajoute que les nouveautés, et un texte connu n'est jamais effacé par un export où il manque. */
 function snapchatEngine(core) {
   'use strict';
-  const VERSION = '5.2.0';
+  const VERSION = '5.2.1';
   const ACC = 'sc'; // un seul compte Snapchat par appareil (le champ « a » garde la porte ouverte à plusieurs)
   // version des statistiques Snapchat : plus ancienne → recalcul local au lancement (2 : séries d'échanges, pseudos associés ;
   // 3 : Score Snap lu sans facteur ×10, séries en cours datées, « sans retour » qui ne compte plus les envois absents de l'export)
@@ -840,13 +840,21 @@ function snapchatEngine(core) {
   function people(agg) {
     return Object.entries((agg && agg.P) || {}).map(([u, p]) => ({ id: u, name: p.name || u, n: p.sS + p.sR + p.mS + p.mR, first: p.first, last: p.last })).sort((x, y) => y.n - x.n);
   }
+  // Bilan en image (5.2.1, voir engine.js) : des nombres et des dates, jamais un ami. Les snaps envoyés n'y sont pas :
+  // Snapchat n'en exporte presque aucun, le nombre serait faux.
+  function cardRows(agg) {
+    const B = (agg && agg.B) || {};
+    const by = (b, i) => { const m = {}; for (const [dk, v] of Object.entries((b && b.days) || {})) if (v[i]) { const k = dk.slice(0, 7); m[k] = (m[k] || 0) + v[i]; } return m; };
+    const row = (k, one, many, b, i) => ({ k, one, many, months: by(b, i), first: (b && b.first) || 0, last: (b && b.last) || 0 });
+    return [row('snapR', 'snap reçu', 'snaps reçus', B.snaps, 2), row('msgS', 'message envoyé', 'messages envoyés', B.msgs, 1), row('msgR', 'message reçu', 'messages reçus', B.msgs, 2)];
+  }
 
   return {
     id: 'snapchat', label: 'Snapchat', short: 'Snapchat', VERSION, AGG_V, ACC, stores: STORES,
     rebuiltKv: /^(scagg|sccorpus)\|/, detect, importArchives, aggregateAll, task,
     api: {
       VERSION, AGG_V, ACC, fld, snapTime, numTime, whenOf, msgFam, isMsgFam, FAM_FR, classify, classifySingle, readFriends, readProfile, scoreNum, fixLegacyScore, srcLabel, latLon,
-      convRec, memRec, newRead, mergeMsgs, buildAgg, buildCorpus, runs, day4, ALIAS_WIN, setAlias, otdItems, anecdotes, activity, people, convRecords, dayRecords, load, loadCorpus, stale, dkOf, ymOf, KM,
+      convRec, memRec, newRead, mergeMsgs, buildAgg, buildCorpus, runs, day4, ALIAS_WIN, setAlias, otdItems, anecdotes, activity, people, cardRows, convRecords, dayRecords, load, loadCorpus, stale, dkOf, ymOf, KM,
     },
   };
 }

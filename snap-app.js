@@ -69,7 +69,7 @@ function snapchatUI(U, Sc) {
   const split = (a, b) => { const t = Math.max(1, a + b); return `<span class="split" role="img" aria-label="${n(a)} de toi, ${n(b)} de l'autre"><i class="me" data-w="${(100 * a) / t}"></i><i class="th" data-w="${(100 * b) / t}"></i></span>`; };
   function home() {
     const A = st.agg, b = B(), m = st.mode;
-    let h = '<div class="view sc">';
+    let h = '<div class="view sc">' + U.backupReminder();
     const acc = st.acc, whoMe = acc.name || acc.user ? `${acc.name ? P(acc.name) : ''}${acc.user ? ` <span class="pii faint">@${esc(acc.user)}</span>` : ''}` : '';
     h += `<div class="hero"><div class="who"><span class="badge acc">Snapchat</span>${whoMe}</div>`;
     if (b && b.n) h += `${U.bigNum(b.n)}<div class="sub">${unitW(m)} échangés · du ${fdm(b.first)} au ${fdm(b.last)}</div></div>`;
@@ -95,6 +95,7 @@ function snapchatUI(U, Sc) {
         <div class="plist">${b.ranks.slice(0, 5).map((r, i) => rankRow(r, i)).join('')}</div>
         <div class="actions"><button class="btn sm" data-sctab="top">Tous tes amis classés</button></div></div>`;
     }
+    h += U.yearTile();
     h += `<div class="card" id="scotd">${otdHTML()}</div>`;
     h += coverHTML();
     h += '</div>';
@@ -639,7 +640,7 @@ function snapchatUI(U, Sc) {
       ${S.installEvt ? '<button class="btn" data-guide-install>Installer Miroir</button>' : ''}` },
   ];
 
-  return { id: 'snapchat', label: 'Snapchat', nav, switchLabel: 'Snaps ou messages', load, hasData, summary, switchOpts, setFilter, view, click, openSearch, settingsHTML, resultHTML, guide, personSheet, daySheet, convSheet };
+  return { id: 'snapchat', label: 'Snapchat', nav, switchLabel: 'Snaps ou messages', load, hasData, summary, switchOpts, setFilter, view, click, openSearch, settingsHTML, resultHTML, guide, personSheet, daySheet, convSheet, cardRows: year => (hasData() ? Sc.cardRows(st.agg, year) : []) };
 }
-snapchatUI.VERSION = '5.2.0';
+snapchatUI.VERSION = '5.2.1';
 if (typeof self !== 'undefined') (self.MIROIR_UI = self.MIROIR_UI || {}).snapchat = snapchatUI;

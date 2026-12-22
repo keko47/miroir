@@ -61,7 +61,7 @@ function youtubeUI(U, Y) {
   /* ---------- Accueil ---------- */
   function home() {
     const A = st.agg, b = B(), m = st.mode;
-    let h = '<div class="view yt">';
+    let h = '<div class="view yt">' + U.backupReminder();
     if (!b || !b.n) {
       h += `<div class="hero"><div class="who"><span class="badge acc">YouTube</span></div>${U.bigNum(0)}<div class="sub">${m === 'music' ? 'écoute' : m === 'video' ? 'vidéo' : 'visionnage'} dans l'historique importé${m !== 'all' ? ' avec ce filtre' : ''}</div></div>
         <p class="muted">${A.B.all.n ? 'Change de filtre en haut pour voir le reste.' : "Ton archive ne contenait pas d'historique des vidéos regardées (watch-history.json). Les abonnements, playlists et commentaires sont dans Activité."}</p></div>`;
@@ -84,6 +84,7 @@ function youtubeUI(U, Y) {
     // Résumé par année
     const ys = b.yearsSum.slice().reverse(), max = Math.max(1, ...ys.map(y => y.n));
     h += `<div class="card"><h2>Année par année</h2><p class="faint">${unitW(m).replace(/^./, c => c.toUpperCase())} par année et ton n° 1 de chacune. Appuie sur une année pour son détail.</p><div class="ylist">${ys.map(y => `<button class="yrow" data-yyear="${y.y}"><span class="yy">${y.y}</span><div class="main"><div class="ybar"><i data-w="${(100 * y.n) / max}"></i></div><div class="s">${y.ent ? `n° 1 : ${P(y.ent[1])} (${n(y.ent[2])})` : ''}${y.item && y.item[0] ? ` · ${P('« ' + y.item[0] + ' »')}` : ''}</div></div><span class="end num">${n(y.n)}</span></button>`).join('')}</div></div>`;
+    h += U.yearTile();
     // Ce jour-là
     h += `<div class="card" id="yotd">${otdHTML()}</div>`;
     const notes = [];
@@ -519,7 +520,7 @@ function youtubeUI(U, Y) {
       ${S.installEvt ? '<button class="btn" data-guide-install>Installer Miroir</button>' : ''}` },
   ];
 
-  return { id: 'youtube', label: 'YouTube & YouTube Music', nav, switchLabel: 'Vidéo ou musique', load, hasData, summary, switchOpts, setFilter, view, click, openSearch, settingsHTML, resultHTML, guide, entSheet, daySheet };
+  return { id: 'youtube', label: 'YouTube & YouTube Music', nav, switchLabel: 'Vidéo ou musique', load, hasData, summary, switchOpts, setFilter, view, click, openSearch, settingsHTML, resultHTML, guide, entSheet, daySheet, cardRows: year => (hasData() ? Y.cardRows(st.agg, year) : []) };
 }
-youtubeUI.VERSION = '5.2.0';
+youtubeUI.VERSION = '5.2.1';
 if (typeof self !== 'undefined') (self.MIROIR_UI = self.MIROIR_UI || {}).youtube = youtubeUI;
