@@ -8,6 +8,7 @@ Rien, dans ce dossier, ne modifie ni ne lit l'appli ou ses données.
 | `index.html`, `style.css` | La page |
 | `site.js` | Démo, installation, copie de l'adresse, événements GoatCounter |
 | `demo.js`, `demo.css` | Démo interactive : profil inventé, écrans et styles repris de l'appli 5.2.0 |
+| `count.js` | Copie figée du script officiel de GoatCounter, sans aucune modification |
 | `sw.js` | Script hors ligne vide : réserve le dossier au site |
 | `app.js` | Rattrapage quand l'appli, déjà installée, s'affiche à la place du site (voir plus bas) |
 | `og.png`, `icon-192.png` | Image de partage et icône |
@@ -16,6 +17,8 @@ Rien, dans ce dossier, ne modifie ni ne lit l'appli ou ses données.
 ## Mesure
 
 GoatCounter compte les visites et quatre événements : `event/open-app`, `event/demo`, `event/install-click`, `event/app-installed`. GoatCounter refuse une barre oblique au début d'un nom d'événement. Pour ne pas compter ses propres visites : ouvrir une fois la page avec `#toggle-goatcounter` à la fin de l'adresse.
+
+`count.js` vient de `https://raw.githubusercontent.com/arp242/goatcounter/master/public/count.js` (licence ISC), copié le 22 décembre 2026. Il est servi par le site et non par GoatCounter, car le site et l'appli partagent la même adresse, donc le même stockage : un script extérieur modifié à distance pourrait y lire les données de Miroir. La politique de sécurité n'autorise que les scripts du site. Pour le mettre à jour : relire la nouvelle version, remplacer le fichier, puis l'empreinte dans `tests/site.mjs`.
 
 ## Cohabitation avec l'appli
 

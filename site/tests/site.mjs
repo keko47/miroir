@@ -1,9 +1,10 @@
 // Tests du site vitrine dans Chromium (Playwright). Aucune visite de test n'arrive chez GoatCounter : son script est remplacé
-// par un faux compteur, et toute autre requête vers l'extérieur est bloquée et signalée comme une erreur.
+// par un faux compteur (ou ses envois sont arrêtés avant de partir), et toute requête vers l'extérieur est bloquée et signalée.
 // Lancement, depuis la racine du dépôt : node site/tests/site.mjs
 import http from 'node:http';
 import { readFileSync, existsSync, statSync } from 'node:fs';
 import { join, extname, resolve } from 'node:path';
+import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
 
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || '/opt/npm-tools/node_modules/playwright/index.mjs');
@@ -27,10 +28,12 @@ const ok = t => { n++; console.log('ok  ' + t); };
 
 async function open({ w = 390, h = 844, gc = 'fake', url = SITE, ctx, ...o } = {}) {
   ctx = ctx || await browser.newContext({ viewport: { width: w, height: h }, ...o });
-  const errors = [], outside = [];
-  await ctx.route(u => !u.href.startsWith(BASE), async route => {
+  const errors = [], outside = [], sent = [];
+  if (gc === 'real') await ctx.addInitScript(() => { window.goatcounter = { allow_local: true }; });
+  await ctx.route(u => !u.href.startsWith(BASE) || (gc !== 'real' && u.href === SITE + 'count.js'), async route => {
     const u = route.request().url();
-    if (u === 'https://gc.zgo.at/count.js') {
+    if (gc === 'real' && u.startsWith('https://miroir.goatcounter.com/count?')) { sent.push(new URL(u).searchParams); return route.fulfill({ status: 200, contentType: 'image/gif', body: '' }); }
+    if (u === SITE + 'count.js') {
       if (gc === 'blocked') return route.abort();
       if (typeof gc === 'number') await new Promise(k => setTimeout(k, gc));
       return route.fulfill({ contentType: 'text/javascript', body: FAKE });
@@ -42,7 +45,7 @@ async function open({ w = 390, h = 844, gc = 'fake', url = SITE, ctx, ...o } = {
   page.on('pageerror', e => errors.push('exception : ' + e.message));
   page.on('console', m => { if (m.type() === 'error' && !(gc === 'blocked' && /ERR_FAILED/.test(m.text()))) errors.push(m.text()); });
   if (url) { await page.goto(url); await page.waitForFunction(() => window.MiroirDemo && document.querySelector('#phone .d-main')); }
-  return { ctx, page, errors, outside };
+  return { ctx, page, errors, outside, sent };
 }
 const clean = s => { assert.deepEqual(s.errors, [], 'erreurs dans la console'); assert.deepEqual(s.outside, [], 'requêtes vers l\'extérieur'); };
 
@@ -85,14 +88,17 @@ ok('mise en page de 320 à 1920 px : aucun débordement, zones tactiles de 44 px
   assert.ok(m.desc.length <= 170 && m.title.length <= 65);
   const png = readFileSync(join(ROOT, 'site', m.og['og:image'].split('/').pop()));
   assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [1200, 630]);
-  assert.equal(m.gc, '<script data-goatcounter="https://miroir.goatcounter.com/count" async="" src="https://gc.zgo.at/count.js"></script>');
+  assert.equal(m.gc, '<script data-goatcounter="https://miroir.goatcounter.com/count" async="" src="count.js"></script>');
+  // Aucun code extérieur : seuls les fichiers du site peuvent s'exécuter, et la copie de GoatCounter est celle qui a été relue
+  assert.match(m.csp, /script-src 'self';/);
+  assert.equal(createHash('sha256').update(readFileSync(join(ROOT, 'site/count.js'))).digest('hex'), '792b7abd26c1fb6ae62906833e09a301251e2641816e69e4f95aba518f3fe3f0', 'count.js a changé');
   assert.ok(m.open.length >= 4 && m.open.every(u => u === BASE));
   for (const h of m.links.filter(x => x.startsWith('#'))) assert.ok(m.ids.includes(h.slice(1)), 'ancre ' + h);
   assert.equal(new Set(m.ids).size, m.ids.length, 'identifiants en double');
   assert.ok(m.links.some(h => h.startsWith('mailto:contact.miroir@proton.me')) && m.links.some(h => h.startsWith('https://github.com/keko47/miroir')) && m.blank);
   assert.ok(!/unsafe/.test(m.csp));
   clean(s); await s.ctx.close();
-  ok('partage (Open Graph), image 1200 × 630, liens et ancres, balise GoatCounter à l\'identique');
+  ok('partage (Open Graph), image 1200 × 630, liens et ancres, aucun code extérieur, copie de GoatCounter intacte');
 }
 
 /* 3. Événements GoatCounter */
@@ -123,7 +129,14 @@ ok('mise en page de 320 à 1920 px : aucun débordement, zones tactiles de 44 px
   for (const q of ['.intro [data-open]', '[data-install]', '.intro-t [data-demo]']) await b.page.click(q);
   assert.equal(await b.page.evaluate(() => document.documentElement.classList.contains('full')), true);
   clean(b); await b.ctx.close();
-  ok('événements open-app, demo, install-click, app-installed ; script lent ou bloqué sans erreur');
+  // Vrai script de GoatCounter (la copie) : la visite et l'événement partent bien vers miroir.goatcounter.com, sans cookie
+  const v = await open({ w: 1280, h: 800, gc: 'real' });
+  await v.page.click('.intro-t [data-demo]');
+  for (let k = 0; v.sent.length < 2 && k < 50; k++) await v.page.waitForTimeout(100);
+  assert.deepEqual(v.sent.map(q => [q.get('p'), q.get('e')]), [['/miroir/site/', null], ['event/demo', 'true']]);
+  assert.deepEqual(await v.ctx.cookies(), []);
+  clean(v); await v.ctx.close();
+  ok('événements open-app, demo, install-click, app-installed ; vrai script de GoatCounter ; script lent ou bloqué sans erreur');
 }
 
 /* 4. Démo : tous les écrans, onglets et fiches */
