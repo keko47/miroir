@@ -51,7 +51,7 @@ function youtubeUI(U, Y) {
   const nav = { accueil: ['Accueil'], relations: ['Chaînes & Artistes', NOTE_IC], activite: ['Activité'], anecdotes: ['Anecdotes'] };
 
   function emptyHTML() {
-    return `<div class="view empty"><p>Pas encore de données YouTube ni YouTube Music.</p><p><button class="btn pri" data-act="pick">${ICON.upload}Importer mon archive Google</button></p></div>`;
+    return `<div class="view empty"><p>Rien à refléter ici pour l'instant : pas encore de données YouTube ni YouTube Music.</p><p><button class="btn pri" data-act="pick">${ICON.upload}Importer mon archive Google</button></p></div>`;
   }
   function view(v) {
     if (!hasData()) { main.innerHTML = emptyHTML(); return; }
@@ -59,6 +59,17 @@ function youtubeUI(U, Y) {
   }
 
   /* ---------- Accueil ---------- */
+  // Constats du jour (5.2.2) : selon le filtre, à partir des chiffres déjà affichés ailleurs
+  function quips(b) {
+    const A = st.agg, m = st.mode, V = A.B.video, M = A.B.music, wl = (A.pl || []).find(p => p.wl), L = [];
+    L.push(['nuit', { n: (b.hours || []).slice(0, 5).reduce((t, v) => t + v, 0), tot: b.n, quoi: unitW(m) }]);
+    if (m !== 'video' && M.ents[1]) L.push(['ecrase', { n: M.ents[0][2], next: M.ents[1][2], tot: M.n, sujet: 'Ton artiste n° 1', quoi: 'écoutes', suivant: 'le suivant' }]);
+    if (m !== 'music' && V.ents[1]) L.push(['ecrase', { n: V.ents[0][2], next: V.ents[1][2], tot: V.n, sujet: 'Ta chaîne n° 1', quoi: 'vidéos', suivant: 'la suivante' }]);
+    if (m !== 'video' && M.items[0]) L.push(['boucle', { n: M.items[0][5] }]);
+    if (b.streak) L.push(['serie', { n: b.streak.n }]);
+    if (m !== 'music' && wl) L.push(['plustard', { n: wl.n }]);
+    return L;
+  }
   function home() {
     const A = st.agg, b = B(), m = st.mode;
     let h = '<div class="view yt">' + U.backupReminder();
@@ -81,6 +92,7 @@ function youtubeUI(U, Y) {
     if (m === 'all') tiles.push(`<button class="tile" data-yjump="annees"><span class="l">Vidéo / Musique</span><span class="v">${n(V.n)} <span class="faint">/ ${n(M.n)}</span></span><span class="d">${Math.round((100 * M.n) / Math.max(1, A.B.all.n))} % de musique</span></button>`);
     if (tiles.length % 2) tiles.push(`<button class="tile" data-yjump="annees"><span class="l">Jours avec au moins une lecture</span><span class="v">${n(Object.keys(b.days).length)}</span><span class="d">${b.streak ? `record : ${pl(b.streak.n, 'jour', 'jours')} de suite` : ''}</span></button>`);
     h += `<div class="row2">${tiles.join('')}</div>`;
+    h += U.homeQuip(quips(b));
     // Résumé par année
     const ys = b.yearsSum.slice().reverse(), max = Math.max(1, ...ys.map(y => y.n));
     h += `<div class="card"><h2>Année par année</h2><p class="faint">${unitW(m).replace(/^./, c => c.toUpperCase())} par année et ton n° 1 de chacune. Appuie sur une année pour son détail.</p><div class="ylist">${ys.map(y => `<button class="yrow" data-yyear="${y.y}"><span class="yy">${y.y}</span><div class="main"><div class="ybar"><i data-w="${(100 * y.n) / max}"></i></div><div class="s">${y.ent ? `n° 1 : ${P(y.ent[1])} (${n(y.ent[2])})` : ''}${y.item && y.item[0] ? ` · ${P('« ' + y.item[0] + ' »')}` : ''}</div></div><span class="end num">${n(y.n)}</span></button>`).join('')}</div></div>`;
@@ -116,7 +128,7 @@ function youtubeUI(U, Y) {
       }
       for (const it of g.list.filter(i => i.k === 'decouverte')) rows.push(`<button class="frow" data-yent="${esc(it.key)}"><div class="main"><div class="t">Première lecture de ${P(it.name)}</div><div class="faint">${unit(st.mode, it.n)} depuis</div></div><div class="end">Fiche ›</div></button>`);
       return `<div class="otd-y"><div class="oy">${g.year}<span>il y a ${g.ago > 1 ? n(g.ago) + ' ans' : 'un an'}</span></div><div class="plist">${rows.join('')}</div></div>`;
-    }).join('') : `<p class="faint otd-empty">Rien un ${esc(lab)}, les années précédentes.</p>${nk ? `<button class="btn sm" data-yotd="${nk}">Aller au ${esc(DMF.format(new Date(day.getFullYear(), day.getMonth(), day.getDate() + nk, 12)))}</button>` : ''}`;
+    }).join('') : `<p class="faint otd-empty">Rien un ${esc(lab)}, les années précédentes. Journée calme, ou absente de l'archive.</p>${nk ? `<button class="btn sm" data-yotd="${nk}">Aller au ${esc(DMF.format(new Date(day.getFullYear(), day.getMonth(), day.getDate() + nk, 12)))}</button>` : ''}`;
     return `<h2>Ce jour-là</h2><p class="faint">Ce que tu regardais ou écoutais à cette date exacte, les années précédentes (heure du téléphone).</p>${nav2}${st.off ? '<button class="btn sm" data-yotd="0">Revenir à aujourd\'hui</button>' : ''}${body}`;
   }
 
@@ -431,7 +443,7 @@ function youtubeUI(U, Y) {
       else rows = refs.map(i => C.comments[i]).sort((a, b) => b[1] - a[1]).map(c => `<div class="frow cmt"><div class="main"><div class="t pii">${hlText(c[0], plan)}</div><div class="faint">${c[1] ? 'le ' + fdm(c[1]) : ''}${c[3] ? ` · sur ${P('« ' + c[3] + ' »')}` : ''}${c[2] ? ' · ' + ext(ytUrl(c[2]), 'vidéo') : ''}</div></div></div>`);
       html += `<h3 class="sec">${KIND_H[kind]} <span class="faint">${n(refs.length)}</span></h3><div class="plist">${moreList(rows, 10)}</div>`;
     });
-    box.innerHTML = R.total ? html : html + '<p class="empty">Aucun résultat.</p>';
+    box.innerHTML = R.total ? html : html + '<p class="empty">Aucun résultat. Essaie un mot plus court.</p>';
   }
 
   /* ---------- Réglages et import ---------- */
@@ -522,5 +534,5 @@ function youtubeUI(U, Y) {
 
   return { id: 'youtube', label: 'YouTube & YouTube Music', nav, switchLabel: 'Vidéo ou musique', load, hasData, summary, switchOpts, setFilter, view, click, openSearch, settingsHTML, resultHTML, guide, entSheet, daySheet, cardRows: year => (hasData() ? Y.cardRows(st.agg, year) : []) };
 }
-youtubeUI.VERSION = '5.2.1';
+youtubeUI.VERSION = '5.2.2';
 if (typeof self !== 'undefined') (self.MIROIR_UI = self.MIROIR_UI || {}).youtube = youtubeUI;

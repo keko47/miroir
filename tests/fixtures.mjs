@@ -305,6 +305,27 @@ export function exportE() {
   return { name: 'instagram-test_public-2025-08-01-msg.zip', buf: makeZip(files.map(([p, j]) => ['instagram-test_public-2025-08-01/' + p, metaJSON(j)])) };
 }
 
+// 5.2.2 : compte aux chiffres marqués, pour les constats (nuits, conversation n° 1, série, journée record, annonceurs, abonnements fantômes)
+export function exportQuips() {
+  const M = ME_A, A1 = 'Alice A', B1 = 'Bob B', L = [];
+  for (let d = 0; d < 130; d++) L.push(msg(M, d, 2, 'Message de nuit ' + d), msg(A1, d, 13, 'Message de jour ' + d));
+  for (let i = 0; i < 400; i++) L.push(msg(i % 2 ? M : A1, 50, 14 + i / 100, 'Rafale ' + i));
+  const B = Array.from({ length: 100 }, (_, i) => msg(i % 2 ? M : B1, 200 + i, 15, 'Salut ' + i));
+  const brands = Array.from({ length: 240 }, (_, i) => ({ value: 'Marque ' + String(i).padStart(3, '0') }));
+  const x = relExport('2026-12-15', FA, [...GA, ...Array.from({ length: 35 }, (_, i) => ['compte_' + i, -400 + i])], [
+    ['your_instagram_activity/messages/inbox/alicea_1000000001/message_1.json', conv(A1, [A1, M], L)],
+    ['your_instagram_activity/messages/inbox/bobb_1000000002/message_1.json', conv(B1, [B1, M], B)],
+    ['ads_information/instagram_ads_and_businesses/advertisers_using_your_activity_or_information.json', { media: [], label_values: [{ label: 'Annonceurs qui ont importé une liste d’audience contenant des entrées correspondant à votre profil Instagram', vec: brands }] }],
+  ]);
+  return { name: 'instagram-test_public-2026-12-15-quips.zip', buf: x.buf };
+}
+// 5.2.2 : la même demande faite en HTML (le format coché d'avance par Meta), et une de ses pages sortie du ZIP
+export function igHtmlOnly() {
+  const page = t => `<!DOCTYPE html><html><head><title>${t}</title></head><body>Instagram</body></html>`;
+  return { name: 'instagram-test_public-2026-12-20-html01.zip', page: { name: 'followers_1.html', buf: Buffer.from(page('Followers')) }, other: { name: 'page.html', buf: Buffer.from('<html><body>Une page</body></html>') },
+    buf: makeZip([['start_here.html', page('Accueil')], ['connections/followers_and_following/followers_1.html', page('Followers')], ['your_instagram_activity/messages/inbox/alicea_1/message_1.html', page('Alice')], ['media/posts/a.jpg', Buffer.alloc(3000, 1)]]) };
+}
+
 // Annuaire local synthétique : homonymes exacts, polices stylisées, accents décomposés, émojis, propres comptes
 export const ANNUAIRE = {
   alice_a: 'Alice A', bob_b: 'Bob B', carol_c: 'Carol C',
