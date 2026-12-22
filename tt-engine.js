@@ -24,14 +24,14 @@
  * « temps regardé » : il compte des vidéos ouvertes, des sessions (écarts entre deux vidéos) et donne les dates réelles. */
 function tiktokEngine(core) {
   'use strict';
-  const VERSION = '5.2.2';
+  const VERSION = '5.2.3';
   const ACC = 'tt'; // un seul compte TikTok par appareil (le champ « a » garde la porte ouverte à plusieurs)
   const AGG_V = 1; // version des statistiques TikTok : plus ancienne → recalcul local au lancement
   const STORES = {
-    tta: { keyPath: ['a', 'k', 'tm', 'h'], idx: [['at', ['a', 'tm']]] }, // activité : visionnages, j'aime, favoris, commentaires…
-    ttm: { keyPath: ['a', 'c', 'tm', 'h'], idx: [['at', ['a', 'tm']]] }, // messages privés et de groupe
-    ttn: { keyPath: ['a', 'date'] },                                       // réseau (abonnés, abonnements, bloqués), un par export
-    ttacc: { keyPath: 'u' },                                               // compte TikTok et historique des imports
+    tta: { keyPath: ['a', 'k', 'tm', 'h'], idx: [['at', ['a', 'tm']]], types: { v: 's', x: 's', m: 's', l: 'n', w: 's', s: 's', e: 's', u: 's', ms: 'n' } }, // activité : visionnages, j'aime, favoris, commentaires…
+    ttm: { keyPath: ['a', 'c', 'tm', 'h'], idx: [['at', ['a', 'tm']]], types: { f: 's', t: 's', x: 's', v: 's', d: 's', ms: 'n' } }, // messages privés et de groupe
+    ttn: { keyPath: ['a', 'date'], types: { at: 'n', F: 'a', G: 'a', B: 'a' } },                                       // réseau (abonnés, abonnements, bloqués), un par export
+    ttacc: { keyPath: 'u', types: { user: 's', name: 's', region: 's', imports: 'a' } },                                               // compte TikTok et historique des imports
   };
   const { h53, pathKey } = core;
   const pad = x => String(x).padStart(2, '0');
@@ -52,10 +52,11 @@ function tiktokEngine(core) {
   }
   const str = v => (typeof v === 'string' ? v.normalize('NFC').trim() : typeof v === 'number' ? String(v) : '');
   const isNA = s => !s || /^(n\/?a|null|none|undefined|-)$/i.test(s);
+  const okTm = t => (t > 0 && t < core.MAX_TS * 1000 ? t : 0); // date plausible (avant 2100), sinon 0
   function numTime(v) {
     const x = typeof v === 'string' ? +v : v;
     if (!(x > 0)) return 0;
-    return Math.floor(x > 1e17 ? x / 1e6 : x > 1e14 ? x / 1000 : x > 1e11 ? x : x > 1e9 ? x * 1000 : 0);
+    return okTm(Math.floor(x > 1e17 ? x / 1e6 : x > 1e14 ? x / 1000 : x > 1e11 ? x : x > 1e9 ? x * 1000 : 0));
   }
   // « 2026-12-01 10:00:00 », « 2026-12-01 10:00:00 UTC », ISO, nombre (s, ms, µs) → ms UTC ; illisible : 0
   function ttTime(v) {
@@ -65,9 +66,8 @@ function tiktokEngine(core) {
     if (isNA(s)) return 0;
     if (/^\d{9,17}$/.test(s)) return numTime(+s);
     const m = s.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})[ T](\d{1,2}):(\d{2})(?::(\d{2}))?(?:[.,](\d{1,3})\d*)?\s*(?:UTC|GMT|Z|\+00:?00)?$/i);
-    if (m) return Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +(m[6] || 0), +((m[7] || '0') + '00').slice(0, 3));
-    const t = Date.parse(s);
-    return t > 0 ? t : 0;
+    const t = m ? Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +(m[6] || 0), +((m[7] || '0') + '00').slice(0, 3)) : Date.parse(s);
+    return okTm(t);
   }
   const whenOf = it => ttTime(fld(it, 'Date', 'TimeStamp', 'CreationTime', 'Creation Time', 'Time'));
   // Nombre écrit en texte : « 1234 », « 1 234 », « 1,234 », « 1.2K », « 3M » → entier ; illisible : null
@@ -166,8 +166,8 @@ function tiktokEngine(core) {
     return last === 'profilemap' || last === 'activitysummarymap' ? 2 : 1;
   }
   // Profil : seulement ces champs (jamais téléphone, e-mail, date de naissance, photo, identifiants)
-  const PROFILE_KEYS = { username: 'user', displayname: 'name', nickname: 'name', followercount: 'followers', followingcount: 'following', likesreceived: 'likes', accountregion: 'region' };
-  const SUMMARY_KEYS = { videoswatchedtotheendsinceaccountregistration: 'watchedEnd', videoscommentedonsinceaccountregistration: 'commented', videossharedsinceaccountregistration: 'shared' };
+  const PROFILE_KEYS = { __proto__: null, username: 'user', displayname: 'name', nickname: 'name', followercount: 'followers', followingcount: 'following', likesreceived: 'likes', accountregion: 'region' };
+  const SUMMARY_KEYS = { __proto__: null, videoswatchedtotheendsinceaccountregistration: 'watchedEnd', videoscommentedonsinceaccountregistration: 'commented', videossharedsinceaccountregistration: 'shared' };
   function scalar(R, path, v) {
     const map = kn(path[path.length - 2] || ''), key = kn(path[path.length - 1] || '');
     if (map === 'profilemap') {
@@ -181,7 +181,7 @@ function tiktokEngine(core) {
     }
   }
   // « Chat History with alice: » → « alice » ; « Group Chat with 7234: » → « 7234 »
-  const convName = key => str(key).replace(/^(?:chat history with|group chat with|historique (?:de discussion )?avec|discussion de groupe avec)\s*/i, '').replace(/\s*:\s*$/, '').trim();
+  const convName = key => str(key).replace(/^(?:chat history with|group chat with|historique (?:de discussion )?avec|discussion de groupe avec)\s*/i, '').trimEnd().replace(/:$/, '').trim();
 
   /* ---------- Conversion des éléments en enregistrements ---------- */
   const newRead = () => ({ ranks: new Map(), rankConv: null, prof: {}, sum: {}, net: { nF: null, nG: null, nB: null }, fav: { fs: null, fe: null }, latest: 0, partner: new Map(), offKeys: new Set(), offSeen: 0 });
@@ -671,7 +671,9 @@ function tiktokEngine(core) {
   async function load(db) {
     const acc = await core.getOne(db, 'ttacc', ACC);
     if (!acc) return null;
-    return { acc, agg: (await core.kvGet(db, 'ttagg|' + ACC)) || null };
+    const agg = (await core.kvGet(db, 'ttagg|' + ACC)) || null;
+    if (agg) core.bare(agg.P);
+    return { acc, agg };
   }
   const loadCorpus = db => core.kvGet(db, 'ttcorpus|' + ACC);
   async function stale(db) { if (!(await core.getOne(db, 'ttacc', ACC))) return false; return ((await core.kvGet(db, 'ttaggv|' + ACC)) || 0) < AGG_V; }
@@ -711,7 +713,7 @@ function tiktokEngine(core) {
 
   return {
     id: 'tiktok', label: 'TikTok', short: 'TikTok', VERSION, AGG_V, ACC, stores: STORES,
-    rebuiltKv: /^(ttagg|ttcorpus)\|/, detect, importArchives, aggregateAll, task,
+    rebuiltKv: /^(ttagg|ttcorpus)\|/, aggvKv: /^ttaggv\|/, accStore: 'ttacc', wants: (e, z) => z.single || TT_JSON.test(pathKey(e.name)), detect, importArchives, aggregateAll, task,
     api: {
       VERSION, AGG_V, ACC, SESSION_GAP, KIND_FR, fld, ttTime, whenOf, intOf, videoId, msgClass, CDN, listKind, want, convName, actRec, msgRec, netRow, newRead, guessMe, takeItems, wantFor, addBatch, dateFromName,
       notePartner, singleIsTT, detect, sessionsOf, buildAgg, buildCorpus, convRecords, load, loadCorpus, stale, activity, people, cardRows, valueFr, valuesFr, dkOf, ymOf, TXT_ONLY,

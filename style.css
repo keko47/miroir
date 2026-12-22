@@ -710,3 +710,18 @@ button.word:active { opacity: .7; }
 .share-url { text-align: center; margin-top: 12px; font-size: 13px; color: var(--ink2); user-select: all; }
 .btn.done { color: var(--keep); border-color: var(--keep); background: none; }
 .offscreen { position: fixed; left: -9999px; top: 0; opacity: 0; }
+
+/* ---------- 5.2.3 : note de sauvegarde, rapport de structure, clins d'œil ---------- */
+.bk-note { border: 1px solid rgba(255, 183, 77, .4); border-radius: 14px; padding: 12px 14px; margin-top: 12px; font-size: 14px; line-height: 1.45; color: var(--ink2); }
+.bk-note b { color: var(--warn); font-weight: 600; }
+.res.err .quip { margin: 6px 0 0; }
+.fmt-more { padding-bottom: calc(var(--safe-b) + 12px); }
+#st-pre { max-height: 55vh; overflow: auto; }
+.quip.egg { margin: 8px 2px 4px; color: var(--acc2); }
+.quip.egg-secret { text-align: center; max-width: 34ch; margin: 10px auto 0; color: var(--acc2); }
+[data-egg="version"], .mascot { touch-action: manipulation; }
+/* Reflet inversé : la page seule se retourne ; la barre du bas et le bouton pour revenir restent à l'endroit */
+#main { transition: transform .5s var(--ease); }
+body.flip #main { transform: scaleX(-1); }
+#flip { position: fixed; left: max(16px, var(--safe-l)); right: max(16px, var(--safe-r)); bottom: calc(var(--safe-b) + 84px); z-index: 45; display: flex; align-items: center; justify-content: space-between; gap: 12px; background: #0d0c12; border: 1px solid var(--line2); border-radius: 14px; padding: 10px 14px; font-size: 14px; }
+#flip .btn { flex: none; }

@@ -1,13 +1,19 @@
 /* Miroir — interface (V3 : lecteur fiable, rapport de lecture, liaison des conversations, historique, comparaison, bilan annuel, étiquettes, verrouillage, mode avancé ;
  * 5.0 : plusieurs plateformes. Instagram vit ici ; chaque autre plateforme apporte son module moteur (yt-engine.js, snap-engine.js) et son interface
  * (yt-app.js, snap-app.js), branchés au lancement : sélecteur de plateforme en haut, 4 onglets en bas au vocabulaire de la plateforme active.
- * 5.1 : Snapchat. 5.2 : TikTok (tt-engine.js, tt-app.js), export JSON seulement. 5.2.2 : alerte de format, constats, partage et QR code (qr.js).) */
+ * 5.1 : Snapchat. 5.2 : TikTok (tt-engine.js, tt-app.js), export JSON seulement. 5.2.2 : alerte de format, constats, partage et QR code (qr.js).
+ * 5.2.3 : garde-fous contre les fichiers piégés, rapport de structure anonyme, parties manquantes, clins d'œil (eggs.js).) */
 (() => {
   'use strict';
-  const APP_VERSION = '5.2.2';
+  const APP_VERSION = '5.2.3';
   // Modules de plateforme chargés par la page (moteur) : passés au moteur ici et au fil d'arrière-plan à chaque tâche
   const MODS = (typeof self !== 'undefined' && self.MIROIR_MODULES) || [];
   const E = engineMain(MODS);
+  const EGG = typeof miroirEggs === 'function' ? miroirEggs() : null; // clins d'œil : l'appli marche pareil sans eux
+  // Dictionnaires sans prototype pour tout ce qui est rangé par pseudo ou par clé venue des archives (« constructor » est un pseudo
+  // possible). Définis ici, pas pris au moteur : la page doit démarrer même face à un moteur d'une autre version, pour se réparer.
+  const dict = () => Object.create(null);
+  const bare = o => (o && typeof o === 'object' && !Array.isArray(o) ? Object.setPrototypeOf(o, null) : o);
 
   /* ================= Outils ================= */
   const $ = (s, r = document) => r.querySelector(s);
@@ -20,9 +26,15 @@
   const DAYF = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
   const MF = new Intl.DateTimeFormat('fr-FR', { month: 'long', year: 'numeric' });
   const MSF = new Intl.DateTimeFormat('fr-FR', { month: 'short', year: 'numeric' });
-  const fd = ts => (ts ? DF.format(new Date(ts * 1000)) : 'date inconnue');
-  const fdt = ts => (ts ? DTF.format(new Date(ts * 1000)) : 'date inconnue');
-  const fday = s => (s ? DF.format(new Date(s + 'T12:00:00')) : '—');
+  // Une date impossible (fichier abîmé) s'écrit « date inconnue » : sans ce garde-fou, elle faisait échouer tout l'écran
+  const dfmt = (F, d, no) => (d && !isNaN(d) ? F.format(d) : no);
+  const fd = ts => dfmt(DF, ts && new Date(ts * 1000), 'date inconnue');
+  const fdt = ts => dfmt(DTF, ts && new Date(ts * 1000), 'date inconnue');
+  const fday = s => dfmt(DF, s && new Date(s + 'T12:00:00'), '—');
+  // Nombre posé dans un attribut : toujours un nombre, quoi que contienne la base
+  const num = x => +x || 0;
+  // Lien venu d'une archive : seulement https vers Instagram (jamais « javascript: » ni un site déguisé en publication)
+  const igLink = h => { try { const u = new URL(String(h)); return /^https?:$/.test(u.protocol) && /(^|\.)instagram\.com$/i.test(u.hostname) && !u.username ? 'https://' + u.host + u.pathname + u.search : ''; } catch (_) { return ''; } };
   const pl = (k, one, many) => n(k) + ' ' + (k > 1 ? many : one);
   // Grand chiffre de l'accueil (5.1.2) : son reflet est dessiné par la feuille de style à partir de data-n, dans la place
   // réservée sous le chiffre (plus de -webkit-box-reflect, qui débordait sur la ligne d'en dessous) ; taille réduite pour
@@ -81,10 +93,11 @@
     rel: { cat: 'notBack', sort: 'recent', q: '', tag: 'all' },
     act: { tab: 'msg', kind: 'all', words: 'mine', emo: 'mine', q: '', sconv: '', syear: '', swho: 'all', clock: 'all' },
     ui: {},
-    links: new Map(), linkRev: 0, adv: {}, tags: new Map(), inv: {}, corpus: {}, vocab: {}, busy: null, lastImport: null, lastBackup: null,
+    // Rangés par pseudo ou par clé venue des archives : dictionnaires sans prototype
+    links: new Map(), linkRev: 0, adv: dict(), tags: new Map(), inv: dict(), corpus: dict(), vocab: dict(), busy: null, lastImport: null, lastBackup: null,
     dir: new Map(), dirInfo: { size: 0, homonyms: 0, styled: 0, own: [] }, dirInBackup: false,
-    installEvt: null, waiting: null, updating: false, scoreCache: null, prof: {}, pk: null, back: 'accueil',
-    labels: { defs: [], by: {}, next: 1 }, lock: null, locked: false, hiddenAt: 0, pickUntil: 0, actCache: {},
+    installEvt: null, waiting: null, updating: false, scoreCache: null, prof: dict(), pk: null, back: 'accueil',
+    labels: { defs: [], by: {}, next: 1 }, lock: null, locked: false, hiddenAt: 0, pickUntil: 0, actCache: dict(),
     // 5.0 : plateforme affichée et données des modules (YouTube…), chargées par leur interface
     plat: null, P: {},
   };
@@ -108,17 +121,18 @@
     S.tags = new Map((await E.getAll(db, 'tags')).map(t => [t.k, t.tag]));
     S.lastBackup = await E.kvGet(db, 'lastBackup');
     S.labels = Object.assign({ defs: [], by: {}, next: 1 }, (await E.kvGet(db, 'labels')) || {});
+    bare(S.labels.by);
     S.ui = (await E.kvGet(db, 'ui')) || {};
     applyDiscreet();
-    S.actCache = {};
-    S.A = {};
-    S.corpus = {};
-    S.vocab = {};
-    S.prof = {};
+    S.actCache = dict();
+    S.A = dict();
+    S.corpus = dict();
+    S.vocab = dict();
+    S.prof = dict();
     for (const a of S.accounts) {
       const sn = snaps.filter(s => s.acc === a.u).sort(byDate);
       const relSnap = sn[0] || null, prevSnap = sn[1] || null;
-      const rels = {};
+      const rels = dict();
       if (relSnap) for (const r of await E.getAll(db, 'rels', E.snapRange(relSnap.id))) (rels[r.c] || (rels[r.c] = new Map())).set(r.u, r.ts);
       let prevF = null;
       if (prevSnap) {
@@ -127,7 +141,8 @@
       }
       const convs = await E.getAll(db, 'convs', E.prefix(a.u));
       const agg = (await E.kvGet(db, 'agg|' + a.u)) || null;
-      S.A[a.u] = { a, snaps: sn, relSnap, prevSnap, prevF, rels, convs, agg, people: (agg && agg.people) || {}, imports: imports.filter(i => i.acc === a.u).sort(byDate), advs: await advSet(a.u) };
+      if (agg) { bare(agg.people); bare(agg.ev); }
+      S.A[a.u] = { a, snaps: sn, relSnap, prevSnap, prevF, rels, convs, agg, people: (agg && agg.people) || dict(), imports: imports.filter(i => i.acc === a.u).sort(byDate), advs: await advSet(a.u) };
       derive(S.A[a.u]);
     }
     if (!S.accounts.length) S.sel = null;
@@ -597,8 +612,9 @@
     box.addEventListener('pointercancel', off);
   }
   // Colonnes mensuelles d'une seule série (mois sans activité compris)
+  const MONTH_KEY = /^(?:19[7-9]|20\d)\d-(?:0[1-9]|1[0-2])$/; // une date hors de 1970-2099 ferait tracer des milliers d'années
   function drawBars(box, months, unit) {
-    const keys = Object.keys(months).sort();
+    const keys = Object.keys(months).filter(k => MONTH_KEY.test(k)).sort();
     if (!keys.length) { box.innerHTML = '<p class="faint">Rien à afficher.</p>'; return; }
     const [y0, m0] = keys[0].split('-').map(Number), [y1, m1] = keys[keys.length - 1].split('-').map(Number);
     const pts = [];
@@ -705,7 +721,7 @@
   }
   // Deux séries mensuelles sur un seul axe : légende, nom en bout de courbe, curseur commun
   function drawMulti(box, series, unit) {
-    const keys = [...new Set(series.flatMap(s => Object.keys(s.months)))].sort();
+    const keys = [...new Set(series.flatMap(s => Object.keys(s.months)))].filter(k => MONTH_KEY.test(k)).sort();
     if (!keys.length) { box.innerHTML = '<p class="faint">Rien à afficher.</p>'; return; }
     const [y0, m0] = keys[0].split('-').map(Number), [y1, m1] = keys[keys.length - 1].split('-').map(Number);
     const months = [];
@@ -817,7 +833,7 @@
         <label class="search">${ICON.search}<input id="rq" type="search" placeholder="Filtrer par pseudo" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(R.q)}"></label>
         <div class="chips" id="rcats">${chips}</div>
       </div>
-      <div class="chips small">${TAGS.map(([t, l]) => `<button class="chip${R.tag === t ? ' on' : ''}" data-rtag="${t}">${esc(l)}</button>`).join('')}${S.labels.defs.map(d => `<button class="chip lab${R.tag === 'lab:' + d.id ? ' on' : ''}" data-rtag="lab:${esc(d.id)}"><i class="ld lc${d.c}" aria-hidden="true"></i>${esc(d.name)}</button>`).join('')}<button class="chip" data-act="labels">Étiquettes…</button></div>
+      <div class="chips small">${TAGS.map(([t, l]) => `<button class="chip${R.tag === t ? ' on' : ''}" data-rtag="${t}">${esc(l)}</button>`).join('')}${S.labels.defs.map(d => `<button class="chip lab${R.tag === 'lab:' + d.id ? ' on' : ''}" data-rtag="lab:${esc(d.id)}"><i class="ld lc${num(d.c)}" aria-hidden="true"></i>${esc(d.name)}</button>`).join('')}<button class="chip" data-act="labels">Étiquettes…</button></div>
       <div class="listbar"><span id="rcount"></span><span><button class="btn sm" data-act="hist">Historique</button> <button class="btn sm" data-act="sort">${ICON.sort}<span id="rsort">${SORTS[R.sort]}</span></button> <button class="btn sm" data-act="copy" aria-label="Copier la liste">${ICON.copy}</button></span></div>
       <div class="vlist" id="vl"></div>
       <p class="hint">Balaye une ligne vers la droite : « à garder », vers la gauche : « à désabonner ». Appuie pour ouvrir la fiche.</p>
@@ -852,7 +868,7 @@
     const base = S.vl.cat === 'partis' ? S.vl.label : it.ts ? S.vl.label + ' ' + fd(it.ts) : 'date inconnue';
     const labs = labelsOf(it.u);
     const sub = base + (multi() ? ' · ' + it.accs.map(accLabel).join(', ') : '') + (labs.length ? ' · ' + labs.map(l => l.name).join(', ') : '');
-    return `<div class="bgk">À garder</div><div class="bgd">À désabonner</div><div class="in">${avatar(it.u)}<div class="main"><div class="t"><span class="pii">${esc(displayName(it.u) || '@' + it.u)}</span>${labs.map(l => ` <i class="ld lc${l.c}" aria-hidden="true"></i>`).join('')}</div><div class="s">${nameS(it.u)}${esc(sub)}</div></div>${t ? `<span class="badge ${t}">${t === 'drop' ? 'À désabonner' : 'À garder'}</span>` : ''}</div>`;
+    return `<div class="bgk">À garder</div><div class="bgd">À désabonner</div><div class="in">${avatar(it.u)}<div class="main"><div class="t"><span class="pii">${esc(displayName(it.u) || '@' + it.u)}</span>${labs.map(l => ` <i class="ld lc${num(l.c)}" aria-hidden="true"></i>`).join('')}</div><div class="s">${nameS(it.u)}${esc(sub)}</div></div>${t ? `<span class="badge ${t === 'drop' ? 'drop' : 'keep'}">${t === 'drop' ? 'À désabonner' : 'À garder'}</span>` : ''}</div>`;
   }
   function drawRows(force) {
     const vl = S.vl;
@@ -1364,7 +1380,7 @@
   }
   async function renderPerson(sh, u) {
     const accs = S.accounts.map(a => a.u).sort((a, b) => (a === S.sel ? -1 : b === S.sel ? 1 : 0));
-    const hists = {};
+    const hists = dict();
     for (const acc of accs) hists[acc] = await loadHist(acc).catch(() => null);
     const rel = relevantAccs(u);
     const all = scores(true).find(x => x.u === u) || null;
@@ -1436,7 +1452,7 @@
     sh.evs = evs; sh.tagAccs = tagAccs; sh.u = u;
     applyWidths(sh.body);
   }
-  const tlItem = ([ts, what, h]) => `<li><span class="when">${fd(ts)}</span><span class="what">${esc(what)}${h ? ` · <a href="${esc(h)}" target="_blank" rel="noopener noreferrer">voir</a>` : ''}</span></li>`;
+  const tlItem = ([ts, what, h]) => `<li><span class="when">${fd(ts)}</span><span class="what">${esc(what)}${igLink(h) ? ` · <a href="${esc(igLink(h))}" target="_blank" rel="noopener noreferrer">voir</a>` : ''}</span></li>`;
   const KIND_TXT = { photo: '[photo]', video: '[vidéo]', audio: '[message vocal]', partage: '[publication partagée]', sticker: '[autocollant]', gif: '[GIF]', appel: '[appel]', autre: '[élément]' };
   function msgBubble(m, self, showName, hl, alias) {
     const cls = E.msgClass(m);
@@ -1706,7 +1722,7 @@
     box.innerHTML = `<p class="search-count"><b>${pl(r.occ, 'apparition', 'apparitions')}</b> dans ${pl(r.total, 'message', 'messages')}${r.total > r.hits.length ? ` · ${n(r.hits.length)} plus récents affichés` : ''} <span class="faint">· ${ms} ms</span></p>` +
       recs.filter(z => z.m).map(({ hh, m, c }) => {
         const x = S.A[hh.a], conv = x.convs.find(z => z.c === c) || { title: c };
-        return `<button class="hit" data-ctx="${esc(hh.a)}|${esc(c)}|${m.ts}|${m.o}"><span class="faint pii">${esc(convName(conv))}${multi() ? ' · ' + esc(accLabel(hh.a)) : ''}</span>${msgBubble(m, x.self, true, r.plan, conv.group ? null : conv.other)}</button>`;
+        return `<button class="hit" data-ctx="${esc(hh.a)}|${esc(c)}|${num(m.ts)}|${num(m.o)}"><span class="faint pii">${esc(convName(conv))}${multi() ? ' · ' + esc(accLabel(hh.a)) : ''}</span>${msgBubble(m, x.self, true, r.plan, conv.group ? null : conv.other)}</button>`;
       }).join('');
   }
   function searchCardHTML(sc) {
@@ -1798,7 +1814,7 @@
       ${quipP(E.quip('nuit', { n: T.nightMe, tot: T.sent, quoi: 'messages' }))}
       <details class="fold"><summary class="faint">Formats, plus long message, complices de nuit${htags.size ? ', mots-dièse' : ''}</summary>
         <h3 class="sec">Formats</h3><div class="plist">${fm.map(([f, v]) => `<div class="frow"><div class="main"><div class="t">${esc(FMT_TXT[f] || f)}</div><div class="bar-track"><i data-w="${(100 * v) / ftot}"></i></div></div><div class="end num">${n(v)}</div></div>`).join('')}</div>
-        ${T.longest ? `<h3 class="sec">Plus long message</h3><button class="frow" data-ctx="${esc(T.longest.a)}|${esc(T.longest.c)}|${T.longest.ts}|${T.longest.o}"><div class="main"><div class="t">${n(T.longest.n)} caractères, ${T.longest.me ? 'de toi' : 'reçu'}</div><div class="faint pii">${esc(lc ? convName(lc) : '')} · ${fd(T.longest.ts)}</div></div><div class="end">Voir ›</div></button>` : ''}
+        ${T.longest ? `<h3 class="sec">Plus long message</h3><button class="frow" data-ctx="${esc(T.longest.a)}|${esc(T.longest.c)}|${num(T.longest.ts)}|${num(T.longest.o)}"><div class="main"><div class="t">${n(T.longest.n)} caractères, ${T.longest.me ? 'de toi' : 'reçu'}</div><div class="faint pii">${esc(lc ? convName(lc) : '')} · ${fd(T.longest.ts)}</div></div><div class="end">Voir ›</div></button>` : ''}
         ${nightConvs.length ? `<h3 class="sec">Complices de nuit</h3><div class="plist">${nightConvs.map(({ x, c }) => `<button class="frow" data-oc="${esc(x.a.u)}" data-c="${esc(c.c)}"><div class="main"><div class="t pii">${esc(convName(c))}</div><div class="faint">${pct(c.deep.night, c.deep.sent + c.deep.recv)} % de vos messages entre minuit et 5 h</div></div><div class="end num">${n(c.deep.night)}</div></button>`).join('')}</div>` : ''}
         ${htags.size ? `<h3 class="sec">Mots-dièse des publications aimées</h3><div class="words">${[...htags].sort((a, b) => b[1] - a[1]).slice(0, 30).map(([t, v]) => `<span class="word">#${esc(t)} <b>${n(v)}</b></span>`).join('')}</div>` : liked ? `<p class="faint">Mots-dièse des publications aimées : réimporte ton archive pour les lire (c'est la seule donnée que les versions précédentes ne gardaient pas ; rien ne sera dupliqué).</p>` : ''}
         ${htags.size && tagged < liked ? `<p class="faint">Lus sur ${n(tagged)} publications aimées ou enregistrées sur ${n(liked)}.</p>` : ''}
@@ -1811,7 +1827,7 @@
     return `<div class="card"><h2>Records</h2><div class="plist">
       ${T.streak ? `<button class="frow" data-oc="${esc(T.streak.a)}" data-c="${esc(T.streak.c)}"><div class="main"><div class="t">${pl(T.streak.n, 'jour de suite', 'jours de suite')}</div><div class="faint"><span class="pii">${esc(sc_ ? convName(sc_) : '')}</span> · du ${fday(T.streak.from)} au ${fday(T.streak.to)}</div>${quipP(E.quip('serie', { n: T.streak.n }))}</div><div class="end">Plus longue série</div></button>` : ''}
       ${T.bestDay ? `<div class="frow"><div class="main"><div class="t">${pl(T.bestDay.n, 'message', 'messages')} en une journée</div><div class="faint">${esc(DAYF.format(new Date(T.bestDay.date + 'T12:00:00')))}${bc ? ` · surtout avec <span class="pii">${esc(convName(bc))}</span>` : ''}</div>${quipP(E.quip('rafale', { n: T.bestDay.n, quoi: 'messages' }))}</div><div class="end">Journée la plus bavarde</div></div>` : ''}
-      ${T.silence ? `<button class="frow" data-ctx="${esc(T.silence.a)}|${esc(T.silence.c)}|${T.silence.to}|0"><div class="main"><div class="t">${fmtDur(T.silence.s)} de silence</div><div class="faint"><span class="pii">${esc(si ? convName(si) : '')}</span> · du ${fd(T.silence.from)} au ${fd(T.silence.to)}, brisé par ${T.silence.me ? 'toi' : "l'autre"}</div></div><div class="end">Plus long silence brisé</div></button>` : ''}
+      ${T.silence ? `<button class="frow" data-ctx="${esc(T.silence.a)}|${esc(T.silence.c)}|${num(T.silence.to)}|0"><div class="main"><div class="t">${fmtDur(T.silence.s)} de silence</div><div class="faint"><span class="pii">${esc(si ? convName(si) : '')}</span> · du ${fd(T.silence.from)} au ${fd(T.silence.to)}, brisé par ${T.silence.me ? 'toi' : "l'autre"}</div></div><div class="end">Plus long silence brisé</div></button>` : ''}
     </div></div>`;
   }
   // Mes époques : les trois conversations les plus actives de chaque année
@@ -1922,7 +1938,7 @@
         ${sil ? `<tr><th>Plus long silence brisé</th><td class="num">${fmtDur(sil.s)} (par ${sil.me ? 'toi' : "l'autre"})</td></tr>` : ''}
         <tr><th>Messages entre minuit et 5 h</th><td class="num">${pct(night, tot)} %</td></tr>
         <tr><th>Rires : toi / l'autre</th><td class="num">${n(lMe)} / ${n(lTh)}</td></tr>
-        <tr><th>Formats</th><td class="num">${Object.entries(fmt).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([f, v]) => `${n(v)} ${FMT_TXT[f] || f}`).join(', ')}</td></tr>
+        <tr><th>Formats</th><td class="num">${Object.entries(fmt).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([f, v]) => `${n(v)} ${esc(FMT_TXT[f] || f)}`).join(', ')}</td></tr>
       </tbody></table>${cs.length > 1 ? '<p class="faint">Plusieurs conversations reliées : délais médians combinés (approximation).</p>' : ''}</details>`;
   }
   // Contexte d'un message trouvé : quelques messages avant et après
@@ -1935,7 +1951,7 @@
     const before = (await cursorList('msg', IDBKeyRange.bound([acc, c], key, false, true), 'prev', 6)).reverse();
     const after = await cursorList('msg', IDBKeyRange.bound(key, [acc, c, []]), 'next', 7);
     sh.body.innerHTML = `<p class="faint">Les messages juste avant et juste après.</p><div class="reader">${before.concat(after).map(m => `<div class="mwrap${m.ts === ts && m.o === o ? ' focus' : ''}">${msgBubble(m, x.self, conv.group, hl || null, conv.group ? null : conv.other)}</div>`).join('')}</div>
-      <div class="actions"><button class="btn sm pri" data-oc="${esc(acc)}" data-c="${esc(c)}" data-ts="${ts}" data-o="${o}">Ouvrir la conversation à cet endroit</button></div>`;
+      <div class="actions"><button class="btn sm pri" data-oc="${esc(acc)}" data-c="${esc(c)}" data-ts="${num(ts)}" data-o="${num(o)}">Ouvrir la conversation à cet endroit</button></div>`;
   }
 
   // Messages d'une date exacte (AAAA-MM-JJ, heure locale du téléphone), dans un compte : une conversation ou toutes
@@ -1963,8 +1979,8 @@
       groups.map(({ c, ms, n: k }) => {
         const f = ms[0];
         return `<section class="dgroup" data-day="${esc(dk)}"><div class="dhead"><span class="t pii">${esc(convName(c))}</span><span class="faint num">${pl(k, 'message', 'messages')}</span></div>
-          <div class="reader">${moreList(ms.map(m => `<div class="mwrap" data-ts="${m.ts}">${msgBubble(m, x.self, c.group, null, c.group ? null : c.other)}</div>`), MAX)}</div>
-          <div class="actions"><button class="btn sm" data-ctx="${esc(acc)}|${esc(c.c)}|${f.ts}|${f.o}">Juste avant et après</button><button class="btn sm pri" data-oc="${esc(acc)}" data-c="${esc(c.c)}" data-ts="${f.ts}" data-o="${f.o}">Ouvrir la conversation ici</button></div></section>`;
+          <div class="reader">${moreList(ms.map(m => `<div class="mwrap" data-ts="${num(m.ts)}">${msgBubble(m, x.self, c.group, null, c.group ? null : c.other)}</div>`), MAX)}</div>
+          <div class="actions"><button class="btn sm" data-ctx="${esc(acc)}|${esc(c.c)}|${num(f.ts)}|${num(f.o)}">Juste avant et après</button><button class="btn sm pri" data-oc="${esc(acc)}" data-c="${esc(c.c)}" data-ts="${num(f.ts)}" data-o="${num(f.o)}">Ouvrir la conversation ici</button></div></section>`;
       }).join('');
   }
 
@@ -2141,7 +2157,7 @@
       const verTxt = d => { const v = [...d.vers].sort((p, q) => p - q); return v.length > 1 ? `${n(v.length)} versions de l'appli (${v[0]} → ${v[v.length - 1]})` : v.length ? `appli version ${v[0]}` : ''; };
       h += `<div class="card"><h2>${pl(ev.login_activity.n, 'connexion enregistrée', 'connexions enregistrées')}</h2><p class="faint">Du ${fd(ev.login_activity.tmin)} au ${fd(ev.login_activity.tmax)} · ${pl(dev.size, 'appareil ou navigateur', 'appareils ou navigateurs')} · ${pl(ips.size, 'adresse IP différente', 'adresses IP différentes')} (sans localisation : il faudrait une base externe).</p>
         <div class="plist">${[...dev.values()].sort((p, q) => q.last - p.last).slice(0, 12).map(d => `<div class="frow"><div class="main"><div class="t">${esc(d.label)}</div><div class="faint">${esc([...d.os].filter(o => !d.label.endsWith(o)).join(', '))}${[...d.os].some(o => !d.label.endsWith(o)) && d.vers.size ? ' · ' : ''}${esc(verTxt(d))}</div></div><div class="end">${pl(d.n, 'fois', 'fois')}<br>dernière : ${fd(d.last)}</div></div>`).join('')}</div>
-        <details class="fold"><summary class="faint">Les 15 dernières connexions</summary><ul class="tl">${rows.slice(0, 15).map(r => `<li><span class="when">${fd(r.ts)}</span><span class="what">${esc(r.label)}${r.ver ? ' ' + r.ver : ''}${r.ip ? ` · <span class="mono">${esc(r.ip)}</span>` : ''}</span></li>`).join('')}</ul></details></div>`;
+        <details class="fold"><summary class="faint">Les 15 dernières connexions</summary><ul class="tl">${rows.slice(0, 15).map(r => `<li><span class="when">${fd(r.ts)}</span><span class="what">${esc(r.label)}${r.ver ? ' ' + num(r.ver) : ''}${r.ip ? ` · <span class="mono">${esc(r.ip)}</span>` : ''}</span></li>`).join('')}</ul></details></div>`;
     }
     return h || '<p class="faint">Aucune donnée de ce type dans les exports importés.</p>';
   }
@@ -2662,6 +2678,7 @@
       <div class="drop-zone"><button class="btn pri" data-act="pick"${busy ? ' disabled' : ''}>${ICON.upload}Choisir les fichiers</button>
       <p>Sélectionne toutes les parties d'un même export d'un coup (ou plus tard : elles se complètent).</p></div>
       <div id="progress">${busy ? progressHTML(busy) : ''}</div>${!busy && S.lastImport ? resultsHTML(S.lastImport) : ''}</div>`;
+    h += structureCard();
     h += platCard();
     for (const a of S.accounts) {
       const x = S.A[a.u];
@@ -2682,9 +2699,10 @@
     for (const ui of Object.values(UIS)) { try { h += ui.settingsHTML(); } catch (_) { /* module sans réglages */ } }
     h += `<div class="set-group">Protection</div>` + settingsCard();
     h += `<div class="card" id="backup-card"><h2>Sauvegarde</h2><p class="faint">${lb ? `Dernière sauvegarde : ${fdt(lb.at / 1000)} (${size(lb.size)}${lb.enc ? ', protégée par mot de passe' : ''}).` : 'Aucune sauvegarde pour l\'instant.'} Un fichier enregistré dans tes téléchargements : toute ta base (historique fusionné, étiquettes, liens), compressée et, si tu veux, chiffrée.</p>
+      ${S.bkNote ? `<div class="bk-note" id="bk-note" role="status"><b>Range ce fichier dans un endroit sûr.</b> ${S.bkNote === 'enc' ? 'Il est chiffré : sans ton mot de passe, personne ne peut le lire, toi non plus.' : 'Il n\'est pas chiffré : quiconque l\'ouvre peut tout lire.'} Le dossier Téléchargements est souvent synchronisé avec Google Drive ou iCloud : déplace-le si tu ne veux pas qu\'une copie parte en ligne.</div>` : ''}
       ${inPreview ? '<p class="faint">Indisponible dans l\'aperçu : fonctionne dans l\'appli installée.</p>' : `<div class="actions"><button class="btn sm pri" data-act="backup"${busy ? ' disabled' : ''}>${ICON.save}Sauvegarder</button><button class="btn sm" data-act="restore"${busy ? ' disabled' : ''}>Restaurer une sauvegarde</button></div>`}</div>`;
     h += dirCard();
-    h += `<div class="set-group">Application</div><div class="card" id="update-card"><h2>Mises à jour</h2><p class="faint">Miroir ${APP_VERSION}. Une nouvelle version s'installe d'elle-même au lancement suivant ; ici, tu peux la chercher tout de suite.</p>
+    h += `<div class="set-group">Application</div><div class="card" id="update-card"><h2>Mises à jour</h2><p class="faint"><span data-egg="version">Miroir ${APP_VERSION}</span>. Une nouvelle version s'installe d'elle-même au lancement suivant ; ici, tu peux la chercher tout de suite.</p>
       <div class="actions"><button class="btn sm" data-act="upd-check">Rechercher des mises à jour</button></div><div class="upd-res" id="upd-res" aria-live="polite"></div></div>`;
     h += shareCard();
     h += `<div class="card" id="sas-card"><h2>Vie privée et limites</h2><p class="faint">Comment Miroir garde tout sur ce téléphone, le test du mode avion pour le vérifier, et ce que les exports ne contiennent pas.</p><div class="actions"><button class="btn sm" data-act="sas">Revoir</button></div></div>`;
@@ -2698,12 +2716,46 @@
     }
     h += `<div class="set-group">Confidentialité</div><div class="card"><h2>Rien ne sort du téléphone</h2><p class="faint">Tes archives sont lues directement par le navigateur de ce téléphone. L'appli n'a le droit de contacter aucun serveur (règle de sécurité <span class="mono">connect-src 'none'</span>) : rien n'est envoyé nulle part. Pour le vérifier, active le mode avion : tout continue de fonctionner.</p></div>
       <div class="card"><h2>Tout effacer</h2><p class="faint">Supprime toutes les données, étiquettes et liens de cet appareil.</p><div class="actions"><button class="btn sm danger" data-act="wipe">Tout effacer</button></div></div>
-      <p class="hint">Miroir ${APP_VERSION}</p></div>`;
+      <p class="hint" data-egg="version">Miroir ${APP_VERSION}</p></div>`;
     if (S.view !== 'reglages') return;
     main.innerHTML = h;
     applyWidths(main);
     storageInfo();
     if (S.ui.advanced) fillTools();
+  }
+  /* ---------- Rapport de structure anonyme (5.2.3) ----------
+   * Pour un fichier qui ne passe pas : le moteur en tire un squelette sans aucune donnée (structureReport, engine.js), dans le
+   * fil d'arrière-plan. Il s'affiche en entier : tu vois exactement ce que tu enverrais, et rien ne part tout seul. */
+  const structureCard = () => `<div class="card" id="structure-card"><h2>Un fichier ne passe pas ?</h2><p class="faint">Miroir peut en tirer un rapport de structure : chemins, noms de clés, types et tailles de listes, sans aucun message, pseudo, titre ni date. De quoi corriger l'appli sans rien montrer de toi.</p><div class="actions"><button class="btn sm" data-act="structure"${S.busy ? ' disabled' : ''}>Générer un rapport de structure (anonyme)</button></div></div>`;
+  const CONTACT = 'contact.miroir@proton.me';
+  let structSh = null;
+  function structureSheet() {
+    if (S.busy) return toast('Une opération est déjà en cours.');
+    const sh = structSh = sheet('Rapport de structure (anonyme)');
+    sh.body.innerHTML = `<p>Choisis le fichier JSON ou l'archive ZIP qui pose problème. Il est analysé ici, sur ton téléphone, et rien n'est ajouté à tes données.</p>
+      <ul class="g-list"><li><b>Dans le rapport</b> : chemins des fichiers, noms de clés connus, types des valeurs, tailles des listes.</li><li><b>Jamais dedans</b> : messages, pseudos, titres, liens, adresses, dates. Tout nom que Miroir ne connaît pas devient « ‹masqué› ».</li></ul>
+      <div class="actions"><button class="btn pri" data-st-pick>${ICON.upload}Choisir le fichier</button></div><div id="st-out" aria-live="polite"></div>`;
+    sh.onClose = () => { if (structSh === sh) structSh = null; };
+    sh.body.addEventListener('click', e => {
+      if (e.target.closest('[data-st-pick]')) return pickFile('#structure-file');
+      if (!sh.report) return;
+      if (e.target.closest('[data-st-copy]')) return copyText(sh.report, 'Rapport', true);
+      if (e.target.closest('[data-st-save]')) { saveImage(new Blob([sh.report], { type: 'application/json' }), 'miroir-structure.json'); toast('Rapport enregistré : miroir-structure.json'); }
+    });
+    return sh;
+  }
+  async function makeStructure(files) {
+    const sh = structSh || structureSheet(), out = sh && $('#st-out', sh.body);
+    if (!out) return;
+    out.innerHTML = '<p class="hint">Lecture de la structure…</p>';
+    const r = await runTask('structure', { files }, { phase: 'scan', show: false });
+    if (sh.closed || !r) return;
+    if (r.error) { out.innerHTML = `<p class="warnbox">${esc(r.error)}</p>`; return; }
+    sh.report = r.res;
+    const big = r.res.length > 60000;
+    out.innerHTML = `<div class="actions"><button class="btn sm pri" data-st-copy>${ICON.copy}Copier</button><button class="btn sm" data-st-save>${ICON.save}Télécharger</button></div>
+      <p class="faint">Tu peux envoyer ce rapport anonyme à <a href="mailto:${CONTACT}">${CONTACT}</a>. Rien ne part tout seul : relis-le, c'est tout ce qu'il contient.</p>
+      <pre class="pre" id="st-pre">${esc(big ? r.res.slice(0, 60000) + '\n… (la suite est dans la copie et dans le fichier)' : r.res)}</pre>`;
   }
   /* ---------- Partager Miroir (5.2.2) ----------
    * Seulement l'adresse du site de présentation : rien des données. Le QR code est calculé dans la page (qr.js) ;
@@ -2812,12 +2864,15 @@
       const an = Object.values(x.anon || {}).reduce((t2, v) => t2 + v, 0);
       if (an) lines.push(`${pl(an, 'élément gardé', 'éléments gardés')} sans pseudo (auteur inconnu) : détail dans le rapport de lecture (onglet Données)`);
       if (x.errors) lines.push(pl(x.errors, 'fichier illisible', 'fichiers illisibles'));
-      h += `<div class="res"><b><span class="pii">@${esc(x.acc)}</span></b> · export du ${fday(x.date)} · ${pl(x.parts, 'partie', 'parties')} · ${MODE_TXT[x.mode]}<br><span class="faint">${lines.map(esc).join('<br>')}</span></div>`;
+      h += `<div class="res"><b><span class="pii">@${esc(x.acc)}</span></b> · export du ${fday(x.date)} · ${pl(x.parts, 'partie', 'parties')} · ${esc(MODE_TXT[x.mode] || '')}<br><span class="faint">${lines.map(esc).join('<br>')}</span></div>`;
     }
     if (r.links && r.results && r.results.length) { const L = r.links; h += `<div class="res">Conversations : ${n(L.sur + L.moi)} reliées automatiquement, ${n(L.probable)} liens probables, ${n(L.ambigu)} à plusieurs pistes, ${n(L.supprime)} comptes supprimés.</div>`; }
     for (const m of r.mods || []) h += UIS[m.plat] ? UIS[m.plat].resultHTML(m) : `<div class="res"><b>${esc(m.label || m.plat)}</b> importé.</div>`;
+    for (const g of r.gaps || []) h += `<div class="res"><span class="badge warn">Incomplet</span> ${esc(gapLine(g))} ${g.missing.length > 1 ? 'Ajoute-les quand tu les auras' : 'Ajoute-la quand tu l\'auras'} : rien ne sera compté deux fois.</div>`;
+    if (r.odd) h += `<div class="res">${pl(r.odd, 'fichier au chemin anormal (« ../ ») a été ignoré', 'fichiers aux chemins anormaux (« ../ ») ont été ignorés')}.</div>`;
     // Un @pseudo dans un message d'erreur (archive d'un autre compte…) est flouté en mode discret, comme ailleurs
-    for (const e of r.errors || []) h += `<div class="res err"><b>${esc(e.name)}</b> : ${esc(e.err).replace(/@[\w.~-]+/g, m => `<span class="pii">${m}</span>`)}</div>`;
+    for (const e of r.errors || []) h += `<div class="res err"><b>${esc(e.name)}</b> : ${esc(e.err).replace(/@[\w.~-]+/g, m => `<span class="pii">${m}</span>`)}${e.guard && EGG ? `<p class="quip">${esc(EGG.trap(e.guard))}</p>` : ''}</div>`;
+    if ((r.errors || []).length) h += '<p class="faint"><button class="lnk" data-act="structure">Générer un rapport de structure (anonyme)</button> pour signaler le problème sans rien montrer de tes données.</p>';
     return h;
   }
   async function storageInfo() {
@@ -2870,7 +2925,7 @@
       S.busy = null;
       $('#iprog').classList.add('hidden');
       try { if (wakeLock) await wakeLock.release(); } catch (_) { /* ignoré */ }
-      S.inv = {};
+      S.inv = dict();
       await loadAll();
     };
     return new Promise(resolve => {
@@ -2883,9 +2938,9 @@
           const now = Date.now();
           if (now - progT > 150) { progT = now; const box = $('#progress') || $('#mig'); if (box) { box.innerHTML = progressHTML(S.busy); applyWidths(box); } }
         } else if (d.type === 'ask') {
-          worker.postMessage({ type: 'answer', id: d.id, value: await (d.q.kind === 'plan' ? askPlan(d.q.groups) : d.q.kind === 'format' ? formatAlert(d.q) : askAccount(d.q)) });
+          worker.postMessage({ type: 'answer', id: d.id, value: await (d.q.kind === 'plan' ? askPlan(d.q.groups) : d.q.kind === 'parts' ? askParts(d.q.gaps) : d.q.kind === 'format' ? formatAlert(d.q) : askAccount(d.q)) });
         } else if (d.type === 'done') { await end(); resolve({ res: d.res }); }
-        else if (d.type === 'error') { await end(); resolve({ error: d.message }); }
+        else if (d.type === 'error') { await end(); resolve({ error: d.message, guard: d.guard }); }
       };
       worker.onerror = async e => { e.preventDefault(); await end(); resolve({ error: e.message || 'Erreur inattendue (mémoire insuffisante ?)' }); };
       worker.postMessage(Object.assign({ type }, payload));
@@ -2922,11 +2977,13 @@
           <ol class="g-steps">${g.steps.map(s => `<li>${s}</li>`).join('')}</ol>
           ${g.note ? `<p class="faint">${g.note}</p>` : ''}
           ${g.url ? `<a class="btn full" href="${g.url}" target="_blank" rel="noopener noreferrer">${g.link}</a>` : ''}
-          <div class="actions sticky-act">${rest.length ? `<button class="btn pri" data-fmt-go>${rest.length > 1 ? `Importer les ${n(rest.length)} autres fichiers` : "Importer l'autre fichier"}</button><button class="btn" data-fmt-stop>Tout annuler</button>` : '<button class="btn pri full" data-fmt-stop>J\'ai compris</button>'}</div>`;
+          <div class="actions sticky-act">${rest.length ? `<button class="btn pri" data-fmt-go>${rest.length > 1 ? `Importer les ${n(rest.length)} autres fichiers` : "Importer l'autre fichier"}</button><button class="btn" data-fmt-stop>Tout annuler</button>` : '<button class="btn pri full" data-fmt-stop>J\'ai compris</button>'}</div>
+          <p class="faint fmt-more">C'est bien du JSON ? <button class="lnk" data-fmt-struct>Générer un rapport de structure (anonyme)</button></p>`;
       };
       sh.body.addEventListener('click', e => {
         const t = e.target.closest('[data-fmt]');
         if (t) { cur = t.dataset.fmt; const y = sh.body.scrollTop; draw(); sh.body.scrollTop = y; return; }
+        if (e.target.closest('[data-fmt-struct]')) { sh.close(); return structureSheet(); }
         if (e.target.closest('[data-fmt-go]')) { go = true; sh.close(); } else if (e.target.closest('[data-fmt-stop]')) sh.close();
       });
       draw();
@@ -2942,11 +2999,21 @@
       input: 'Autre pseudo',
     });
   }
+  // Parties d'un export qui manquent (5.2.3) : dit avant la moindre écriture, et c'est toi qui décides
+  const partsTxt = L => (L.length > 1 ? `les parties ${L.slice(0, -1).join(', ')} et ${L[L.length - 1]}` : `la partie ${L[0]}`);
+  const gapLine = g => `${g.have.length > 1 ? 'Présentes' : 'Présente'} : ${partsTxt(g.have.slice(0, 20))}. Il manque ${partsTxt(g.missing.slice(0, 20))}${g.missing.length > 20 ? '…' : ''}.`;
+  function askParts(gaps) {
+    return dialog({
+      title: gaps.length > 1 || gaps[0].missing.length > 1 ? 'Il manque des parties' : 'Il manque une partie',
+      text: gaps.map(gapLine).join(' ') + " Rien n'a encore été importé. Tu peux annuler et sélectionner toutes les parties d'un coup, ou importer celles-ci : tes données resteront justes mais incomplètes, et la partie manquante pourra être ajoutée plus tard sans doublon.",
+      buttons: [{ label: 'Annuler et tout sélectionner', value: false, cls: 'pri' }, { label: 'Importer quand même', value: true }],
+    });
+  }
   // Sélecteur d'import : « Depuis le début » (par défaut) ou « Période partielle », pour chaque export
   function askPlan(groups) {
     return new Promise(resolve => {
       const modes = {};
-      for (const g of groups) modes[g.key] = 'full';
+      for (const g of groups) modes[g.key] = g.safe ? 'partial' : 'full'; // liste d'abonnés peut-être incomplète : jamais de faux départs d'office
       const sh = sheet('Avant d\'importer');
       let decided = false;
       sh.onClose = () => { if (!decided) resolve(null); };
@@ -2974,7 +3041,7 @@
     S.lastImport = null;
     const r = await runTask('import', { files });
     if (!r) return;
-    S.lastImport = r.error ? { results: [], errors: [{ name: 'Import', err: r.error }] } : r.res;
+    S.lastImport = r.error ? { results: [], errors: [{ name: 'Import', err: r.error, guard: r.guard }] } : r.res;
     if (r.res && r.res.results && r.res.results.length) {
       const accs = [...new Set(r.res.results.map(x => x.acc))];
       S.sel = accs.length === 1 ? accs[0] : S.accounts.length > 1 ? 'all' : S.sel;
@@ -2985,11 +3052,11 @@
     go('reglages');
     const none = r.res && !r.res.cancelled && !(r.res.results || []).length && !(r.res.mods || []).length && (r.res.errors || []).length;
     // Rien d'autre que du HTML (ou du TXT) dans la sélection : l'alerte s'ouvre maintenant, la tâche est déjà finie et la base intacte
-    if (none && r.res.format) { await formatAlert({ files: r.res.format, rest: [] }); return; }
+    if (none && r.res.format && r.res.format.length) { await formatAlert({ files: r.res.format, rest: [] }); return; }
     toast(r.error ? 'Import interrompu' : r.res.cancelled ? 'Import annulé' : none ? "Rien n'a été importé : voir le détail" : 'Import terminé : Miroir est à jour');
   }
   async function doBackup() {
-    const pw = await dialog({ title: 'Sauvegarder', text: 'Mot de passe facultatif : sans lui, le fichier est lisible par quiconque y accède. Avec, impossible de le restaurer si tu l\'oublies.', input: 'Mot de passe (facultatif)', password: true, buttons: [{ label: 'Sauvegarder', value: '$input', cls: 'pri' }, { label: 'Annuler', value: false }] });
+    const pw = await dialog({ title: 'Sauvegarder', text: 'Sans mot de passe, le fichier n\'est pas chiffré : quiconque l\'ouvre peut lire tes messages. Avec, impossible de le restaurer si tu l\'oublies. Le dossier Téléchargements est souvent synchronisé avec Google Drive ou iCloud : range le fichier dans un endroit sûr.', input: 'Mot de passe (facultatif)', password: true, buttons: [{ label: 'Sauvegarder', value: '$input', cls: 'pri' }, { label: 'Annuler', value: false }] });
     if (pw === false) return;
     if (pw) {
       const pw2 = await dialog({ title: 'Confirme le mot de passe', input: 'Mot de passe', password: true, buttons: [{ label: 'Confirmer', value: '$input', cls: 'pri' }, { label: 'Annuler', value: false }] });
@@ -3003,20 +3070,26 @@
     a.href = URL.createObjectURL(r.res); a.download = name;
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    S.bkNote = pw ? 'enc' : 'clair';
     toast('Sauvegarde enregistrée dans tes téléchargements : ' + name);
     go('reglages');
+    setTimeout(() => { const b = $('#bk-note'); if (b) b.scrollIntoView({ block: 'center' }); }, 60);
   }
   async function doRestore(file) {
     let head;
-    try { head = (await E.readHeader(file)).head; } catch (e) { toast(e.message); return; }
-    const ok = await dialog({ title: 'Restaurer cette sauvegarde ?', text: `Sauvegarde du ${fdt(Date.parse(head.date) / 1000)} (${n(head.records)} éléments). Toutes les données actuelles de l'appli seront remplacées.`, buttons: [{ label: 'Remplacer et restaurer', value: true, cls: 'danger' }, { label: 'Annuler', value: false }] });
+    const refuse = (msg, guard) => dialog({ title: 'Restauration refusée', text: msg + (guard && EGG ? ' ' + EGG.trap(guard) : ''), buttons: [{ label: 'Fermer', value: true, cls: 'pri' }] });
+    try { head = (await E.readHeader(file)).head; } catch (e) { await refuse(e.message, e.guard); return; }
+    const ok = await dialog({ title: 'Restaurer cette sauvegarde ?', text: `Sauvegarde du ${fdt(Date.parse(head.date) / 1000)}${head.appv ? ', Miroir ' + head.appv : ''}${head.records != null ? ` (${n(head.records)} éléments)` : ''}. Elle est vérifiée en entier avant de remplacer toutes les données actuelles de l'appli.`, buttons: [{ label: 'Remplacer et restaurer', value: true, cls: 'danger' }, { label: 'Annuler', value: false }] });
     if (!ok) return;
     let pw = '';
     if (head.enc) { pw = await dialog({ title: 'Mot de passe de la sauvegarde', input: 'Mot de passe', password: true, buttons: [{ label: 'Déverrouiller', value: '$input', cls: 'pri' }, { label: 'Annuler', value: false }] }); if (!pw) return; }
     const r = await runTask('restore', { file, password: pw }, { phase: 'restore' });
     if (!r) return;
-    toast(r.error ? r.error : `Restauration terminée : ${n(r.res.records)} éléments`);
-    go(r.error ? 'reglages' : 'accueil');
+    if (r.error) { go('reglages'); if (/^Mot de passe/.test(r.error)) toast(r.error); else await refuse(r.error, r.guard); return; }
+    S.bkNote = null;
+    const odd = (r.res.fixed || 0) + (r.res.dropped || 0);
+    toast(`Restauration terminée : ${n(r.res.records)} éléments${odd ? `, ${pl(odd, 'valeur anormale écartée', 'valeurs anormales écartées')}` : ''}`);
+    go('accueil');
   }
 
   /* ================= Anecdotes ================= */
@@ -3054,7 +3127,7 @@
   }
   // Noms à flouter en mode discret : chaque nom de la liste est entouré, sans jamais imbriquer deux masques
   function markHide(text, hide) {
-    let h = esc(text);
+    let h = esc(text).replace(/[\u0001\u0002]/g, ''); // ces deux caractères servent de repères ci-dessous
     const toks = [];
     for (const s of [...new Set(hide || [])].sort((a, b) => b.length - a.length)) {
       const e = esc(s);
@@ -3409,8 +3482,8 @@
       const c = cn(it);
       if (it.k === 'rec-day') rows.push(`<button class="frow" data-day="${esc(it.acc)}|${esc(it.dk)}"><div class="main"><div class="t">Record : ta journée la plus bavarde</div><div class="faint">${pl(it.n, 'message', 'messages')}${c ? `, surtout avec ${c}` : ''}${tagOf(it.acc)}</div></div><div class="end">Lire ›</div></button>`);
       if (it.k === 'rec-streak') rows.push(`<button class="frow" data-day="${esc(it.acc)}|${esc(it.dk)}|${esc(it.c)}"><div class="main"><div class="t">Début de ta plus longue série</div><div class="faint">${pl(it.n, 'jour de suite', 'jours de suite')}${c ? ` avec ${c}` : ''}${tagOf(it.acc)}</div></div><div class="end">Voir ›</div></button>`);
-      if (it.k === 'rec-silence') rows.push(`<button class="frow" data-ctx="${esc(it.acc)}|${esc(it.c)}|${it.ts}|0"><div class="main"><div class="t">Fin de ton plus long silence</div><div class="faint">${fmtDur(it.s)} sans un mot${c ? ` avec ${c}` : ''}, brisé par ${it.me ? 'toi' : "l'autre"}${tagOf(it.acc)}</div></div><div class="end">Voir ›</div></button>`);
-      if (it.k === 'rec-long') rows.push(`<button class="frow" data-ctx="${esc(it.acc)}|${esc(it.c)}|${it.ts}|${it.o || 0}"><div class="main"><div class="t">${it.me ? 'Ton plus long message' : 'Le plus long message reçu'}</div><div class="faint">${pl(it.n, 'caractère', 'caractères')}${c ? `, avec ${c}` : ''}${tagOf(it.acc)}</div></div><div class="end">Voir ›</div></button>`);
+      if (it.k === 'rec-silence') rows.push(`<button class="frow" data-ctx="${esc(it.acc)}|${esc(it.c)}|${num(it.ts)}|0"><div class="main"><div class="t">Fin de ton plus long silence</div><div class="faint">${fmtDur(it.s)} sans un mot${c ? ` avec ${c}` : ''}, brisé par ${it.me ? 'toi' : "l'autre"}${tagOf(it.acc)}</div></div><div class="end">Voir ›</div></button>`);
+      if (it.k === 'rec-long') rows.push(`<button class="frow" data-ctx="${esc(it.acc)}|${esc(it.c)}|${num(it.ts)}|${num(it.o)}"><div class="main"><div class="t">${it.me ? 'Ton plus long message' : 'Le plus long message reçu'}</div><div class="faint">${pl(it.n, 'caractère', 'caractères')}${c ? `, avec ${c}` : ''}${tagOf(it.acc)}</div></div><div class="end">Voir ›</div></button>`);
     }
     for (const it of list.filter(i => i.k === 'debut')) rows.push(`<button class="frow" data-day="${esc(it.acc)}|${esc(it.dk)}|${esc(it.c)}"><div class="main"><div class="t">Premier message avec ${cn(it) || 'une personne'}</div><div class="faint">${pl(it.n, 'message', 'messages')} depuis${tagOf(it.acc)}</div></div><div class="end">Lire ›</div></button>`);
     // Messages du jour : ceux de cette date exacte, dans ce compte (toutes les conversations, la plus active d'abord)
@@ -3790,7 +3863,7 @@
     await saveLabels();
     return i < 0;
   }
-  const labelChip = (d, on, attr) => `<button class="chip lab${on ? ' on' : ''}" ${attr}="${esc(d.id)}" aria-pressed="${on}"><i class="ld lc${d.c}" aria-hidden="true"></i>${esc(d.name)}</button>`;
+  const labelChip = (d, on, attr) => `<button class="chip lab${on ? ' on' : ''}" ${attr}="${esc(d.id)}" aria-pressed="${!!on}"><i class="ld lc${num(d.c)}" aria-hidden="true"></i>${esc(d.name)}</button>`;
   function labRowHTML(u) {
     const mine = new Set(S.labels.by[u] || []);
     return `<div class="labrow" data-labu="${esc(u)}">${S.labels.defs.map(d => labelChip(d, mine.has(d.id), 'data-plab')).join('')}<button class="chip" data-act="newlab">+ Étiquette</button></div>`;
@@ -3800,7 +3873,7 @@
     const draw = () => {
       sh.body.innerHTML = `<p class="faint">Range les personnes à ta façon. Les étiquettes valent pour tes deux comptes, ne changent rien sur Instagram et sont incluses dans tes sauvegardes. On les pose depuis la fiche d'une personne.</p>
         <div class="actions"><button class="btn sm pri" data-lnew>Nouvelle étiquette</button></div>
-        <div class="plist">${S.labels.defs.map(d => { const c = labelCount(d.id); return `<div class="frow"><div class="main"><div class="t"><i class="ld lc${d.c}" aria-hidden="true"></i> ${esc(d.name)}</div><div class="faint">${pl(c, 'personne', 'personnes')}</div></div>
+        <div class="plist">${S.labels.defs.map(d => { const c = labelCount(d.id); return `<div class="frow"><div class="main"><div class="t"><i class="ld lc${num(d.c)}" aria-hidden="true"></i> ${esc(d.name)}</div><div class="faint">${pl(c, 'personne', 'personnes')}</div></div>
           <div class="end lbtns">${c ? `<button class="btn sm" data-lsee="${esc(d.id)}">Voir</button>` : ''}<button class="btn sm" data-lren="${esc(d.id)}">Renommer</button><button class="btn sm danger" data-ldel="${esc(d.id)}">Supprimer</button></div></div>`; }).join('') || '<p class="empty">Aucune étiquette pour l\'instant.</p>'}</div>`;
     };
     sh.body.addEventListener('click', async e => {
@@ -4078,7 +4151,7 @@
       const ok = await dialog({ title: 'Supprimer cet import ?', text: "Son instantané d'abonnés (s'il en a un) et son inventaire sont supprimés. L'activité fusionnée (likes, messages…) reste : utilise « Effacer l'activité » pour la retirer.", buttons: [{ label: 'Supprimer', value: true, cls: 'danger' }, { label: 'Annuler', value: false }] });
       if (!ok) return;
       await E.deleteImport(S.db, di.dataset.delimp);
-      S.inv = {};
+      S.inv = dict();
       await loadAll();
       toast('Import supprimé');
       return render();
@@ -4162,9 +4235,10 @@
     if (a === 'bilan-img') return cardSheet(act.dataset.year ? +act.dataset.year : null);
     if (a === 'labels') return labelsSheet();
     if (a === 'ghosts') { const G = ghostItems(scope()); return userListSheet('Abonnements fantômes', G, g => `Suivi depuis le ${fd(g.ts)}${g.back ? ' · te suit' : ''}`); }
+    if (a === 'structure') return structureSheet();
     if (a === 'share-app') return shareApp();
     if (a === 'share-copy') return copyLink();
-    if (a === 'fmt-help') { if (S.lastImport && S.lastImport.format) formatAlert({ files: S.lastImport.format, rest: [] }); return; }
+    if (a === 'fmt-help') { if (S.lastImport && S.lastImport.format && S.lastImport.format.length) formatAlert({ files: S.lastImport.format, rest: [] }); return; }
     if (a === 'persist') { const ok = await keepStorage(); toast(ok ? 'Données protégées' : "Le navigateur a refusé (installe l'appli puis réessaie)"); return storageInfo(); }
     if (a === 'install' && S.installEvt) { S.installEvt.prompt(); S.installEvt = null; return; }
     if (a === 'clearact' || a === 'delacc') {
@@ -4172,7 +4246,7 @@
       const ok = await dialog({ title: a === 'clearact' ? `Effacer l'activité de @${acc} ?` : `Supprimer @${acc} ?`, text: a === 'clearact' ? 'Likes, commentaires, messages et historiques fusionnés de ce compte seront supprimés. Les instantanés d\'abonnés restent. Impossible à annuler, sauf avec une sauvegarde.' : 'Toutes les données de ce compte (instantanés, activité, étiquettes, liens) seront supprimées. Impossible à annuler, sauf avec une sauvegarde.', buttons: [{ label: a === 'clearact' ? 'Effacer' : 'Supprimer', value: true, cls: 'danger' }, { label: 'Annuler', value: false }] });
       if (!ok) return;
       if (a === 'clearact') await E.clearActivity(S.db, acc); else await E.deleteAccount(S.db, acc);
-      S.inv = {};
+      S.inv = dict();
       await loadAll();
       toast(a === 'clearact' ? 'Activité effacée' : 'Compte supprimé');
       return render();
@@ -4184,7 +4258,7 @@
       await new Promise(r => { const q = indexedDB.deleteDatabase('miroir'); q.onsuccess = q.onerror = q.onblocked = () => r(); });
       S.db = await E.openDB();
       await E.kvSet(S.db, 'schema', E.SCHEMA);
-      S.inv = {}; S.lastImport = null;
+      S.inv = dict(); S.lastImport = null;
       await loadAll();
       toast('Tout est effacé');
       return go('accueil');
@@ -4227,6 +4301,55 @@
     if (e.target.id === 'mq') { clearTimeout(searchT); const v = e.target.value; searchT = setTimeout(() => runSearch(v), 250); }
     if (e.target.id === 'cq') drawConvList(e.target.value);
   });
+  /* ---------- Clins d'œil (5.2.3, eggs.js) ----------
+   * Barres de recherche : la réplique s'affiche sous le champ, la recherche a lieu normalement. Seul ce que tu tapes compte
+   * (évènement « input » de l'utilisateur) : un mot cherché depuis un bouton, ou un message affiché, n'est jamais examiné. */
+  let eggT = 0;
+  document.addEventListener('input', e => {
+    const i = e.target;
+    if (!EGG || !i.matches || !i.matches('input[type="search"]') || !e.isTrusted) return;
+    const host = i.closest('label.search') || i;
+    clearTimeout(eggT);
+    eggT = setTimeout(() => {
+      if (!i.isConnected) return;
+      const old = host.nextElementSibling, r = EGG.reply(i.value), has = old && old.classList.contains('egg');
+      if (!r) { if (has) old.remove(); return; }
+      if (has && old.dataset.egg === r.id) return;
+      const p = has ? old : document.createElement('p');
+      p.className = 'quip egg'; p.dataset.egg = r.id; p.dataset.kind = r.kind; p.setAttribute('role', 'status');
+      p.textContent = r.line;
+      if (!has) host.after(p);
+    }, 450);
+  });
+  const tap7 = EGG ? EGG.taps(7, 1200) : () => false;
+  let flipT = 0;
+  // Sept fois sur le numéro de version : le reflet s'inverse, 15 s au plus, ou jusqu'à ce qu'on le remette à l'endroit
+  function flip(on) {
+    clearTimeout(flipT);
+    document.body.classList.toggle('flip', on);
+    const b = $('#flip');
+    if (!on) { if (b) b.remove(); return; }
+    if (!b) {
+      const d = document.createElement('div');
+      d.id = 'flip'; d.setAttribute('role', 'status');
+      d.innerHTML = '<span>Reflet inversé : voilà comment les autres te voient.</span><button class="btn sm pri" data-flip-off>Remettre à l\'endroit</button>';
+      document.body.append(d);
+    }
+    vibrate(20);
+    flipT = setTimeout(() => flip(false), 15000);
+  }
+  document.addEventListener('click', e => {
+    if (e.target.closest('[data-flip-off]')) return flip(false);
+    const m = e.target.closest('.mascot'), v = e.target.closest('[data-egg="version"]');
+    if (!(m || v) || !tap7(m ? 'mascotte' : 'version')) return;
+    if (v) return flip(true);
+    // Sept fois sur le petit miroir : il lâche un secret (l'anecdote affichée ne change pas)
+    const host = m.closest('.anec') || m.parentElement, old = $('.egg-secret', host), p = old || document.createElement('p');
+    p.className = 'quip egg-secret'; p.setAttribute('role', 'status'); p.textContent = EGG.secret();
+    if (!old) m.after(p);
+    vibrate(20);
+  });
+
   // Mode discret : floute noms, pseudos et messages ; chiffres et graphiques restent lisibles
   function applyDiscreet() {
     document.body.classList.toggle('discreet', !!S.ui.discreet);
@@ -4246,6 +4369,7 @@
     openSearch();
   });
   $('#file').addEventListener('change', e => { const f = [...e.target.files]; e.target.value = ''; startImport(f); });
+  $('#structure-file').addEventListener('change', e => { const f = [...e.target.files]; e.target.value = ''; if (f.length) makeStructure(f); });
   $('#restore-file').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f) doRestore(f); });
   $('#dir-file').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f) importDir(f); });
   // Annuaire local : fichier JSON { "pseudo": "Nom affiché" }, lu ici, rangé dans la base du téléphone, jamais envoyé
@@ -4325,6 +4449,7 @@
   }
 
   (async function init() {
+    if (EGG) EGG.hello(APP_VERSION);
     watchShell();
     shellCheck();
     if (versionMismatch()) return;

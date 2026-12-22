@@ -48,6 +48,7 @@
 //     sans erreur s'il est absent, refusé ou sans réponse ; alerte de format (ZIP et page HTML, TXT, sélection mélangée) : base
 //     identique avant et après ; constats présents avec de gros chiffres, absents avec de petits, sans nom ni débordement ;
 //     partage natif, copie en repli, QR code relu depuis l'image affichée, tout en mode avion et sans requête hors du site.
+// 21 (5.2.3). Sécurité, sauvegardes figées, parties manquantes, rapport anonyme, clins d'œil : tests/e2e-523.mjs (variable MIROIR_522 : dossier de la 5.2.2).
 // Lancement : node tests/e2e.mjs <dossier V2> <dossier 3.0> <dossier 3.0.1> <dossier 3.1> <dossier 3.2> <dossier 4.0> <dossier 4.1> <dossier 5.0> <dossier 5.1.1> <dossier 5.1.2> <dossier 5.2.0> <dossier 5.2.1> [dossier des captures]
 import http from 'node:http';
 import { readFileSync, writeFileSync, mkdtempSync, mkdirSync, existsSync } from 'node:fs';
@@ -2906,4 +2907,7 @@ server.close();
 
 const real = errors.filter(e => !/favicon|Failed to load resource/.test(e));
 check('aucune erreur JavaScript dans la page', () => assert.deepEqual(real, []));
+
+/* ---------- 21 (5.2.3) ---------- */
+await import('./e2e-523.mjs');
 console.log('\nCaptures :', SHOTS);
