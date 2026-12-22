@@ -1,4 +1,4 @@
-/* Démo de Miroir — les écrans de l'appli 5.2.0, remplis avec un profil entièrement inventé.
+/* Démo de Miroir — les écrans de l'appli 5.3.0, remplis avec un profil entièrement inventé.
  * Ce fichier n'ouvre aucune base et ne lit rien de l'appli : le site et Miroir partagent la même adresse (donc le même
  * stockage), et la démo ne doit jamais pouvoir toucher aux vraies données de quelqu'un.
  * Personnes, comptes, chaînes, artistes et marques : tous fictifs. */
@@ -110,6 +110,30 @@
   })();
   const nOff = sum(TT.off.map(o => o[1]));
 
+  /* Facebook : réactions et commentaires chez chaque personne, date de l'amitié */
+  const FB = (() => {
+    const p = { nora: [412, 61, '9 oct. 2016'], ines: [305, 72, '14 févr. 2017'], theo: [268, 38, '3 mai 2018'], clara: [241, 29, '21 sept. 2017'], sacha: [133, 18, '6 janv. 2020'], jade: [96, 11, '19 juil. 2021'], malo: [58, 7, '5 avr. 2023'], karim: [21, 2, '30 nov. 2025'] };
+    const c = i => sum(Object.values(p).map(x => x[i])), react = c(0) + 1862, comments = c(1) + 594;
+    const off = [['Boutique de baskets', { 'Page vue': 214, 'Ajout au panier': 63, Achat: 4 }], ['Site de recettes', { 'Page vue': 187 }], ['Appli de météo', { 'Appli ouverte': 152 }], ['Magasin de bricolage', { 'Contenu consulté': 71, Achat: 9 }], ['Billetterie de concerts', { Recherche: 38, Achat: 6 }]], types = {};
+    for (const [, e] of off) for (const k in e) types[k] = (types[k] || 0) + e[k];
+    const codes = ["👍 J'aime", "❤️ J'adore", '😆 Haha', '😮 Waouh', '🥰 Solidaire', '😢 Triste'], w = spread(react, [61, 17, 14, 4, 3, 1]);
+    return { p, react, comments, posts: 187, searches: 942, dist: 611, codes: codes.map((k, i) => [k, w[i]]), months: months(react, 36, 51), hours: hoursOf(heat(react + comments, H_JOUR, 52)), friends: 268, silent: 143, plus: 4, minus: 3, nAdv: 412,
+      market: [['Vélo pliant', '12 oct. 2026', 'annonce'], ['Table basse en chêne', '3 oct. 2026', 'consulté'], ["Lot de jeux de société", '18 sept. 2026', 'enregistré']], topics: ['Randonnée', 'Trains', 'Jeux de société', 'Cuisine', 'Vélo', 'Concerts'],
+      adv: [['Une enseigne de sport', 'liste de clients'], ['Une banque en ligne', 'liste de clients'], ['Un site de voyages', 'site ou appli'], ['Un vendeur de meubles', 'site ou appli']],
+      off: off.map(([s, e]) => [s, sum(Object.values(e)), e]).sort((a, b) => b[1] - a[1]), types: Object.entries(types).sort((a, b) => b[1] - a[1]) };
+  })();
+  const fbOff = sum(FB.off.map(o => o[1]));
+
+  /* Messenger : messages de toi / reçus, appels, minutes, délais (toi / l'autre), plus long silence, dernier message */
+  const MS = (() => {
+    const p = { ines: [2210, 2486, 64, 1312, '4 min', '6 min', '41 jours', '16 déc. 2026'], theo: [1744, 1502, 22, 208, '9 min', '12 min', '3 mois', '14 déc. 2026'], clara: [986, 1120, 41, 1604, '18 min', '7 min', '2 mois', '17 déc. 2026'], nora: [603, 711, 5, 38, '3 min', '3 min', '5 mois', '2 nov. 2026'],
+      hugo: [388, 402, 1, 6, '1 h 10', '2 h 05', '2,4 ans', '9 mai 2025'], sacha: [214, 176, 0, 0, '35 min', '50 min', '11 mois', '30 août 2026'], malo: [92, 131, 2, 14, '22 min', '41 min', '7 mois', '4 déc. 2026'] };
+    const c = i => sum(Object.values(p).map(x => x[i])), g = [['Les vacances de juillet', 6, 3120, 604, 'Inès'], ['Famille', 9, 2874, 412, 'Clara'], ['Covoit du lundi', 4, 655, 201, 'Théo']], gN = sum(g.map(x => x[2])), gMe = sum(g.map(x => x[3]));
+    const me = c(0) + gMe, th = c(1) + gN - gMe, H = heat(me, H_JOUR, 61);
+    return { p, g, gN, gMe, me, th, n: me + th, calls: c(2), min: c(3), missed: 31, given: 846, got: 912, months: months(me + th, 48, 62), H, hours: hoursOf(H), best: ['Le mardi 14 juillet 2026', 411], quiet: ['hugo'],
+      emo: [['❤️', 402], ['😆', 231], ['👍', 148], ['😮', 65]], formats: spread(me + th, [812, 61, 14, 33, 41, 22, 17]).map((v, i) => [['Écrits', 'Photos', 'Vidéos', 'Vocaux', 'Liens', 'GIF', 'Autocollants'][i], v]) };
+  })();
+
   /* Quelques messages, pour la fiche d'une personne et la recherche : [plateforme, personne, de toi ?, date, texte] */
   const MSG = [
     ['instagram', 'nora', 0, '11 déc. 2026, 18:42', 'On se fait un resto vendredi ? Le petit italien a rouvert'],
@@ -136,10 +160,21 @@
     ['tiktok', 'theo', 1, '8 déc. 2026, 19:05', 'Faux. Au bout de 100'],
     ['tiktok', 'nora', 0, '27 nov. 2026, 00:12', 'Le chat de la vidéo est exactement le mien'],
     ['tiktok', 'malo', 1, '3 nov. 2026, 18:48', 'On fait pareil pour ton anniversaire, sans l\'extincteur'],
+    ['facebook', 'nora', 1, '5 déc. 2026, 20:14', 'Ce gâteau méritait mieux que huit minutes de vie'],
+    ['facebook', 'ines', 1, '14 nov. 2026, 09:02', 'Magnifique photo, on dirait presque qu\'il faisait beau'],
+    ['facebook', 'theo', 1, '2 oct. 2026, 18:37', 'Je confirme : le train était à l\'heure. J\'ai une photo'],
+    ['facebook', 'clara', 1, '9 août 2026, 12:20', 'Joyeux anniversaire ! Garde-moi une part de gâteau'],
+    ['messenger', 'ines', 0, '16 déc. 2026, 21:08', 'On fait Noël chez toi ou chez les parents ?'],
+    ['messenger', 'ines', 1, '16 déc. 2026, 21:12', 'Chez eux. Mon four chauffe d\'un seul côté'],
+    ['messenger', 'clara', 0, '17 déc. 2026, 18:55', 'Tu as pensé à la liste de courses pour Noël ?'],
+    ['messenger', 'clara', 1, '17 déc. 2026, 19:20', 'Pensé, oui. Faite, non'],
+    ['messenger', 'theo', 1, '14 déc. 2026, 08:03', 'Je prends la voiture lundi, le train attendra'],
+    ['messenger', 'nora', 0, '2 nov. 2026, 23:40', 'Le chat a mangé la moitié de la pizza. Il assume'],
+    ['messenger', 'hugo', 0, '9 mai 2025, 17:16', 'On se refait une partie bientôt ?'],
   ];
   const TITLES = [...YT.tracks.map(t => [t[0], `${t[1]}, ${n(t[2])} écoutes`]), ...YT.artists.map(a => [a[0], `artiste, ${n(a[1])} écoutes`]), ...YT.chans.map(c => [c[0], `chaîne, ${n(c[1])} vidéos`]), ...YT.search.map(s => [s[0], `recherche tapée ${n(s[1])} fois`]),
     ['Crêpes fines sans grumeaux', 'Cuisine de poche, vue 6 fois'], ['Traverser la France en train de nuit', 'Histoires de rails, vue 3 fois'], ['Trois jours de randonnée sous la pluie', 'Planète Rando, vue 4 fois']];
-  const SUGG = { instagram: ['pizza', 'train', 'vacances', 'photos'], youtube: ['crêpes', 'train', 'velours nord', 'pluie'], snapchat: ['pizza', 'chat', 'vacances'], tiktok: ['crêpes', 'chat', 'randonnée'] };
+  const SUGG = { instagram: ['pizza', 'train', 'vacances', 'photos'], youtube: ['crêpes', 'train', 'velours nord', 'pluie'], snapchat: ['pizza', 'chat', 'vacances'], tiktok: ['crêpes', 'chat', 'randonnée'], facebook: ['photo', 'gâteau', 'train'], messenger: ['noël', 'train', 'pizza'] };
 
   const nightShare = h => Math.round((100 * sum(h.slice(0, 5))) / sum(h));
   const FACTS = {
@@ -182,6 +217,10 @@
     youtube: svg('<rect x="2.5" y="5.5" width="19" height="13" rx="4"/><path d="M10 9.200v5.600l4.8-2.800z" fill="currentColor"/>'),
     snapchat: svg('<path d="M12 3.500c3 0 4.8 2.2 4.8 5v2.200l2.2-.6-.6 1.6-1.9.8c.5 1.6 1.9 2.8 3.5 3.3-.6.8-1.9 1-2.9 1.100l-.4 1.300c-1.2-.2-2.4.1-3.4.8-.6.4-1.1.6-1.3.6s-.7-.2-1.3-.6c-1-.7-2.2-1-3.4-.8l-.4-1.300c-1-.1-2.3-.3-2.9-1.1 1.6-.5 3-1.7 3.5-3.300l-1.9-.8-.6-1.6 2.2.6V8.500c0-2.8 1.8-5 4.8-5z"/>'),
     tiktok: svg('<path d="M14 3v11.500a3.5 3.5 0 1 1-3.5-3.5"/><path d="M14 3c.4 2.7 2.3 4.6 5 5"/>'),
+    facebook: svg('<circle cx="12" cy="12" r="8.5"/><path d="M12.2 20.4v-9.2c0-1.9 1-2.9 3-2.9M9.5 13h5"/>'),
+    messenger: svg('<path d="M12 3.5c5 0 8.7 3.5 8.7 8s-3.7 8-8.7 8c-.9 0-1.8-.1-2.6-.4L6 20.8v-3.3c-1.7-1.5-2.7-3.6-2.7-6 0-4.5 3.7-8 8.7-8z"/><path d="m7.8 13.2 2.7-2.8 3 2 2.7-2.7"/>'),
+    clock: svg('<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>'),
+    ads: svg('<path d="M4 10v4h3l8 4V6L7 10z"/><path d="M18.5 9.5a4 4 0 0 1 0 5M8 14.5 9.5 20"/>'),
   };
   const LOGO = '<svg viewBox="0 0 32 32" aria-hidden="true"><ellipse cx="16" cy="16" rx="10.5" ry="13.5" fill="#6200ee"/><ellipse cx="16" cy="16" rx="7.5" ry="10.5" fill="#000"/><path d="M11.5 17.5c.4-4.2 2.4-7.3 5.4-8.6" stroke="#a77bff" stroke-width="2" stroke-linecap="round" fill="none"/></svg>';
   const eyes = (x, y) => `<ellipse cx="${80 - x}" cy="${y}" rx="4" ry="5.5" class="mf"/><ellipse cx="${80 + x}" cy="${y}" rx="4" ry="5.5" class="mf"/>`;
@@ -218,7 +257,7 @@
     return `<div class="heat">${c}<span></span>${[0, 6, 12, 18].map(h => `<b class="hh hh${h}">${h} h</b>`).join('')}</div><div class="heat-legend"><span>moins</span><i class="q1"></i><i class="q2"></i><i class="q3"></i><i class="q4"></i><span>plus</span></div><p class="faint heat-cap" aria-live="polite">Pic : le ${DAYS[Math.floor(bi / 24)].toLowerCase()} vers ${bi % 24} h (${n(max)} ${unit}). Appuie sur une case pour le détail.</p>`;
   }
   const chart = (k, unit) => `<div class="chart" data-chart="${k}" data-unit="${unit}"></div>`;
-  const CHARTS = { igF: ['line', IG.curve], igM: ['bars', IG.months], igI: ['bars', IG.interM], ttL: ['bars', TT.likesM] };
+  const CHARTS = { igF: ['line', IG.curve], igM: ['bars', IG.months], igI: ['bars', IG.interM], ttL: ['bars', TT.likesM], fbR: ['bars', FB.months], msM: ['bars', MS.months] };
   function drawChart(box) {
     const spec = CHARTS[box.dataset.chart] || [], unit = box.dataset.unit;
     const [kind, pts] = box.dataset.chart === 'scM' ? ['bars', scMonths()] : spec;
@@ -258,13 +297,15 @@
   }
 
   /* ---------- État ---------- */
-  const st = { plat: 'instagram', v: 'accueil', f: { youtube: 'all', snapchat: 'all' }, t: { rel: 'notBack', act: 'msg', rank: 'artists', ami: 'top', net: 'notBack', mp: 'people' }, an: {}, q: '' };
-  const PLAT = { instagram: 'Instagram', youtube: 'YouTube', snapchat: 'Snapchat', tiktok: 'TikTok' };
+  const st = { plat: 'instagram', v: 'accueil', f: { youtube: 'all', snapchat: 'all' }, t: { rel: 'notBack', act: 'msg', rank: 'artists', ami: 'top', net: 'notBack', mp: 'people', msp: 'people' }, an: {}, q: '' };
+  const PLAT = { instagram: 'Instagram', youtube: 'YouTube', snapchat: 'Snapchat', tiktok: 'TikTok', facebook: 'Facebook', messenger: 'Messenger' };
   const NAV = {
     instagram: [['accueil', 'Accueil', IC.home], ['relations', 'Relations', IC.ppl], ['activite', 'Activité', IC.act], ['anecdotes', 'Anecdotes', IC.fun]],
     youtube: [['accueil', 'Accueil', IC.home], ['rangs', 'Chaînes & Artistes', IC.note], ['activite', 'Activité', IC.act], ['anecdotes', 'Anecdotes', IC.fun]],
     snapchat: [['accueil', 'Accueil', IC.home], ['amis', 'Amis', IC.ppl], ['activite', 'Activité', IC.act], ['anecdotes', 'Anecdotes', IC.fun]],
     tiktok: [['accueil', 'Accueil', IC.home], ['activite', 'Activité', IC.act], ['messages', 'Messages', IC.msg], ['reseau', 'Réseau', IC.ppl]],
+    facebook: [['accueil', 'Accueil', IC.home], ['activite', 'Activité', IC.act], ['amis', 'Amis', IC.ppl], ['pub', 'Publicité', IC.ads]],
+    messenger: [['accueil', 'Accueil', IC.home], ['proches', 'Proches', IC.ppl], ['rythmes', 'Rythmes', IC.clock], ['echanges', 'Échanges', IC.msg]],
   };
   const FILTERS = { youtube: [['all', 'Les deux'], ['video', 'Vidéo'], ['music', 'Musique']], snapchat: [['all', 'Tout'], ['snaps', 'Snaps'], ['msgs', 'Messages']] };
   const more = (shown, total, what) => (total > shown ? `<p class="hint">La démo montre ${n(shown)} ${what} sur ${n(total)}.</p>` : '');
@@ -278,6 +319,10 @@
   const rankRow = ([name, k, since], i, max, unit, sub) => `<button class="prow rk" data-d="ent:${esc(name)}"><span class="rkn num">${i + 1}</span><div class="main"><div class="t">${P(name)}</div><div class="s">${sub ? P(sub) + ', ' : ''}${n(k)} ${unit}, depuis le ${since}</div><div class="bar-track"><i data-w="${(100 * k) / max}"></i></div></div></button>`;
   const circle = k => { const [a, b, l, c, s] = IG.p[k]; return `<button class="prow" data-d="p:${k}">${avatar(NAMES[k])}<div class="main"><div class="t">${P(NAMES[k])}</div><div class="s">${n(a + b)} messages, ${n(l)} likes, ${n(c)} commentaires, ${n(s)} réactions</div><div class="bar-track"><i data-w="${IG.score[k]}"></i></div></div><span class="end num">${IG.score[k]}</span></button>`; };
   const offRow = ([s, k, e]) => `<div class="frow"><div class="main"><div class="t">${esc(s)}</div><div class="faint">${Object.entries(e).map(([t, v]) => `${esc(t)} (${n(v)})`).join(', ')}</div></div><div class="end num">${n(k)}</div></div>`;
+  const fbRow = k => { const [r, c] = FB.p[k]; return `<button class="prow" data-d="p:${k}">${avatar(NAMES[k])}<div class="main"><div class="t">${P(NAMES[k])}</div><div class="s">${n(r)} réactions, ${n(c)} commentaires</div></div><span class="end num">${n(r + c)}</span></button>`; };
+  const msKeys = () => Object.keys(MS.p).sort((a, b) => MS.p[b][0] + MS.p[b][1] - MS.p[a][0] - MS.p[a][1]);
+  const msRow = (k, i) => { const [a, b, , , , , , d] = MS.p[k]; return `<button class="prow rk" data-d="p:${k}"><span class="rkn num">${i + 1}</span><div class="main"><div class="t">${P(NAMES[k])}</div><div class="s">${n(a + b)} messages, dernier le ${d}</div>${split(a, b)}</div></button>`; };
+  const msLine = (k, s, end) => `<button class="prow" data-d="p:${k}">${avatar(NAMES[k])}<div class="main"><div class="t">${P(NAMES[k])}</div><div class="s">${s}</div></div>${end ? `<span class="end num">${end}</span>` : ''}</button>`;
   const igChange = `<button class="change" data-d="go:relations:rel:partis"><span>Entre le 3 juin 2026 et le 12 déc. 2026 : <b class="plus">+${IG.plus}</b> nouveaux, <b class="minus">−${IG.minus}</b> partis</span></button>`;
 
   const VIEWS = {
@@ -377,6 +422,32 @@
         return `<h1 class="ttl">Réseau</h1>${faint(`${n(TT.F)} abonnés et ${n(TT.G)} abonnements dans la liste du 18 déc. 2026.`)}<p class="lede">${lede}</p>${chips('net', Object.entries(D).map(([k, x]) => [k, x[0], x[1]]), st.t.net)}<div class="plist">${L.map(([u, d, k]) => `<button class="prow" data-d="${k ? 'p:' + k : 'acc:' + u + ':' + st.t.net + ':' + d}">${avatar(u)}<div class="main"><div class="t">${P('@' + u)}</div><div class="s">${label} ${d}</div></div></button>`).join('')}</div>${more(L.length, total, 'comptes')}`;
       },
     },
+    facebook: {
+      accueil: () => `<div class="hero"><div class="who"><span class="badge acc">Facebook</span><span class="faint">inscription le 9 oct. 2016</span></div>${big(FB.react)}<div class="sub">réactions données · du 11 oct. 2016 au 18 déc. 2026</div></div>
+        <div class="row2">${tile('Amis', FB.friends, 'liste du 19 déc. 2026', 'go:amis')}${tile('Commentaires', FB.comments, 'depuis le 2 nov. 2016', 'go:activite')}${tile('Annonceurs', FB.nAdv, 'ont tes informations', 'go:pub')}${tile('Activité hors Facebook', fbOff, `${FB.off.length} sources extérieures`, 'go:pub')}</div>
+        ${card('', 'Avec qui tu interagis', faint("Tes réactions et commentaires, quand Facebook dit à qui ils s'adressent. Les messages sont à part, dans Messenger.") + `<div class="plist">${Object.keys(FB.p).slice(0, 5).map(fbRow).join('')}</div>`)}${card('', 'Ton horloge Facebook', faint('Réactions et commentaires, heure du téléphone.') + hoursHTML(FB.hours))}`,
+      activite: () => `<h1 class="ttl">Activité</h1><p class="lede">Ce que tu fais sur Facebook, liste par liste.</p>${card('', 'Réactions', hbars(FB.codes) + sec('Mois par mois') + chart('fbR', 'réactions'))}
+        ${card('', 'Tes commentaires', faint(`${n(FB.comments)} commentaires depuis le 2 nov. 2016.`) + `<div class="plist">${MSG.filter(m => m[0] === 'facebook').map(m => `<div class="frow"><div class="main"><div class="t pii">${esc(m[4])}</div><div class="faint">${m[3]}, chez ${P(NAMES[m[1]])}</div></div></div>`).join('')}</div>`)}
+        ${card('', 'Marketplace', faint("Le nom de l'article et la date, rien d'autre.") + `<div class="plist">${FB.market.map(m => `<div class="frow"><div class="main"><div class="t">${P(m[0])}</div><div class="faint">${m[1]}, ${m[2]}</div></div></div>`).join('')}</div>`)}${card('', 'Tes recherches', kv([[FB.searches, 'recherches'], [FB.dist, 'différentes'], [FB.posts, 'publications']]))}`,
+      amis: () => `<h1 class="ttl">Amis</h1><p class="lede">Tes amis, et ce qui a changé d'un export à l'autre.</p><button class="change" data-d="toast:La liste des arrivées et des départs n'est pas dans la démo"><span>Entre le 2 juin 2026 et le 19 déc. 2026 : <b class="plus">+${FB.plus}</b> amis, <b class="minus">−${FB.minus}</b></span></button>${kv([[FB.friends, 'amis'], [FB.silent, 'sans interaction de ta part']])}
+        <div class="plist">${Object.keys(FB.p).map(k => `<button class="prow" data-d="p:${k}">${avatar(NAMES[k])}<div class="main"><div class="t">${P(NAMES[k])}</div><div class="s">depuis le ${FB.p[k][2]}</div></div></button>`).join('')}</div>${more(Object.keys(FB.p).length, FB.friends, 'amis')}`,
+      pub: () => `<h1 class="ttl">Publicité</h1><p class="lede">Les annonceurs qui ont tes informations, et ce que d'autres applis et sites racontent à Facebook.</p>${card('', `${n(FB.nAdv)} annonceurs ont tes informations`, `<div class="plist">${FB.adv.map(([x, w]) => `<div class="prow">${avatar(x)}<div class="main"><div class="t">${esc(x)}</div><div class="s">${w}</div></div></div>`).join('')}</div>`)}
+        ${card('', "Tes centres d'intérêt, selon Facebook", `<div class="words">${FB.topics.map(x => `<span class="word pub">${esc(x)}</span>`).join('')}</div>`)}${card('', 'Activité hors Facebook', faint("Des applis, des sites et des magasins envoient à Meta ce que tu fais chez eux, même quand tu n'es pas sur Facebook.") + kv([[fbOff, 'évènements reçus'], [FB.off.length, 'sources extérieures'], [FB.types.length, "types d'évènement"]]) + `<div class="plist">${FB.off.map(offRow).join('')}</div>` + sec("Types d'évènement") + hbars(FB.types))}`,
+    },
+    messenger: {
+      accueil: () => `<div class="hero"><div class="who"><span class="badge acc">Messenger</span>${P(ME)}</div>${big(MS.n)}<div class="sub">messages échangés · du 14 janv. 2017 au 17 déc. 2026</div></div>
+        <div class="row2">${tile('Messages envoyés', MS.me, `${n(MS.th)} reçus`, 'go:proches')}${tile('Groupes', MS.g.length, `${n(MS.gN)} messages`, 'go:proches:msp:groups')}${tile('Appels', MS.calls, `${Math.floor(MS.min / 60)} h ${String(MS.min % 60).padStart(2, '0')} au total`, 'go:echanges')}${tile('Réactions', MS.given, `${n(MS.got)} reçues`, 'go:echanges')}</div>
+        ${card('', 'À deux ou en groupe', `<div class="bal">${balrow('À deux', MS.me - MS.gMe, MS.th - MS.gN + MS.gMe)}${balrow('En groupe', MS.gMe, MS.gN - MS.gMe)}</div>` + faint('Violet : toi ; vert : les autres.'))}${card('', 'Tes proches', `<div class="plist">${msKeys().slice(0, 4).map(msRow).join('')}</div>`)}${card('', 'Ton horloge Messenger', faint('Tes messages envoyés, heure du téléphone.') + hoursHTML(MS.hours))}`,
+      proches: () => {
+        const t = st.t.msp, D = { people: ['Personnes', msKeys().length, "En violet ce qui vient de toi, en vert ce qui vient de l'autre."], groups: ['Groupes', MS.g.length, 'Tes discussions de groupe.'], quiet: ['Perdus de vue', MS.quiet.length, "Beaucoup de messages, puis plus rien depuis un an."] };
+        const L = t === 'groups' ? MS.g.map(g => `<div class="prow"><span class="pav">${IC.ppl}</span><div class="main"><div class="t">${P(g[0])}</div><div class="s">${n(g[2])} messages, dont ${n(g[3])} de toi, le plus bavard : ${P(g[4])}</div></div></div>`) : t === 'quiet' ? MS.quiet.map(k => msLine(k, `${n(MS.p[k][0] + MS.p[k][1])} messages, dernier le ${MS.p[k][7]}`)) : msKeys().map(msRow);
+        return `<h1 class="ttl">Proches</h1><p class="lede">${D[t][2]}</p>${chips('msp', Object.entries(D).map(([k, x]) => [k, x[0], x[1]]), t)}<div class="plist ranks">${L.join('')}</div>`;
+      },
+      rythmes: () => `<h1 class="ttl">Rythmes</h1><p class="lede">Quand tu écris, quand ça s'accélère, et quand plus personne n'écrit.</p>${card('', 'Mois par mois', chart('msM', 'messages') + faint(`Journée record : ${MS.best[0].toLowerCase()}, ${n(MS.best[1])} messages.`))}${card('', 'Jour × heure', heatHTML(MS.H, 'messages'))}
+        ${card('', 'Les plus longs silences', `<div class="plist">${['hugo', 'sacha', 'malo', 'nora'].map(k => msLine(k, 'entre deux messages', MS.p[k][6])).join('')}</div>`)}${card('', 'Délais de réponse', `<div class="plist">${msKeys().slice(0, 4).map(k => msLine(k, `toi : ${MS.p[k][4]}, l'autre : ${MS.p[k][5]}`)).join('')}</div>`)}`,
+      echanges: () => `<h1 class="ttl">Échanges</h1><p class="lede">Écrits, vocaux, appels, réactions.</p>${card('', 'Formats', hbars(MS.formats))}${card('', 'Appels', kv([[MS.calls, 'appels'], [MS.missed, 'manqués']]) + `<div class="plist">${Object.keys(MS.p).filter(k => MS.p[k][2]).sort((a, b) => MS.p[b][3] - MS.p[a][3]).slice(0, 4).map(k => msLine(k, `${n(MS.p[k][2])} appels`, `${n(MS.p[k][3])} min`)).join('')}</div>`)}
+        ${card('', 'Réactions', kv([[MS.given, 'données'], [MS.got, 'reçues']]) + sec('Les tiennes') + `<div class="words">${MS.emo.map(([e, v]) => `<span class="word pub">${e} <b>${n(v)}</b></span>`).join('')}</div>`)}`,
+    },
   };
   function anecdotes() {
     const F = FACTS[st.plat], i = (st.an[st.plat] || 0) % F.length, [mood, text, hide] = F[i];
@@ -445,18 +516,24 @@
   const bubble = ([, k, me, d, x], hl) => `<div class="msg${me ? ' me' : ''}"><small>${me ? '' : esc(NAMES[k]) + ' · '}${d}</small>${hl ? hl(x) : esc(x)}</div>`;
   function person(k) {
     const pf = st.plat, name = NAMES[k], last = MSG.filter(m => m[0] === pf && m[1] === k).slice(0, 3);
-    let h = `<div class="ent-head">${avatar(name, true)}<div><div class="n pii">${esc(name)}</div><div class="u pii">@${at(k)}</div>`;
+    let h = `<div class="ent-head">${avatar(name, true)}<div><div class="n pii">${esc(name)}</div>${pf === 'facebook' || pf === 'messenger' ? '' : `<div class="u pii">@${at(k)}</div>`}`;
     if (pf === 'instagram') {
       const [a, b, l, c, s, d] = IG.p[k];
       h += `</div></div><div class="status"><span class="badge acc">Mutuel</span><span class="badge">Te suit depuis le ${d}</span></div>${card('', `Proximité : ${IG.score[k]}/100`, `<div class="bar-track"><i data-w="${IG.score[k]}"></i></div>`)}${kv([[a + b, 'messages'], [l, 'likes donnés'], [c, 'commentaires'], [s, 'réactions aux stories']])}${sec('Qui écrit le plus')}<div class="bal">${balrow('Messages', a, b)}</div>`;
     } else if (pf === 'snapchat') {
       const p = SC.p[k];
       h += `<div class="u">Ami depuis le ${p[5]}, ${p[4]}</div></div></div>${kv([[p[0] + p[1], 'snaps échangés'], [p[2] + p[3], 'messages'], [p[6] || '–', 'jours, plus longue série']])}${sec('Qui envoie quoi')}<div class="bal">${balrow('Snaps', p[0], p[1])}${balrow('Messages', p[2], p[3])}</div>${faint("Snapchat n'exporte pas les snaps envoyés non enregistrés : tes envois sont donc sous-estimés.")}`;
+    } else if (pf === 'facebook') {
+      const p = FB.p[k], m = MS.p[k];
+      h += `<div class="u">Dans tes amis depuis le ${p[2]}</div></div></div>${kv([[p[0], 'réactions'], [p[1], 'commentaires']])}${m ? sec('Dans Messenger') + faint(`Une discussion porte le même nom : ${n(m[0] + m[1])} messages, le dernier le ${m[7]}.`) : ''}`;
+    } else if (pf === 'messenger') {
+      const p = MS.p[k];
+      h += `</div></div>${kv([[p[0] + p[1], 'messages'], [p[2], 'appels'], [p[6], 'plus long silence']])}${sec('Qui écrit le plus')}<div class="bal">${balrow('Messages', p[0], p[1])}</div>${faint(`Délai de réponse médian : toi ${p[4]}, l'autre ${p[5]}.`)}`;
     } else {
       const p = TT.p[k];
       h += `<div class="u">Abonnement mutuel</div></div></div>${kv([[p[0] + p[1], 'messages écrits'], [p[3], 'vidéos reçues'], [p[4], "dans tes j'aime ou favoris"]])}${sec('Qui envoie quoi')}<div class="bal">${balrow('Écrits', p[0], p[1])}${balrow('Vidéos', p[2], p[3])}</div>`;
     }
-    h += faint('Violet : toi ; vert : ' + P(name) + '.') + (last.length ? sec('Derniers messages') + last.map(m => bubble(m)).join('') : '');
+    h += (pf === 'facebook' ? '' : faint('Violet : toi ; vert : ' + P(name) + '.')) + (last.length ? sec(pf === 'facebook' ? 'Tes derniers commentaires chez cette personne' : 'Derniers messages') + last.map(m => bubble(m)).join('') : '');
     sheet(name, h, true);
   }
   function entity(name) {
@@ -477,11 +554,11 @@
       let h = '', k = 0;
       if (st.plat === 'youtube') { const L = TITLES.filter(t => hit(t[0])); k = L.length; h = L.map(t => `<div class="frow"><div class="main"><div class="t pii">${hl(t[0])}</div><div class="faint">${esc(t[1])}</div></div></div>`).join(''); }
       else {
-        const L = MSG.filter(m => m[0] === st.plat && hit(m[4])), who = Object.keys(NAMES).filter(x => hit(NAMES[x]) && ({ instagram: IG.p, snapchat: SC.p, tiktok: TT.p }[st.plat])[x]);
+        const L = MSG.filter(m => m[0] === st.plat && hit(m[4])), who = Object.keys(NAMES).filter(x => hit(NAMES[x]) && ({ instagram: IG.p, snapchat: SC.p, tiktok: TT.p, facebook: FB.p, messenger: MS.p }[st.plat])[x]);
         k = L.length + who.length;
-        h = who.map(x => `<button class="prow" data-d="p:${x}">${avatar(NAMES[x])}<div class="main"><div class="t">${P(NAMES[x])}</div><div class="s">@${at(x)}</div></div></button>`).join('') + L.map(m => `<button class="hit" data-d="p:${m[1]}">${m[2] ? `<span class="faint">à ${P(NAMES[m[1]])}</span>` : ''}${bubble(m, hl)}</button>`).join('');
+        h = who.map(x => `<button class="prow" data-d="p:${x}">${avatar(NAMES[x])}<div class="main"><div class="t">${P(NAMES[x])}</div>${st.plat === 'facebook' || st.plat === 'messenger' ? '' : `<div class="s">@${at(x)}</div>`}</div></button>`).join('') + L.map(m => `<button class="hit" data-d="p:${m[1]}">${m[2] ? `<span class="faint">à ${P(NAMES[m[1]])}</span>` : ''}${bubble(m, hl)}</button>`).join('');
       }
-      out.innerHTML = `<p class="faint search-count">${pl(k, 'résultat', 'résultats')} dans les messages de la démo</p>`.replace('messages', st.plat === 'youtube' ? 'titres' : 'messages') + (h || '<p class="empty">Aucun résultat. La démo ne contient que quelques exemples.</p>');
+      out.innerHTML = `<p class="faint search-count">${pl(k, 'résultat', 'résultats')} dans les messages de la démo</p>`.replace('messages', { youtube: 'titres', facebook: 'commentaires' }[st.plat] || 'messages') + (h || '<p class="empty">Aucun résultat. La démo ne contient que quelques exemples.</p>');
       fill(out);
     };
     inp.addEventListener('input', run);
@@ -503,7 +580,7 @@
     else if (a === 'ent') entity(x);
     else if (a === 'acc') { const [, , c, d] = b.dataset.d.split(':'), L = { notBack: 'Tu le suis, il ne te suit pas', fans: 'Il te suit, tu ne le suis pas', nouveaux: "Nouvel abonné depuis l'instantané précédent", partis: 'Ne te suit plus' }[c]; sheet('@' + x, `<div class="ent-head">${avatar(x, true)}<div><div class="n pii">@${esc(x)}</div></div></div><div class="frow"><div class="main"><div class="t">${L}</div><div class="faint">${d ? `depuis le ${esc(d)}` : 'parti entre le 3 juin 2026 et le 12 déc. 2026'}</div></div></div>${faint('Aucun message échangé avec ce compte.')}`, true); }
     else if (a === 'cell') { $$('.sel', b.parentElement).forEach(c => c.classList.remove('sel')); b.classList.add('sel'); $('.heat-cap', b.closest('.card')).textContent = `Le ${DAYS[+x].toLowerCase()} de ${y} h à ${(+y + 1) % 24} h : ${n(+z)} ${b.dataset.d.split(':')[4]}.`; }
-    else if (a === 'plats') sheet('Plateformes', `<p class="faint">Chaque plateforme a ses propres onglets. Tes données restent séparées et sur ton appareil.</p><div class="plist">${Object.keys(PLAT).map(k => `<button class="prow plat-row${st.plat === k ? ' on' : ''}" data-d="plat:${k}"><span class="pav">${IC[k]}</span><div class="main"><div class="t">${k === 'youtube' ? 'YouTube & YouTube Music' : PLAT[k]}</div><div class="s">${{ instagram: `${n(IG.F)} abonnés, ${n(IG.mine + IG.recv)} messages`, youtube: `${n(YT.nV + YT.nM)} visionnages et écoutes`, snapchat: `${n(SC.friends)} amis, ${n(SC.sS + SC.sR + SC.mS + SC.mR)} snaps et messages`, tiktok: `${n(TT.nW)} vidéos ouvertes` }[k]}</div></div><span class="end">${st.plat === k ? '<span class="badge acc">Affichée</span>' : 'Ouvrir ›'}</span></button>`).join('')}</div>`);
+    else if (a === 'plats') sheet('Plateformes', `<p class="faint">Chaque plateforme a ses propres onglets. Tes données restent séparées et sur ton appareil.</p><div class="plist">${Object.keys(PLAT).map(k => `<button class="prow plat-row${st.plat === k ? ' on' : ''}" data-d="plat:${k}"><span class="pav">${IC[k]}</span><div class="main"><div class="t">${k === 'youtube' ? 'YouTube & YouTube Music' : PLAT[k]}</div><div class="s">${{ instagram: `${n(IG.F)} abonnés, ${n(IG.mine + IG.recv)} messages`, youtube: `${n(YT.nV + YT.nM)} visionnages et écoutes`, snapchat: `${n(SC.friends)} amis, ${n(SC.sS + SC.sR + SC.mS + SC.mR)} snaps et messages`, tiktok: `${n(TT.nW)} vidéos ouvertes`, facebook: `${n(FB.react)} réactions, ${n(FB.friends)} amis`, messenger: `${n(MS.n)} messages` }[k]}</div></div><span class="end">${st.plat === k ? '<span class="badge acc">Affichée</span>' : 'Ouvrir ›'}</span></button>`).join('')}</div>`);
     else if (a === 'plat') { back(); setPlat(x); }
     else if (a === 'disc') { const on = root.classList.toggle('discreet'); b.setAttribute('aria-pressed', on); toast(on ? 'Mode discret : noms et messages floutés' : 'Mode discret désactivé'); }
     else if (a === 'search') search(x);
@@ -518,12 +595,14 @@
     youtube: () => `<h2>Tes artistes</h2><div class="plist ranks">${YT.artists.slice(0, 4).map((r, i) => rankRow(r, i, YT.artists[0][1], 'écoutes')).join('')}</div>`,
     snapchat: () => `<h2>Tes meilleurs amis</h2><div class="plist">${scRanks().slice(0, 4).map(scRow).join('')}</div>`,
     tiktok: () => `<h2>Activité hors TikTok</h2>${faint("Ce que d'autres applis et sites envoient à TikTok sur toi.")}<div class="plist">${TT.off.slice(0, 4).map(offRow).join('')}</div>`,
+    facebook: () => `<h2>Avec qui tu interagis</h2><div class="plist">${Object.keys(FB.p).slice(0, 4).map(fbRow).join('')}</div>`,
+    messenger: () => `<h2>Tes proches</h2><div class="plist ranks">${msKeys().slice(0, 4).map(msRow).join('')}</div>`,
   };
   window.MiroirDemo = {
     mount: shell, setPlat, pop,
     get open() { return sheets.length; },
     setFull(v) { full = v; },
     extract(el, k) { el.innerHTML = EXTRACTS[k](); fill(el); },
-    data: { IG, YT, SC, TT, nOff },
+    data: { IG, YT, SC, TT, FB, MS, nOff, fbOff },
   };
 })();

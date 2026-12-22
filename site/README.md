@@ -7,7 +7,7 @@ Rien, dans ce dossier, ne modifie ni ne lit l'appli ou ses données.
 |---|---|
 | `index.html`, `style.css` | La page |
 | `site.js` | Démo, installation, copie de l'adresse, événements GoatCounter |
-| `demo.js`, `demo.css` | Démo interactive : profil inventé, écrans et styles repris de l'appli 5.2.0 |
+| `demo.js`, `demo.css` | Démo interactive : profil inventé, écrans et styles repris de l'appli 5.3.0 |
 | `count.js` | Copie figée du script officiel de GoatCounter, sans aucune modification |
 | `sw.js` | Script hors ligne vide : réserve le dossier au site |
 | `app.js` | Rattrapage quand l'appli, déjà installée, s'affiche à la place du site (voir plus bas) |

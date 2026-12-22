@@ -645,5 +645,5 @@ function snapchatUI(U, Sc) {
 
   return { id: 'snapchat', label: 'Snapchat', nav, switchLabel: 'Snaps ou messages', load, hasData, summary, switchOpts, setFilter, view, click, openSearch, settingsHTML, resultHTML, guide, personSheet, daySheet, convSheet, cardRows: year => (hasData() ? Sc.cardRows(st.agg, year) : []) };
 }
-snapchatUI.VERSION = '5.2.3';
+snapchatUI.VERSION = '5.3.0';
 if (typeof self !== 'undefined') (self.MIROIR_UI = self.MIROIR_UI || {}).snapchat = snapchatUI;

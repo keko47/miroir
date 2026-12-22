@@ -12,7 +12,7 @@
  * par indices avec annuaire local (magasin dir).
  * 5.0 : socle multi-plateformes. Ce fichier garde le cœur commun (base, lecteur ZIP sélectif, lecture en flux,
  * tableaux CSV, recherche, sauvegarde) et l'adaptateur Instagram. Les autres plateformes sont des modules
- * branchés (yt-engine.js pour YouTube et YouTube Music ; Snapchat en 5.1) : chacun déclare ses magasins,
+ * branchés (yt-engine.js pour YouTube et YouTube Music ; Snapchat en 5.1 ; TikTok en 5.2 ; Facebook et Messenger en 5.3) : chacun déclare ses magasins,
  * sait reconnaître son archive et l'importer. engineMain(modules) reçoit leurs fabriques ; le fil
  * d'arrière-plan est recréé avec les mêmes, pour que la page et le fil lisent la même base.
  */
@@ -22,9 +22,9 @@ function engineMain(platformModules) {
 
   /* ---------- Base de données locale (IndexedDB) ---------- */
   // Base v4 (5.0) : seuls des magasins s'ajoutent (YouTube), ceux d'Instagram ne bougent pas : rien à réimporter.
-  // Base v5 (5.1) : idem pour Snapchat. Base v6 (5.2) : idem pour TikTok. Le schéma des données reste le 5 : aucune migration,
-  // aucun recalcul, rien à réimporter.
-  const DB_NAME = 'miroir', DB_VERSION = 6, SCHEMA = 5, VERSION = '5.2.3';
+  // Base v5 (5.1) : idem pour Snapchat. Base v6 (5.2) : idem pour TikTok. Base v7 (5.3) : idem pour Facebook et Messenger.
+  // Le schéma des données reste le 5 : aucune migration, aucun recalcul, rien à réimporter.
+  const DB_NAME = 'miroir', DB_VERSION = 7, SCHEMA = 5, VERSION = '5.3.0';
   const STORES = {
     accounts: { keyPath: 'u' },
     imports: { keyPath: 'id', idx: [['acc', 'acc']] },
@@ -462,10 +462,14 @@ function engineMain(platformModules) {
    * simple d'un objet est remise [chemin jusqu'à sa clé, valeur, 's']. À l'ouverture de chaque objet ('o') ou liste ('a'),
    * want(chemin, genre) décide : 0 tout ignorer dedans (rien n'est décodé), 1 parcourir, 2 parcourir en remettant aussi les
    * valeurs simples dont want(chemin de la clé, 's') veut (les autres ne sont jamais décodées). Un null, une liste vide ou une section absente ne remettent rien. Seul le jeton en cours est gardé en
-   * mémoire ; chaînes, échappements, crochets et accolades dans les textes sont sans effet. */
-  async function jsonDeep(stream, onBatch, want, batch) {
+   * mémoire ; chaînes, échappements, crochets et accolades dans les textes sont sans effet.
+   * fix (5.3) : réparation du texte brut de chaque jeton avant décodage (fixMoji pour les exports Meta). Un jeton est toujours
+   * complet : une lettre accentuée n'est jamais coupée en deux par le découpage du fichier. Avec fix, un fichier coupé net est
+   * signalé par une erreur, une fois remis ce qui a pu être lu. */
+  async function jsonDeep(stream, onBatch, want, batch, fix) {
     batch = batch || 2000;
     want = want || (() => 2);
+    const parse = fix ? x => JSON.parse(fix(x)) : JSON.parse;
     const reader = stream.pipeThrough(new TextDecoderStream('utf-8')).getReader();
     // Cadres ouverts : a (liste ?), p (chemin), k (clé en cours), ph (objet : 0 clé, 1 deux-points, 2 valeur), m (0 ignoré, 1, 2)
     const st = [];
@@ -476,11 +480,11 @@ function engineMain(platformModules) {
     const take = (s, e) => {
       const f = st[st.length - 1], a = cS;
       cS = -1;
-      if (cU === 'k') { f.k = JSON.parse(s.slice(a, e)); f.ph = 1; return; }
-      if (cU === 'e') { if (f.m) items.push([f.p, JSON.parse(s.slice(a, e).trim()), 'e']); return; }
+      if (cU === 'k') { f.k = parse(s.slice(a, e)); f.ph = 1; return; }
+      if (cU === 'e') { if (f.m) items.push([f.p, parse(s.slice(a, e).trim()), 'e']); return; }
       f.ph = 0;
       // Valeur simple : décodée seulement si sa clé est voulue (want(chemin, 's')) ; les autres ne sont jamais lues
-      if (f.m === 2) { const p = f.p.concat(f.k); if (want(p, 's')) items.push([p, JSON.parse(s.slice(a, e).trim()), 's']); }
+      if (f.m === 2) { const p = f.p.concat(f.k); if (want(p, 's')) items.push([p, parse(s.slice(a, e).trim()), 's']); }
     };
     const pop = () => { st.pop(); if (!st.length) done = true; };
     for (;;) {
@@ -542,6 +546,7 @@ function engineMain(platformModules) {
     }
     reader.cancel().catch(() => { /* déjà fini */ });
     await flush();
+    if (fix && started && !done) throw new Error('fichier incomplet, la fin manque');
     return total;
   }
 
@@ -1551,6 +1556,73 @@ function engineMain(platformModules) {
    * Chaque archive choisie est reconnue d'après ses chemins (ou, pour un fichier seul, son nom et son début),
    * puis confiée à l'adaptateur de sa plateforme. Instagram vit ici ; YouTube et les suivantes sont des modules. */
   const pathKey = p => String(p || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  /* ---------- Archives Facebook et Messenger (5.3) ----------
+   * Meta range Facebook et Messenger dans le même ZIP, avec des dossiers qui portent souvent le même nom que chez Instagram
+   * (« personal_information », « ads_information », « messages/inbox »…). Une archive Facebook se reconnaît à ses dossiers propres
+   * ou à son nom ; elle n'est alors jamais lue comme de l'Instagram. */
+  const FB_MARK = /(^|\/)(?:your_facebook_activity|apps_and_websites_off_of_facebook|your_interactions_on_facebook|facebook_marketplace|friends_and_followers|following_and_followers|connections\/friends|comments_and_reactions)\/|(^|\/)(?:profile_information\/profile_information|friends\/friends|search_history\/your_search_history|likes_and_reactions\/posts_and_comments)\.(?:json|html)$/;
+  function isFbZip(z) {
+    if (z.fbz == null) {
+      const P = z.single ? [] : z.entries.map(e => pathKey(e.name));
+      z.fbz = !z.single && !P.some(p => /(^|\/)your_instagram_activity\//.test(p)) && (/^facebook[-_]/i.test(z.name) || P.some(p => FB_MARK.test(p)));
+    }
+    return z.fbz;
+  }
+  // Dossiers et fichiers jamais ouverts, quoi qu'il arrive (sécurité et connexion, paiements, lieux, carnets d'adresses, appareils,
+  // formulaires envoyés à des annonceurs, rencontres, vote…). Les modules ne lisent de toute façon qu'une liste fermée de fichiers :
+  // ceci est la deuxième barrière, et vaut aussi pour le rapport de structure.
+  const META_DENY = /(^|\/)(?:security(?:_and_login_information)?|(?:facebook_)?payments?(?:_information)?|meta_pay|fundraisers|donations|locations?|your_places|places|contacts|(?:your_)?address_books?|other_personal_information|about_you|facebook_dating|dating|voting[^/]*|devices?|facebook_portal|preferences\/language_and_locale)\/|(^|\/)[^/]*(?:address_book|contacts?_uploaded|uploaded_contacts|imported_contacts|synced_contacts|your_contacts|contact_(?:info|point|details)|phone_number|payment|purchase|billing|wallet|location|timezone|places_you|login|logged_in|logins|session|cookie|recognized_device|device|ip_address|two[-_]factor|password|submitted_to_advertisers|autofill|email|birthday|birth_date)[^/]*\.(?:json|html)$/;
+  // Un chemin démesuré (aucun export n'en a) est écarté sans être examiné : il ne servirait qu'à figer l'appli
+  const metaDenied = name => String(name || '').length > 1000 || META_DENY.test(pathKey(name));
+  /* Date d'inscription et nom affiché, seuls champs décodés de profile_information.json (jamais e-mail, téléphone, naissance, adresse).
+     La date identifie le compte d'un export à l'autre ; le nom sert le temps de l'import à savoir quels messages viennent de toi. */
+  const META_PROFILE = /(^|\/)profile_information\/profile_information\.json$/;
+  async function metaProfile(zips) {
+    const out = { since: 0, name: '' };
+    const keep = (k, v) => {
+      if (/^registration_timestamp$|registration|inscription/i.test(k)) { const t = normTs(v); if (t) out.since = t * 1000; }
+      else if (/^(?:full_name|full name|nom complet)$/i.test(k) && typeof v === 'string') out.name = nameExact(v).slice(0, 200);
+    };
+    for (const z of zips) for (const e of z.entries) {
+      if (!META_PROFILE.test(pathKey(e.name))) continue;
+      try {
+        await jsonDeep(await entryStream(z.file, e), items => { for (const [p, v, k] of items) { if (k === 's') keep(p[p.length - 1], v); else for (const q of lvPairs(v)) keep(q.path[q.path.length - 1] || '', q.v); } },
+          (p, t) => (t === 'a' ? (p[p.length - 1] === 'label_values' ? 1 : 0) : t === 's' ? /^(?:registration_timestamp|full_name)$/.test(p[p.length - 1]) : p.length < 3 ? 2 : 0), 500, fixMoji);
+      } catch (_) { /* sans profil : l'import continue, le propriétaire est déduit des discussions */ }
+    }
+    return out;
+  }
+  // Début d'un fichier du ZIP, pour un ZIP que ses chemins ne disent pas (discussions chiffrées de Messenger : des fichiers à plat)
+  async function sniff(z) {
+    const e = z.single ? null : z.entries.find(x => /^[^/]+(?:\/[^/]+)?\.json$/i.test(x.name) && !metaDenied(x.name)); // jamais un fichier au nom sensible
+    if (!e || z.head) return;
+    let rd = null, t = '';
+    try { rd = (await entryStream(z.file, e)).pipeThrough(new TextDecoderStream('utf-8')).getReader(); while (t.length < 4096) { const { value, done } = await rd.read(); if (done) break; t += value; } } catch (_) { /* illisible : signalé plus loin */ }
+    if (rd) rd.cancel().catch(() => { /* déjà fini */ });
+    z.head = t.slice(0, 65536);
+  }
+  // Ajout sans doublon par paquets, commun aux modules récents : clés déjà en base (lues groupe par groupe, sur la seule plage de
+  // dates utile) écartées. g : champ du groupe ; over(r) : élément connu à remettre à jour. Rend { groupe: ajouts }
+  async function addFresh(db, store, recs, g, over) {
+    const added = dict();
+    if (!recs.length) return added;
+    const keyOf = r => [r.a, r[g], r.tm, r.h].join('\u0001'), uniq = new Map(), groups = new Map(), known = new Set();
+    for (const r of recs) { const k = keyOf(r); if (!uniq.has(k)) uniq.set(k, r); }
+    for (const r of uniq.values()) { const L = groups.get(r[g]); if (L) L.push(r); else groups.set(r[g], [r]); }
+    for (const [k, L] of groups) {
+      let lo = Infinity, hi = -Infinity;
+      for (const r of L) { if (r.tm < lo) lo = r.tm; if (r.tm > hi) hi = r.tm; }
+      for (const q of await reqP(db.transaction(store).objectStore(store).getAllKeys(IDBKeyRange.bound([L[0].a, k, lo], [L[0].a, k, hi, []])))) known.add(q.join('\u0001'));
+    }
+    const fresh = [], upd = [];
+    for (const [k, r] of uniq) { if (!known.has(k)) fresh.push(r); else if (over && over(r)) upd.push(r); }
+    if (!fresh.length && !upd.length) return added;
+    const t = db.transaction(store, 'readwrite'), os = t.objectStore(store);
+    for (const r of fresh) { os.put(r); added[r[g]] = (added[r[g]] || 0) + 1; }
+    for (const r of upd) os.put(r);
+    await txDone(t);
+    return added;
+  }
   const IG_DETECT = /(^|\/)(personal_information|connections\/followers_and_following|your_instagram_activity|logged_information|ads_information|security_and_login_information|apps_and_websites_off_of_instagram|preferences\/your_topics)\/|(^|\/)messages\/(inbox|message_requests)\/[^/]+\/message_\d+\.json$/;
   const SNAP_DETECT = /(^|\/)json\/(account|account_history|chat_history|snap_history|memories_history|friends|user_profile|location_history|bitmoji)\.json$|(^|\/)(chat_media|memories)\/[^/]+\.(jpe?g|png|mp4|webp)$/;
   // TikTok : analysé depuis la 5.2 par son module (tt-engine.js), qui remplace l'entrée ci-dessous ; sans lui (module absent),
@@ -1569,13 +1641,18 @@ function engineMain(platformModules) {
     : "Elle est au format TXT : pour la 5.2, redemande-la au format JSON (TikTok › Paramètres et confidentialité › Compte › Télécharger tes données).");
   const PLATS = [
     { id: 'instagram', label: 'Instagram', short: 'Instagram', ready: true, native: true,
-      detect: z => (z.single ? 0 : (/^instagram-/i.test(z.name) ? 50 : 0) + z.entries.reduce((t, e) => t + (IG_DETECT.test(pathKey(e.name)) ? 1 : 0), 0)) },
+      detect: z => (z.single || isFbZip(z) ? 0 : (/^instagram-/i.test(z.name) ? 50 : 0) + z.entries.reduce((t, e) => t + (IG_DETECT.test(pathKey(e.name)) ? 1 : 0), 0)) },
     // Snapchat : analysé depuis la 5.1 par son module (snap-engine.js), qui remplace cette entrée ; sans lui, archive reconnue et refusée
     { id: 'snapchat', label: 'Snapchat', short: 'Snapchat', ready: false, soon: '5.1',
       detect: z => (z.single ? 0 : z.entries.reduce((t, e) => t + (SNAP_DETECT.test(pathKey(e.name)) ? 1 : 0), 0)) },
     // TikTok : analysé par son module depuis la 5.2 (tt-engine.js), qui remplace cette entrée
     { id: 'tiktok', label: 'TikTok', short: 'TikTok', ready: false, soon: '5.2', detect: tiktokDetect, note: tiktokNote },
+    // Facebook et Messenger : analysés par leurs modules depuis la 5.3 (fb-engine.js, ms-engine.js), qui remplacent ces entrées
+    { id: 'facebook', label: 'Facebook', short: 'Facebook', ready: false, soon: '5.3', detect: z => (isFbZip(z) ? 1000 : 0) },
+    { id: 'messenger', label: 'Messenger', short: 'Messenger', ready: false, soon: '5.3', detect: () => 0 },
   ];
+  // Toutes les plateformes d'une archive : une seule en général ; Facebook et Messenger ensemble quand le ZIP de Meta contient les deux
+  const platsOf = (z, p) => [p.id, ...PLATS.filter(q => q !== p && q.ready && q.family && q.family === p.family && q.detect(z) > 0).map(q => q.id)];
   const platOf = id => PLATS.find(p => p.id === id) || null;
   function detectPlatform(z) {
     let best = null, bs = 0;
@@ -1589,7 +1666,7 @@ function engineMain(platformModules) {
   const HTML_FILE = /\.x?html?$/i;
   const htmlHead = h => /^\s*(?:<\?xml[^>]*>\s*)?<(?:!doctype\s+html|html)\b/i.test(String(h || '').replace(/^\uFEFF/, ''));
   function guessPlat(txt) {
-    const t = pathKey(txt), at = [['instagram', /instagram/], ['snapchat', /snapchat|mydata[~_-]?\d/], ['tiktok', /tiktok/], ['youtube', /youtube|takeout/]].filter(([, re]) => re.test(t));
+    const t = pathKey(txt), at = [['instagram', /instagram/], ['messenger', /messenger/], ['facebook', /facebook/], ['snapchat', /snapchat|mydata[~_-]?\d/], ['tiktok', /tiktok/], ['youtube', /youtube|takeout/]].filter(([, re]) => re.test(t));
     return at.length === 1 ? at[0][0] : null;
   }
   function wrongFormat(z, all) {
@@ -1655,6 +1732,7 @@ function engineMain(platformModules) {
           // Sommaire seul (fin de l'archive) : ni les photos ni les vidéos ne sont lues
           z.entries = await readZipIndex(f);
           z.prefix = commonPrefix(z.entries);
+          if (!detectPlatform(z)) await sniff(z);
         } else {
           z.single = true;
           z.head = await peekText(f, 65536);
@@ -1663,10 +1741,10 @@ function engineMain(platformModules) {
         }
         const p = detectPlatform(z);
         if (p && !p.ready) z.err = `Archive ${p.label} reconnue : son analyse arrive avec Miroir ${p.soon}. Rien n'a été importé.` + (p.note ? ' ' + p.note(z) : '');
-        else if (p) { z.plat = p.id; z.sure = true; }
+        else if (p) { z.plat = p.id; z.plats = platsOf(z, p); z.sure = true; }
         else if (z.single) z.err = /^\s*\{/.test(z.head) && /"[A-Za-z0-9._]{1,30}"\s*:\s*"[^"]*"\s*[,}]/.test(z.head.slice(0, 400)) && !/"(header|title|titleUrl)"/.test(z.head)
           ? "Ce fichier ressemble à un annuaire (pseudo → nom) : importe-le dans Réglages › Annuaire local."
-          : 'Fichier non reconnu : pour Instagram, choisis le ZIP de l\'export ; pour YouTube, le ZIP Google Takeout ou watch-history (.json ou .html) ; pour Snapchat, le ZIP « mydata » ou un de ses fichiers JSON ; pour TikTok, le ZIP « TikTok_Data » au format JSON ou user_data_tiktok.json.';
+          : 'Fichier non reconnu : pour Instagram, choisis le ZIP de l\'export ; pour YouTube, le ZIP Google Takeout ou watch-history (.json ou .html) ; pour Snapchat, le ZIP « mydata » ou un de ses fichiers JSON ; pour TikTok, le ZIP « TikTok_Data » au format JSON ou user_data_tiktok.json ; pour Facebook et Messenger, le ZIP de Meta au format JSON.';
         else if (z.entries.some(e => /^takeout\//i.test(e.name))) z.err = "Archive Google Takeout sans YouTube : dans Takeout, coche « YouTube et YouTube Music ».";
         else z.plat = 'instagram'; // format inconnu : lu comme Instagram, comme avant la 5.0 (aucune régression)
       } catch (e) { z.err = e.message || String(e); z.guard = e.guard; }
@@ -1690,7 +1768,7 @@ function engineMain(platformModules) {
     // 5.2.3 : bombe ZIP ou clé JSON piégée → fichier refusé ici, avant la moindre écriture
     for (const z of all) {
       if (z.err) continue;
-      const P = platOf(z.plat), wanted = P && P.wants ? e => P.wants(e, z) : e => z.single || /\.json$/i.test(e.name);
+      const L = (z.plats || [z.plat]).map(platOf).filter(P => P && P.wants), wanted = L.length ? e => L.some(P => P.wants(e, z)) : e => z.single || /\.json$/i.test(e.name);
       let last = 0;
       try { await guardArchive(z, wanted, (b, t) => { const now = Date.now(); if (now - last > 120) { last = now; io.progress({ phase: 'scan', text: 'Contrôle de ' + z.name, done: b, total: t, bytes: b, totalBytes: t }); } }); }
       catch (e) { z.err = e.message || String(e); z.guard = e.guard; }
@@ -1714,7 +1792,7 @@ function engineMain(platformModules) {
     if (ig && ig.groups.length) Object.assign(out, await igRun(db, ig, io));
     for (const p of PLATS) {
       if (p.native || !p.ready) continue;
-      const zs = all.filter(z => !z.err && z.plat === p.id);
+      const zs = all.filter(z => !z.err && (z.plats || [z.plat]).includes(p.id));
       if (!zs.length) continue;
       try { out.mods.push(Object.assign({ plat: p.id, label: p.label }, await p.importArchives(db, zs, io))); }
       catch (e) { const quota = e && (e.name === 'QuotaExceededError' || /quota/i.test(e.message || '')); if (quota) throw e; out.errors.push({ name: p.label, err: e.message || String(e) }); }
@@ -2744,7 +2822,7 @@ function engineMain(platformModules) {
   /* ---------- Rapport de structure anonyme (5.2.3) ----------
    * Pour signaler un fichier qui ne passe pas sans rien montrer de soi : un squelette avec les chemins, les noms de clés, le
    * type des valeurs et la taille des listes. Le vocabulaire est fermé : un mot n'apparaît que s'il figure dans les listes
-   * ci-dessous (clés et dossiers connus des quatre plateformes). Tout le reste (pseudo, titre, date, clé inconnue) devient
+   * ci-dessous (clés et dossiers connus des six plateformes). Tout le reste (pseudo, titre, date, clé inconnue) devient
    * « ‹masqué› », et le rapport est relu mot à mot avant d'être rendu : tout texte qui contient un mot hors liste est masqué.
    * Le fichier est parcouru en flux, sans jamais être décodé : un JSON abîmé donne quand même sa structure et l'endroit de l'erreur. */
   const ST_KEYS = new Set(('string_list_data|string_map_data|media_list_data|media_map_data|label_values|timestamp|timestamp_ms|creation_timestamp|timestamp_value|value|href|title|label|dict|vec|uri|name|media|fbid|' +
@@ -2771,6 +2849,10 @@ function engineMain(platformModules) {
     'ID de la chaîne|URL de la chaîne|Titre de la chaîne|ID du commentaire|Horodatage de la création du commentaire|Prix|ID du commentaire parent|ID du post|ID de la vidéo|Texte du commentaire|Titre de la chaîne (original)|' +
     'Visibilité|État|ID de la playlist|Ajouter de nouvelles vidéos en haut|Titre de la playlist (original)|Horodatage de la création de la playlist|Visibilité de la playlist|Horodatage de la création de la vidéo de playlist|' +
     'Titre du morceau|Titre de l’album|Nom de l’artiste 1|Video ID|Playlist Video Creation Timestamp|Song Title|Album Title|Artist Name 1|Artist Name 2|Channel Id|Channel ID|Channel Url|Channel Title|Comment ID|Comment Create Timestamp|Price|' +
+    // Facebook et Messenger (5.3)
+    'friends_v2|sent_requests_v2|received_requests_v2|rejected_requests_v2|deleted_friends_v2|followers_v2|followers_v3|following_v2|following_v3|comments_v2|searches_v2|reactions_v2|group_comments_v2|group_posts_v2|' +
+    'items_selling_v2|items_bought_v2|custom_audiences_all_types_v2|history_v2|topics_v2|inferred_topics_v2|off_facebook_activity_v2|installed_apps_v2|visited_things_v2|recently_viewed|profile_v2|registration_timestamp|' +
+    'full_name|author|group|post|tags|attachments|place|external_context|update_timestamp|children|entries|events|action|id|backup_timestamp|marked_as_spam|threadName|senderName|isUnsent|payment_info|files|' +
     'Parent Comment ID|Post ID|Comment Text|Channel Title (Original)|Channel Visibility|State|Playlist ID|Add new videos to top|Playlist Title (Original)|Playlist Title (Original) Language|Playlist Create Timestamp|Playlist Visibility').split('|'));
   // Mots des dossiers et fichiers d'export (les noms de personnes, de groupes et de playlists n'y sont pas : ils sont masqués)
   const ST_PATHS = 'connections followers followers_and_following your_instagram_activity inbox message_requests archived_threads filtered_threads broadcast personal_information security_and_login_information login_activity ' +
@@ -2780,12 +2862,18 @@ function engineMain(platformModules) {
     'ads_clicked advertisers_using_your_activity_or_information other_categories_used_to_reach_you synced_contacts devices device_information account_information profile_changes profile_photos start_here index archived_posts ' +
     'takeout youtube et and music historique history watch search recherches des videos regardees visionnage abonnements commentaires chaines chaine channels channel fonctionnalites feature data playlists playlist library ' +
     'uploads songs you tube snapchat bibliotheque musicale morceaux archive browser later regarder plus tard json html account chat snap memories user ranking bitmoji talk terms purchase shop in app surveys spotlight connected lenses cameos metadata ' +
-    'tiktok activity browsing like list favorite login info direct message messages share comments likes profile settings export part partie mydata instagram zip csv txt';
+    'tiktok activity browsing like list favorite login info direct message messages share comments likes profile settings export part partie mydata instagram zip csv txt ' +
+    // Facebook et Messenger (5.3)
+    'your_facebook_activity facebook messenger e2ee_cutover comments_and_reactions likes_and_reactions groups group posts posts__check_ins__photos_and_videos your_uncategorized_photos your_videos album events event_responses pages pages_and_profiles_you_follow ' +
+    'facebook_marketplace marketplace items_sold items_bought stories archived_stories story_reactions reels polls other_activity pokes_and_gestures saved_items_and_collections friends your_friends sent_friend_requests received_friend_requests ' +
+    'rejected_friend_requests removed_friends people_who_followed_you who_you_ve_followed ad_preferences advertisers_you_ve_interacted_with ads_interests your_topics interactions recently_viewed recently_visited your_search_history ' +
+    'apps_and_websites_off_of_facebook your_activity_off_meta_technologies connected_apps_and_websites profile_information profile_update_history notifications other_logged_information facebook_payments payment_history location device_location ' +
+    'your_address_books in on other profiles comment edits';
   const stWords = s => String(s).replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().match(/[a-z]+/g) || [];
   let stVoc = null;
   const ST_REPORT = "rapport structure anonyme miroir fichiers type modele nom taille plateforme reconnue aucune contenu chemin copies lues lus sur liste listes element elements a de vide texte nombre vrai faux null lien date heure " +
     "aaaa mm jj thh hh ss t utc z ms us s ko mo go moins autres page web cartes lignes colonnes masque masquee cle cles dossier fichier ext objet objets au choix erreur json invalide pres du caractere virgule ou fin attendue attendu deux points valeur " +
-    "inattendue coupe avant la lu en partie facultatif note illisible archive sommaire chiffre e mail long tableau brut trop imbrique gros instagram takeout mydata tiktok aucun seul x zip csv html htm txt jpg jpeg png webp gif mp4 mov m a aac heic srt pdf octets n";
+    "inattendue coupe avant la lu en partie facultatif note illisible archive sommaire chiffre e mail long tableau brut trop imbrique gros instagram takeout mydata tiktok aucun seul x zip csv html htm txt jpg jpeg png webp gif mp4 mov m a aac heic srt pdf octets n sensible jamais ouvert facebook messenger";
   const voc = () => stVoc || (stVoc = new Set([...FIELD_WORDS, ...[...ST_KEYS].flatMap(stWords), ...stWords(ST_PATHS)]));
   const HID = '‹masqué›';
   // Clé → elle-même si elle est connue (ou faite de plusieurs mots tous connus), sinon null. raw : clés d'un dossier de discussions
@@ -2798,19 +2886,19 @@ function engineMain(platformModules) {
   }
   const ST_EXT = new Set(['json', 'csv', 'html', 'htm', 'txt', 'jpg', 'jpeg', 'png', 'webp', 'gif', 'mp4', 'mov', 'm4a', 'aac', 'heic', 'srt', 'pdf', 'zip']);
   // Dossiers dont le contenu porte des noms de personnes, de groupes, de playlists ou de vidéos : toujours masqué dessous
-  const ST_PRIV = /^(inbox|message_requests|archived_threads|filtered_threads|broadcast|secret_conversations|playlists|videos|vid[ée]os|media|posts|photos|audio|files)$/i;
+  const ST_PRIV = /^(inbox|e2ee_cutover|message_requests|archived_threads|filtered_threads|broadcast|secret_conversations|playlists|videos|vid[ée]os|media|posts|photos|audio|files)$/i;
   function structPath(name) {
     const seg = String(name).normalize('NFC').split('/'), V = voc();
     return seg.map((s, i) => {
       const last = i === seg.length - 1, m = last ? s.match(/^(.*)\.([A-Za-z0-9]{1,5})$/) : null, b = m ? m[1] : s, ext = m ? (ST_EXT.has(m[2].toLowerCase()) ? '.' + m[2].toLowerCase() : '.‹ext›') : '';
       const w = stWords(b), ok = w.length && w.every(x => V.has(x)) && !/\d{4}/.test(b) && /^[\p{L}\d _().,'’&-]+$/u.test(b);
-      return (ok && !(i && ST_PRIV.test(seg[i - 1]) && !/^(playlists|message_\d{1,3})$/i.test(b)) ? b : last ? '‹fichier›' : '‹dossier›') + ext;
+      return (ok && !(i && ST_PRIV.test(seg[i - 1]) && !/^(playlists|message_\d{1,3}|your_posts[a-z_]*(?:_\d{1,3})?)$/i.test(b)) ? b : last ? '‹fichier›' : '‹dossier›') + ext;
     }).join('/');
   }
   // Modèle du nom de l'archive, sans pseudo ni date
   function structName(name) {
     const s = pathKey(name), e = (s.match(/\.([a-z0-9]{1,5})$/) || [])[1] || '', q = partOf(name), n = q ? '-n' : '', x = ST_EXT.has(e) ? '.' + e : '.‹ext›';
-    return /^instagram-/.test(s) ? 'instagram-' + HID + n + x : /^takeout-/.test(s) ? 'takeout-‹date›' + n + x : /^mydata[~_-]/.test(s) ? 'mydata~‹date›' + n + x : /^tiktok_data/.test(s) ? 'tiktok_data_‹date›' + x : '‹fichier›' + n + x;
+    return /^instagram-/.test(s) ? 'instagram-' + HID + n + x : /^takeout-/.test(s) ? 'takeout-‹date›' + n + x : /^mydata[~_-]/.test(s) ? 'mydata~‹date›' + n + x : /^tiktok_data/.test(s) ? 'tiktok_data_‹date›' + x : /^facebook[-_]/.test(s) ? 'facebook-' + HID + n + x : '‹fichier›' + n + x;
   }
   const structSize = b => (b < 1000 ? 'moins de 1 Ko' : b < 1e6 ? Math.round(b / 1e3) + ' Ko' : b < 1e9 ? Math.round(b / 1e6) + ' Mo' : Math.round(b / 1e9) + ' Go');
   // Texte ou nombre → son type, jamais sa valeur (le format d'une date aide à comprendre une panne ; la date, non)
@@ -2961,17 +3049,19 @@ function engineMain(platformModules) {
       rep.fichiers.push(R);
       const z = { file: f, name: f.name, size: f.size };
       try {
-        if (await isZipFile(f)) { R.type = 'archive zip'; z.entries = await readZipIndex(f); z.prefix = ''; }
+        if (await isZipFile(f)) { R.type = 'archive zip'; z.entries = await readZipIndex(f); z.prefix = ''; if (!detectPlatform(z)) await sniff(z); }
         else { R.type = 'fichier seul'; z.single = true; z.head = await peekText(f, 65536); z.entries = [singleEntry(f)]; }
       } catch (e) { R.erreur = e.guard ? 'archive trop gros' : /chiffr/.test(e.message) ? 'archive chiffré' : 'sommaire illisible'; continue; }
       const P = detectPlatform(z);
-      R['plateforme reconnue'] = P ? P.id : 'aucune';
+      R['plateforme reconnue'] = P ? platsOf(z, P).join(' et ') : 'aucune';
       const groups = new Map(), other = {};
       for (const e of z.entries) {
         const p = z.single ? structName(e.name) : structPath(e.name), x = (p.match(/\.([a-z0-9]+)$/) || [])[1];
         if (!z.single && !/^(json|csv|html?|txt)$/.test(x || '')) { const k = x ? '.' + x : '‹ext›'; other[k] = (other[k] || 0) + 1; continue; }
-        let g = groups.get(p);
-        if (!g) groups.set(p, (g = { p, list: [], size: 0 }));
+        // Facebook : sécurité, paiements, lieux et contacts ne sont pas ouverts non plus pour en tirer la structure
+        const shut = !z.single && isFbZip(z) && metaDenied(e.name), gk = shut ? p + '\u0001' : p;
+        let g = groups.get(gk);
+        if (!g) groups.set(gk, (g = { p, list: [], size: 0, shut }));
         g.list.push(e); g.size += e.usize || 0;
       }
       if (Object.keys(other).length) R['autres fichiers'] = other;
@@ -2981,13 +3071,14 @@ function engineMain(platformModules) {
         io && io.progress({ phase: 'scan', text: 'Lecture de la structure', done: i, total: L.length, bytes: i, totalBytes: L.length });
         const G = {};
         let read = 0;
-        for (const e of g.list.slice(0, 40)) {
+        for (const e of g.shut ? [] : g.list.slice(0, 40)) {
           if (budget.left <= 0) break;
           try { await structFile(z, e, G, budget); read++; } catch (err) { if (!G.err) G.err = err.guard ? 'fichier trop gros' : 'fichier illisible'; }
         }
         const o = { chemin: g.p, taille: structSize(g.size) };
         if (g.list.length > 1) o.copies = `${g.list.length}, ${read} lues`;
-        if (G.part || read < Math.min(40, g.list.length)) o.note = 'lu en partie';
+        if (g.shut) o.note = 'sensible, jamais ouvert';
+        else if (G.part || read < Math.min(40, g.list.length)) o.note = 'lu en partie';
         if (G.note) o.note = G.note;
         if (G.err) o.erreur = G.err;
         if (G.root) o.structure = structOut(G.root, 0);
@@ -3288,8 +3379,11 @@ function engineMain(platformModules) {
       if (!(d.n >= 50)) return null;
       return [`${nfq(d.n)} annonceurs te ciblent.`, d.abonnes && d.n > d.abonnes ? `Pour ${nfq(d.abonnes)} abonné${d.abonnes > 1 ? 's' : ''} : ton public le plus fourni n'est pas celui que tu as choisi.` : `À un par jour, il faudrait ${durFr(d.n * 86400)} pour tous les saluer.`];
     },
-    // { n, src } : activité hors TikTok
-    pistage: d => (d.n >= 100 && d.src >= 2 ? [`${nfq(d.n)} événements envoyés à TikTok par ${nfq(d.src)} applis et sites.`, "Aucun n'a eu besoin que tu ouvres TikTok."] : null),
+    // { n, src, chez } : activité hors TikTok, ou hors Facebook (5.3)
+    pistage(d) {
+      const chez = d.chez === 'Facebook' ? 'Facebook' : 'TikTok';
+      return d.n >= 100 && d.src >= 2 ? [`${nfq(d.n)} événements envoyés à ${chez} par ${nfq(d.src)} applis et sites.`, `Aucun n'a eu besoin que tu ouvres ${chez}.`] : null;
+    },
     fantomes: d => (d.n >= 30 ? [`${nfq(d.n)} comptes suivis depuis plus d'un an sans un like ni un mot.`, 'Une cohabitation très calme.'] : null),
     likes: d => (d.n >= 5000 ? [`${nfq(d.n)} likes donnés.`, `À une seconde pièce, ça fait ${durFr(d.n)} de pouce.`] : null),
     plustard: d => (d.n >= 30 ? [`${nfq(d.n)} vidéos dans « À regarder plus tard ».`, `À une par jour, la liste sera vide dans ${durFr(d.n * 86400)}. À condition de ne plus rien y ajouter.`] : null),
@@ -3570,6 +3664,8 @@ function engineMain(platformModules) {
     readEntryText, entryText, entryStream, jsonItems, jsonGroups, jsonDeep, parseCSV, csvTables, peekText, pathKey, h53, norm, normText, eachWord, eachEmoji,
     nameKey, searchPlan, searchIn, buildVocab, hlRanges, onThisDay, ymd, median, longestStreak, dayNum, pool, durFr, fdl, fdk, NF0, DAYS_FR, MFL, quip, quipLine,
     dict, bare, MAX_TS, // 5.2.3 : dictionnaires sans prototype, date maximale plausible
+    // 5.3 : lecture des archives Facebook et Messenger, et analyse fine des conversations partagée avec Instagram
+    fixMoji, lvPairs, normTs, isFbZip, metaDenied, metaProfile, META_PROFILE, addFresh, nameExact, msgClass, cleanMsgText, convDeep, relationBalance,
   };
   const MODULES = {};
   for (const make of platformModules || []) {
@@ -3603,6 +3699,7 @@ function engineMain(platformModules) {
     linkKind, platformOf, scrubKeys, scrubText, scrubSkel, scrubLabs, scrubPath, relHistory, snapDiff, snapTime, uniqueTitles,
     pinMake, pinCheck, pinWait, yearStats, ymd, firstRecord,
     msgClass, fmtOf, convDeep, longestStreak, relationBalance, tagsOf, median, countWords, AGG_V, SILENCE, anecdotes, quip, dayQuip, wrongFormat, onThisDay, momentOf, MOMENT_F,
+    isFbZip, metaDenied, metaProfile, sniff, platsOf: z => { const p = detectPlatform(z); return p ? platsOf(z, p) : []; },
     cleanMsgText, within1, buildVocab, termVariants, searchPlan, searchIn, hlRanges,
   };
 }

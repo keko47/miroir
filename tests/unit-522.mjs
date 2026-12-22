@@ -82,6 +82,6 @@ export async function run({ E, Y, Sc, vm, ok, eq, assert, readFileSync, here }) 
   ok('appli muette sur le réseau : règle connect-src \'none\' en place, aucun appel réseau ni adresse chargée dans les scripts', () => {
     const html = src('index.html');
     for (const r of ["default-src 'none'", "script-src 'self'", "connect-src 'none'", "img-src 'self' data: blob:"]) assert.ok(html.includes(r), r);
-    for (const f of ['app.js', 'engine.js', 'qr.js', 'eggs.js', 'yt-app.js', 'yt-engine.js', 'snap-app.js', 'snap-engine.js', 'tt-app.js', 'tt-engine.js']) assert.ok(!/\bfetch\s*\(|XMLHttpRequest|WebSocket|EventSource|sendBeacon|importScripts|\bimport\(['"`]/.test(src(f)), f);
+    for (const f of ['app.js', 'engine.js', 'qr.js', 'eggs.js', 'yt-app.js', 'yt-engine.js', 'snap-app.js', 'snap-engine.js', 'tt-app.js', 'tt-engine.js', 'fb-app.js', 'fb-engine.js', 'ms-app.js', 'ms-engine.js']) assert.ok(!/\bfetch\s*\(|XMLHttpRequest|WebSocket|EventSource|sendBeacon|importScripts|\bimport\(['"`]/.test(src(f)), f);
   });
 }
