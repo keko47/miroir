@@ -1,0 +1,24 @@
+# En-têtes de sécurité pour Cloudflare Pages (bascule future). Sans effet sur GitHub Pages, qui ignore ce fichier :
+# là-bas, la règle de sécurité est celle de la balise meta de index.html (identique, sauf frame-ancestors, qu'une balise ne sait pas poser).
+/*
+  Content-Security-Policy: default-src 'none'; script-src 'self'; script-src-attr 'none'; style-src 'self'; style-src-attr 'none'; img-src 'self' data: blob:; font-src 'none'; connect-src 'none'; worker-src 'self' blob:; manifest-src 'self'; media-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+  X-Frame-Options: DENY
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: no-referrer
+  X-DNS-Prefetch-Control: off
+  Cross-Origin-Opener-Policy: same-origin
+  Cross-Origin-Resource-Policy: same-origin
+  Strict-Transport-Security: max-age=31536000
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=(), bluetooth=(), serial=(), hid=(), midi=(), display-capture=(), browsing-topics=()
+
+# Le script hors ligne doit toujours être relu : c'est lui qui annonce une nouvelle version.
+# Il télécharge les fichiers de l'appli, rien d'autre : sa règle autorise ce site et aucun autre (« connect-src 'none' » l'empêcherait de s'installer).
+/sw.js
+  Cache-Control: no-cache
+  ! Content-Security-Policy
+  Content-Security-Policy: default-src 'none'; connect-src 'self'; frame-ancestors 'none'
+
+# Site vitrine : sa propre règle (il a le droit de joindre son compteur de visites), à la place de celle de l'appli
+/site/*
+  ! Content-Security-Policy
+  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: https://miroir.goatcounter.com; connect-src https://miroir.goatcounter.com; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'

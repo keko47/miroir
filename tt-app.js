@@ -454,7 +454,7 @@ function tiktokUI(U, T) {
     let html = `<p class="faint search-count">${pl(R.total, 'résultat', 'résultats')} · ${Math.round(performance.now() - t0)} ms</p>`;
     const label = c => (c[0] === 'g' ? 'groupe ' : '@') + nm(c);
     if (msgRefs.length) {
-      const rows = msgRefs.slice(0, 60).map((m, i) => { const r = recs[i]; return r ? `<button class="frow cmt" data-ttconv="${esc(m[0])}" data-ttfocus="${m[1]}|${esc(m[2])}"><div class="main"><div class="t pii">${hlText(r.x || '', plan)}</div><div class="faint">${m[3] ? 'toi · ' : ''}${P(label(m[0]))} · ${fdtm(m[1])}</div></div></button>` : ''; }).filter(Boolean);
+      const rows = msgRefs.slice(0, 60).map((m, i) => { const r = recs[i]; return r ? `<button class="frow cmt" data-ttconv="${esc(m[0])}" data-ttfocus="${+m[1] || 0}|${esc(m[2])}"><div class="main"><div class="t pii">${hlText(r.x || '', plan)}</div><div class="faint">${m[3] ? 'toi · ' : ''}${P(label(m[0]))} · ${fdtm(m[1])}</div></div></button>` : ''; }).filter(Boolean);
       html += `<h3 class="sec">Messages <span class="faint">${n(msgRefs.length)}</span></h3><div class="plist">${moreList(rows, 10)}</div>${msgRefs.length > 60 ? '<p class="faint">Les 60 plus récents ; précise ta recherche pour les autres.</p>' : ''}`;
     }
     if (G[1].length) html += `<h3 class="sec">Comptes <span class="faint">${n(G[1].length)}</span></h3><div class="plist">${moreList(G[1].map(i => C.people[i]).map(([u, k]) => `<button class="frow" ${k === 'd' || k === 'g' ? `data-ttc="${esc(k + ':' + u)}"` : `data-ttu="${esc(u)}"`}><div class="main"><div class="t pii">${k === 'g' ? 'Groupe ' : '@'}${hlText(u, plan)}</div><div class="faint">${{ d: 'discussion', g: 'groupe', m: 'abonnement mutuel', G: 'tu le suis', F: 'il te suit', B: 'bloqué' }[k] || ''}</div></div><div class="end">›</div></button>`), 10)}</div>`;
@@ -537,5 +537,5 @@ function tiktokUI(U, T) {
 
   return { id: 'tiktok', label: 'TikTok', nav, switchLabel: 'Filtre', load, hasData, summary, switchOpts, setFilter, view, click, openSearch, settingsHTML, resultHTML, guide, personSheet, convSheet, accountSheet, cardRows: year => (hasData() ? T.cardRows(st.agg, year) : []) };
 }
-tiktokUI.VERSION = '5.2.2';
+tiktokUI.VERSION = '5.2.3';
 if (typeof self !== 'undefined') (self.MIROIR_UI = self.MIROIR_UI || {}).tiktok = tiktokUI;

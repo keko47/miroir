@@ -3,8 +3,10 @@
 <head>
 <meta charset="utf-8">
 <!-- Politique de sécurité : l'appli ne peut contacter aucun serveur (connect-src 'none'),
-     ni charger de ressource externe. Le fil d'arrière-plan, créé depuis un blob, hérite de cette règle. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'none'; connect-src 'none'; worker-src 'self' blob:; manifest-src 'self'; media-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'">
+     ni charger de ressource externe, ni exécuter un script écrit dans la page. Tout ce qui n'est pas autorisé ici est interdit.
+     Le fil d'arrière-plan, créé depuis un blob, hérite de cette règle. (Même règle, plus frame-ancestors, dans _headers.) -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; script-src-attr 'none'; style-src 'self'; style-src-attr 'none'; img-src 'self' data: blob:; font-src 'none'; connect-src 'none'; worker-src 'self' blob:; manifest-src 'self'; media-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="x-dns-prefetch-control" content="off">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Miroir</title>
@@ -48,6 +50,7 @@
 </nav>
 <input type="file" id="file" accept=".zip,application/zip,application/x-zip-compressed,.json,application/json,.csv,text/csv,.html,text/html" multiple class="hidden">
 <input type="file" id="restore-file" class="hidden">
+<input type="file" id="structure-file" accept=".zip,application/zip,application/x-zip-compressed,.json,application/json,.csv,text/csv,.html,text/html" multiple class="hidden">
 <input type="file" id="dir-file" accept=".json,application/json" class="hidden">
 <div id="sheets"></div>
 <div id="toast" aria-live="polite"></div>
@@ -59,6 +62,7 @@
 <script src="tt-engine.js"></script>
 <script src="tt-app.js"></script>
 <script src="qr.js"></script>
+<script src="eggs.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

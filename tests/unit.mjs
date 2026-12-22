@@ -1176,5 +1176,6 @@ ok('bilan en image, YouTube et Snapchat : totaux de l\'année justes, jamais un 
 
 await import(new URL('tests/unit-tt.mjs', here)).then(m => m.run({ E, Tt, Y, Sc, ctx, vm, ok, eq, assert, chunked, readFileSync, here }));
 await import(new URL('tests/unit-522.mjs', here)).then(m => m.run({ E, Tt, Y, Sc, ctx, vm, ok, eq, assert, readFileSync, here }));
+await import(new URL('tests/unit-523.mjs', here)).then(m => m.run({ E, Tt, Y, Sc, ctx, vm, ok, eq, assert, readFileSync, here }));
 
 console.log(`\n${n} groupes de tests réussis`);

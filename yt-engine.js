@@ -13,14 +13,14 @@
  */
 function youtubeEngine(core) {
   'use strict';
-  const VERSION = '5.2.2';
+  const VERSION = '5.2.3';
   const ACC = 'yt'; // un seul profil YouTube par appareil (le champ « a » garde la porte ouverte à plusieurs)
   const AGG_V = 1;  // version des statistiques YouTube : plus ancienne → recalcul local au lancement
   const STORES = {
-    ytw: { keyPath: ['a', 'tm', 'h'], idx: [['ak', ['a', 'k']]] }, // visionnages et écoutes, dans l'ordre du temps
-    yts: { keyPath: ['a', 'tm', 'h'] },                               // recherches
-    ytc: { keyPath: ['a', 'id'] },                                    // commentaires
-    ytacc: { keyPath: 'u' },                                          // profil YouTube et historique de ses imports
+    ytw: { keyPath: ['a', 'tm', 'h'], idx: [['ak', ['a', 'k']]], types: { t: 's', c: 's', k: 's', v: 's', cu: 's', m: 'n', g: 'n', ad: 'n', x: 'n' } }, // visionnages et écoutes, dans l'ordre du temps
+    yts: { keyPath: ['a', 'tm', 'h'], types: { q: 's', m: 'n', x: 'n' } },                               // recherches
+    ytc: { keyPath: ['a', 'id'], types: { x: 's', v: 's', p: 'n', post: 'n' } },                                    // commentaires
+    ytacc: { keyPath: 'u', types: { name: 's', cid: 's', imports: 'a' } },                                          // profil YouTube et historique de ses imports
   };
   const { normText, h53, pathKey } = core;
   const pad = x => String(x).padStart(2, '0');
@@ -32,11 +32,12 @@ function youtubeEngine(core) {
   const PFX_SEARCH = /^(?:vous avez recherch[ée]|searched for)\s+/i;
   const GONE = /^(?:une vid[ée]o qui a [ée]t[ée] (?:supprim[ée]e|retir[ée]e)|a video that has been removed|une vid[ée]o (?:priv[ée]e|indisponible)|a private video|an? (?:unavailable|deleted) video)\.?$/i;
   const AD = /google ads|annonces google|google adverts|anuncios de google/i;
-  const TOPIC = /\s+-\s+(?:topic|sujet|thema|tema|t[óo]pico|argomento)$/i;
+  const TOPIC = /(?<!\s)\s+-\s+(?:topic|sujet|thema|tema|t[óo]pico|argomento)$/i;
   const cleanTitle = t => String(t || '').normalize('NFC').replace(/\s+/g, ' ').trim().replace(PFX_WATCH, '');
   const cleanArtist = s => String(s || '').normalize('NFC').replace(/\s+/g, ' ').trim().replace(TOPIC, '').trim();
   // Clé de regroupement : sans casse ni accents ; « DamsoVEVO » rejoint « Damso » (chaîne officielle des clips)
-  const keyOf = name => { const s = String(name || '').replace(/(\S{2,})VEVO$/, '$1'); return normText(s).trim(); };
+  const keyOf = name => { let s = String(name || ''); if (s.endsWith('VEVO') && /\S\S$/.test(s.slice(0, -4))) s = s.slice(0, -4); return normText(s).trim(); };
+  const okTm = t => (t > 0 && t < core.MAX_TS * 1000 ? t : 0); // date plausible (avant 2100), sinon 0
   const isUrl = s => /^https?:\/\//i.test(s);
   function videoId(u) {
     const m = String(u || '').match(/[?&]v=([\w-]{6,})/) || String(u || '').match(/youtu\.be\/([\w-]{6,})/) || String(u || '').match(/\/(?:shorts|live|embed)\/([\w-]{6,})/);
@@ -48,7 +49,7 @@ function youtubeEngine(core) {
   // Une entrée de l'historique des vidéos regardées → élément compact (ou null si ce n'en est pas une)
   function watchEntry(it, a) {
     if (!it || typeof it !== 'object') return null;
-    const tm = Date.parse(it.time);
+    const tm = okTm(Date.parse(it.time));
     if (!(tm > 0)) return null;
     const raw = String(it.title || '').normalize('NFC').trim();
     if (PFX_SEARCH.test(raw)) return null;
@@ -68,7 +69,7 @@ function youtubeEngine(core) {
   }
   function searchEntry(it, a) {
     if (!it || typeof it !== 'object' || isAd(it)) return null;
-    const tm = Date.parse(it.time);
+    const tm = okTm(Date.parse(it.time));
     if (!(tm > 0)) return null;
     const raw = String(it.title || '').normalize('NFC').replace(/\s+/g, ' ').trim();
     let q = PFX_SEARCH.test(raw) ? raw.replace(PFX_SEARCH, '') : '';
@@ -93,7 +94,7 @@ function youtubeEngine(core) {
     if (!s) return 0;
     let t = Date.parse(s);
     if (!(t > 0)) t = Date.parse(s.replace(' UTC', 'Z').replace(/^(\d{4}-\d{2}-\d{2}) /, '$1T'));
-    return t > 0 ? t : 0;
+    return okTm(t);
   }
 
   /* ---------- Historique au format HTML (5.1) ----------
@@ -127,9 +128,9 @@ function youtubeEngine(core) {
     else {
       for (const w of dp.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').match(/\p{L}+/gu) || []) { const k = monthOf(w); if (k) { mo = k; break; } }
       const nums = (dp.match(/\d+/g) || []).map(Number);
-      y = nums.find(v => v >= 1900 && v < 2200) || 0; d = nums.find(v => v >= 1 && v <= 31 && v !== y) || 0;
+      y = nums.find(v => v >= 1900 && v < 2100) || 0; d = nums.find(v => v >= 1 && v <= 31 && v !== y) || 0;
     }
-    if (!(y && mo >= 1 && mo <= 12 && d >= 1 && d <= 31 && h < 24 && mi < 60 && se < 61)) return null;
+    if (!(y && y < 2100 && mo >= 1 && mo <= 12 && d >= 1 && d <= 31 && h < 24 && mi < 60 && se < 61)) return null;
     let off = null, m;
     if ((m = tz.match(/^(?:UTC|GMT|UT)?\s?([+-])(\d{1,2})(?::?(\d{2}))?$/i))) off = (m[1] === '-' ? -1 : 1) * (+m[2] * 60 + (+m[3] || 0));
     else if ((m = tz.match(/^([A-Za-z]{1,5})$/)) && TZ[m[1].toUpperCase()]) {
@@ -139,13 +140,15 @@ function youtubeEngine(core) {
     if (off == null) return { tm: new Date(y, mo - 1, d, h, mi, se).getTime(), guess: true };
     return { tm: Date.UTC(y, mo - 1, d, h, mi, se) - off * 60000, guess: false };
   }
-  const ENT = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', emsp: ' ', ensp: ' ', thinsp: ' ' };
+  const ENT = { __proto__: null, amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', emsp: ' ', ensp: ' ', thinsp: ' ' };
   const cp = n => { try { return String.fromCodePoint(n); } catch (_) { return ''; } };
-  const unHtml = s => String(s || '').replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]*>/g, '')
+  const unHtml = s => String(s || '').replace(/<br\s*\/?>/gi, '\n').replace(/<[^<>]*>/g, '')
     .replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (z, e) => (e[0] === '#' ? cp(/^#x/i.test(e) ? parseInt(e.slice(2), 16) : +e.slice(1)) : ENT[e.toLowerCase()] != null ? ENT[e.toLowerCase()] : z));
-  const A_RE = /<a\s[^>]*?href="([^"]*)"[^>]*>([\s\S]*?)<\/a>/i;
+  const A_RE = /<a\s[^<>]*?href="([^"]*)"[^<>]*>([\s\S]*?)<\/a>/i;
+  const CELL_MAX = 30000; // une vraie carte fait 1 à 3 Ko : au-delà, page abîmée ou piégée (carte ignorée)
   // Une carte de la page → la même forme qu'un élément du JSON (header, title, titleUrl, subtitles, time, details)
   function htmlCell(cell) {
+    if (cell.length > CELL_MAX) return { bad: true };
     const cm = cell.match(/<div class="content-cell[^"]*mdl-typography--body-1(?![^"]*text-right)[^"]*">([\s\S]*?)<\/div>/);
     if (!cm) return null;
     const parts = cm[1].split(/<br\s*\/?>/i);
@@ -181,6 +184,7 @@ function youtubeEngine(core) {
       if (i < 0) { buf = buf.slice(-MARK.length); continue; }
       while ((j = buf.indexOf(MARK, i + MARK.length)) >= 0) { take(buf.slice(i, j)); i = j; if (items.length >= batch) await flush(); }
       buf = buf.slice(i);
+      if (buf.length > 40 * CELL_MAX) { bad++; buf = buf.slice(-MARK.length); } // carte qui ne finit jamais : lâchée, jamais accumulée
     }
     if (buf.startsWith(MARK)) take(buf);
     await flush();
@@ -321,7 +325,7 @@ function youtubeEngine(core) {
   // « Watch later », « À regarder plus tard » : la liste d'attente de YouTube
   const WL = /^(watch later|a regarder plus tard|regarder plus tard|a voir plus tard)$/;
   function playlistName(base) {
-    let s = String(base || '').normalize('NFC').replace(/^vid[ée]os de\s+/i, '').replace(/[-_ ]+vid[ée]os$/i, '').replace(/[-_ ]+videos$/i, '').trim();
+    let s = String(base || '').normalize('NFC').replace(/^vid[ée]os de\s+/i, '').replace(/(?<![-_ ])[-_ ]+vid[ée]os$/i, '').trim();
     const wl = WL.test(pathKey(s));
     if (wl) s = 'À regarder plus tard';
     return { name: s || 'Playlist', wl };
@@ -626,7 +630,7 @@ function youtubeEngine(core) {
     }
     out.B.all.obs = (out.B.music.obs || []).concat(out.B.video.obs || []).sort((x, y) => y.n - x.n).slice(0, 12);
     // Table complète des chaînes et artistes (fiches et recherche) : nom, total, musique, vidéo, première et dernière lecture, identifiant de chaîne
-    const E = {};
+    const E = core.dict();
     for (const [k, e] of B.all.ents) { const em = B.music.ents.get(k), ev = B.video.ents.get(k); E[k] = [e.name, e.n, em ? em.n : 0, ev ? ev.n : 0, e.first, e.last, e.cu || '']; }
     out.E = E;
     // Recherches
@@ -781,7 +785,9 @@ function youtubeEngine(core) {
   async function load(db) {
     const acc = await core.getOne(db, 'ytacc', ACC);
     if (!acc) return null;
-    return { acc, agg: (await core.kvGet(db, 'ytagg|' + ACC)) || null, aggv: (await core.kvGet(db, 'ytaggv|' + ACC)) || 0 };
+    const agg = (await core.kvGet(db, 'ytagg|' + ACC)) || null;
+    if (agg) core.bare(agg.E);
+    return { acc, agg, aggv: (await core.kvGet(db, 'ytaggv|' + ACC)) || 0 };
   }
   const loadCorpus = db => core.kvGet(db, 'ytcorpus|' + ACC);
   async function stale(db) { if (!(await core.getOne(db, 'ytacc', ACC))) return false; return ((await core.kvGet(db, 'ytaggv|' + ACC)) || 0) < AGG_V; }
@@ -859,7 +865,7 @@ function youtubeEngine(core) {
 
   return {
     id: 'youtube', label: 'YouTube & YouTube Music', short: 'YouTube', VERSION, AGG_V, ACC, stores: STORES,
-    rebuiltKv: /^(ytagg|ytcorpus)\|/, detect, importArchives, aggregateAll, task,
+    rebuiltKv: /^(ytagg|ytcorpus)\|/, aggvKv: /^ytaggv\|/, accStore: 'ytacc', wants: (e, z) => !!(z.single ? classifySingle(z.name, z.head) : classify(e.name)), detect, importArchives, aggregateAll, task,
     api: {
       VERSION, AGG_V, ACC, cleanTitle, cleanArtist, keyOf, videoId, channelId, watchEntry, searchEntry, commentText, parseTime, classify, classifySingle,
       takeoutTime, htmlCell, htmlItems, tzShift, tzo, mergeBatch, activity, people, cardRows,

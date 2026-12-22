@@ -24,7 +24,7 @@ function engineMain(platformModules) {
   // Base v4 (5.0) : seuls des magasins s'ajoutent (YouTube), ceux d'Instagram ne bougent pas : rien à réimporter.
   // Base v5 (5.1) : idem pour Snapchat. Base v6 (5.2) : idem pour TikTok. Le schéma des données reste le 5 : aucune migration,
   // aucun recalcul, rien à réimporter.
-  const DB_NAME = 'miroir', DB_VERSION = 6, SCHEMA = 5, VERSION = '5.2.2';
+  const DB_NAME = 'miroir', DB_VERSION = 6, SCHEMA = 5, VERSION = '5.2.3';
   const STORES = {
     accounts: { keyPath: 'u' },
     imports: { keyPath: 'id', idx: [['acc', 'acc']] },
@@ -119,6 +119,60 @@ function engineMain(platformModules) {
     await delKeys(db, 'accounts', [a]);
   }
 
+  /* ---------- Garde-fous (5.2.3) ----------
+   * Une archive est un fichier venu de l'extérieur : rien de ce qu'elle contient n'est cru sur parole.
+   * - Dictionnaires remplis avec des noms venus des archives (pseudos, dossiers, conversations) : sans prototype, pour qu'un
+   *   pseudo « constructor » reste une simple clé et qu'un « __proto__ » ne touche jamais aux objets de la page.
+   * - Taille décompressée plafonnée et vérifiée en décompressant pour de vrai (la taille annoncée peut mentir).
+   * - Clés JSON « __proto__ » (ou constructor › prototype) : fichier refusé avant toute écriture. Seule une clé compte :
+   *   un message qui parle de « __proto__ » est un texte comme un autre. */
+  const dict = () => Object.create(null);
+  const bare = o => (o && typeof o === 'object' && !Array.isArray(o) ? Object.setPrototypeOf(o, null) : o);
+  function guardErr(kind, msg) { const e = new Error(msg); e.guard = kind; return e; }
+  const MAX_TS = 4102444800; // 1er janvier 2100 : une date au-delà est abîmée ou piégée (elle ferait tracer des milliers d'années)
+  const LIMITS = {
+    text: 4e8,        // fichier lu d'un bloc
+    entry: 2e9,       // fichier lu en flux
+    total: 6e9,       // tous les fichiers de données d'une archive
+    ratio: 200,       // un export réel se compresse 5 à 30 fois ; le maximum du format ZIP est d'environ 1 000
+    ratioMin: 5e7,    // en dessous, même un rapport énorme ne peut rien faire de grave
+    depth: 200,       // objets JSON imbriqués les uns dans les autres (les exports n'en dépassent pas 20)
+    index: 3e8,       // sommaire du ZIP
+  };
+  const mo = b => Math.max(1, Math.round(b / 1e6)).toLocaleString('fr-FR') + ' Mo';
+  // Compteur de décompression : lève une erreur dès que la sortie dépasse les plafonds. src : octets compressés
+  function meter(src, max) {
+    let out = 0;
+    return nb => {
+      out += nb;
+      if (max === LIMITS.text && out > max) throw new Error('fichier trop gros pour être lu (plus de ' + mo(max) + ')');
+      if (out > max || (out > LIMITS.ratioMin && out > src * LIMITS.ratio)) throw guardErr('bombe', `Bombe ZIP : ${mo(src)} compressé${src >= 1.5e6 ? 's' : ''} qui se déplie${src >= 1.5e6 ? 'nt' : ''} en plus de ${mo(out)}. Lecture arrêtée, rien n'a été écrit.`);
+      return out;
+    };
+  }
+  const metered = (stream, m) => stream.pipeThrough(new TransformStream({ transform(ch, c) { m(ch.byteLength); c.enqueue(ch); } }));
+  // Clé JSON piégée, y compris écrite avec des échappements (« \u005f_proto__ »)
+  const jsonKey = w => [...w].map(c => { const h = c.charCodeAt(0).toString(16).padStart(4, '0'); return `(?:${c}|\\\\u${[...h].map(x => (/[a-f]/.test(x) ? `[${x}${x.toUpperCase()}]` : x)).join('')})`; }).join('');
+  const PROTO_KEY = new RegExp(`"(?:${jsonKey('__proto__')}|${jsonKey('constructor')}"\\s*:\\s*\\{\\s*"${jsonKey('prototype')})"\\s*:`);
+  const hasProtoKey = text => PROTO_KEY.test(text);
+  const PROTO_MSG = "Fichier piégé : une clé « __proto__ » essaie de modifier le fonctionnement interne de l'appli. Rien n'a été écrit.";
+  // Imbrication d'un JSON déjà lu, sans récursion (une structure de 100 000 niveaux ferait déborder la pile)
+  function tooDeep(v, max) {
+    let level = [v];
+    for (let d = 0; level.length; d++) {
+      if (d > max) return true;
+      const next = [];
+      for (const o of level) if (o && typeof o === 'object') for (const x of Array.isArray(o) ? o : Object.values(o)) if (x && typeof x === 'object') next.push(x);
+      level = next;
+    }
+    return false;
+  }
+  // Chemins d'une archive : jamais de remontée (« ../ »), de racine, de lecteur (« C: ») ni de caractère de contrôle
+  function unsafePath(name) {
+    const p = String(name).replace(/\\/g, '/');
+    return !p || p.length > 4096 || /[\u0000-\u001f\u007f]/.test(p) || p[0] === '/' || /^[a-z]:/i.test(p) || p.split('/').some(s => s === '..');
+  }
+
   /* ---------- Lecture d'un ZIP sans le décompresser en entier ---------- */
   const UTF8 = new TextDecoder('utf-8');
   const UTF8_STRICT = new TextDecoder('utf-8', { fatal: true });
@@ -128,6 +182,11 @@ function engineMain(platformModules) {
   async function bytes(file, start, end) { return new DataView(await file.slice(start, end).arrayBuffer()); }
 
   async function readZipIndex(file) {
+    try { return await zipIndex(file); }
+    catch (e) { if (e instanceof RangeError) throw new Error('Sommaire ZIP incohérent : fichier abîmé ou modifié.'); throw e; }
+  }
+  // Rend la liste des fichiers ; .odd : chemins anormaux écartés (« ../ », racine…), jamais lus ni gardés
+  async function zipIndex(file) {
     const size = file.size;
     if (size < 22) throw new Error('Fichier trop petit pour être un ZIP.');
     const tailLen = Math.min(size, 65535 + 22 + 20);
@@ -137,6 +196,9 @@ function engineMain(platformModules) {
       if (u32(tail, i) === 0x06054b50 && i + 22 + u16(tail, i + 20) <= tailLen) { eo = i; break; }
     }
     if (eo < 0) throw new Error('Sommaire ZIP introuvable : fichier incomplet (téléchargement interrompu ?) ou pas un ZIP.');
+    // Vraie archive en volumes (.z01, .z02… puis .zip) : le sommaire est dans le dernier, les données dans les autres
+    const disk = u16(tail, eo + 4);
+    if (disk && disk !== 0xffff) throw new Error('Morceau d\'une archive coupée en volumes (.z01, .z02…) : réunis-les d\'abord en un seul ZIP avec une appli de décompression, puis importe-le.');
     let count = u16(tail, eo + 10), cdSize = u32(tail, eo + 12), cdOff = u32(tail, eo + 16);
     const lo = eo - 20;
     if (lo >= 0 && u32(tail, lo) === 0x07064b50) {
@@ -145,14 +207,15 @@ function engineMain(platformModules) {
       if (u32(z, 0) === 0x06064b50) { count = u64(z, 32); cdSize = u64(z, 40); cdOff = u64(z, 48); }
     }
     if (cdOff + cdSize > size) throw new Error('Sommaire ZIP incohérent : fichier probablement tronqué.');
+    if (cdSize > LIMITS.index) throw guardErr('bombe', 'Sommaire ZIP démesuré : fichier refusé, rien n\'a été écrit.');
     const cd = await bytes(file, cdOff, cdOff + cdSize);
     const entries = [];
-    let p = 0;
+    let p = 0, packed = 0, odd = 0;
     while (p + 46 <= cd.byteLength && u32(cd, p) === 0x02014b50) {
       const flags = u16(cd, p + 8), method = u16(cd, p + 10);
       let csize = u32(cd, p + 20), usize = u32(cd, p + 24), off = u32(cd, p + 42);
       const nlen = u16(cd, p + 28), elen = u16(cd, p + 30), clen = u16(cd, p + 32);
-      const name = UTF8.decode(new Uint8Array(cd.buffer, p + 46, nlen));
+      let name = UTF8.decode(new Uint8Array(cd.buffer, p + 46, nlen));
       let e = p + 46 + nlen;
       const eEnd = e + elen;
       while (e + 4 <= eEnd) {
@@ -165,10 +228,15 @@ function engineMain(platformModules) {
         }
         e += 4 + sz;
       }
-      if (!name.endsWith('/')) entries.push({ name, method, csize, usize, off, enc: !!(flags & 1) });
+      if (name.includes('\\') && !name.includes('/')) name = name.replace(/\\/g, '/'); // ZIP refait sous Windows
+      packed += csize;
+      if (!name.endsWith('/')) { if (unsafePath(name)) odd++; else entries.push({ name, method, csize, usize, off, enc: !!(flags & 1) }); }
       p += 46 + nlen + elen + clen;
     }
-    if (count && entries.length === 0) throw new Error('Sommaire ZIP illisible.');
+    if (count && !entries.length && !odd) throw new Error('Sommaire ZIP illisible.');
+    // Fichiers qui se partagent les mêmes octets : impossible dans une vraie archive, classique dans une bombe
+    if (packed > cdOff) throw guardErr('bombe', 'Bombe ZIP : les fichiers de cette archive se recouvrent. Rien n\'a été écrit.');
+    entries.odd = odd;
     return entries;
   }
   async function readEntryText(file, e) {
@@ -179,7 +247,7 @@ function engineMain(platformModules) {
     const blob = file.slice(start, start + e.csize);
     let stream;
     if (e.method === 0) stream = blob.stream();
-    else if (e.method === 8) stream = blob.stream().pipeThrough(new DecompressionStream('deflate-raw'));
+    else if (e.method === 8) stream = metered(blob.stream().pipeThrough(new DecompressionStream('deflate-raw')), meter(e.csize, LIMITS.text));
     else throw new Error('compression non gérée (méthode ' + e.method + ')');
     return new Response(stream).text();
   }
@@ -199,9 +267,42 @@ function engineMain(platformModules) {
       s = file.slice(start, start + e.csize).stream();
     }
     if (onBytes) s = s.pipeThrough(new TransformStream({ transform(ch, c) { onBytes(ch.byteLength); c.enqueue(ch); } }));
-    if (e.method === 8) s = s.pipeThrough(new DecompressionStream('deflate-raw'));
+    if (e.method === 8) s = metered(s.pipeThrough(new DecompressionStream('deflate-raw')), meter(e.csize, LIMITS.entry));
     else if (e.method !== 0 && e.method !== SINGLE) throw new Error('compression non gérée (méthode ' + e.method + ')');
     return s;
+  }
+  /* Contrôle d'une archive reconnue, avant toute écriture en base : chaque fichier de données qui sera lu est déplié pour de vrai
+     (taille réelle, pas celle annoncée) et parcouru à la recherche d'une clé JSON piégée. Les médias ne sont jamais ouverts.
+     Un fichier simplement illisible n'est pas une attaque : l'import le signalera lui-même. */
+  async function guardArchive(z, wanted, tick) {
+    const list = z.entries.filter(wanted);
+    let total = 0;
+    for (const e of list) {
+      total += e.usize;
+      if (e.method !== SINGLE && (e.usize > LIMITS.entry || total > LIMITS.total || (e.usize > LIMITS.ratioMin && e.usize > e.csize * LIMITS.ratio))) throw guardErr('bombe', `Bombe ZIP : ${mo(z.size)} qui annonce${z.size >= 1.5e6 ? 'nt' : ''} ${mo(Math.max(e.usize, total))} une fois dépliés. Rien n'a été écrit.`);
+    }
+    const all = list.reduce((t, e) => t + (e.csize || 0), 0) || 1;
+    let read = 0, out = 0;
+    for (const e of list) {
+      const json = /\.json$/i.test(e.name) || (e.method === SINGLE && /^[\s\uFEFF]*[[{]/.test(z.head || ''));
+      if (e.method === SINGLE && !json) continue;
+      let s;
+      try { s = await entryStream(z.file, e, nb => { read += nb; if (tick) tick(read, all); }); } catch (_) { continue; }
+      const rd = s.getReader(), dec = new TextDecoder('latin1');
+      let tail = '';
+      try {
+        for (;;) {
+          const { value, done } = await rd.read();
+          if (done) break;
+          out += value.byteLength;
+          if (out > LIMITS.total) throw guardErr('bombe', `Bombe ZIP : plus de ${mo(LIMITS.total)} une fois dépliés. Rien n'a été écrit.`);
+          if (!json) continue;
+          const t = tail + dec.decode(value, { stream: true });
+          if (hasProtoKey(t)) throw guardErr('proto', PROTO_MSG);
+          tail = t.slice(-160);
+        }
+      } catch (err) { rd.cancel().catch(() => { /* déjà fini */ }); if (err && err.guard) throw err; }
+    }
   }
   // Début d'un fichier (pour reconnaître un JSON ou un CSV choisi seul), sans le lire en entier
   async function peekText(file, n) { return UTF8.decode(new Uint8Array(await file.slice(0, n || 65536).arrayBuffer())); }
@@ -497,7 +598,8 @@ function engineMain(platformModules) {
   function normTs(v) {
     if (typeof v === 'string' && /^\d{9,13}$/.test(v)) v = +v;
     if (typeof v !== 'number' || !(v > 0)) return 0;
-    return v > 1e12 ? Math.round(v / 1000) : v;
+    const t = v > 1e12 ? Math.round(v / 1000) : v;
+    return t < MAX_TS ? t : 0; // date impossible (abîmée ou piégée) : élément gardé, sans date
   }
   const NOT_PROFILE = new Set(['p', 'reel', 'reels', 'stories', 'explore', 'tv', 'direct', 'accounts']);
   function fromHref(h) {
@@ -930,7 +1032,7 @@ function engineMain(platformModules) {
     if (kind === 'key' && KNOWN_KEYS.has(str)) return s;
     if (/^‹[^›]{1,40}›$/.test(str)) return s;
     if (/^https?:\/\//i.test(str)) return linkKind(str);
-    if (/[^\s@]+@[^\s@]+\.[a-z]{2,}/i.test(str)) return '‹e-mail›';
+    if (/[^\s@]@[^\s@]+\.[a-z]{2,}/i.test(str)) return '‹e-mail›';
     if (/^@[A-Za-z0-9._]{1,30}$/.test(str)) return '‹@pseudo›';
     if (str.includes('@')) return '‹texte avec @›';
     if (/^\+?[\d\s().-]{8,}$/.test(str) && (str.match(/\d/g) || []).length >= 7) return /^\d+$/.test(str) ? '‹identifiant›' : '‹numéro›';
@@ -1091,7 +1193,7 @@ function engineMain(platformModules) {
   const WORD = /\p{L}[\p{L}\p{M}'’]*/gu;
   function eachWord(text, fn) {
     for (const m of String(text).toLowerCase().matchAll(WORD)) {
-      const w = m[0].replace(/^(?:[ldjmnstc]|qu)['’]/, '').replace(/['’]+$/, '');
+      const w = m[0].replace(/^(?:[ldjmnstc]|qu)['’]/, '').replace(/(?<!['’])['’]+$/, '');
       if (w.length < 3) continue;
       if (STOP.has(w.normalize('NFD').replace(/[\u0300-\u036f]/g, ''))) continue;
       fn(w);
@@ -1121,8 +1223,9 @@ function engineMain(platformModules) {
   // Texte réduit à la marque elle-même : « Edited », « (modifié) », « Message supprimé »…
   const SYSTEM_BARE = /^(?:\(?(?:edited|modifié|modifie)\)?|message (?:edited|deleted|removed|unavailable|modifié|supprimé|retiré|indisponible))[.!]?$/i;
   // « (edited) », « · Modifié » en fin de texte : marque d'Instagram, pas un mot de la personne
-  const EDIT_TAIL = /\s*(?:\((?:edited|modifié|modifie)\)|[·•-]\s*(?:edited|modifié|modifie))\s*$/i;
-  const cleanMsgText = x => String(x || '').replace(EDIT_TAIL, '');
+  // (5.2.3 : les espaces sont retirés à part ; cherchés par le motif, 60 000 espaces dans un message figeaient l'import)
+  const EDIT_TAIL = /(?:\((?:edited|modifié|modifie)\)|[·•-]\s*(?:edited|modifié|modifie))$/i;
+  const cleanMsgText = x => { const s = String(x || ''), t = s.trimEnd(), m = EDIT_TAIL.exec(t.slice(-60)); return m ? t.slice(0, t.length - m[0].length).trimEnd() : s; };
   // Classe recalculée à la lecture : les appels et textes automatiques rangés en « texte » par les versions précédentes sont reconnus
   function msgClass(m) {
     if (!m) return 'autre';
@@ -1226,6 +1329,7 @@ function engineMain(platformModules) {
 
   /* ---------- Descriptions en français des fichiers de l'export ---------- */
   const FOLDERS = {
+    __proto__: null, // table lue avec des noms de dossiers venus des archives : aucun nom hérité
     connections: 'Relations', your_instagram_activity: 'Ton activité', ads_information: 'Publicités et ciblage',
     personal_information: 'Informations personnelles', security_and_login_information: 'Sécurité et connexions',
     logged_information: 'Informations enregistrées par Instagram', preferences: 'Préférences',
@@ -1499,10 +1603,44 @@ function engineMain(platformModules) {
     if (z.plat === 'tiktok') return has(z, /\.txt$/i) ? { fmt: 'txt', plat: 'tiktok' } : null;
     if (!has(z, HTML_FILE)) return null;
     // Snapchat découpe un gros export en « mydata~123.zip », « mydata~123-2.zip »… : le JSON peut être dans une autre partie
-    const stem = y => pathKey(y.name).replace(/\.zip$/, '').replace(/\s*\(\d+\)$/, '').replace(/-\d{1,3}$/, '');
+    const stem = y => { const q = partOf(y.name); return q ? q.stem : pathKey(y.name).replace(/\.zip$/, '').replace(/-\d{1,3}$/, ''); };
     if (z.plat === 'snapchat' && (all || []).some(y => y !== z && y.plat === 'snapchat' && !y.single && stem(y) === stem(z) && has(y, /\.json$/i))) return null;
     return { fmt: 'html', plat: z.sure ? z.plat : guessPlat(z.name) };
   }
+  /* ---------- Archives en plusieurs parties (5.2.3) ----------
+   * Chaque partie est un ZIP indépendant : elles se complètent, ensemble ou l'une après l'autre. Le nom dit seulement laquelle
+   * c'est. Rend { stem, n, of } (nom commun, numéro, nombre total s'il est écrit), ou null si le nom n'est pas numéroté :
+   *   « …-part-2.zip », « …_part_2_of_5.zip », « takeout-20261220T101010Z-002.zip », « takeout-…Z-2-001.zip »,
+   *   « mydata~1712345678901-2.zip » (la première n'est pas numérotée), « export-002.zip ».
+   * Une date (« …-2026-12-19.zip ») ou un horodatage n'est jamais pris pour un numéro. */
+  function partOf(name) {
+    const s = pathKey(name).slice(-200).replace(/\.(?:zip|tgz)$/, '').replace(/(?<!\s)\s*\(\d{1,3}\)$/, '').trim();
+    let m;
+    if ((m = s.match(/^(takeout-\d{8}t\d{6}z)-(\d{1,3})-(\d{3})$/))) return { stem: m[1] + '-' + m[2], n: +m[3], of: 0, alt: { stem: m[1], n: +m[2] } };
+    if ((m = s.match(/(?<![a-z])(?:part|partie)[-_. ]?(\d{1,3})(?:[-_. ]?(?:of|sur|de)[-_. ]?(\d{1,3}))?$/)) && +m[1]) return { stem: s.slice(0, m.index).replace(/[-_. ]$/, ''), n: +m[1], of: +m[2] || 0 };
+    if ((m = s.match(/^(mydata[~_-]?\d{10,13})(?:-(\d{1,3}))?$/))) return { stem: m[1], n: +(m[2] || 1) };
+    if ((m = s.match(/^(.*[^\d]|.*\d[tz])[-_](0\d\d)$/)) && +m[2]) return { stem: m[1].replace(/[-_]$/, ''), n: +m[2] };
+    if ((m = s.match(/^(takeout-\d{8}t\d{6}z)-(\d{3})$/))) return { stem: m[1], n: +m[2] };
+    return null;
+  }
+  // Numéros qui manquent. names : fichiers choisis ; known : parties déjà importées auparavant (elles comptent comme présentes)
+  function missingParts(names, known) {
+    const G = new Map(), all = (names || []).concat(known || []).map(partOf).filter(Boolean);
+    // « takeout-…Z-2-001.zip » : c'est le premier nombre qui compte les parties, sauf si le second monte lui aussi
+    const deep = new Set(all.filter(q => q.alt && q.n > 1).map(q => q.alt.stem));
+    const add = (nm, now) => { let q = partOf(nm); if (!q) return; if (q.alt && !deep.has(q.alt.stem)) q = q.alt; let g = G.get(q.stem); if (!g) G.set(q.stem, (g = { stem: q.stem, have: new Set(), now: new Set(), of: 0 })); g.have.add(q.n); if (now) g.now.add(nm); if (q.of) g.of = Math.max(g.of, Math.min(q.of, 999)); };
+    for (const nm of names || []) add(nm, true);
+    for (const nm of known || []) add(nm, false);
+    const out = [];
+    for (const g of G.values()) {
+      if (!g.now.size) continue;
+      const max = Math.max(g.of, ...g.have), miss = [];
+      for (let k = 1; k <= max; k++) if (!g.have.has(k)) miss.push(k);
+      if (miss.length) out.push({ stem: g.stem, names: [...g.now], have: [...g.have].sort((x, y) => x - y), missing: miss });
+    }
+    return out;
+  }
+
   const isZipFile = async f => /\.zip$/i.test(f.name) || (f.size >= 4 && (await peekText(f, 2)) === 'PK');
 
   async function runImport(files, io) {
@@ -1512,6 +1650,7 @@ function engineMain(platformModules) {
       io.progress({ phase: 'scan', text: 'Lecture du sommaire de ' + f.name, done: i, total: files.length });
       const z = { file: f, name: f.name, size: f.size, err: null, info: null, plat: null };
       try {
+        if (/\.(?:z\d\d|zip\.\d{3})$/i.test(f.name)) throw new Error('Morceau d\'une archive coupée en volumes : réunis-les d\'abord en un seul ZIP avec une appli de décompression, puis importe-le.');
         if (await isZipFile(f)) {
           // Sommaire seul (fin de l'archive) : ni les photos ni les vidéos ne sont lues
           z.entries = await readZipIndex(f);
@@ -1530,10 +1669,10 @@ function engineMain(platformModules) {
           : 'Fichier non reconnu : pour Instagram, choisis le ZIP de l\'export ; pour YouTube, le ZIP Google Takeout ou watch-history (.json ou .html) ; pour Snapchat, le ZIP « mydata » ou un de ses fichiers JSON ; pour TikTok, le ZIP « TikTok_Data » au format JSON ou user_data_tiktok.json.';
         else if (z.entries.some(e => /^takeout\//i.test(e.name))) z.err = "Archive Google Takeout sans YouTube : dans Takeout, coche « YouTube et YouTube Music ».";
         else z.plat = 'instagram'; // format inconnu : lu comme Instagram, comme avant la 5.0 (aucune régression)
-      } catch (e) { z.err = e.message || String(e); }
+      } catch (e) { z.err = e.message || String(e); z.guard = e.guard; }
       all.push(z);
     }
-    const errOf = () => all.filter(z => z.err).map(z => ({ name: z.name, err: z.err }));
+    const errOf = () => all.filter(z => z.err).map(z => Object.assign({ name: z.name, err: z.err }, z.guard ? { guard: z.guard } : null));
     // 5.2.2 : pages web au lieu du JSON (ou TXT pour TikTok), signalées avant la moindre écriture. S'il y a aussi des fichiers
     // lisibles dans la sélection, c'est toi qui décides de les importer ou de tout arrêter.
     const bad = all.map(z => ({ z, b: wrongFormat(z, all) })).filter(x => x.b);
@@ -1548,7 +1687,23 @@ function engineMain(platformModules) {
       const go = rest.length ? await io.ask({ kind: 'format', files: format, rest: rest.map(z => z.name) }) : false;
       if (!go) return { results: [], mods: [], cancelled: !!rest.length, errors: errOf(), format };
     }
+    // 5.2.3 : bombe ZIP ou clé JSON piégée → fichier refusé ici, avant la moindre écriture
+    for (const z of all) {
+      if (z.err) continue;
+      const P = platOf(z.plat), wanted = P && P.wants ? e => P.wants(e, z) : e => z.single || /\.json$/i.test(e.name);
+      let last = 0;
+      try { await guardArchive(z, wanted, (b, t) => { const now = Date.now(); if (now - last > 120) { last = now; io.progress({ phase: 'scan', text: 'Contrôle de ' + z.name, done: b, total: t, bytes: b, totalBytes: t }); } }); }
+      catch (e) { z.err = e.message || String(e); z.guard = e.guard; }
+    }
+    if (all.length && all.every(z => z.err)) return { results: [], mods: [], errors: errOf(), format };
     const db = await openDB();
+    // Parties manquantes (1 et 3 sans la 2) : dit avant d'écrire, en comptant les parties importées une autre fois
+    const readable = all.filter(z => !z.err);
+    const known = [];
+    for (const s of ['imports', ...PLATS.map(p => p.accStore).filter(Boolean)]) for (const r of await getAll(db, s)) for (const i of s === 'imports' ? [r] : r.imports || []) if (Array.isArray(i.parts) && i.complete !== false) known.push(...i.parts);
+    const gaps = missingParts(readable.map(z => z.name), known.concat(all.filter(z => z.err).map(z => z.name)));
+    if (gaps.length && !(await io.ask({ kind: 'parts', gaps }))) { db.close(); return { results: [], mods: [], cancelled: true, errors: errOf(), format }; }
+    for (const z of readable) z.gap = gaps.find(g => g.names.includes(z.name)) || null;
     for (const i of await getAll(db, 'imports')) if (!i.complete) await deleteImport(db, i.id);
     // Instagram : choix « Depuis le début » / « Période partielle » demandé avant toute écriture ;
     // l'annuler annule tout l'import (aucune plateforme n'est touchée)
@@ -1567,6 +1722,8 @@ function engineMain(platformModules) {
     db.close();
     out.errors = errOf().concat(out.errors);
     if (format.length) out.format = format;
+    if (gaps.length) out.gaps = gaps;
+    out.odd = all.reduce((t, z) => t + ((z.entries && z.entries.odd) || 0), 0);
     return out;
   }
 
@@ -1621,8 +1778,11 @@ function engineMain(platformModules) {
       const sum = {
         key: g.key, acc: g.acc, date: g.date, parts: g.parts.map(z => z.name), size: g.parts.reduce((a, z) => a + z.size, 0),
         rels: json.some(x => isFollowPath(x.p)), acts: json.some(x => actKind(baseOf(x.p))), msgs: json.some(x => isMsgPath(x.p)),
-        followers: null, minFollow: 0, prev: null, warn: null,
+        followers: null, minFollow: 0, prev: null, warn: null, gap: [...new Set(g.parts.flatMap(z => (z.gap ? z.gap.missing : [])))],
       };
+      // Listes d'abonnés numérotées (followers_1, followers_3…) dont un numéro manque : même prudence
+      const fn = json.map(x => (isThreadsPath(x.p) ? null : x.p.match(/(?:^|\/)followers_(\d{1,3})\.json$/i))).filter(Boolean).map(m => +m[1]);
+      sum.cut = fn.length > 0 && new Set(fn).size < Math.max(...fn);
       const fl = json.filter(x => !isThreadsPath(x.p) && /(^|\/)followers(_\d+)?\.json$/i.test(x.p));
       if (fl.length) {
         let n = 0, min = Infinity;
@@ -1642,6 +1802,11 @@ function engineMain(platformModules) {
         sum.warn = `Nettement moins d'abonnés que le dernier instantané (${sum.followers} contre ${sum.prev.followers}) et aucun abonnement de plus de 13 mois : ça ressemble à un export « Dernière année ».`;
       } else if (sum.followers != null && recent && !sum.prev && sum.followers >= 30) {
         sum.warn = 'Tous les abonnements de cet export datent de moins de 13 mois. Si tu as demandé une période limitée à Instagram, choisis « Période partielle ».';
+      }
+      // Une liste d'abonnés incomplète ferait croire à des départs : « Période partielle » est alors proposée d'office
+      if (sum.rels && (sum.gap.length || sum.cut)) {
+        sum.safe = true;
+        sum.warn = `${sum.gap.length ? `Il manque ${sum.gap.length > 1 ? 'les parties' : 'la partie'} ${sum.gap.join(', ')}` : 'Il manque un fichier de la liste d\'abonnés'} : la liste peut être incomplète. « Période partielle » est choisie par prudence (aucun faux départ). Quand tu auras toutes les parties, réimporte-les ensemble pour un instantané complet.`;
       }
       summaries.push(sum);
     }
@@ -1690,7 +1855,7 @@ function engineMain(platformModules) {
     const older = !!maxDate && date < maxDate;
     const imp = {
       id, acc, date, at, mode, older, complete: false, parts: parts.map(z => z.name),
-      size: parts.reduce((a, z) => a + z.size, 0), jsonSize: 0, jsonCount: 0, mediaSize: 0, mediaCount: 0, media: {}, dup: 0, errors: [],
+      size: parts.reduce((a, z) => a + z.size, 0), jsonSize: 0, jsonCount: 0, mediaSize: 0, mediaCount: 0, media: dict(), dup: 0, errors: [],
     };
     await putOne(db, 'imports', imp);
 
@@ -1701,7 +1866,7 @@ function engineMain(platformModules) {
         if (!/\.json$/i.test(p)) {
           imp.mediaSize += e.usize; imp.mediaCount++;
           const top = p.split('/')[0];
-          const m = imp.media[top] || (imp.media[top] = { n: 0, size: 0 });
+          const m = imp.media[top] || (imp.media[top] = { n: 0, size: 0 }); // imp.media : sans prototype (un dossier « __proto__ » reste un nom)
           m.n++; m.size += e.usize;
           continue;
         }
@@ -1733,7 +1898,7 @@ function engineMain(platformModules) {
       if (!bySig.has(sg)) bySig.set(sg, []);
       bySig.get(sg).push(c.c);
     }
-    const rawdates = (await kvGet(db, 'rawdate|' + acc)) || {};
+    const rawdates = bare(await kvGet(db, 'rawdate|' + acc)) || dict();
     const count3 = async () => ({ act: await countOf(db, 'act', prefix(acc)), msg: await countOf(db, 'msg', prefix(acc)), ev: await countOf(db, 'ev', prefix(acc)) });
     const before = await count3();
     // Entrées de journal que cet import va déplacer vers l'activité ou les relations : comptées à part, ce ne sont pas des pertes
@@ -1749,7 +1914,11 @@ function engineMain(platformModules) {
     await pool(list, 4, async item => {
       let json = null;
       try { json = JSON.parse(fixMoji(await readEntryText(item.z.file, item.e))); } catch (err) { imp.errors.push(item.p + ' : ' + (err.message || err)); }
-      if (json !== null) handleFile(id, item.p, json, item.e, st, sink);
+      // Un fichier à la structure anormale est signalé et n'arrête pas les autres
+      if (json !== null) try {
+        if (tooDeep(json, LIMITS.depth)) throw new Error('structure anormalement imbriquée, fichier ignoré');
+        handleFile(id, item.p, json, item.e, st, sink);
+      } catch (err) { imp.errors.push(item.p + ' : ' + (err.message || err)); }
       await sink.maybeFlush();
       doneBytes += item.e.csize; done++;
       const now = Date.now();
@@ -1760,7 +1929,7 @@ function engineMain(platformModules) {
     });
     await sink.flush();
     if (st.htags.size) {
-      const all = (await kvGet(db, 'htags|' + acc)) || {};
+      const all = bare(await kvGet(db, 'htags|' + acc)) || dict();
       for (const [id, t] of st.htags) all[id] = t;
       await kvSet(db, 'htags|' + acc, all);
     }
@@ -1777,7 +1946,7 @@ function engineMain(platformModules) {
 
     if (snapId) {
       const rels = await getAll(db, 'rels', snapRange(snapId));
-      const F = new Map(), G = new Map(), cats = {};
+      const F = new Map(), G = new Map(), cats = dict();
       for (const r of rels) { cats[r.c] = (cats[r.c] || 0) + 1; if (r.c === 'followers') F.set(r.u, r.ts); else if (r.c === 'following') G.set(r.u, r.ts); }
       let mutual = 0;
       for (const u of F.keys()) if (G.has(u)) mutual++;
@@ -1963,7 +2132,7 @@ function engineMain(platformModules) {
     let T = st.threads.get(folder);
     if (!T) { T = { folder, box, title: '', parts: [], c: null }; st.threads.set(folder, T); }
     if (json && typeof json.title === 'string' && !T.title) T.title = json.title;
-    for (const pp of (json && json.participants) || []) if (pp && pp.name && !T.parts.includes(pp.name)) T.parts.push(pp.name);
+    for (const pp of json && Array.isArray(json.participants) ? json.participants : []) if (pp && typeof pp.name === 'string' && pp.name && !T.parts.includes(pp.name)) T.parts.push(pp.name);
     if (!T.c) { T.c = resolveConv(st, folder, T.parts, T.title); st.claimed.add(T.c); }
     const msgs = json && Array.isArray(json.messages) ? json.messages : [];
     let tmin = Infinity, tmax = 0;
@@ -1976,11 +2145,11 @@ function engineMain(platformModules) {
       const rec = { a: st.acc, c: T.c, ts, o, f: typeof m.sender_name === 'string' ? m.sender_name : '', k: msgKind(m) };
       if (typeof m.timestamp_ms === 'number') rec.ms = m.timestamp_ms;
       let x = typeof m.content === 'string' ? m.content : '';
-      if (!x && m.share) x = m.share.share_text || '';
+      if (!x && m.share && typeof m.share.share_text === 'string') x = m.share.share_text;
       if (x) rec.x = x;
       if (rec.k === 'texte') rec.k = msgClass(rec);
-      if (m.share && m.share.link) rec.l = m.share.link;
-      if (Array.isArray(m.reactions) && m.reactions.length) rec.r = m.reactions.map(r => [r.reaction || '', r.actor || '']);
+      if (m.share && typeof m.share.link === 'string' && m.share.link) rec.l = m.share.link;
+      if (Array.isArray(m.reactions) && m.reactions.length) rec.r = m.reactions.map(r => [String((r && r.reaction) || ''), String((r && r.actor) || '')]);
       if (m.is_unsent) rec.u = 1;
       sink.add('msg', rec);
       if (ts) { if (ts < tmin) tmin = ts; if (ts > tmax) tmax = ts; }
@@ -2005,11 +2174,11 @@ function engineMain(platformModules) {
     const ownAccs = new Set((await getAll(db, 'accounts')).map(x => x.u));
 
     const acts = await getAll(db, 'act', prefix(a));
-    const people = {}, heat = new Array(168).fill(0), monthly = {}, totals = {}, anon = {};
+    const people = dict(), heat = new Array(168).fill(0), monthly = {}, totals = dict(), anon = dict();
     const owners = { like: new Map(), comment: new Map(), story: new Map() };
     // Horloge vue par Instagram : une carte par source (likes, stories ; messages et connexions plus bas)
     const clock = { like: new Array(168).fill(0), story: new Array(168).fill(0), msg: null, login: new Array(168).fill(0) };
-    const htags = (await kvGet(db, 'htags|' + a)) || {}, tagCount = new Map();
+    const htags = bare(await kvGet(db, 'htags|' + a)) || dict(), tagCount = new Map();
     let tagged = 0;
     for (const r of acts) {
       totals[r.k] = (totals[r.k] || 0) + 1;
@@ -2018,7 +2187,7 @@ function engineMain(platformModules) {
         heat[dayHour(r.ts)]++;
         if (r.k === 'like' || r.k === 'like_c') clock.like[dayHour(r.ts)]++;
         else if (r.k === 'story' || r.k === 'story_like') clock.story[dayHour(r.ts)]++;
-        const k = ym(r.ts), mo = monthly[k] || (monthly[k] = {});
+        const k = ym(r.ts), mo = monthly[k] || (monthly[k] = dict());
         mo[r.k] = (mo[r.k] || 0) + 1;
       }
       // Auteur inconnu (compte supprimé, format sans pseudo) : compté partout sauf dans les classements de personnes
@@ -2049,7 +2218,7 @@ function engineMain(platformModules) {
     for (let i = 0; i < convs.length; i++) {
       const c = convs[i];
       const msgs = await getAll(db, 'msg', prefix(a, c.c));
-      const byS = {}, months = {}, wc = new Map(), ec = new Map(), sl = new Map();
+      const byS = dict(), months = {}, wc = new Map(), ec = new Map(), sl = new Map();
       let first = 0, last = 0, mine = 0, sys = 0, slN = 0;
       const cls = msgs.map(msgClass);
       for (let j = 0; j < msgs.length; j++) {
@@ -2107,7 +2276,7 @@ function engineMain(platformModules) {
     if (convs.length) await putMany(db, 'convs', convs);
     await kvSet(db, 'known|' + a, [...cand]);
 
-    const ev = {};
+    const ev = dict();
     for (const r of await getAll(db, 'ev', prefix(a))) {
       const e = ev[r.f] || (ev[r.f] = { n: 0, tmin: 0, tmax: 0 });
       e.n++;
@@ -2162,7 +2331,7 @@ function engineMain(platformModules) {
     const ownNames = new Map();
     for (const [u, A] of Object.entries(ctx.accs)) for (const n of [A.acct.name, ...(A.acct.selfNames || [])]) if (n) ownNames.set(nameExact(n), u);
     for (const [n, set] of ctx.D.raw) for (const u of set) if (ctx.own.has(u)) ownNames.set(n, u);
-    const linkedByName = new Map(), taken = {};
+    const linkedByName = new Map(), taken = dict();
     for (const [acc, A] of Object.entries(ctx.accs)) {
       taken[acc] = new Map();
       for (const c of A.convs) {
@@ -2238,7 +2407,7 @@ function engineMain(platformModules) {
     const accounts = await getAll(db, 'accounts');
     const ctx = {
       own: new Set(accounts.map(a => a.u)), D: buildDir(await getAll(db, 'dir')),
-      links: new Map((await getAll(db, 'links')).map(l => [l.k, l])), accs: {},
+      links: new Map((await getAll(db, 'links')).map(l => [l.k, l])), accs: dict(),
     };
     for (const a of accounts) ctx.accs[a.u] = { acct: a, convs: await getAll(db, 'convs', prefix(a.u)), known: new Set((await kvGet(db, 'known|' + a.u)) || []) };
     const sig = c => JSON.stringify([c.au, c.conf, c.st, c.sugg]);
@@ -2420,7 +2589,7 @@ function engineMain(platformModules) {
     }
     io.progress({ phase: 'backup', text: 'Compression…', done: 1, total: 1, bytes: 1, totalBytes: 1 });
     let payload = new Uint8Array(await new Response(new Blob(parts).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer());
-    const head = { v: 1, app: 'miroir', date: new Date().toISOString(), records: n, enc: !!password };
+    const head = { v: BACKUP_V, app: 'miroir', appv: VERSION, schema: SCHEMA, date: new Date().toISOString(), records: n, enc: !!password };
     if (password) {
       io.progress({ phase: 'backup', text: 'Chiffrement…', done: 1, total: 1, bytes: 1, totalBytes: 1 });
       const salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
@@ -2431,49 +2600,404 @@ function engineMain(platformModules) {
     db.close();
     return new Blob(['MIROIR-SAUVEGARDE\n' + JSON.stringify(head) + '\n', payload], { type: 'application/octet-stream' });
   }
+  // Format de sauvegarde : « v » est son numéro de version (1 depuis la V2 ; changer ce nombre si le format devient illisible
+  // pour les versions d'avant), « appv » la version de Miroir et « schema » celle des données (notés depuis la 5.2.3).
+  const BACKUP_V = 1;
   async function readHeader(file) {
-    const txt = UTF8.decode(new Uint8Array(await file.slice(0, 4096).arrayBuffer()));
+    const u8 = new Uint8Array(await file.slice(0, 4096).arrayBuffer());
+    const txt = UTF8.decode(u8);
     if (!txt.startsWith('MIROIR-SAUVEGARDE\n')) throw new Error("Ce fichier n'est pas une sauvegarde Miroir.");
-    const nl = txt.indexOf('\n', 18);
-    return { head: JSON.parse(txt.slice(18, nl)), offset: new TextEncoder().encode(txt.slice(0, nl + 1)).length };
+    const nl = u8.indexOf(10, 18);
+    let head = null;
+    if (nl > 0) { const line = UTF8.decode(u8.subarray(18, nl)); if (hasProtoKey(line)) throw guardErr('proto', PROTO_MSG); try { head = JSON.parse(line); } catch (_) { /* signalé juste après */ } }
+    if (!head || typeof head !== 'object' || Array.isArray(head)) throw new Error('Sauvegarde abîmée : son en-tête est illisible.');
+    if (!Number.isInteger(head.v) || head.v < 1) throw new Error('Sauvegarde abîmée : numéro de version absent.');
+    if (head.v > BACKUP_V || head.schema > SCHEMA) throw new Error("Sauvegarde créée par une version plus récente de Miroir : mets l'appli à jour, puis restaure-la.");
+    const b64ok = x => typeof x === 'string' && /^[A-Za-z0-9+/]{16,64}={0,2}$/.test(x);
+    if (head.enc && !(b64ok(head.salt) && b64ok(head.iv))) throw new Error('Sauvegarde abîmée : paramètres de chiffrement illisibles.');
+    // Seuls les champs connus, au bon type, sortent d'ici
+    const t = Date.parse(head.date);
+    return { head: { v: head.v, appv: typeof head.appv === 'string' ? head.appv.slice(0, 20) : null, schema: Number.isInteger(head.schema) ? head.schema : null, date: t > 0 && t < MAX_TS * 1000 ? new Date(t).toISOString() : null,
+      records: Number.isInteger(head.records) && head.records >= 0 ? head.records : null, enc: !!head.enc, salt: head.salt, iv: head.iv }, offset: nl + 1 };
   }
+  /* Types attendus dans la base (5.2.3). s : texte, n : nombre, a : liste, o : objet, d : date plausible.
+     Les clés (keyPath) doivent être exactes, sinon la sauvegarde entière est refusée : l'appli n'en écrit jamais d'autres.
+     Un autre champ au mauvais type est retiré (l'élément reste) : rien d'inattendu n'arrive à l'affichage. */
+  const NUM_KEYS = new Set(['ts', 'tm', 'o']);
+  const TYPES = {
+    accounts: { label: 's', name: 's', selfNames: 'a' }, imports: { acc: 's', date: 's', at: 'n', mode: 's', kind: 's', parts: 'a', errors: 'a', size: 'n', jsonSize: 'n', jsonCount: 'n', mediaSize: 'n', mediaCount: 'n', snap: 's', added: 'o', seen: 'o', media: 'o', anon: 'o' },
+    snaps: { acc: 's', date: 's', at: 'n', imp: 's', stats: 'o' }, rels: { ts: 'd' }, relx: { ts: 'd', date: 's' },
+    act: { k: 's', u: 's', ts: 'd', x: 's', h: 's', sub: 's' }, msg: { f: 's', k: 's', x: 's', l: 's', ms: 'n', r: 'a' },
+    convs: { title: 's', box: 's', lastFolder: 's', slug: 's', other: 's', otherName: 's', parts: 'a', folders: 'a', words: 'a', emo: 'a', sl: 'a', sugg: 'a', months: 'o', byS: 'o', deep: 'o', n: 'n', mine: 'n', first: 'd', last: 'd', au: 's', conf: 's', st: 's' },
+    ev: { ts: 'd' }, inv: { size: 'n', csize: 'n', count: 'n', kind: 's', f: 's', tmin: 'n', tmax: 'n', rd: 'o', labs: 'o' }, rawx: { date: 's' },
+    links: { u: 's', not: 'a' }, tags: { tag: 's' }, dir: { n: 's' }, kv: {},
+  };
+  const okType = (t, v) => (t === 's' ? typeof v === 'string' : t === 'a' ? Array.isArray(v) : t === 'o' ? typeof v === 'object' && !Array.isArray(v) : typeof v === 'number' && Number.isFinite(v) && (t === 'n' || (v >= 0 && v < MAX_TS)));
+  // Élément de sauvegarde → 0 : clé invalide (fichier abîmé ou fabriqué), 1 : date impossible (élément écarté), sinon l'élément nettoyé
+  function cleanRecord(s, v, fix) {
+    if (!v || typeof v !== 'object' || Array.isArray(v)) return 0;
+    for (const k of [].concat(STORES[s].keyPath)) {
+      const x = v[k];
+      if (NUM_KEYS.has(k)) { if (typeof x !== 'number' || !Number.isFinite(x)) return 0; if (k !== 'o' && !(x >= 0 && x < (k === 'tm' ? MAX_TS * 1000 : MAX_TS))) return 1; }
+      else if (typeof x !== 'string' || x.length > 20000) return 0;
+    }
+    const T = TYPES[s] || (STORES[s].types || {});
+    for (const k in T) if (v[k] != null && !okType(T[k], v[k])) { delete v[k]; fix.n++; }
+    if (s === 'tags' && v.tag !== 'drop' && v.tag !== 'keep') return 1;
+    if (s === 'convs') for (const k of ['parts', 'folders']) if (v[k]) v[k] = v[k].filter(x => typeof x === 'string');
+    if (s === 'accounts' && v.selfNames) v.selfNames = v.selfNames.filter(x => typeof x === 'string');
+    if (s === 'kv' && v.k === 'labels') {
+      const L = v.v && typeof v.v === 'object' ? v.v : {}, by = dict();
+      const defs = (Array.isArray(L.defs) ? L.defs : []).filter(d => d && typeof d.id === 'string' && /^[\w-]{1,24}$/.test(d.id) && typeof d.name === 'string').map(d => ({ id: d.id, name: d.name.slice(0, 60), c: Number.isInteger(d.c) ? Math.abs(d.c) % 8 : 0 }));
+      for (const [u, a] of Object.entries(L.by && typeof L.by === 'object' ? L.by : {})) if (Array.isArray(a)) { const ids = a.filter(x => defs.some(d => d.id === x)); if (ids.length) by[u] = ids; }
+      v.v = { defs, by, next: Number.isInteger(L.next) && L.next > 0 ? L.next : defs.length + 1 };
+    }
+    return v;
+  }
+  // Clés de « kv » jamais reprises d'une sauvegarde : réglages propres à ce téléphone (un code de verrouillage glissé dans un
+  // fichier piégé enfermerait dehors), et tout ce qui est recalculé juste après
+  const skipKv = k => DEVICE_KV.has(k) || /^(corpus|agg|aggv|known)\|/.test(k) || PLATS.some(p => (p.rebuiltKv && p.rebuiltKv.test(k)) || (p.aggvKv && p.aggvKv.test(k)));
+  /* Restauration (5.2.3) : tout est lu, vérifié et nettoyé d'abord ; la base n'est touchée qu'ensuite, en une seule opération.
+     Un fichier abîmé, piégé ou une panne de place en plein milieu laissent la base actuelle exactement comme elle était. */
   async function restore(file, password, io) {
     const { head, offset } = await readHeader(file);
-    let payload = new Uint8Array(await file.slice(offset).arrayBuffer());
+    let payload = file.slice(offset);
     if (head.enc) {
       if (!password) throw new Error('Cette sauvegarde est protégée : saisis son mot de passe.');
-      try { payload = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(head.iv) }, await keyFrom(password, unb64(head.salt)), payload)); }
+      try { payload = new Blob([await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(head.iv) }, await keyFrom(password, unb64(head.salt)), await payload.arrayBuffer())]); }
       catch (_) { throw new Error('Mot de passe incorrect (ou fichier abîmé).'); }
     }
-    io.progress({ phase: 'restore', text: 'Décompression…', done: 0, total: 1, bytes: 0, totalBytes: 1 });
-    const text = await new Response(new Blob([payload]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
-    const db = await openDB();
-    // L'annuaire n'est remplacé que si la sauvegarde en contient un
-    const hasDir = text.includes('{"s":"dir"');
+    const post = (text, n, total) => io.progress({ phase: 'restore', text, done: n, total, bytes: n, totalBytes: total || 1 });
+    post('Vérification de la sauvegarde…', 0, 1);
+    const recs = new Map(), fix = { n: 0 };
+    let n = 0, gone = 0, sc = 2;
+    const take = line => {
+      if (!line) return;
+      if (hasProtoKey(line)) throw guardErr('proto', PROTO_MSG.replace("Rien n'a été écrit.", "Restauration refusée, ta base n'a pas bougé."));
+      let j = null;
+      try { j = JSON.parse(line); } catch (_) { /* signalé juste après */ }
+      if (!j || typeof j !== 'object' || typeof j.s !== 'string') throw new Error("Sauvegarde abîmée ou modifiée (une ligne est illisible). Ta base n'a pas bougé.");
+      n++;
+      if (n % 20000 === 0) post(`Vérification : ${n} éléments`, n, head.records || n);
+      if (!Object.hasOwn(STORES, j.s)) return; // magasin inconnu de cette version
+      const v = cleanRecord(j.s, j.v, fix);
+      if (v === 0) throw new Error("Sauvegarde abîmée ou modifiée (un élément n'a pas la forme attendue). Ta base n'a pas bougé.");
+      if (v === 1) { gone++; return; }
+      if (j.s === 'kv') { if (v.k === 'schema') { sc = Number.isInteger(v.v) ? v.v : 2; return; } if (skipKv(v.k)) return; }
+      if (tooDeep(v, LIMITS.depth + 10)) throw new Error("Sauvegarde abîmée ou modifiée (structure anormale). Ta base n'a pas bougé.");
+      let L = recs.get(j.s);
+      if (!L) recs.set(j.s, (L = []));
+      L.push(v);
+    };
+    try {
+      const rd = metered(payload.stream().pipeThrough(new DecompressionStream('gzip')), meter(payload.size, LIMITS.entry)).pipeThrough(new TextDecoderStream('utf-8')).getReader();
+      let tail = '';
+      for (;;) {
+        const { value, done } = await rd.read();
+        if (done) break;
+        const parts = (tail + value).split('\n');
+        tail = parts.pop();
+        for (const l of parts) take(l);
+      }
+      take(tail);
+    } catch (e) {
+      if (e && e.guard === 'bombe') throw guardErr('bombe', "Sauvegarde piégée : quelques octets qui se déplient en plusieurs centaines de Mo. Restauration refusée, ta base n'a pas bougé.");
+      if (e && (e.guard || /Ta base/.test(e.message || ''))) throw e;
+      throw new Error("Sauvegarde abîmée ou incomplète (téléchargement interrompu ?). Ta base n'a pas bougé.");
+    }
+    if (head.records != null && n < head.records) throw new Error(`Sauvegarde incomplète : ${n} éléments sur ${head.records}. Ta base n'a pas bougé.`);
+    if (sc > SCHEMA) throw new Error("Sauvegarde créée par une version plus récente de Miroir : mets l'appli à jour, puis restaure-la. Ta base n'a pas bougé.");
+
+    let db = await openDB();
     const keep = [];
-    for (const k of DEVICE_KV) { const v = await kvGet(db, k); if (v != null) keep.push([k, v]); }
-    for (const s of [...BACKUP_STORES, ...LEGACY.filter(x => db.objectStoreNames.contains(x))]) {
-      if (s === 'dir' && !hasDir) continue;
-      const t = db.transaction(s, 'readwrite'); t.objectStore(s).clear(); await txDone(t);
-    }
-    const buf = {};
-    let n = 0;
-    const flush = async () => { for (const s of Object.keys(buf)) if (buf[s].length) { await putMany(db, s, buf[s]); buf[s] = []; } };
-    for (const line of text.split('\n')) {
-      if (!line) continue;
-      const { s, v } = JSON.parse(line);
-      if (!STORES[s]) continue;
-      (buf[s] || (buf[s] = [])).push(v);
-      if (++n % 4000 === 0) { await flush(); io.progress({ phase: 'restore', text: `${n} / ${head.records} éléments`, done: n, total: head.records, bytes: n, totalBytes: head.records }); }
-    }
-    await flush();
-    await kvSet(db, 'schema', SCHEMA);
-    for (const [k, v] of keep) await kvSet(db, k, v);
+    for (const k of DEVICE_KV) { const v = await kvGet(db, k); if (v != null) keep.push({ k, v }); }
+    // L'annuaire n'est remplacé que si la sauvegarde en contient un
+    const stores = [...BACKUP_STORES, ...LEGACY.filter(x => db.objectStoreNames.contains(x))].filter(s => s !== 'dir' || recs.has('dir'));
+    const t = db.transaction(stores, 'readwrite'), end = txDone(t);
+    end.catch(() => { /* traité plus bas */ });
+    let w = 0;
+    try {
+      for (const s of stores) t.objectStore(s).clear();
+      for (const r of [...keep, { k: 'schema', v: sc }]) t.objectStore('kv').put(r);
+      for (const s of stores) {
+        const L = recs.get(s) || [], st = t.objectStore(s);
+        for (let i = 0; i < L.length; i += 2000) {
+          let last = null;
+          for (const v of L.slice(i, i + 2000)) last = st.put(v);
+          await reqP(last); // la transaction reste ouverte : tout passe, ou rien
+          w += Math.min(2000, L.length - i);
+          post(`Écriture : ${w} éléments`, w, n);
+        }
+        recs.delete(s);
+      }
+    } catch (e) { try { t.abort(); } catch (_) { /* déjà annulée */ } db.close(); throw e; }
+    try { await end; } catch (e) { db.close(); throw e; }
+    // Sauvegarde d'une version plus ancienne : mêmes étapes de mise à jour que pour une base ancienne ouverte telle quelle
+    if (sc !== SCHEMA) { db.close(); await migrate(io); db = await openDB(); }
     for (const a of await getAll(db, 'accounts')) await aggregate(db, a.u, io);
     await computeLinksAll(db);
     for (const p of PLATS) if (p.aggregateAll) await p.aggregateAll(db, io);
     db.close();
-    return { records: n, date: head.date };
+    return { records: n, date: head.date, fixed: fix.n, dropped: gone };
+  }
+
+  /* ---------- Rapport de structure anonyme (5.2.3) ----------
+   * Pour signaler un fichier qui ne passe pas sans rien montrer de soi : un squelette avec les chemins, les noms de clés, le
+   * type des valeurs et la taille des listes. Le vocabulaire est fermé : un mot n'apparaît que s'il figure dans les listes
+   * ci-dessous (clés et dossiers connus des quatre plateformes). Tout le reste (pseudo, titre, date, clé inconnue) devient
+   * « ‹masqué› », et le rapport est relu mot à mot avant d'être rendu : tout texte qui contient un mot hors liste est masqué.
+   * Le fichier est parcouru en flux, sans jamais être décodé : un JSON abîmé donne quand même sa structure et l'endroit de l'erreur. */
+  const ST_KEYS = new Set(('string_list_data|string_map_data|media_list_data|media_map_data|label_values|timestamp|timestamp_ms|creation_timestamp|timestamp_value|value|href|title|label|dict|vec|uri|name|media|fbid|' +
+    'ent_field_name|participants|messages|sender_name|content|share|share_text|link|photos|videos|audio_files|gifs|sticker|reactions|reaction|actor|call_duration|is_unsent|is_still_participant|is_geoblocked_for_viewer|' +
+    'thread_path|magic_words|joinable_mode|image|image_versions2|cross_post_source|source_app|data|type|text|owner|url|profile_user|relationships_followers|relationships_following|relationships_follow_requests_sent|' +
+    'relationships_permanent_follow_requests|relationships_follow_requests_received|relationships_blocked_users|relationships_restricted_users|relationships_close_friends|relationships_hide_stories_from|' +
+    'relationships_unfollowed_users|relationships_dismissed_suggested_users|relationships_following_hashtags|relationships_feed_favorites|likes_media_likes|likes_comment_likes|comments_media_comments|comments_reels_comments|' +
+    'story_activities_story_likes|saved_saved_media|account_history_login_history|media_metadata|photo_metadata|video_metadata|exif_data|impressions_history_ads_seen|custom_audiences|ig_custom_audiences_all_types|' +
+    'advertiser_name|has_data_file_custom_audience|has_remarketing_custom_audience|has_in_person_store_visit|' +
+    'header|titleUrl|subtitles|time|products|activityControls|details|description|' +
+    'Basic Information|App Profile|Creation Date|Creation Time|Creation Timestamp|Last Modified Timestamp|Registration IP|Country|In-app Language|Device Information|Make|Model|Device|Login History|Status|Created|IP|Username|Name|' +
+    'Display Name|User Name|Email Address|Phone Number|Demographics|Cohort|Engagement|Event|Occurrences|Interest Categories|Statistics|Snapscore|Your Friends|Friends|Friend Requests Sent|Blocked Users|Deleted Friends|' +
+    'Hidden Friend Suggestions|Ignored Snapchatters|Pending Requests|Source|From|To|Media Type|Content|Text|Conversation Title|IsSender|isSender|IsSaved|isSaved|Media IDs|Created(microseconds)|Received Saved Chat History|' +
+    'Sent Saved Chat History|Received Snap History|Sent Snap History|Saved Media|Date|Location|Latitude, Longitude|Download Link|Media Download Url|Location History|Bitmoji|Basic_Information|' +
+    'Ads and data|Ad Interests|AdInterestCategories|Usage Data From Third-Party Apps And Websites|Off TikTok Activity|OffTikTokActivityDataList|App Settings|Settings|SettingsMap|Interests|Web ID|Block List|BlockList|Comment|' +
+    'Comments|CommentsList|date|comment|photo|originalPostUrl|Direct Message|Direct Messages|ChatHistory|Chat History|Group Chat|GroupChat|Likes and Favorites|Like List|ItemFavoriteList|Favorite Effects|FavoriteEffectsList|' +
+    'EffectLink|Favorite Hashtags|FavoriteHashtagList|Favorite Sounds|FavoriteSoundList|Favorite Videos|FavoriteVideoList|Link|Post|Posts|Video|Videos|VideoList|Likes|WhoCanView|AllowComments|AllowStitches|AllowDuets|' +
+    'AllowStickers|AllowSharingToStory|ContentDisclosure|AIGeneratedContent|Sound|Title|AddYoursText|AlternativeText|CoverImage|Stickers|Profile|Profile And Settings|Autofill|PhoneNumber|Email|FirstName|LastName|Address|ZipCode|' +
+    'UserName|Follower|Follower List|FansList|Following|Following List|TimeStamp|Profile Info|Profile Information|ProfileMap|PlatformInfo|Platform|aiSelf|bioDescription|birthDate|displayName|emailAddress|followerCount|followingCount|' +
+    'likesReceived|profilePhoto|profileVideo|telephoneNumber|accountRegion|userName|ProfileViews|ProfileViewList|TikTok Live|TikTok Shopping|Go Live History|GoLiveList|Watch Live History|WatchLiveMap|Your Activity|Activity|' +
+    'Activity Summary|ActivitySummaryMap|videosCommentedOnSinceAccountRegistration|videosSharedSinceAccountRegistration|videosWatchedToTheEndSinceAccountRegistration|DeviceList|DeviceModel|DeviceSystem|Android ID|' +
+    'LoginHistoryList|NetworkType|Carrier|Reposts|RepostList|Searches|SearchList|SearchTerm|Share History|ShareHistoryList|SharedContent|Method|Status List|Resolution|App Version|Watch History|Video Browsing History|' +
+    'Income Plus Wallet Transactions|Likes|link|likes|' +
+    'ID de la chaîne|URL de la chaîne|Titre de la chaîne|ID du commentaire|Horodatage de la création du commentaire|Prix|ID du commentaire parent|ID du post|ID de la vidéo|Texte du commentaire|Titre de la chaîne (original)|' +
+    'Visibilité|État|ID de la playlist|Ajouter de nouvelles vidéos en haut|Titre de la playlist (original)|Horodatage de la création de la playlist|Visibilité de la playlist|Horodatage de la création de la vidéo de playlist|' +
+    'Titre du morceau|Titre de l’album|Nom de l’artiste 1|Video ID|Playlist Video Creation Timestamp|Song Title|Album Title|Artist Name 1|Artist Name 2|Channel Id|Channel ID|Channel Url|Channel Title|Comment ID|Comment Create Timestamp|Price|' +
+    'Parent Comment ID|Post ID|Comment Text|Channel Title (Original)|Channel Visibility|State|Playlist ID|Add new videos to top|Playlist Title (Original)|Playlist Title (Original) Language|Playlist Create Timestamp|Playlist Visibility').split('|'));
+  // Mots des dossiers et fichiers d'export (les noms de personnes, de groupes et de playlists n'y sont pas : ils sont masqués)
+  const ST_PATHS = 'connections followers followers_and_following your_instagram_activity inbox message_requests archived_threads filtered_threads broadcast personal_information security_and_login_information login_activity ' +
+    'logged_information ads_information instagram_ads_and_businesses ads_and_topics apps_and_websites_off_of_instagram preferences your_topics recommended_topics threads subscriptions past_instagram_insights liked liked_posts ' +
+    'liked_comments post_comments reels_comments story_interactions story_likes polls quizzes emoji_sliders questions countdowns saved saved_posts saved_collections recently_unfollowed_profiles close_friends blocked_profiles ' +
+    'restricted_profiles pending_follow_requests recent_follow_requests follow_requests hide_story_from removed_suggestions profiles_favorited following_hashtags posts_viewed videos_watched suggested_profiles_viewed ads_viewed ' +
+    'ads_clicked advertisers_using_your_activity_or_information other_categories_used_to_reach_you synced_contacts devices device_information account_information profile_changes profile_photos start_here index archived_posts ' +
+    'takeout youtube et and music historique history watch search recherches des videos regardees visionnage abonnements commentaires chaines chaine channels channel fonctionnalites feature data playlists playlist library ' +
+    'uploads songs you tube snapchat bibliotheque musicale morceaux archive browser later regarder plus tard json html account chat snap memories user ranking bitmoji talk terms purchase shop in app surveys spotlight connected lenses cameos metadata ' +
+    'tiktok activity browsing like list favorite login info direct message messages share comments likes profile settings export part partie mydata instagram zip csv txt';
+  const stWords = s => String(s).replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().match(/[a-z]+/g) || [];
+  let stVoc = null;
+  const ST_REPORT = "rapport structure anonyme miroir fichiers type modele nom taille plateforme reconnue aucune contenu chemin copies lues lus sur liste listes element elements a de vide texte nombre vrai faux null lien date heure " +
+    "aaaa mm jj thh hh ss t utc z ms us s ko mo go moins autres page web cartes lignes colonnes masque masquee cle cles dossier fichier ext objet objets au choix erreur json invalide pres du caractere virgule ou fin attendue attendu deux points valeur " +
+    "inattendue coupe avant la lu en partie facultatif note illisible archive sommaire chiffre e mail long tableau brut trop imbrique gros instagram takeout mydata tiktok aucun seul x zip csv html htm txt jpg jpeg png webp gif mp4 mov m a aac heic srt pdf octets n";
+  const voc = () => stVoc || (stVoc = new Set([...FIELD_WORDS, ...[...ST_KEYS].flatMap(stWords), ...stWords(ST_PATHS)]));
+  const HID = '‹masqué›';
+  // Clé → elle-même si elle est connue (ou faite de plusieurs mots tous connus), sinon null. raw : clés d'un dossier de discussions
+  function structKey(k, raw) {
+    if (raw || typeof k !== 'string' || !k || k.length > 90) return null;
+    if (ST_KEYS.has(k)) return k;
+    if (!/^[\p{L}\d _().,'’:&/-]+$/u.test(k) || /\d{3}/.test(k)) return null;
+    const w = stWords(k), V = voc();
+    return w.length >= 2 && w.every(x => V.has(x)) && !/\b(?:with|avec)\b/i.test(k) ? k : null;
+  }
+  const ST_EXT = new Set(['json', 'csv', 'html', 'htm', 'txt', 'jpg', 'jpeg', 'png', 'webp', 'gif', 'mp4', 'mov', 'm4a', 'aac', 'heic', 'srt', 'pdf', 'zip']);
+  // Dossiers dont le contenu porte des noms de personnes, de groupes, de playlists ou de vidéos : toujours masqué dessous
+  const ST_PRIV = /^(inbox|message_requests|archived_threads|filtered_threads|broadcast|secret_conversations|playlists|videos|vid[ée]os|media|posts|photos|audio|files)$/i;
+  function structPath(name) {
+    const seg = String(name).normalize('NFC').split('/'), V = voc();
+    return seg.map((s, i) => {
+      const last = i === seg.length - 1, m = last ? s.match(/^(.*)\.([A-Za-z0-9]{1,5})$/) : null, b = m ? m[1] : s, ext = m ? (ST_EXT.has(m[2].toLowerCase()) ? '.' + m[2].toLowerCase() : '.‹ext›') : '';
+      const w = stWords(b), ok = w.length && w.every(x => V.has(x)) && !/\d{4}/.test(b) && /^[\p{L}\d _().,'’&-]+$/u.test(b);
+      return (ok && !(i && ST_PRIV.test(seg[i - 1]) && !/^(playlists|message_\d{1,3})$/i.test(b)) ? b : last ? '‹fichier›' : '‹dossier›') + ext;
+    }).join('/');
+  }
+  // Modèle du nom de l'archive, sans pseudo ni date
+  function structName(name) {
+    const s = pathKey(name), e = (s.match(/\.([a-z0-9]{1,5})$/) || [])[1] || '', q = partOf(name), n = q ? '-n' : '', x = ST_EXT.has(e) ? '.' + e : '.‹ext›';
+    return /^instagram-/.test(s) ? 'instagram-' + HID + n + x : /^takeout-/.test(s) ? 'takeout-‹date›' + n + x : /^mydata[~_-]/.test(s) ? 'mydata~‹date›' + n + x : /^tiktok_data/.test(s) ? 'tiktok_data_‹date›' + x : '‹fichier›' + n + x;
+  }
+  const structSize = b => (b < 1000 ? 'moins de 1 Ko' : b < 1e6 ? Math.round(b / 1e3) + ' Ko' : b < 1e9 ? Math.round(b / 1e6) + ' Mo' : Math.round(b / 1e9) + ' Go');
+  // Texte ou nombre → son type, jamais sa valeur (le format d'une date aide à comprendre une panne ; la date, non)
+  function structText(s, long) {
+    if (!s && !long) return 'texte (vide)';
+    if (/^https?:\/\//i.test(s)) return 'texte (lien)';
+    if (long) return 'texte';
+    let m = s.match(/^\d{4}([-/.])\d{1,2}\1\d{1,2}(?:([T ])\d{1,2}:\d{2}(:\d{2})?([.,]\d+)?\s?(Z|UTC|[+-]\d{2}:?\d{2})?)?$/);
+    if (m) return `texte (date AAAA${m[1]}MM${m[1]}JJ${m[2] ? `${m[2]}hh:mm${m[3] ? ':ss' : ''}${m[4] ? '.ms' : ''}${m[5] ? (/^[ZU]/.test(m[5]) ? ' UTC' : ' UTC+n') : ''}` : ''})`;
+    if (/^\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}\b/.test(s)) return 'texte (date JJ/MM/AAAA)';
+    if (/^[+-]?\d+(?:[.,]\d+)?$/.test(s)) return s.length > 8 ? 'texte (nombre long)' : 'texte (nombre)';
+    if (/^(?:true|false|yes|no|oui|non|vrai|faux)$/i.test(s)) return 'texte (vrai/faux)';
+    if (/^[^\s@]{1,64}@[^\s@]{1,80}\.[a-z]{2,24}$/i.test(s)) return 'texte (e-mail)';
+    return 'texte';
+  }
+  const structNum = s => { const v = Math.abs(+s); return v >= 9e8 && v < 5e9 ? 'nombre (date en s)' : v >= 9e11 && v < 5e12 ? 'nombre (date en ms)' : v >= 9e14 && v < 5e15 ? 'nombre (date en us)' : 'nombre'; };
+  // Lecteur en flux : une seule passe, sans décoder ; tout ce qui est au même endroit est fondu dans le même nœud
+  const stNode = () => ({ t: new Map(), on: 0, k: new Map(), ln: 0, li: 0, el: null });
+  class StructScan {
+    constructor(root, raw0) { this.st = [{ n: root, kind: 'v' }]; this.pos = 0; this.err = null; this.mode = 0; this.buf = ''; this.long = false; this.want = 'value'; this.done = false; this.raw0 = raw0; }
+    type(t) { const n = this.st[this.st.length - 1].n; if (n) n.t.set(t, (n.t.get(t) || 0) + 1); this.after(); }
+    after() { const f = this.st[this.st.length - 1]; if (f.kind === 'v') { this.st.pop(); } const p = this.st[this.st.length - 1]; if (!p) { this.done = true; this.want = 'end'; } else this.want = 'comma'; }
+    child(n) { this.st.push({ n, kind: 'v' }); this.want = 'value'; }
+    fail(what) { this.err = `JSON invalide près du caractère ${this.pos} : ${what}`; }
+    open(arr) {
+      const f = this.st[this.st.length - 1], n = f.n && this.st.length < 40 ? f.n : null;
+      f.kind = arr ? 'a' : 'o'; f.c = 0; f.hid = 0; f.n = n;
+      if (n) { if (arr) { n.ln++; if (!n.el) n.el = stNode(); } else n.on++; }
+      if (arr) { this.want = 'value]'; } else this.want = 'key}';
+    }
+    close() {
+      const f = this.st.pop();
+      if (f.n && f.kind === 'a') f.n.li += f.c;
+      this.st.push({ n: null, kind: 'v' });
+      this.after();
+    }
+    key(k) {
+      const f = this.st[this.st.length - 1];
+      let n = null;
+      if (f.n) {
+        const d = structKey(k, f.raw || (this.st.length === 1 && this.raw0 && !/[A-Z ]/.test(k))) || HID;
+        let e = f.n.k.get(d);
+        if (!e) f.n.k.set(d, (e = { n: 0, max: 0, node: stNode(), seen: null }));
+        if (d === HID) { f.hid++; if (f.hid > e.max) e.max = f.hid; if (e.seen !== f) { e.seen = f; e.n++; } } else e.n++;
+        n = e.node;
+        this.rawNext = /^(ChatHistory|GroupChat|Chat History|Group Chat)$/.test(k);
+      }
+      this.next = n; this.want = 'colon';
+    }
+    feed(s) {
+      for (let i = 0; i < s.length && !this.err; i++) {
+        const c = s.charCodeAt(i);
+        this.pos++;
+        if (this.mode === 1) { // dans une chaîne : 100 caractères suffisent pour en deviner le type
+          if (this.esc) { this.esc = false; this.add(s[i]); } else if (c === 92) { this.esc = true; this.add('\\'); } else if (c === 34) {
+            this.mode = 0;
+            let t = this.buf;
+            if (t.includes('\\')) { try { t = JSON.parse('"' + t + '"'); } catch (_) { this.long = true; } }
+            if (this.isKey) this.key(this.long ? '' : t); else this.type(structText(t, this.long));
+          } else this.add(s[i]);
+          continue;
+        }
+        if (this.mode === 2) { // nombre, true, false, null
+          if (c > 32 && c !== 44 && c !== 93 && c !== 125) { this.add(s[i]); continue; }
+          this.mode = 0;
+          const t = this.buf;
+          if (t === 'true' || t === 'false') this.type('vrai/faux'); else if (t === 'null') this.type('null'); else if (/^-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?$/.test(t)) this.type(structNum(t)); else { this.fail('valeur inattendue'); return; }
+        }
+        if (c <= 32 || c === 0xfeff) continue;
+        const w = this.want;
+        if (w === 'end') { this.fail('fin attendue'); return; }
+        if (w === 'colon') { if (c !== 58) { this.fail('deux-points attendu'); return; } this.child(this.next); if (this.rawNext) { this.st[this.st.length - 1].raw = true; this.rawNext = false; } continue; }
+        if (w === 'comma') {
+          const f = this.st[this.st.length - 1];
+          if (c === 44) { if (f.kind === 'a') { this.want = 'value'; this.item(f); } else this.want = 'key'; continue; }
+          if ((c === 93 && f.kind === 'a') || (c === 125 && f.kind === 'o')) { this.close(); continue; }
+          this.fail('virgule ou fin attendue'); return;
+        }
+        if (w === 'key' || w === 'key}') {
+          if (c === 34) { this.mode = 1; this.isKey = true; this.buf = ''; this.long = false; this.esc = false; continue; }
+          if (c === 125 && w === 'key}') { this.close(); continue; }
+          this.fail('clé attendue'); return;
+        }
+        if (w === 'value]') { if (c === 93) { this.close(); continue; } this.item(this.st[this.st.length - 1]); }
+        if (c === 34) { this.mode = 1; this.isKey = false; this.buf = ''; this.long = false; this.esc = false; }
+        else if (c === 123 || c === 91) this.open(c === 91);
+        else if (c === 45 || (c >= 48 && c <= 57) || c === 116 || c === 102 || c === 110) { this.mode = 2; this.buf = s[i]; this.long = false; }
+        else { this.fail('valeur inattendue'); return; }
+      }
+    }
+    item(f) { f.c++; this.child(f.n ? f.n.el : null); }
+    add(ch) { if (this.buf.length < 100) this.buf += ch; else this.long = true; }
+    end(cut) { if (this.mode === 2 && !this.err) this.feed(' '); if (!this.err && !this.done && !cut) this.err = `JSON invalide près du caractère ${this.pos} : fichier coupé avant la fin`; if (this.err || !this.done) for (const f of this.st) if (f.kind === 'a' && f.n) f.n.li += f.c; // listes coupées en route : ce qui a été lu compte
+      return this.err; }
+  }
+  // Nœud → squelette lisible. « clé ? » : absente de certains éléments ; « ‹masqué› × 12 » : 12 clés inconnues au même endroit
+  function structOut(n, depth) {
+    const out = [];
+    if (n.on) {
+      const o = {};
+      for (const [k, e] of n.k) o[k === HID && e.max > 1 ? `${HID} × ${e.max}` : e.n < n.on ? k + ' ?' : k] = depth > 14 ? 'objet' : structOut(e.node, depth + 1);
+      out.push(o);
+    }
+    if (n.ln) out.push([n.ln > 1 ? `${n.ln} listes, ${n.li} élément${n.li > 1 ? 's' : ''}` : `liste de ${n.li}`, ...(n.li && depth <= 14 ? [structOut(n.el, depth + 1)] : [])]);
+    if (n.t.size) out.push([...n.t].sort((x, y) => y[1] - x[1]).map(x => x[0]).join(' | '));
+    return out.length === 1 ? out[0] : out.length ? { '‹au choix›': out } : 'vide';
+  }
+  async function structFile(z, e, G, budget) {
+    const single = e.method === SINGLE, ext = (e.name.match(/\.([a-z0-9]+)$/i) || [])[1] || '', head = z.head || '';
+    const kind = /^json$/i.test(ext) || (single && /^[\s\uFEFF]*[[{]/.test(head)) ? 'json' : /^csv$/i.test(ext) ? 'csv' : /^html?$/i.test(ext) || (single && htmlHead(head)) ? 'html' : 'txt';
+    if (kind === 'txt') { G.note = 'texte brut'; return; }
+    const max = Math.min(6e7, budget.left);
+    const rd = (await entryStream(z.file, e)).pipeThrough(new TextDecoderStream('utf-8')).getReader();
+    const scan = kind === 'json' ? new StructScan(G.root || (G.root = stNode()), /(^|\/)(?:chat|snap)_history\.json$/i.test(e.name) || /"(?:IsSender|isSender|Media Type)"\s*:/.test(head)) : null;
+    let n = 0, cut = false, text = '', cards = 0, tail = '';
+    for (;;) {
+      const { value, done } = await rd.read();
+      if (done) break;
+      n += value.length; budget.left -= value.length;
+      if (scan) { scan.feed(value); if (scan.err) break; }
+      else if (kind === 'csv') { if (text.length < 3e6) text += value; }
+      else { const t = tail + value; cards += t.split('<div class="outer-cell').length - 1; tail = t.slice(-21); }
+      if (n >= max) { cut = true; break; }
+    }
+    rd.cancel().catch(() => { /* déjà fini */ });
+    if (cut) G.part = true;
+    if (scan) { const err = scan.end(cut); if (err && !G.err) G.err = err; }
+    else if (kind === 'csv') {
+      const T = csvTables(text);
+      G.csv = T.slice(0, 5).map(t => ({ colonnes: t.head.slice(0, 40).map((h, i) => { const col = new Map(); for (const r of t.rows.slice(0, 500)) { const v = String(r[i] || '').trim(), y = structText(v.slice(0, 100), v.length > 100); col.set(y, (col.get(y) || 0) + 1); } return [structKey(h) || HID, [...col].sort((x, y) => y[1] - x[1]).slice(0, 3).map(x => x[0]).join(' | ') || 'vide']; }), lignes: t.rows.length }));
+    } else G.html = (G.html || 0) + cards;
+  }
+  // Dernier contrôle : chaque mot du rapport doit appartenir au vocabulaire fermé. Un texte ou une clé qui n'y est pas est masqué.
+  function structWordsOk(s) { const V = structWordsOk.v || (structWordsOk.v = new Set([...voc(), ...stWords(ST_REPORT)])); return stWords(s).every(w => V.has(w)) && !/\d{4}[-/.]\d{2}|[@\\]|:\/\//.test(s) && /^[\p{Script=Latin}\p{N}\s\p{P}\p{S}]*$/u.test(s); }
+  function structAudit(v) { return typeof v === 'string' ? structWordsOk(v) : Array.isArray(v) ? v.every(structAudit) : v && typeof v === 'object' ? Object.entries(v).every(([k, x]) => structWordsOk(k) && structAudit(x)) : true; }
+  function structClean(v) {
+    if (typeof v === 'string') return structWordsOk(v) ? v : HID;
+    if (Array.isArray(v)) return v.map(structClean);
+    if (!v || typeof v !== 'object') return v;
+    const o = {};
+    for (const [k, x] of Object.entries(v)) o[structWordsOk(k) ? k : HID] = structClean(x);
+    return o;
+  }
+  async function structureReport(files, io) {
+    const rep = { rapport: 'structure anonyme', miroir: VERSION, fichiers: [] }, budget = { left: 2e8 };
+    for (const f of files) {
+      const R = { nom: structName(f.name), taille: structSize(f.size) };
+      rep.fichiers.push(R);
+      const z = { file: f, name: f.name, size: f.size };
+      try {
+        if (await isZipFile(f)) { R.type = 'archive zip'; z.entries = await readZipIndex(f); z.prefix = ''; }
+        else { R.type = 'fichier seul'; z.single = true; z.head = await peekText(f, 65536); z.entries = [singleEntry(f)]; }
+      } catch (e) { R.erreur = e.guard ? 'archive trop gros' : /chiffr/.test(e.message) ? 'archive chiffré' : 'sommaire illisible'; continue; }
+      const P = detectPlatform(z);
+      R['plateforme reconnue'] = P ? P.id : 'aucune';
+      const groups = new Map(), other = {};
+      for (const e of z.entries) {
+        const p = z.single ? structName(e.name) : structPath(e.name), x = (p.match(/\.([a-z0-9]+)$/) || [])[1];
+        if (!z.single && !/^(json|csv|html?|txt)$/.test(x || '')) { const k = x ? '.' + x : '‹ext›'; other[k] = (other[k] || 0) + 1; continue; }
+        let g = groups.get(p);
+        if (!g) groups.set(p, (g = { p, list: [], size: 0 }));
+        g.list.push(e); g.size += e.usize || 0;
+      }
+      if (Object.keys(other).length) R['autres fichiers'] = other;
+      const L = [...groups.values()];
+      R.contenu = [];
+      for (const [i, g] of L.slice(0, 400).entries()) {
+        io && io.progress({ phase: 'scan', text: 'Lecture de la structure', done: i, total: L.length, bytes: i, totalBytes: L.length });
+        const G = {};
+        let read = 0;
+        for (const e of g.list.slice(0, 40)) {
+          if (budget.left <= 0) break;
+          try { await structFile(z, e, G, budget); read++; } catch (err) { if (!G.err) G.err = err.guard ? 'fichier trop gros' : 'fichier illisible'; }
+        }
+        const o = { chemin: g.p, taille: structSize(g.size) };
+        if (g.list.length > 1) o.copies = `${g.list.length}, ${read} lues`;
+        if (G.part || read < Math.min(40, g.list.length)) o.note = 'lu en partie';
+        if (G.note) o.note = G.note;
+        if (G.err) o.erreur = G.err;
+        if (G.root) o.structure = structOut(G.root, 0);
+        if (G.csv) o.tableau = G.csv;
+        if (G.html != null) { o.type = 'page web'; if (G.html) o.cartes = G.html; }
+        R.contenu.push(o);
+      }
+      if (L.length > 400) R.note = `400 fichiers lus sur ${L.length}`;
+    }
+    return JSON.stringify(structClean(rep), null, 1);
   }
 
   /* ---------- Fil d'exécution en arrière-plan ---------- */
@@ -2493,6 +3017,7 @@ function engineMain(platformModules) {
         else if (d.type === 'migrate') res = await migrate(io);
         else if (d.type === 'backup') res = await backup(d.password, io);
         else if (d.type === 'restore') res = await restore(d.file, d.password, io);
+        else if (d.type === 'structure') res = await structureReport(d.files, io);
         else if (d.type === 'aggregate') {
           const db = await openDB();
           for (const a of d.accs || []) await aggregate(db, a, io);
@@ -2506,7 +3031,7 @@ function engineMain(platformModules) {
         self.postMessage({ type: 'done', res });
       } catch (e) {
         const quota = e && (e.name === 'QuotaExceededError' || /quota/i.test(e.message || ''));
-        self.postMessage({ type: 'error', message: quota ? "Plus assez d'espace de stockage sur le téléphone." : (e && e.message) || String(e) });
+        self.postMessage({ type: 'error', guard: (e && e.guard) || null, message: quota ? (d.type === 'restore' ? "Plus assez d'espace de stockage sur le téléphone : rien n'a été modifié." : "Plus assez d'espace de stockage sur le téléphone.") : (e && e.message) || String(e) });
       }
     };
   }
@@ -3044,6 +3569,7 @@ function engineMain(platformModules) {
     VERSION, IS_WORKER, openDB, getAll, getOne, putOne, putMany, delKeys, countOf, kvGet, kvSet, prefix, reqP, txDone,
     readEntryText, entryText, entryStream, jsonItems, jsonGroups, jsonDeep, parseCSV, csvTables, peekText, pathKey, h53, norm, normText, eachWord, eachEmoji,
     nameKey, searchPlan, searchIn, buildVocab, hlRanges, onThisDay, ymd, median, longestStreak, dayNum, pool, durFr, fdl, fdk, NF0, DAYS_FR, MFL, quip, quipLine,
+    dict, bare, MAX_TS, // 5.2.3 : dictionnaires sans prototype, date maximale plausible
   };
   const MODULES = {};
   for (const make of platformModules || []) {
@@ -3069,6 +3595,8 @@ function engineMain(platformModules) {
     crossActivity, crossPeople, igActivity, igPeople, cardSpan, yearCard, cardYears, igCardRows,
     openDB, getAll, getOne, putOne, putMany, delKeys, countOf, kvGet, kvSet, prefix, snapRange, reqP, txDone,
     deleteImport, clearActivity, deleteAccount, readHeader,
+    structureReport, structKey, structPath, structName, structAudit, structClean,
+    dict, bare, hasProtoKey, tooDeep, unsafePath, partOf, missingParts, guardArchive, cleanRecord, LIMITS, MAX_TS, BACKUP_V,
     readZipIndex, readEntryText, fixMoji, personalInfo, relLists, relItem, ownerOf, ownerOfV2, rankTwin, tsOf, textOf, hrefOf, shortcode,
     actKind, scanStats, realCount, recordsOf, tsOfEv, labelInventory, relFileCat, VERSION, norm, normText, looksUser, describe, folderOf, eachWord, eachEmoji, h53, canon, STORES, LEGACY, SCHEMA,
     lvPairs, userFromUrl, uaInfo, nameExact, nameKey, skeleton, evKey, isThreadsPath, buildDir, linkAll, computeLinksAll,

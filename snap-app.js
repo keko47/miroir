@@ -369,7 +369,7 @@ function snapchatUI(U, Sc) {
     const label = c => { const cv = A.convs[c]; return cv ? cv[1] || (cv[0] ? 'Groupe' : nameOf(cv[2] || c)) : c; };
     const rows = all.map(r => {
       const isSnap = r.t === undefined, what = isSnap ? `${r.me ? 'Snap envoyé' : 'Snap reçu'} (${r.v ? 'vidéo' : 'photo'})` : r.x ? r.x : FAM_TXT[r.t] || (r.t === 'X' ? 'capture d\'écran' : r.t === 'E' ? 'message effacé' : r.t === 'C' ? 'appel' : r.t === 'T' ? 'message non conservé' : 'statut');
-      return `<button class="frow drow" data-scconv="${esc(r.c)}"${isSnap ? '' : ` data-scfocus="${r.tm}|${esc(r.h)}"`}><span class="when num">${HM.format(new Date(r.tm + (r.ms || 0)))}</span><div class="main"><div class="t${r.x ? ' pii' : ''}">${esc(what)}</div><div class="faint">${r.me ? 'toi → ' : ''}${P(label(r.c))}</div></div></button>`;
+      return `<button class="frow drow" data-scconv="${esc(r.c)}"${isSnap ? '' : ` data-scfocus="${+r.tm || 0}|${esc(r.h)}"`}><span class="when num">${HM.format(new Date(r.tm + (r.ms || 0)))}</span><div class="main"><div class="t${r.x ? ' pii' : ''}">${esc(what)}</div><div class="faint">${r.me ? 'toi → ' : ''}${P(label(r.c))}</div></div></button>`;
     });
     const nMem = R.mem.length, vid = R.mem.filter(r => r.v).length;
     sh.body.innerHTML = `<p class="faint">${all.length ? `${pl(snaps.length, 'snap', 'snaps')}, ${pl(msgs.length, 'message', 'messages')} ce jour-là` : 'Ni snap ni message ce jour-là'}${st.mode !== 'all' ? ` (filtre « ${esc(MODES.find(x => x[0] === st.mode)[1])} »)` : ''}. Heure du téléphone.</p>
@@ -414,7 +414,7 @@ function snapchatUI(U, Sc) {
         ${G.shots.length ? `<h3 class="sec">Qui fait des captures d'écran</h3><div class="plist">${moreList(G.shots.map(([u, nm, k]) => `<button class="frow" data-scp="${esc(u)}"><div class="main"><div class="t">${P(nm)}</div></div><div class="end num">${n(k)}</div></button>`), 5)}</div>` : ''}
         ${G.words.length ? `<h3 class="sec">Tes mots</h3><div class="words">${G.words.slice(0, 30).map(([w, v]) => `<button class="word" data-scsearch="${esc(w)}">${esc(w)} <b>${n(v)}</b></button>`).join('')}</div>` : ''}
         ${G.emos.length ? `<h3 class="sec">Tes émojis</h3><div class="emos">${G.emos.slice(0, 12).map(([e, v]) => `<div><span class="e">${esc(U.emoShow(e))}</span><b>${n(v)}</b></div>`).join('')}</div>` : ''}
-        ${G.longest ? `<h3 class="sec">Le plus long</h3><button class="frow" data-scconv="${esc(G.longest.c)}" data-scfocus="${G.longest.tm}|${esc(G.longest.h)}"><div class="main"><div class="t">${pl(G.longest.n, 'caractère', 'caractères')}, ${G.longest.me ? 'de toi' : 'reçu'}</div><div class="faint">le ${fdm(G.longest.tm)}${G.longest.u ? ` · avec ${P(nameOf(G.longest.u))}` : ''}</div></div><div class="end">Lire ›</div></button>` : ''}
+        ${G.longest ? `<h3 class="sec">Le plus long</h3><button class="frow" data-scconv="${esc(G.longest.c)}" data-scfocus="${+G.longest.tm || 0}|${esc(G.longest.h)}"><div class="main"><div class="t">${pl(G.longest.n, 'caractère', 'caractères')}, ${G.longest.me ? 'de toi' : 'reçu'}</div><div class="faint">le ${fdm(G.longest.tm)}${G.longest.u ? ` · avec ${P(nameOf(G.longest.u))}` : ''}</div></div><div class="end">Lire ›</div></button>` : ''}
         ${(A.groups || []).length ? `<div class="actions"><button class="btn sm" data-sctab="groupes">Groupes (${n(A.groups.length)})</button></div>` : ''}</div>`;
     }
     // Souvenirs
@@ -467,7 +467,7 @@ function snapchatUI(U, Sc) {
     return `<svg class="radar" viewBox="0 0 ${W} ${W}" role="img" aria-label="Lieux de tes Souvenirs autour de ton lieu habituel : distance et direction">${g}${dots}<circle cx="${C}" cy="${C}" r="6" class="home"/></svg>`;
   }
   function placesHTML(Mm) {
-    const far = Mm.far.map(p => `<div class="frow"><div class="main"><div class="t">${km(p[3])}</div><div class="faint">${pl(p[2], 'Souvenir', 'Souvenirs')} · ${p[4] === p[5] ? 'le ' + fdm(p[4]) : `du ${fdm(p[4])} au ${fdm(p[5])}`} · <span class="pii mono">${p[0]}, ${p[1]}</span></div></div><div class="end">${ext(mapUrl(p[0], p[1]), 'Carte')}</div></div>`);
+    const far = Mm.far.map(p => `<div class="frow"><div class="main"><div class="t">${km(p[3])}</div><div class="faint">${pl(p[2], 'Souvenir', 'Souvenirs')} · ${p[4] === p[5] ? 'le ' + fdm(p[4]) : `du ${fdm(p[4])} au ${fdm(p[5])}`} · <span class="pii mono">${esc(p[0])}, ${esc(p[1])}</span></div></div><div class="end">${ext(mapUrl(p[0], p[1]), 'Carte')}</div></div>`);
     const trips = Mm.trips.map(t => `<button class="frow" data-scday="${esc(t[0])}"><div class="main"><div class="t">${t[0] === t[1] ? 'Le ' + fdk(t[0]) : `Du ${fdk(t[0])} au ${fdk(t[1])}`}</div><div class="faint">${pl(t[3], 'Souvenir', 'Souvenirs')} · jusqu'à ${km(t[4])}</div></div><div class="end">Journée ›</div></button>`);
     return `<div class="card" id="sc-lieux"><h2>Lieux de tes Souvenirs</h2><p class="faint">Ton lieu habituel : celui où tu as enregistré des Souvenirs le plus de jours différents (${pl(Mm.home.nd, 'jour', 'jours')}). Autour, chaque point est un lieu, dans sa vraie direction. La distance suit une échelle qui s'élargit (1, 10, 100, 1\u202f000\u202fkm).</p>
       <div class="radar-box">${radarSVG(Mm)}</div>
@@ -561,7 +561,7 @@ function snapchatUI(U, Sc) {
     let html = `<p class="faint search-count">${pl(R.total, 'résultat', 'résultats')} · ${ms} ms</p>`;
     const label = c => { const cv = A.convs[c]; return cv ? cv[1] || (cv[0] ? 'Groupe' : nameOf(cv[2] || c)) : c; };
     if (msgRefs.length) {
-      const rows = msgRefs.slice(0, 60).map((m, i) => { const r = recs[i]; return r ? `<button class="frow cmt" data-scconv="${esc(m[0])}" data-scfocus="${m[1]}|${esc(m[2])}"><div class="main"><div class="t pii">${hlText(r.x || '', plan)}</div><div class="faint">${m[3] ? 'toi · ' : ''}${P(label(m[0]))} · ${fdtm(m[1])}</div></div></button>` : ''; });
+      const rows = msgRefs.slice(0, 60).map((m, i) => { const r = recs[i]; return r ? `<button class="frow cmt" data-scconv="${esc(m[0])}" data-scfocus="${+m[1] || 0}|${esc(m[2])}"><div class="main"><div class="t pii">${hlText(r.x || '', plan)}</div><div class="faint">${m[3] ? 'toi · ' : ''}${P(label(m[0]))} · ${fdtm(m[1])}</div></div></button>` : ''; });
       html += `<h3 class="sec">${KIND_H[0]} <span class="faint">${n(msgRefs.length)}</span></h3><div class="plist">${moreList(rows.filter(Boolean), 10)}</div>${msgRefs.length > 60 ? '<p class="faint">Les 60 plus récents ; précise ta recherche pour les autres.</p>' : ''}`;
     }
     if (groups[1].length) html += `<h3 class="sec">${KIND_H[1]} <span class="faint">${n(groups[1].length)}</span></h3><div class="plist">${moreList(groups[1].map(i => C.people[i]).map(u => `<button class="frow" data-scp="${esc(u)}"><div class="main"><div class="t pii">${hlText(nameOf(u), plan)}</div><div class="faint pii">@${hlText(u, plan)}</div></div><div class="end">Fiche ›</div></button>`), 10)}</div>`;
@@ -645,5 +645,5 @@ function snapchatUI(U, Sc) {
 
   return { id: 'snapchat', label: 'Snapchat', nav, switchLabel: 'Snaps ou messages', load, hasData, summary, switchOpts, setFilter, view, click, openSearch, settingsHTML, resultHTML, guide, personSheet, daySheet, convSheet, cardRows: year => (hasData() ? Sc.cardRows(st.agg, year) : []) };
 }
-snapchatUI.VERSION = '5.2.2';
+snapchatUI.VERSION = '5.2.3';
 if (typeof self !== 'undefined') (self.MIROIR_UI = self.MIROIR_UI || {}).snapchat = snapchatUI;
