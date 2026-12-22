@@ -283,6 +283,8 @@
 .mi { position: relative; color: var(--ink); background: var(--bg); font-size: 16px; line-height: 1.5; }
 .mi.phone { display: flex; flex-direction: column; overflow: hidden; }
 .mi .d-main:focus { outline: none; }
+.mi .d-main, .mi .sheet .body { scrollbar-width: none; }
+.mi .d-main::-webkit-scrollbar, .mi .sheet .body::-webkit-scrollbar { display: none; }
 /* Feuilles et messages furtifs : dans le téléphone dessiné, pas dans la page */
 .mi .backdrop, .mi .sheet, .mi .d-toast { position: absolute; }
 .mi .sheet { max-height: 92%; min-height: 55%; visibility: hidden; transition: transform .3s var(--ease), visibility 0s .3s; }
