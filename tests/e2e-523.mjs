@@ -11,11 +11,12 @@ import { exportA, exportB } from './fixtures.mjs';
 import { ytTakeout } from './fixtures-yt.mjs';
 import { snapExports } from './fixtures-snap.mjs';
 import { tiktokExport1 } from './fixtures-tt.mjs';
+import { metaXss } from './fixtures-meta.mjs';
 import { makeZip } from './zip.mjs';
-import { igXss, ytXss, snXss, ttXss, isPwned, protoZip, bombs, traversal, backupFile, backupBomb, evilBackup, SECRETS, secretFiles } from './fixtures-523.mjs';
+import { XSS, igXss, ytXss, snXss, ttXss, isPwned, protoZip, bombs, traversal, backupFile, backupBomb, evilBackup, SECRETS, secretFiles } from './fixtures-523.mjs';
 
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || '/opt/npm-tools/node_modules/playwright/index.mjs');
-const CUR = resolve(new URL('..', import.meta.url).pathname), HERE = resolve(new URL('.', import.meta.url).pathname);
+const CUR = resolve(new URL('..', import.meta.url).pathname), HERE = resolve(new URL('.', import.meta.url).pathname), CURV = readFileSync(join(CUR, 'app.js'), 'utf8').match(/APP_VERSION = '([^']+)'/)[1];
 const V522 = process.env.MIROIR_522 || (/e2e-523/.test(process.argv[1] || '') ? process.argv[2] : '') || '';
 const SHOTS = (/e2e-523/.test(process.argv[1] || '') ? process.argv[3] : process.argv[14]) || join(tmpdir(), 'miroir-shots');
 mkdirSync(SHOTS, { recursive: true });
@@ -73,19 +74,20 @@ async function restore(page, file, yes = true) {
 // Toute la base, à l'identique (sans les horodatages de calcul) : sert à prouver que rien n'a bougé
 const raw = page => page.evaluate(async () => {
   const db = await new Promise((res, rej) => { const r = indexedDB.open('miroir'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }), o = {};
-  for (const s of [...db.objectStoreNames]) o[s] = (await new Promise(res => { const q = db.transaction(s).objectStore(s).getAll(); q.onsuccess = () => res(q.result); })).filter(r => !(s === 'kv' && /^(ui|lastBackup|guideSeen)$/.test(r.k)));
+  // Magasins de Facebook et Messenger : absents des versions d'avant la 5.3, ignorés tant qu'ils sont vides
+  for (const s of [...db.objectStoreNames]) if (!/^(?:fba|fbn|fbacc|msm|msc|msacc)$/.test(s) || await new Promise(res => { const q = db.transaction(s).objectStore(s).count(); q.onsuccess = () => res(q.result); })) o[s] = (await new Promise(res => { const q = db.transaction(s).objectStore(s).getAll(); q.onsuccess = () => res(q.result); })).filter(r => !(s === 'kv' && /^(ui|lastBackup|guideSeen)$/.test(r.k)));
   db.close();
   return JSON.stringify(o, (k, v) => (k === 'at' ? 0 : v && v.buffer ? [...v] : v));
 });
 // Parcours : chaque plateforme, chaque onglet, et un clic sur chaque genre de bouton (feuilles comprises) ; rien ne doit s'exécuter
-const SKIP = /"(?:pick|wipe|delacc|clearact|backup|restore|pin-on|pin-change|pin-off|lock-now|upd-check|share-app|share-copy|dir-pick|dir-del|install|persist|structure|bilan-img|anec-share|guide|sas|recalc)"|data-ywipe|data-scwipe|data-ttwipe|data-delimp|data-yrecalc|data-screcalc|data-ttrecalc|data-close|data-scalias|data-scunalias/;
+const SKIP = /"(?:pick|wipe|delacc|clearact|backup|restore|pin-on|pin-change|pin-off|lock-now|upd-check|share-app|share-copy|dir-pick|dir-del|install|persist|structure|bilan-img|anec-share|guide|sas|recalc)"|data-ywipe|data-scwipe|data-ttwipe|data-fbwipe|data-mswipe|data-delimp|data-yrecalc|data-screcalc|data-ttrecalc|data-fbrecalc|data-msrecalc|data-close|data-scalias|data-scunalias/;
 async function crawl(page, max = 60) {
   const bad = [], visited = []; let clicks = 0;
   const look = async where => { const p = await page.evaluate(`(${isPwned})()`); if (p.el || p.run) bad.push([where, p]); };
   const closeAll = async () => { await closeSheets(page, 60); await page.evaluate(() => { const m = document.querySelector('.modal .btn:last-child'); if (m) m.click(); }); };
   await page.click('#nav [data-v="accueil"]'); await page.waitForTimeout(150);
   const plats = await page.evaluate(() => { const b = document.querySelector('#btn-plat'); return !b.classList.contains('hidden'); });
-  const list = plats ? ['instagram', 'youtube', 'snapchat', 'tiktok'] : [null];
+  const list = plats ? ['instagram', 'youtube', 'snapchat', 'tiktok', 'facebook', 'messenger'] : [null];
   for (const pf of list) {
     if (pf) { await page.click('#nav [data-v="accueil"]'); await page.click('#btn-plat'); const b = await page.$(`[data-plat="${pf}"]`); if (!b || !/Ouvrir|Affichée/.test(await b.innerText())) { await closeAll(); continue; } await b.click(); await page.waitForTimeout(450); visited.push(pf); }
     for (const v of ['accueil', 'relations', 'activite', 'anecdotes', 'reglages']) {
@@ -99,7 +101,7 @@ async function crawl(page, max = 60) {
           // Les onglets d'un écran en dernier : tout ce qu'un onglet montre est essayé avant de passer au suivant
           const all = [...document.querySelectorAll('#main button:not([disabled]), #main .vrow')], tab = b => /tab2?=|data-rcat|data-otd|data-back/.test(b.outerHTML.slice(0, 200)) ? 1 : 0;
           for (const b of all.sort((x, y) => tab(x) - tab(y))) {
-            const a = [...b.attributes].filter(x => /^data-|^class/.test(x.name)).map(x => x.name + '="' + (/^data-(act|atab|akind|aw|ae|rcat|rtag|clock|goto|cat|smode|sctab|scsort|ytab2|ttmtab|ttntab|ttsec|ttgo|otd|day)$/.test(x.name) ? x.value : '') + '"').join(' ');
+            const a = [...b.attributes].filter(x => /^data-|^class/.test(x.name)).map(x => x.name + '="' + (/^data-(act|atab|akind|aw|ae|rcat|rtag|clock|goto|cat|smode|sctab|scsort|ytab2|ttmtab|ttntab|ttsec|ttgo|fbtab|fbgo|mstab|msgo|msslot|otd|day)$/.test(x.name) ? x.value : '') + '"').join(' ');
             if (S.has(a) || re.test(b.outerHTML.slice(0, 400))) continue;
             if (b.getBoundingClientRect().width === 0) continue;
             b.scrollIntoView({ block: 'center' }); b.click();
@@ -113,7 +115,7 @@ async function crawl(page, max = 60) {
         for (const d of await page.$$('.sheet.on details:not([open]) > summary')) await d.click({ force: true, timeout: 500 }).catch(() => {});
         await look(`${pf} ${v} › ${key}`);
         // Un niveau de plus : la première ligne cliquable de la feuille ouverte
-        const deeper = await page.$('.sheet.on .body button[data-u], .sheet.on .body button[data-ctx], .sheet.on .body [data-oc], .sheet.on .body [data-scconv], .sheet.on .body [data-ttconv], .sheet.on .body [data-yitem], .sheet.on .body [data-act="openconv"], .sheet.on .body [data-skel]');
+        const deeper = await page.$('.sheet.on .body button[data-u], .sheet.on .body button[data-ctx], .sheet.on .body [data-oc], .sheet.on .body [data-scconv], .sheet.on .body [data-ttconv], .sheet.on .body [data-yitem], .sheet.on .body [data-act="openconv"], .sheet.on .body [data-skel], .sheet.on .body [data-msconv], .sheet.on .body [data-msp], .sheet.on .body [data-fbp]');
         if (deeper) { await deeper.click({ force: true, timeout: 800 }).catch(() => {}); await page.waitForTimeout(110); await look(`${pf} ${v} › ${key} › suite`); }
         await closeAll();
         if ((await page.evaluate(() => (document.querySelector('#nav .on') || {}).dataset?.v || 'reglages')) !== v) await goto();
@@ -122,7 +124,7 @@ async function crawl(page, max = 60) {
   }
   return { bad, clicks, visited };
 }
-const evilP = save({ name: 'piege.miroir', buf: evilBackup() }), xssFiles = [igXss(), ytXss(), snXss(), ttXss()].map(save);
+const evilP = save({ name: 'piege.miroir', buf: evilBackup() }), xssFiles = [igXss(), ytXss(), snXss(), ttXss(), metaXss(XSS)].map(save);
 
 /* ---------- 0. L'ancienne version tombe dans le panneau (sinon le test ne prouverait rien) ---------- */
 if (V522 && existsSync(join(V522, 'engine.js'))) {
@@ -150,20 +152,20 @@ if (V522 && existsSync(join(V522, 'engine.js'))) {
   const t0 = (await page.textContent('#toast')) || '', busy = await page.$eval('#iprog', e => !e.classList.contains('hidden')), homes = {}, d1 = await raw(page);
   for (const p of ['instagram', 'youtube', 'snapchat', 'tiktok']) { await page.click('#nav [data-v="accueil"]'); await page.click('#btn-plat'); await page.click(`[data-plat="${p}"]`); await page.waitForTimeout(450); homes[p] = (await page.innerText('#main')).length; }
   await page.click('#btn-settings'); const v1 = await page.textContent('[data-egg="version"]');
-  check('base de la 5.2.2 (quatre plateformes) ouverte avec la 5.2.3 : identique à l\'octet près, aucun recalcul, quatre accueils affichés', () => {
-    assert.equal(v0 || '5.2.2', '5.2.2'); assert.match(v1, /5\.2\.3/); assert.equal(d1, d0); assert.ok(!busy && !/Calcul|jour/.test(t0), t0); for (const [p, k] of Object.entries(homes)) assert.ok(k > 200, p + ' ' + k);
+  check('base de la 5.2.2 (quatre plateformes) ouverte avec la version actuelle : identique à l\'octet près, aucun recalcul, quatre accueils affichés', () => {
+    assert.equal(v0 || '5.2.2', '5.2.2'); assert.ok(v1.includes(CURV), v1); assert.equal(d1, d0); assert.ok(!busy && !/Calcul|jour/.test(t0), t0); for (const [p, k] of Object.entries(homes)) assert.ok(k > 200, p + ' ' + k);
   });
   await ctx.close();
 }
 
-/* ---------- 1. Archives piégées des quatre plateformes : tout s'affiche en texte ---------- */
+/* ---------- 1. Archives piégées des six plateformes : tout s'affiche en texte ---------- */
 {
   const { ctx, page, logs } = await open();
   const card = await importFiles(page, xssFiles);
   const pol = await page.evaluate(() => [({}).n, ({}).size, ({}).like, ({}).last, ({}).pollue]);
   const { bad, clicks, visited } = await crawl(page);
   await page.screenshot({ path: join(SHOTS, '130-attaques-en-texte.png') });
-  check(`XSS : les quatre archives piégées importées, ${clicks} boutons et leurs feuilles parcourus, aucun élément créé ni script lancé`, () => { assert.deepEqual(bad, []); assert.deepEqual(visited, ['instagram', 'youtube', 'snapchat', 'tiktok']); assert.ok(clicks > 120, String(clicks)); assert.ok(!/illisible|interrompu/.test(card), card); });
+  check(`XSS : les cinq archives piégées importées (six plateformes), ${clicks} boutons et leurs feuilles parcourus, aucun élément créé ni script lancé`, () => { assert.deepEqual(bad, []); assert.deepEqual(visited, ['instagram', 'youtube', 'snapchat', 'tiktok', 'facebook', 'messenger']); assert.ok(clicks > 120, String(clicks)); assert.ok(!/illisible|interrompu/.test(card), card); });
   check('pollution : dossiers « __proto__ » et « constructor », pseudos « __proto__ » et « constructor » importés sans toucher aux objets de la page', () => assert.deepEqual(pol, [null, null, null, null, null].map(() => undefined)));
   // Pseudo « constructor » : une fiche comme les autres ; lien « javascript: » et faux site jamais proposés
   await page.click('#nav [data-v="accueil"]'); await page.click('#btn-plat'); await page.click('[data-plat="instagram"]'); await page.waitForTimeout(450);
@@ -258,14 +260,17 @@ for (const f of readdirSync(join(HERE, 'sauvegardes')).filter(x => /\.miroir$/.t
   const buf = readFileSync(join(HERE, 'sauvegardes', f)), nl = buf.indexOf(10, 18), head = JSON.parse(buf.subarray(18, nl)), L = gunzipSync(buf.subarray(nl + 1)).toString().split('\n').filter(Boolean).map(l => JSON.parse(l));
   const { ctx, page } = await open();
   const t = await restore(page, join(HERE, 'sauvegardes', f)), d = JSON.parse(await raw(page)), cnt = {};
-  for (const r of L) if (r.s !== 'kv') cnt[r.s] = (cnt[r.s] || 0) + 1;
+  // Six faux éléments sans date écrits par un défaut de la 3.0.0, retirés par la mise à jour depuis la 3.0.1
+  const faux = r => /3\.0\.0/.test(f) && r.s === 'act' && /^story\|\w+\|0\|#n\d$/.test(r.v.id) && !r.v.ts;
+  for (const r of L) if (r.s !== 'kv' && !faux(r)) cnt[r.s] = (cnt[r.s] || 0) + 1;
+  assert.equal(L.filter(faux).length, /3\.0\.0/.test(f) ? 6 : 0);
   await page.reload(); await page.waitForSelector('#switch button, #main .hero'); await page.waitForTimeout(500);
   const t2 = (await page.textContent('#toast')) || '', home = await page.innerText('#main'), kv = Object.fromEntries(d.kv.map(r => [r.k, r.v]));
   check(`sauvegarde figée de la ${f.match(/\d+\.\d+\.\d+/)[0]} (format ${head.v}) : restaurée en entier, mise au schéma actuel, statistiques prêtes, aucun recalcul au lancement suivant`, () => {
     assert.match(t, new RegExp(`Restauration terminée : ${head.records} éléments$`)); assert.equal(head.v, 1); assert.equal(kv.schema, 5);
     for (const [s, n] of Object.entries(cnt)) assert.equal(d[s].length, n, s);
     assert.ok(kv['agg|test_public'].msg.total > 0 && kv['aggv|test_public'] === 5); assert.ok(!/Calcul|jour/.test(t2), t2); assert.match(home, /abonnés/);
-    if (/5\.2\.2/.test(f)) for (const k of ['ytagg|yt', 'scagg|sc', 'ttagg|tt']) assert.ok(kv[k], k);
+    if (/5\.2\.\d/.test(f)) for (const k of ['ytagg|yt', 'scagg|sc', 'ttagg|tt']) assert.ok(kv[k], k);
   });
   // Aller-retour avec la version actuelle : l'en-tête porte la version de l'appli et du schéma, et tout revient à l'identique
   if (/5\.2\.2/.test(f)) {

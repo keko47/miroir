@@ -49,6 +49,7 @@
 //     identique avant et après ; constats présents avec de gros chiffres, absents avec de petits, sans nom ni débordement ;
 //     partage natif, copie en repli, QR code relu depuis l'image affichée, tout en mode avion et sans requête hors du site.
 // 21 (5.2.3). Sécurité, sauvegardes figées, parties manquantes, rapport anonyme, clins d'œil : tests/e2e-523.mjs (variable MIROIR_522 : dossier de la 5.2.2).
+// 22 (5.3.0). Facebook et Messenger, base 5.2.3 ouverte telle quelle, sauvegardes figées comparées à la 5.2.3 : tests/e2e-530.mjs (variable MIROIR_523 : dossier de la 5.2.3).
 // Lancement : node tests/e2e.mjs <dossier V2> <dossier 3.0> <dossier 3.0.1> <dossier 3.1> <dossier 3.2> <dossier 4.0> <dossier 4.1> <dossier 5.0> <dossier 5.1.1> <dossier 5.1.2> <dossier 5.2.0> <dossier 5.2.1> [dossier des captures]
 import http from 'node:http';
 import { readFileSync, writeFileSync, mkdtempSync, mkdirSync, existsSync } from 'node:fs';
@@ -105,11 +106,20 @@ async function open(profile, o = {}) {
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
   return { ctx, page };
 }
+// 5.3 : la base passe en v7 avec six magasins de plus (Facebook, Messenger), vides tant que rien n'y est importé. Pour comparer à une
+// base d'avant : ces magasins doivent exister et être vides, et tout le reste être identique.
+const NEW53 = ['fba', 'fbn', 'fbacc', 'msm', 'msc', 'msacc'];
+const sans53 = o => {
+  const x = { ...o };
+  if (o.stores) { assert.deepEqual([o.version, o.n53, NEW53.every(s => o.stores.includes(s))], [7, 0, true]); x.version = 6; x.stores = o.stores.filter(s => !NEW53.includes(s)); } else for (const s of NEW53) { assert.equal(o[s], '[]', s); delete x[s]; }
+  return x;
+};
 async function dump(page) {
   return page.evaluate(async () => {
     const db = await new Promise((res, rej) => { const r = indexedDB.open('miroir'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
     const all = s => new Promise((res, rej) => { if (!db.objectStoreNames.contains(s)) return res([]); const q = db.transaction(s).objectStore(s).getAll(); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); });
     const o = { version: db.version, stores: [...db.objectStoreNames] };
+    o.n53 = (await Promise.all(['fba', 'fbn', 'fbacc', 'msm', 'msc', 'msacc'].map(all))).flat().length;
     o.accounts = await all('accounts');
     o.act = (await all('act')).map(r => ({ a: r.a, id: r.id, k: r.k, u: r.u, ts: r.ts, h: r.h || '' }));
     o.ev = (await all('ev')).map(r => ({ a: r.a, f: r.f, id: r.id, ts: r.ts }));
@@ -902,7 +912,7 @@ check('3.2 → 4.0 → 4.1 → version de travail : statistiques de messages rec
 check('4.1 → 5.0 : passage au multi-plateformes sans réimport ni recalcul, Instagram intact', () => {
   assert.match(t10, /Données mises à jour \(5\.\d+\.\d+\)/);
   assert.equal(b41.kv.schema, 4); assert.equal(b41.version, 3);
-  assert.equal(a10.kv.schema, 5); assert.equal(a10.version, 6); // 5.1 : base v5 (Snapchat) ; 5.2 : base v6 (TikTok) ; schéma inchangé
+  assert.equal(a10.kv.schema, 5); assert.equal(a10.version, 7); // 5.1 : base v5 (Snapchat) ; 5.2 : base v6 (TikTok) ; 5.3 : base v7 (Facebook et Messenger) ; schéma inchangé
   for (const st of ['ytw', 'yts', 'ytc', 'ytacc', 'scm', 'scs', 'scmem', 'scfr', 'scacc', 'tta', 'ttm', 'ttn', 'ttacc']) assert.ok(a10.stores.includes(st), 'magasin ' + st);
   assert.equal(a10.kv.platform, 'instagram');
   assert.deepEqual(a10.accounts.map(a => [a.u, a.label]).sort(), b41.accounts.map(a => [a.u, a.label]).sort());
@@ -1985,9 +1995,9 @@ await ctx.close();
   const a51 = await dump(page), st51 = await stamps();
   const home14 = await page.innerText('#main');
   await page.screenshot({ path: join(SHOTS, '96-base-50-ouverte-51.png') });
-  check('5.0 → 5.x : base remplie par la 5.0 ouverte telle quelle (base v6 depuis la 5.2, schéma 5), sans réimport ni recalcul ; Instagram et YouTube intacts', () => {
+  check('5.0 → 5.x : base remplie par la 5.0 ouverte telle quelle (base v7 depuis la 5.3, schéma 5), sans réimport ni recalcul ; Instagram et YouTube intacts', () => {
     assert.equal(b50.version, 4); assert.equal(b50.kv.schema, 5);
-    assert.equal(a51.version, 6); assert.equal(a51.kv.schema, 5);
+    assert.equal(a51.version, 7); assert.equal(a51.kv.schema, 5);
     for (const st of ['scm', 'scs', 'scmem', 'scfr', 'scacc']) { assert.ok(!b50.stores.includes(st)); assert.ok(a51.stores.includes(st), 'magasin ' + st); }
     assert.ok(!/mises à jour|Nouvelles statistiques|Calcul/.test(t14 || ''), 'aucun recalcul : ' + t14);
     assert.deepEqual(st51, st50);
@@ -2299,9 +2309,9 @@ await ctx.close();
   await page.waitForTimeout(1200);
   const t18 = (await page.textContent('#toast')) || '', main18 = await page.innerText('#main');
   const a520 = await dump(page), kv520 = await kvAll();
-  check('5.1.2 → 5.2.0 : base remplie par la 5.1.2 ouverte telle quelle (base v6, schéma 5), sans réimport ni recalcul ; rien de perdu', () => {
-    assert.equal(b512.version, 5); assert.equal(a520.version, 6); assert.equal(a520.kv.schema, 5);
-    for (const st of ['tta', 'ttm', 'ttn', 'ttacc']) { assert.ok(!b512.stores.includes(st)); assert.ok(a520.stores.includes(st), 'magasin ' + st); }
+  check('5.1.2 → 5.x : base remplie par la 5.1.2 ouverte telle quelle (base v7 depuis la 5.3, schéma 5), sans réimport ni recalcul ; rien de perdu', () => {
+    assert.equal(b512.version, 5); assert.equal(a520.version, 7); assert.equal(a520.kv.schema, 5);
+    for (const st of ['tta', 'ttm', 'ttn', 'ttacc', 'fba', 'fbn', 'fbacc', 'msm', 'msc', 'msacc']) { assert.ok(!b512.stores.includes(st)); assert.ok(a520.stores.includes(st), 'magasin ' + st); }
     assert.ok(!/mises à jour|Nouvelles statistiques|Calcul|impossible/.test(t18), 'aucun recalcul : ' + t18);
     assert.ok(!/Mise à jour incomplète/.test(main18));
     for (const k of ['accounts', 'act', 'msg', 'convs', 'links', 'tags', 'rels', 'imports', 'ev', 'inv', 'dir', 'ytw', 'yts', 'ytc', 'ytacc', 'scm', 'scmMsg', 'scmText', 'scs', 'scmem', 'scmemKeys', 'scfr', 'scacc', 'kv']) assert.deepEqual(a520[k], b512[k], k);
@@ -2361,7 +2371,7 @@ await ctx.close();
   const ttBig = await page.textContent('#main .hero .big'), ttSub = await page.textContent('#main .hero .sub');
   await page.evaluate(() => { document.querySelector('#main').scrollTop = 0; });
   await page.screenshot({ path: join(SHOTS, '102-tt-accueil.png') });
-  check('TikTok : sélecteur à quatre plateformes, 4 onglets (Accueil, Activité, Messages, Réseau), pas de filtre en haut', () => {
+  check('TikTok : sélecteur de plateformes, 4 onglets (Accueil, Activité, Messages, Réseau), pas de filtre en haut', () => {
     assert.match(platTT, /Instagram[\s\S]*YouTube & YouTube Music[\s\S]*Snapchat[\s\S]*TikTok\s*75 vidéos ouvertes · 12 j'aime · 24 messages/);
     assert.deepEqual(ttNav, ['Accueil', 'Activité', 'Messages', 'Réseau']); assert.ok(swHidden);
   });
@@ -2564,7 +2574,7 @@ await ctx.close();
   const a521 = await dump(page), t19 = (await page.textContent('#toast')) || '', rem521 = await page.$(REM), remTxt = rem521 ? await page.innerText(REM) : '';
   await page.screenshot({ path: join(SHOTS, '110-rappel-tiktok.png') });
   check('5.2.0 → 5.2.1 : base ouverte telle quelle, sans réimport ni recalcul ; rappel de sauvegarde visible avec TikTok seul (absent avant)', () => {
-    assert.deepEqual(a521, b520); assert.ok(!/Statistiques|Calcul|impossible/.test(t19), t19);
+    assert.deepEqual(sans53(a521), b520); assert.ok(!/Statistiques|Calcul|impossible/.test(t19), t19);
     assert.equal(rem520, null); assert.ok(rem521); assert.match(remTxt, /^Aucune sauvegarde pour l'instant\.[\s\S]*si ton navigateur vide ses données\.$/);
   });
   const home1 = await page.innerText('#main');
@@ -2714,7 +2724,7 @@ await ctx.close();
   await page.reload(); await page.waitForSelector('#main .hero'); await page.waitForTimeout(400);
   const p2 = await page.evaluate(() => window.__persist);
   check('5.2.1 → 5.2.2 : base ouverte telle quelle, sans réimport ni recalcul ; stockage durable demandé au démarrage, sans insister au suivant', () => {
-    assert.deepEqual(a522, b521); assert.ok(!/Statistiques|Calcul|impossible/.test(t20), t20); assert.deepEqual([p1, p2], [1, 0]);
+    assert.deepEqual(sans53(a522), b521); assert.ok(!/Statistiques|Calcul|impossible/.test(t20), t20); assert.deepEqual([p1, p2], [1, 0]);
   });
   const quips0 = await page.$$eval('.quip', L => L.map(e => e.textContent));
 
@@ -2733,17 +2743,17 @@ await ctx.close();
     assert.ok(!/TikTok|Snapchat/.test(al1)); assert.deepEqual(box1, [0, 0, 0, 0, 'alertdialog']); assert.ok(btn1); assert.deepEqual(w1, []); assert.deepEqual(dim1, []); assert.equal(busy1, false);
     assert.deepEqual(h1, a522); assert.match(card1, /Un fichier est au mauvais format[\s\S]*Voir comment faire/); assert.equal(al1b, al1);
   });
-  // Page inconnue : mini-guide des quatre plateformes ; page reconnue ; Snapchat et TikTok ensemble
+  // Page inconnue : mini-guide des six plateformes ; page reconnue ; Snapchat et TikTok ensemble
   await pick([fOther]); await page.waitForSelector(ALERT);
   const tabs = await page.$$eval(ALERT + ' [data-fmt]', L => L.map(e => e.textContent)), guides = {};
-  for (const id of ['instagram', 'tiktok', 'snapchat', 'youtube']) { await page.click(`${ALERT} [data-fmt="${id}"]`); guides[id] = await page.innerText(ALERT + ' .body'); assert.deepEqual(await wide(ALERT), []); }
+  for (const id of ['instagram', 'tiktok', 'snapchat', 'facebook', 'messenger', 'youtube']) { await page.click(`${ALERT} [data-fmt="${id}"]`); guides[id] = await page.innerText(ALERT + ' .body'); assert.deepEqual(await wide(ALERT), []); }
   await page.waitForTimeout(400); await page.screenshot({ path: join(SHOTS, '122-alerte-mini-guide.png') });
   await page.click(ALERT + ' [data-fmt-stop]'); await page.waitForTimeout(400);
   await pick([fPage]); await page.waitForSelector(ALERT); const al3 = await page.innerText(ALERT); await page.click(ALERT + ' [data-fmt-stop]'); await page.waitForTimeout(400);
   await pick([fSc, fTx]); await page.waitForSelector(ALERT); const al4 = await page.innerText(ALERT), tabs4 = await page.$$eval(ALERT + ' [data-fmt]', L => L.map(e => e.textContent)); await page.click(ALERT + ' [data-fmt-stop]'); await page.waitForTimeout(400);
   const h4 = await raw20();
-  check('mini-guide des quatre plateformes quand la page est inconnue, étapes propres à chacune ; plusieurs archives refusées d\'un coup ; toujours rien d\'écrit', () => {
-    assert.deepEqual(tabs, ['Instagram', 'TikTok', 'Snapchat', 'YouTube']);
+  check('mini-guide des six plateformes quand la page est inconnue, étapes propres à chacune ; plusieurs archives refusées d\'un coup ; toujours rien d\'écrit', () => {
+    assert.deepEqual(tabs, ['Instagram', 'TikTok', 'Snapchat', 'Facebook', 'Messenger', 'YouTube']); assert.match(guides.facebook, /profil Facebook[\s\S]*Messenger est dedans/); assert.match(guides.messenger, /Messenger est dans l'export de Facebook/);
     assert.match(guides.instagram, /Exporter vos informations/); assert.match(guides.tiktok, /JSON, à la place de TXT/); assert.match(guides.snapchat, /Exporter des fichiers JSON/); assert.match(guides.youtube, /Formats multiples[\s\S]*seule exception[\s\S]*lire en HTML/);
     assert.match(al3, /en JSON à Instagram/); assert.match(al4, /Ces fichiers sont au format HTML et TXT/); assert.deepEqual(tabs4, ['Snapchat', 'TikTok']); assert.deepEqual(h4, a522);
   });
@@ -2821,7 +2831,7 @@ await ctx.close();
   let js = null; try { const m = await import(process.env.JSQR_MODULE || 'jsqr'); js = m.default.default || m.default; } catch (_) { /* second lecteur, facultatif */ }
   const seen2 = js && (await page.evaluate(async b64 => { const i = new Image(); i.src = 'data:image/png;base64,' + b64; await i.decode(); const c = document.createElement('canvas'); c.width = i.width; c.height = i.height; const g = c.getContext('2d'); g.drawImage(i, 0, 0); return [c.width, c.height, [...g.getImageData(0, 0, c.width, c.height).data]]; }, qrShot.toString('base64')));
   check('partager Miroir : lien exact avec sa barre finale, texte prêt, annulation sans effet, copie si le partage est refusé', () => {
-    assert.deepEqual(sent[0][0], { title: 'Miroir', text: "Miroir lit tes archives Instagram, YouTube, Snapchat et TikTok directement sur ton téléphone. Rien n'est envoyé nulle part.", url: SITE });
+    assert.deepEqual(sent[0][0], { title: 'Miroir', text: "Miroir lit tes archives Instagram, YouTube, Snapchat, TikTok, Facebook et Messenger directement sur ton téléphone. Rien n'est envoyé nulle part.", url: SITE });
     assert.match(share1, /Partager Miroir[\s\S]*jamais tes données[\s\S]*https:\/\/keko47\.github\.io\/miroir\/site\/[\s\S]*Partager[\s\S]*Copier le lien/);
     assert.deepEqual([s1.slice(0, 3), s2.slice(0, 3)], [[1, 0, ''], [2, 0, '']]); assert.deepEqual([s3[0], s3[1], s3[3]], [3, 1, 'Lien copié ✓']); assert.match(s3[2], /Lien copié/); assert.deepEqual(sent[1], [SITE]);
   });
@@ -2910,4 +2920,5 @@ check('aucune erreur JavaScript dans la page', () => assert.deepEqual(real, []))
 
 /* ---------- 21 (5.2.3) ---------- */
 await import('./e2e-523.mjs');
+await import('./e2e-530.mjs');
 console.log('\nCaptures :', SHOTS);
