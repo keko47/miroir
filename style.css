@@ -725,3 +725,9 @@ button.word:active { opacity: .7; }
 body.flip #main { transform: scaleX(-1); }
 #flip { position: fixed; left: max(16px, var(--safe-l)); right: max(16px, var(--safe-r)); bottom: calc(var(--safe-b) + 84px); z-index: 45; display: flex; align-items: center; justify-content: space-between; gap: 12px; background: #0d0c12; border: 1px solid var(--line2); border-radius: 14px; padding: 10px 14px; font-size: 14px; }
 #flip .btn { flex: none; }
+
+/* ---------- 5.3 : Facebook et Messenger (mêmes écrans que TikTok : classes « tt » et « meta ») ---------- */
+.meta .card[id^="fb-"], .meta .card[id^="ms-"] { scroll-margin-top: 64px; }
+.meta .chips + .search, .meta .chips + #fblist { margin-top: 14px; }
+.meta .hbars + .chart, .meta .chart + .sec, .meta .kv + .hbars { margin-top: 18px; }
+.meta .frow.cmt .t { overflow-wrap: anywhere; }

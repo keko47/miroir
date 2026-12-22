@@ -2,10 +2,11 @@
  * 5.0 : plusieurs plateformes. Instagram vit ici ; chaque autre plateforme apporte son module moteur (yt-engine.js, snap-engine.js) et son interface
  * (yt-app.js, snap-app.js), branchés au lancement : sélecteur de plateforme en haut, 4 onglets en bas au vocabulaire de la plateforme active.
  * 5.1 : Snapchat. 5.2 : TikTok (tt-engine.js, tt-app.js), export JSON seulement. 5.2.2 : alerte de format, constats, partage et QR code (qr.js).
- * 5.2.3 : garde-fous contre les fichiers piégés, rapport de structure anonyme, parties manquantes, clins d'œil (eggs.js).) */
+ * 5.2.3 : garde-fous contre les fichiers piégés, rapport de structure anonyme, parties manquantes, clins d'œil (eggs.js).
+ * 5.3 : Facebook (fb-engine.js, fb-app.js) et Messenger (ms-engine.js, ms-app.js), lus ensemble ou séparément dans le ZIP de Meta.) */
 (() => {
   'use strict';
-  const APP_VERSION = '5.2.3';
+  const APP_VERSION = '5.3.0';
   // Modules de plateforme chargés par la page (moteur) : passés au moteur ici et au fil d'arrière-plan à chaque tâche
   const MODS = (typeof self !== 'undefined' && self.MIROIR_MODULES) || [];
   const E = engineMain(MODS);
@@ -103,7 +104,7 @@
   };
   // Interfaces des modules de plateforme (yt-app.js…), créées au lancement avec la boîte à outils commune
   const UIS = {};
-  const PLAT_ORDER = ['instagram', 'youtube', 'snapchat', 'tiktok'];
+  const PLAT_ORDER = ['instagram', 'youtube', 'snapchat', 'tiktok', 'facebook', 'messenger'];
   // Plateformes qui ont des données sur ce téléphone, dans l'ordre d'affichage
   const platsWithData = () => PLAT_ORDER.filter(p => (p === 'instagram' ? S.accounts.length > 0 : !!(UIS[p] && UIS[p].hasData())));
   const curUI = () => (S.plat && S.plat !== 'instagram' ? UIS[S.plat] || null : null);
@@ -323,8 +324,10 @@
     youtube: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="2.5" y="5.5" width="19" height="13" rx="4"/><path d="M10 9.2v5.6l4.8-2.8z" fill="currentColor"/></svg>',
     snapchat: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3.5c3 0 4.8 2.2 4.8 5v2.2l2.2-.6-.6 1.6-1.9.8c.5 1.6 1.9 2.8 3.5 3.3-.6.8-1.9 1-2.9 1.1l-.4 1.3c-1.2-.2-2.4.1-3.4.8-.6.4-1.1.6-1.3.6s-.7-.2-1.3-.6c-1-.7-2.2-1-3.4-.8l-.4-1.3c-1-.1-2.3-.3-2.9-1.1 1.6-.5 3-1.7 3.5-3.3l-1.9-.8-.6-1.6 2.2.6V8.5c0-2.8 1.8-5 4.8-5z"/></svg>',
     tiktok: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3v11.5a3.5 3.5 0 1 1-3.5-3.5"/><path d="M14 3c.4 2.7 2.3 4.6 5 5"/></svg>',
+    facebook: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M12.2 20.4v-9.2c0-1.9 1-2.9 3-2.9M9.5 13h5"/></svg>',
+    messenger: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5c5 0 8.7 3.5 8.7 8s-3.7 8-8.7 8c-.9 0-1.8-.1-2.6-.4L6 20.8v-3.3c-1.7-1.5-2.7-3.6-2.7-6 0-4.5 3.7-8 8.7-8z"/><path d="m7.8 13.2 2.7-2.8 3 2 2.7-2.7"/></svg>',
   };
-  const PLAT_NAME = { instagram: 'Instagram', youtube: 'YouTube', snapchat: 'Snapchat', tiktok: 'TikTok' };
+  const PLAT_NAME = { instagram: 'Instagram', youtube: 'YouTube', snapchat: 'Snapchat', tiktok: 'TikTok', facebook: 'Facebook', messenger: 'Messenger' };
   const NAV_IG = { accueil: 'Accueil', relations: 'Relations', activite: 'Activité', anecdotes: 'Anecdotes' };
   const NAV_IG_IC = {};
   function renderPlat() {
@@ -454,11 +457,11 @@
   function viewHome() {
     if (!S.accounts.length) {
       main.innerHTML = `<div class="view welcome">
-        <h1>Tes données Instagram, YouTube, Snapchat et TikTok, lues sur ton téléphone.</h1>
+        <h1>Tes données Instagram, YouTube, Snapchat, TikTok, Facebook et Messenger, lues sur ton téléphone.</h1>
         ${MIRROR_SVG}
-        <p class="muted">Importe l'export officiel d'Instagram, de Google (YouTube et YouTube Music), de Snapchat ou de TikTok. Tout est analysé ici, rien ne sort de l'appareil.</p>
+        <p class="muted">Importe l'export officiel d'Instagram, de Google (YouTube et YouTube Music), de Snapchat, de TikTok ou de Facebook (Messenger compris). Tout est analysé ici, rien ne sort de l'appareil.</p>
         <ol class="steps">
-          <li>Télécharge l'archive ZIP reçue (Instagram, Snapchat ou TikTok en JSON, ou Google Takeout), sans l'ouvrir.</li>
+          <li>Télécharge l'archive ZIP reçue (Instagram, Snapchat, TikTok ou Facebook en JSON, ou Google Takeout), sans l'ouvrir.</li>
           <li>Appuie sur « Importer » et sélectionne toutes les parties d'un coup : la plateforme est reconnue toute seule.</li>
           <li>Réimporte quand tu veux : seules les nouveautés sont ajoutées.</li>
         </ol>
@@ -2674,7 +2677,7 @@
     const busy = S.busy, lb = S.lastBackup;
     let h = `<div class="view" id="settings"><button class="top-back" data-back>${ICON_BACK}Retour</button><h1 class="ttl">Réglages</h1>
       <p class="lede">Tes archives, leur sauvegarde, le code de verrouillage et les outils.</p>
-      <div class="card" id="import-card"><h2>Importer des archives</h2><p class="faint">Instagram : les archives ZIP de l'export, au format JSON. YouTube et YouTube Music : le ZIP brut de Google Takeout, tel quel (même 2 Go, photos et vidéos comprises : seuls les fichiers de données sont lus), historique en JSON ou en HTML. Snapchat : le ZIP « mydata » au format JSON, toutes ses parties. TikTok : le ZIP « TikTok_Data » au format JSON (pas TXT), ou user_data_tiktok.json seul ; le lien de TikTok expire au bout de 4 jours. La plateforme est reconnue toute seule ; réimporter n'ajoute que les nouveautés, sans doublon ni effacement.</p>
+      <div class="card" id="import-card"><h2>Importer des archives</h2><p class="faint">Instagram : les archives ZIP de l'export, au format JSON. YouTube et YouTube Music : le ZIP brut de Google Takeout, tel quel (même 2 Go, photos et vidéos comprises : seuls les fichiers de données sont lus), historique en JSON ou en HTML. Snapchat : le ZIP « mydata » au format JSON, toutes ses parties. TikTok : le ZIP « TikTok_Data » au format JSON (pas TXT), ou user_data_tiktok.json seul ; le lien de TikTok expire au bout de 4 jours. Facebook et Messenger : le ZIP de Meta au format JSON (pas HTML), un seul fichier pour les deux ; photos, vidéos et dossiers sensibles ne sont jamais ouverts. La plateforme est reconnue toute seule ; réimporter n'ajoute que les nouveautés, sans doublon ni effacement.</p>
       <div class="drop-zone"><button class="btn pri" data-act="pick"${busy ? ' disabled' : ''}>${ICON.upload}Choisir les fichiers</button>
       <p>Sélectionne toutes les parties d'un même export d'un coup (ou plus tard : elles se complètent).</p></div>
       <div id="progress">${busy ? progressHTML(busy) : ''}</div>${!busy && S.lastImport ? resultsHTML(S.lastImport) : ''}</div>`;
@@ -2706,7 +2709,7 @@
       <div class="actions"><button class="btn sm" data-act="upd-check">Rechercher des mises à jour</button></div><div class="upd-res" id="upd-res" aria-live="polite"></div></div>`;
     h += shareCard();
     h += `<div class="card" id="sas-card"><h2>Vie privée et limites</h2><p class="faint">Comment Miroir garde tout sur ce téléphone, le test du mode avion pour le vérifier, et ce que les exports ne contiennent pas.</p><div class="actions"><button class="btn sm" data-act="sas">Revoir</button></div></div>`;
-    h += `<div class="card" id="guide-card"><h2>Guide de démarrage</h2><p class="faint">Comment demander ton archive à Instagram, à Google (YouTube et YouTube Music), à Snapchat ou à TikTok, les bons réglages et l'import, en 4 écrans.</p><div class="actions"><button class="btn sm" data-act="guide">Revoir le guide</button></div></div>`;
+    h += `<div class="card" id="guide-card"><h2>Guide de démarrage</h2><p class="faint">Comment demander ton archive à Instagram, à Google (YouTube et YouTube Music), à Snapchat, à TikTok ou à Facebook (Messenger compris), les bons réglages et l'import, en 4 écrans.</p><div class="actions"><button class="btn sm" data-act="guide">Revoir le guide</button></div></div>`;
     h += `<div class="card"><h2>Stockage sur le téléphone</h2><p class="faint" id="store">Calcul…</p><div class="actions" id="store-act"></div></div>`;
     if (S.installEvt) h += `<div class="card"><h2>Installer Miroir</h2><p class="faint">Ajoute l'appli à l'écran d'accueil : plein écran, hors ligne.</p><div class="actions"><button class="btn pri sm" data-act="install">Installer</button></div></div>`;
     if (S.ui.advanced) {
@@ -2760,7 +2763,7 @@
   /* ---------- Partager Miroir (5.2.2) ----------
    * Seulement l'adresse du site de présentation : rien des données. Le QR code est calculé dans la page (qr.js) ;
    * le partage passe par le téléphone, sans que Miroir ne contacte quoi que ce soit. */
-  const SHARE_TXT = "Miroir lit tes archives Instagram, YouTube, Snapchat et TikTok directement sur ton téléphone. Rien n'est envoyé nulle part.";
+  const SHARE_TXT = "Miroir lit tes archives Instagram, YouTube, Snapchat, TikTok, Facebook et Messenger directement sur ton téléphone. Rien n'est envoyé nulle part.";
   const canShareLink = () => { try { return typeof navigator.share === 'function' && (typeof navigator.canShare !== 'function' || navigator.canShare({ title: 'Miroir', text: SHARE_TXT, url: SITE_URL })); } catch (_) { return false; } };
   function shareCard() {
     let qr = '';
@@ -2946,13 +2949,15 @@
       worker.postMessage(Object.assign({ type }, payload));
     });
   }
-  const META_DYI = 'https://accountscenter.instagram.com/info_and_permissions/dyi/';
+  const META_DYI = 'https://accountscenter.instagram.com/info_and_permissions/dyi/', FB_DYI = 'https://accountscenter.facebook.com/info_and_permissions/dyi/';
   /* ---------- Archive au mauvais format (5.2.2) ----------
    * Une alerte plein écran, avant toute écriture : ce qui bloque, pourquoi, et comment redemander l'archive en JSON. */
   const FMT_GUIDE = {
     instagram: { label: 'Instagram', url: META_DYI, link: "Ouvrir la page d'export de Meta", steps: ['Instagram › <b>Paramètres</b> › <b>Espace Comptes</b> › <b>Vos informations et autorisations</b> › <b>Exporter vos informations</b>.', 'Crée une exportation <b>sur ton appareil</b>.', 'Format : <b>JSON</b>, à la place de HTML. Plage de dates : <b>Depuis toujours</b>.', 'Importe ici le nouveau ZIP, sans l\'ouvrir.'] },
     tiktok: { label: 'TikTok', steps: ['TikTok › <b>Profil</b> › menu <b>☰</b> › <b>Paramètres et confidentialité</b> › <b>Compte</b> › <b>Télécharger tes données</b>.', 'Choisis <b>Toutes les données</b>.', 'Format du fichier : <b>JSON</b>, à la place de TXT.', 'Télécharge-la dans les 4 jours (ensuite le lien expire), puis importe ici le ZIP, sans l\'ouvrir.'] },
     snapchat: { label: 'Snapchat', url: 'https://accounts.snapchat.com/', link: 'Ouvrir le site de Snapchat', steps: ['Snapchat › <b>Paramètres</b> › <b>Mes données</b>.', 'Active <b>« Exporter des fichiers JSON »</b> : sans ça, Snapchat n\'envoie que des pages web.', 'Laisse la plage de dates désactivée, puis envoie la demande.', 'Importe ici le fichier <b>mydata~….zip</b>, sans l\'ouvrir.'] },
+    facebook: { label: 'Facebook', url: FB_DYI, link: "Ouvrir la page d'export de Meta", steps: ['Facebook › <b>Paramètres</b> › <b>Espace Comptes</b> › <b>Vos informations et autorisations</b> › <b>Exporter vos informations</b>.', 'Crée une exportation, choisis ton profil <b>Facebook</b>, puis <b>Exporter vers l\'appareil</b>.', 'Format : <b>JSON</b>, à la place de HTML. Plage de dates : <b>Depuis toujours</b>.', 'Importe ici le nouveau ZIP, sans l\'ouvrir : Messenger est dedans.'] },
+    messenger: { label: 'Messenger', url: FB_DYI, link: "Ouvrir la page d'export de Meta", steps: ['Messenger est dans l\'export de Facebook : <b>Espace Comptes</b> › <b>Vos informations et autorisations</b> › <b>Exporter vos informations</b>.', 'Crée une exportation, choisis ton profil <b>Facebook</b>, puis <b>Exporter vers l\'appareil</b>. Garde au moins <b>Messages</b> dans les informations à inclure.', 'Format : <b>JSON</b>, à la place de HTML. Plage de dates : <b>Depuis toujours</b>.', 'Importe ici le nouveau ZIP, sans l\'ouvrir.'] },
     youtube: { label: 'YouTube', url: 'https://takeout.google.com/', link: 'Ouvrir Google Takeout', steps: ['Google Takeout › <b>Tout désélectionner</b>, puis coche <b>YouTube et YouTube Music</b>.', '<b>Formats multiples</b> › ligne « historique » : choisis <b>JSON</b>.', 'Importe ici le ZIP reçu, sans l\'ouvrir.'], note: "L'historique YouTube est la seule exception : dans le ZIP de Takeout, Miroir sait aussi le lire en HTML." },
   };
   function formatAlert(q) {
@@ -3495,9 +3500,9 @@
    * Affiché tout seul au premier lancement, base vide seulement ; « Passer » toujours visible ;
    * à revoir depuis Réglages › Guide de démarrage. */
   const GUIDE = [
-    { mood: 'content', h: 'Bienvenue dans Miroir', body: () => `<p>Miroir analyse tes archives Instagram, YouTube et YouTube Music, Snapchat et TikTok <b>directement sur ce téléphone</b>.</p>
+    { mood: 'content', h: 'Bienvenue dans Miroir', body: () => `<p>Miroir analyse tes archives Instagram, YouTube et YouTube Music, Snapchat, TikTok, Facebook et Messenger <b>directement sur ce téléphone</b>.</p>
       <ul class="g-list"><li>Pas de serveur, pas de compte, pas de mot de passe.</li><li>Aucune connexion réseau : rien ne quitte l'appareil.</li><li>Tes données restent dans le navigateur, effaçables à tout moment depuis les Réglages.</li></ul>
-      <p class="g-q">Quelle archive veux-tu importer ?</p><div class="g-plats" role="radiogroup" aria-label="Plateforme">${[['instagram', 'Instagram', 'export JSON depuis l\'Espace Comptes de Meta'], ['youtube', 'YouTube et YouTube Music', 'export Google Takeout, le .zip tel quel'], ['snapchat', 'Snapchat', 'archive « Mes données » en JSON, le .zip tel quel'], ['tiktok', 'TikTok', '« Télécharger tes données » en JSON (pas TXT), le .zip tel quel']].filter(([id]) => id === 'instagram' || UIS[id]).map(([id, l, d]) => `<button role="radio" aria-checked="${guidePlat === id}" class="${guidePlat === id ? 'on' : ''}" data-guide-plat="${id}"><span class="pav">${PLAT_ICON[id]}</span><span><b>${l}</b><span class="faint">${d}</span></span></button>`).join('')}${E.platforms().filter(p => !p.ready && !UIS[p.id]).map(p => `<button role="radio" aria-checked="false" disabled><span class="pav">${PLAT_ICON[p.id] || ''}</span><span><b>${esc(p.label)}</b><span class="faint">arrive avec Miroir ${esc(p.soon || '')}</span></span></button>`).join('')}</div>` },
+      <p class="g-q">Quelle archive veux-tu importer ?</p><div class="g-plats" role="radiogroup" aria-label="Plateforme">${[['instagram', 'Instagram', 'export JSON depuis l\'Espace Comptes de Meta'], ['youtube', 'YouTube et YouTube Music', 'export Google Takeout, le .zip tel quel'], ['snapchat', 'Snapchat', 'archive « Mes données » en JSON, le .zip tel quel'], ['tiktok', 'TikTok', '« Télécharger tes données » en JSON (pas TXT), le .zip tel quel'], ['facebook', 'Facebook', 'export JSON depuis l\'Espace Comptes de Meta'], ['messenger', 'Messenger', 'dans le même fichier que Facebook']].filter(([id]) => id === 'instagram' || UIS[id]).map(([id, l, d]) => `<button role="radio" aria-checked="${guidePlat === id}" class="${guidePlat === id ? 'on' : ''}" data-guide-plat="${id}"><span class="pav">${PLAT_ICON[id]}</span><span><b>${l}</b><span class="faint">${d}</span></span></button>`).join('')}${E.platforms().filter(p => !p.ready && !UIS[p.id]).map(p => `<button role="radio" aria-checked="false" disabled><span class="pav">${PLAT_ICON[p.id] || ''}</span><span><b>${esc(p.label)}</b><span class="faint">arrive avec Miroir ${esc(p.soon || '')}</span></span></button>`).join('')}</div>` },
     { mood: 'pensif', h: 'Demande ton archive à Instagram', body: () => `<ol class="g-steps"><li>Ouvre l'<b>Espace Comptes</b> de Meta : bouton ci-dessous, ou Instagram › Paramètres › Espace Comptes.</li>
       <li><b>Vos informations et autorisations</b> › <b>Exporter vos informations</b> › <b>Créer une exportation</b>.</li><li>Choisis ton profil Instagram, puis <b>Exporter sur mon appareil</b>.</li></ol>
       <a class="btn full" data-guide-meta href="${META_DYI}" target="_blank" rel="noopener noreferrer">Ouvrir la page d'export de Meta</a><p class="faint">Elle s'ouvre dans ton navigateur, sur le site de Meta. Miroir n'y a pas accès.</p>` },
@@ -3507,6 +3512,19 @@
       <p>Qualité des médias : « Faible » suffit, Miroir ne lit pas les photos. Lance l'exportation : Instagram t'envoie un e-mail quand elle est prête (parfois plusieurs jours), puis le lien reste valable quelques jours.</p>` },
     { mood: 'fier', h: 'Importe et installe', body: () => `<p>Télécharge le fichier ZIP (dossier compressé) sur ton téléphone, sans l'ouvrir, puis importe-le ici. S'il y a plusieurs parties, sélectionne-les toutes d'un coup ; à l'import, laisse « Depuis le début ».</p>
       <p class="faint">Astuce : ajoute Miroir à l'écran d'accueil (menu ⋮ de Chrome › « Ajouter à l'écran d'accueil » ou « Installer l'appli »). Il s'ouvre alors en plein écran, même hors ligne.</p>
+      ${S.installEvt ? '<button class="btn" data-guide-install>Installer Miroir</button>' : ''}` },
+  ];
+  // Facebook et Messenger : même demande, même fichier (5.3). pick : ce qu'il faut garder coché ; note : précision propre à la plateforme
+  const metaGuide = (label, pick, note) => [
+    { mood: 'pensif', h: `Demande ton archive ${label}`, body: () => `<ol class="g-steps"><li>Ouvre l'<b>Espace Comptes</b> de Meta : bouton ci-dessous, ou Facebook › Paramètres › Espace Comptes.</li>
+      <li><b>Vos informations et autorisations</b> › <b>Exporter vos informations</b> › <b>Créer une exportation</b>.</li><li>Choisis ton profil <b>Facebook</b> (pas Instagram), puis <b>Exporter vers l'appareil</b>.</li>${pick}</ol>
+      <a class="btn full" data-guide-meta href="${FB_DYI}" target="_blank" rel="noopener noreferrer">Ouvrir la page d'export de Meta</a><p class="faint">Elle s'ouvre dans ton navigateur, sur le site de Meta. Miroir n'y a pas accès.</p>` },
+    { mood: 'surpris', h: 'Les deux bons réglages', body: () => `<div class="g-choice"><div><span class="g-ok" aria-hidden="true">✓</span><b>Format : JSON</b><span class="faint">des données structurées, que Miroir sait lire</span></div>
+      <div class="g-no"><span aria-hidden="true">✗</span><b>Pas HTML</b><span class="faint">des pages web : Miroir les refuse, sans rien importer, et te dit comment redemander l'archive</span></div></div>
+      <div class="g-choice"><div><span class="g-ok" aria-hidden="true">✓</span><b>Plage de dates : Depuis toujours</b><span class="faint">sinon ton historique est incomplet</span></div></div>
+      <p>Qualité des médias : la plus basse suffit, Miroir n'ouvre ni photo ni vidéo. Meta te prévient quand l'archive est prête.</p>` },
+    { mood: 'fier', h: 'Un seul ZIP pour les deux', body: () => `<p>Importe le ZIP reçu <b>sans le décompresser</b>, même s'il pèse plusieurs Go. Facebook et Messenger sont séparés tout seuls, et s'il y a plusieurs parties, sélectionne-les toutes d'un coup.</p>
+      <p class="faint">Miroir n'ouvre jamais les dossiers de sécurité et de connexion, les paiements, les lieux ni les carnets d'adresses.</p>${note}
       ${S.installEvt ? '<button class="btn" data-guide-install>Installer Miroir</button>' : ''}` },
   ];
   let guideAt = -1, guidePlat = 'instagram';
@@ -3560,7 +3578,7 @@
     const mirror = '<svg viewBox="0 0 32 32" aria-hidden="true"><ellipse cx="16" cy="16" rx="10.5" ry="13.5" fill="#6200ee"/><ellipse cx="16" cy="16" rx="7.5" ry="10.5" fill="#000"/><path d="M11.5 17.5c.4-4.2 2.4-7.3 5.4-8.6" stroke="#a77bff" stroke-width="2" stroke-linecap="round" fill="none"/></svg>';
     el.innerHTML = `<div class="g-body sas-body"><div class="sas-brand">${mirror}<span>Miroir</span></div>
       <h1 id="sas-h">Avant d'entrer</h1>
-      <p>Miroir lit tes archives Instagram, YouTube, Snapchat et TikTok sur ce téléphone. Trois choses à savoir.</p>
+      <p>Miroir lit tes archives Instagram, YouTube, Snapchat, TikTok, Facebook et Messenger sur ce téléphone. Trois choses à savoir.</p>
       <section class="sas-sec" data-sas="local"><h2><span class="sas-n">1</span>Tout reste ici</h2><ul class="g-list">
         <li>Aucun serveur, aucun compte, aucune publicité ni mesure d'audience.</li>
         <li>La page s'interdit toute connexion réseau : même par erreur, rien ne peut partir.</li>
@@ -3575,6 +3593,7 @@
         <li><b>Snapchat</b> : chaque export ne garde qu'une partie de l'historique, et presque aucun snap que tu envoies (seulement ceux enregistrés).</li>
         <li><b>YouTube</b> : rien de ce qui a été effacé ou mis en pause dans ton historique Google.</li>
         <li><b>TikTok</b> : l'historique de visionnage ne couvre que les derniers mois et compte chaque vidéo ouverte, même une seconde : un nombre de vidéos, jamais un temps regardé. Format JSON seulement.</li>
+        <li><b>Facebook et Messenger</b> : Meta ne dit pas toujours à qui s'adresse une réaction ; et les discussions passées au chiffrement de bout en bout s'arrêtent, dans l'export, au jour de ce passage.</li>
         <li>Exports en français ou en anglais.</li></ul>
         <p class="faint">Miroir ne comble jamais un trou par une estimation : sans la donnée, pas de chiffre.</p></section>
       <p class="faint">À revoir dans Réglages › Vie privée et limites.</p></div>
@@ -3783,6 +3802,7 @@
     put(CARD_SITE, PX + 34 + ctx.measureText('Miroir').width + 16, H - 38, 28, 400, '#8a8496');
     return cv;
   }
+  const CARD_MAX = 4;
   async function cardSheet(year0) {
     const plats = platsWithData();
     if (!plats.length) return toast("Pas encore d'activité importée.");
@@ -3804,6 +3824,9 @@
       // Au moins une plateforme reste choisie
       let C = all.filter(c => !st.off.has(c.id));
       if (!C.length) { st.off.clear(); C = all; }
+      // Quatre au plus sur une image (5.3) : au-delà, les nombres deviendraient illisibles. Les autres restent à choisir
+      if (C.length > CARD_MAX) { for (const c of C.slice(CARD_MAX)) st.off.add(c.id); C = C.slice(0, CARD_MAX); }
+      st.on = C.length;
       const blob = await new Promise(r => yearCanvas(st.year, C).toBlob(r, 'image/png'));
       if (sh.closed || turn !== st.turn) return;
       free();
@@ -3814,14 +3837,14 @@
         ${all.length > 1 ? `<div class="chips small" role="group" aria-label="Plateformes sur l'image">${all.map(c => { const on = C.includes(c); return `<button class="chip${on ? ' on' : ''}" data-cplat="${esc(c.id)}" aria-pressed="${on}">${esc(c.label)}</button>`; }).join('')}</div>` : ''}
         <img class="yearimg" width="1080" height="1350" alt="${esc(cardAlt(st.year, C))}">
         <div class="actions"><button class="btn pri" data-cshare>${ICON.share}Partager</button><button class="btn" data-csave>${ICON.save}Enregistrer</button></div>
-        <p class="faint">Seulement des totaux et des dates : aucun nom, pseudo, mot, titre ni recherche n'est écrit sur l'image.${all.length > 1 ? ' Touche une plateforme pour la retirer.' : ''}${ig ? ` Instagram : ${S.sel === 'all' ? 'tes comptes réunis' : `compte <span class="pii">${esc(accLabel(S.sel))}</span> seulement`}, comme en haut de l'écran.` : ''}</p>
+        <p class="faint">Seulement des totaux et des dates : aucun nom, pseudo, mot, titre ni recherche n'est écrit sur l'image.${all.length > CARD_MAX ? ` ${n(CARD_MAX)} plateformes au plus par image : touche-les pour choisir.` : all.length > 1 ? ' Touche une plateforme pour la retirer.' : ''}${ig ? ` Instagram : ${S.sel === 'all' ? 'tes comptes réunis' : `compte <span class="pii">${esc(accLabel(S.sel))}</span> seulement`}, comme en haut de l'écran.` : ''}</p>
         <p class="faint">Les dates sont celles de tes archives : une plateforme qui n'a gardé que quelques mois l'affiche.${C.some(c => c.id === 'snapchat') ? ' Snapchat n\'exporte presque aucun snap envoyé : seuls les reçus sont comptés.' : ''}${C.some(c => c.id === 'tiktok') ? ' TikTok compte une vidéo dès qu\'elle s\'affiche, même une seconde.' : ''}</p>`;
       $('.yearimg', sh.body).src = st.url;
     };
     sh.body.addEventListener('click', async e => {
       const y = e.target.closest('[data-cyear]'), p = e.target.closest('[data-cplat]');
       if (y) { st.year = +y.dataset.cyear; return draw(); }
-      if (p) { const id = p.dataset.cplat; if (st.off.has(id)) st.off.delete(id); else st.off.add(id); return draw(); }
+      if (p) { const id = p.dataset.cplat; if (st.off.has(id)) { if (st.on >= CARD_MAX) return toast(`${n(CARD_MAX)} plateformes au plus par image : retires-en une d'abord.`); st.off.delete(id); } else st.off.add(id); return draw(); }
       if (!st.blob) return;
       const name = `miroir-bilan-${st.year}.png`;
       if (e.target.closest('[data-csave]')) { saveImage(st.blob, name); return toast('Image enregistrée : ' + name); }
@@ -4424,7 +4447,7 @@
     if (E.VERSION === APP_VERSION && modsOk()) return false;
     let tried = false;
     try { tried = sessionStorage.getItem('miroir-fix') === APP_VERSION; sessionStorage.setItem('miroir-fix', APP_VERSION); } catch (_) { /* ignoré */ }
-    const what = E.VERSION !== APP_VERSION ? `L'interface (${esc(APP_VERSION)}) et le moteur (${esc(E.VERSION || 'ancien')}) ne viennent pas de la même version.` : 'Un module de plateforme (YouTube, Snapchat ou TikTok) ne vient pas de la même version que l\'appli, ou manque.';
+    const what = E.VERSION !== APP_VERSION ? `L'interface (${esc(APP_VERSION)}) et le moteur (${esc(E.VERSION || 'ancien')}) ne viennent pas de la même version.` : 'Un module de plateforme (YouTube, Snapchat, TikTok, Facebook ou Messenger) ne vient pas de la même version que l\'appli, ou manque.';
     main.innerHTML = `<div class="view"><div class="card"><h2>Mise à jour incomplète</h2><p class="faint">${what} ${tried ? "Ferme complètement l'appli puis rouvre-la ; si ça persiste, attends quelques minutes (le site met parfois du temps à se mettre à jour partout)." : 'Réparation en cours…'}</p></div></div>`;
     if (!tried && navigator.serviceWorker && navigator.serviceWorker.controller) {
       navigator.serviceWorker.addEventListener('message', ev => { if (ev.data === 'refreshed') location.reload(); });
@@ -4441,6 +4464,7 @@
       avatar, hue, bigNum, sheet, dialog, toast, copyText, applyWidths, drawBars, heatHTML, placeHourLabels, bindTip, yearTicks,
       mascot, markHide, nbspFr, shareFactObj, backupReminder, yearTile, homeQuip, quipP, moreList, runTask, loadAll, render, refreshBehind, go, pickFile, fmtDur, pct,
       monthLabel, dayLabel, emoShow, sheets: () => sheets,
+      metaGuide, uiOf: id => UIS[id] || null, // 5.3 : guide commun à Facebook et Messenger, et passage d'une fiche à l'autre
     };
     for (const [id, make] of Object.entries(self.MIROIR_UI || {})) {
       if (!E.MODULES[id]) continue;
