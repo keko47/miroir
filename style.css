@@ -422,6 +422,9 @@ body.locked #top, body.locked #main, body.locked #nav, body.locked #sheets, body
 .bilan-hero h1 { font-size: 40px; line-height: 1.05; margin: 6px 0 10px; letter-spacing: -.03em; font-weight: 600; }
 .bilan-hero .badge { margin-bottom: 8px; }
 .bilan-tile .v { font-size: 22px; }
+/* 5.2.1 : aperçu de l'image du bilan, à son format 4:5 */
+.yearimg + .actions { margin-bottom: 14px; }
+.yearimg { display: block; width: 100%; height: auto; aspect-ratio: 4 / 5; margin: 14px 0 0; border: 1px solid var(--line2); border-radius: 14px; background: #000; }
 
 /* ---------- Analyse des messages ---------- */
 .filters { display: flex; gap: 10px; }

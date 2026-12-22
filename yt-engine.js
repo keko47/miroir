@@ -13,7 +13,7 @@
  */
 function youtubeEngine(core) {
   'use strict';
-  const VERSION = '5.2.0';
+  const VERSION = '5.2.1';
   const ACC = 'yt'; // un seul profil YouTube par appareil (le champ « a » garde la porte ouverte à plusieurs)
   const AGG_V = 1;  // version des statistiques YouTube : plus ancienne → recalcul local au lancement
   const STORES = {
@@ -845,13 +845,24 @@ function youtubeEngine(core) {
     return { unit: 'vidéos et morceaux', months: Object.assign({}, B.months), days };
   }
   const people = () => [];
+  // Bilan en image (5.2.1, voir engine.js) : des nombres et des dates, jamais une chaîne, un artiste, un titre ni une recherche
+  function cardRows(agg, year) {
+    const B = (agg && agg.B) || {}, L = [], Q = agg && agg.search;
+    const inY = b => Object.entries((b && b.months) || {}).reduce((t, [k, v]) => t + (k.startsWith(year + '-') ? v : 0), 0);
+    if (B.video && B.video.n) L.push({ k: 'video', one: 'vidéo regardée', many: 'vidéos regardées', months: B.video.months, first: B.video.first, last: B.video.last });
+    if (B.music && B.music.n) L.push({ k: 'music', one: 'écoute musicale', many: 'écoutes musicales', months: B.music.months, first: B.music.first, last: B.music.last });
+    // Ce que tu fais le plus cette année-là en premier
+    if (L.length === 2 && inY(B.music) > inY(B.video)) L.reverse();
+    if (Q && Q.n) L.push({ k: 'search', one: 'recherche', many: 'recherches', months: Q.months || {}, first: Q.first[1], last: Q.last[1] });
+    return L;
+  }
 
   return {
     id: 'youtube', label: 'YouTube & YouTube Music', short: 'YouTube', VERSION, AGG_V, ACC, stores: STORES,
     rebuiltKv: /^(ytagg|ytcorpus)\|/, detect, importArchives, aggregateAll, task,
     api: {
       VERSION, AGG_V, ACC, cleanTitle, cleanArtist, keyOf, videoId, channelId, watchEntry, searchEntry, commentText, parseTime, classify, classifySingle,
-      takeoutTime, htmlCell, htmlItems, tzShift, tzo, mergeBatch, activity, people,
+      takeoutTime, htmlCell, htmlItems, tzShift, tzo, mergeBatch, activity, people, cardRows,
       readSubs, readComments, mergeComments, readPlaylist, readLibrary, readChannel, playlistName, buildAgg, buildCorpus, obsessions, entDetail, otdItems, anecdotes,
       entRecords, dayRecords, load, loadCorpus, stale, itemKey, dkOf, ymOf,
     },

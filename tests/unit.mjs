@@ -1126,6 +1126,54 @@ ok('croisement des plateformes : activité sur un même calendrier, personnes en
   eq(E.igPeople({ people: { bob: { like: 2, comment: 1, view: 5, last: 1 } } })[0].n, 3);
 });
 
+/* ---------- 5.2.1 : bilan en image, toutes plateformes ---------- */
+ok('bilan en image : période vraie de la liste, coupée à l\'année, jamais étendue', () => {
+  const T = (y, m, d) => new Date(y, m - 1, d, 12).getTime();
+  eq(E.cardSpan(T(2026, 9, 3), T(2026, 12, 20)), 'du 3 sept. au 20 déc.');
+  eq(E.cardSpan(T(2026, 1, 1), T(2026, 12, 20)), 'du 1er janv. au 20 déc.');
+  eq(E.cardSpan(T(2026, 1, 1), T(2026, 12, 31)), 'année entière');
+  eq(E.cardSpan(T(2026, 5, 4), T(2026, 5, 4)), 'le 4 mai'); eq(E.cardSpan(0, T(2026, 5, 4)), '');
+  const row = (k, first, last, months) => ({ k, one: k, many: k + 's', months, first, last });
+  // Liste commencée des années avant et poursuivie après : l'année est entière ; le total ne prend que l'année demandée
+  const C = E.yearCard('x', 'X', [row('a', T(2023, 1, 5), T(2026, 3, 1), { '2024-12': 50, '2025-01': 2, '2025-12': 3, '2026-01': 9 })], 2025);
+  eq([C.period, C.rows[0].n, C.rows[0].label, C.months[0], C.months[11]], ['année entière', 5, 'as', 2, 3]);
+  // Mêmes bornes à quelques jours près : une seule période ; sinon chaque nombre porte la sienne
+  const S1 = E.yearCard('x', 'X', [row('a', T(2020, 1, 1), T(2026, 12, 20), { '2026-02': 4 }), row('b', T(2021, 1, 1), T(2026, 12, 12), { '2026-05': 1 })], 2026);
+  eq([S1.period, S1.rows.map(r => r.period), S1.rows[1].label], ['du 1er janv. au 20 déc.', ['', ''], 'b']);
+  const S2 = E.yearCard('x', 'X', [row('a', T(2026, 9, 3), T(2026, 12, 20), { '2026-10': 4 }), row('b', T(2021, 1, 1), T(2026, 12, 20), { '2026-05': 1 })], 2026);
+  eq([S2.period, S2.rows.map(r => r.period)], ['', ['du 3 sept. au 20 déc.', 'du 1er janv. au 20 déc.']]);
+  // Lignes vides écartées, trois au plus, rien du tout : pas de bloc
+  const m = { '2026-01': 1 }, d = [T(2026, 1, 2), T(2026, 1, 9)];
+  eq(E.yearCard('x', 'X', [row('a', ...d, {}), row('b', ...d, m), row('c', ...d, m), row('d', ...d, m), row('e', ...d, m)], 2026).rows.map(r => r.k), ['b', 'c', 'd']);
+  eq(E.yearCard('x', 'X', [row('a', ...d, m)], 2024), null); eq(E.yearCard('x', 'X', null, 2026), null);
+});
+ok('bilan en image, Instagram : mêmes totaux que le bilan annuel, aucun pseudo', () => {
+  const D = (s, h = 12) => new Date(`${s}T${String(h).padStart(2, '0')}:00:00`).getTime() / 1000;
+  const acts = [{ k: 'like', u: 'bob', ts: D('2025-03-02') }, { k: 'like_c', u: 'ana', ts: D('2025-07-02') }, { k: 'like', u: 'bob', ts: D('2024-07-02') }, { k: 'story_like', u: 'ana', ts: D('2025-05-02') },
+    { k: 'comment', u: 'ana', ts: D('2025-06-02') }, { k: 'saved', u: 'ana', ts: D('2025-06-03') }, { k: 'view', u: 'eve', ts: D('2025-01-02') }];
+  const convs = [{ a: 'x', c: 'c1', u: 'bob', title: 'Bob', months: { '2025-03': [4, 6], '2024-03': [1, 1] }, first: D('2024-03-01'), last: D('2025-03-09') }, { a: 'x', c: 'c2', title: 'Les potes', group: true, months: { '2025-07': [1, 5] }, first: D('2025-07-01'), last: D('2025-07-09') }];
+  const rows = E.igCardRows(acts, convs), Yr = E.yearStats({ acts, convs }, 2025), by = Object.fromEntries(rows.map(r => [r.k, Object.entries(r.months).reduce((t, [k, v]) => t + (k.startsWith('2025') ? v : 0), 0)]));
+  for (const k of ['like', 'sent', 'story', 'comment', 'saved']) eq([k, by[k]], [k, Yr.totals[k]]);
+  const C = E.yearCard('instagram', 'Instagram', rows, 2025);
+  eq(C.rows.map(r => [r.k, r.n]), [['like', 2], ['sent', 5], ['story', 1]]);
+  assert.ok(!/bob|ana|eve|potes/i.test(JSON.stringify([rows, C])));
+});
+ok('bilan en image, YouTube et Snapchat : totaux de l\'année justes, jamais un titre, un artiste, une recherche ni un ami', () => {
+  const rows = Y.cardRows(AG, 2026), sum = (r, y) => Object.entries(r.months).reduce((t, [k, v]) => t + (k.startsWith(y + '-') ? v : 0), 0);
+  eq(rows.map(r => r.k).sort(), ['music', 'search', 'video']); eq(rows[2].k, 'search');
+  assert.ok(sum(rows[0], 2026) >= sum(rows[1], 2026), 'la plus fournie de l\'année en premier');
+  for (const y of E.cardYears(rows)) eq(sum(rows.find(r => r.k === 'video'), y) + sum(rows.find(r => r.k === 'music'), y), AG.B.all.years[y] || 0);
+  for (const r of rows) eq(Object.keys(r).sort(), ['first', 'k', 'last', 'many', 'months', 'one']);
+  const names = AG.B.all.ents.map(e => e[1]).concat(AG.search.top.map(q => q[0])).filter(x => x && x.length > 3);
+  const out = JSON.stringify([rows, E.yearCard('youtube', 'YouTube', rows, 2026)]);
+  assert.ok(names.length > 10); for (const w of names) assert.ok(!out.includes(w), w);
+  const T = (m0, d) => new Date(2026, m0 - 1, d, 12).getTime(), rec = (tm, me, t) => ({ a: 'sc', c: 'zoe_z', tm, h: 'h' + tm, me, f: me ? 'moi' : 'zoe_z', t, x: 'salut' });
+  const ag = Sc.buildAgg([rec(T(3, 1), true, 'T'), rec(T(3, 2), false, 'T'), rec(T(4, 2), false, 'T')], [{ a: 'sc', c: 'zoe_z', tm: T(8, 1), h: 'a', me: false, f: 'zoe_z', v: 0 }, { a: 'sc', c: 'zoe_z', tm: T(8, 3), h: 'b', me: true, f: 'moi', v: 1 }], [], { me: 'moi', friends: [] });
+  const C = E.yearCard('snapchat', 'Snapchat', Sc.cardRows(ag), 2026);
+  eq(C.rows.map(r => [r.n, r.label, r.period]), [[1, 'snap reçu', 'du 1er août au 3 août'], [1, 'message envoyé', 'du 1er mars au 2 avr.'], [2, 'messages reçus', 'du 1er mars au 2 avr.']]);
+  assert.ok(!/zoe|salut|moi/.test(JSON.stringify(C))); eq(E.yearCard('snapchat', 'Snapchat', Sc.cardRows(null), 2026), null); eq(Y.cardRows(null, 2026), []);
+});
+
 await import(new URL('tests/unit-tt.mjs', here)).then(m => m.run({ E, Tt, Y, Sc, ctx, vm, ok, eq, assert, chunked, readFileSync, here }));
 
 console.log(`\n${n} groupes de tests réussis`);

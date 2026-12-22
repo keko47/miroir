@@ -24,7 +24,7 @@
  * « temps regardé » : il compte des vidéos ouvertes, des sessions (écarts entre deux vidéos) et donne les dates réelles. */
 function tiktokEngine(core) {
   'use strict';
-  const VERSION = '5.2.0';
+  const VERSION = '5.2.1';
   const ACC = 'tt'; // un seul compte TikTok par appareil (le champ « a » garde la porte ouverte à plusieurs)
   const AGG_V = 1; // version des statistiques TikTok : plus ancienne → recalcul local au lancement
   const STORES = {
@@ -684,13 +684,37 @@ function tiktokEngine(core) {
   function people(agg) {
     return Object.entries((agg && agg.P) || {}).filter(([, p]) => !p.g).map(([c, p]) => ({ id: c.slice(2), name: p.name, n: p.n, first: p.first, last: p.last })).sort((x, y) => y.n - x.n);
   }
+  // Bilan en image (5.2.1, voir engine.js) : des nombres et des dates, jamais un pseudo, un commentaire ni une recherche.
+  // Chaque liste garde sa vraie période : le visionnage ne couvre souvent que les derniers mois, les j'aime toute l'année.
+  function cardRows(agg) {
+    const A = agg || {}, L = [];
+    const add = (k, one, many, o) => { if (o && o.n) L.push({ k, one, many, months: o.months || {}, first: o.first, last: o.last }); };
+    add('watch', 'vidéo ouverte', 'vidéos ouvertes', A.watch);
+    add('likes', "j'aime donné", "j'aime donnés", A.likes);
+    add('comments', 'commentaire', 'commentaires', A.comments);
+    add('favs', 'favori', 'favoris', A.favs);
+    return L;
+  }
+
+  // Valeurs techniques de l'export, dites en français à l'affichage (5.2.1). La base garde la valeur de TikTok : rien à recalculer.
+  // Une valeur inconnue est montrée telle quelle ; deux valeurs de même sens sont additionnées.
+  const VALUE_FR = {
+    'only you': 'Toi uniquement', 'only me': 'Toi uniquement', private: 'Toi uniquement', friends: 'Tes amis', everyone: 'Tout le monde', public: 'Tout le monde',
+    chat_head: 'Message privé', chat_merge: 'Message privé', copy: 'Lien copié', copy_link: 'Lien copié',
+  };
+  const valueFr = v => { const k = String(v == null ? '' : v).trim().toLowerCase(); return Object.prototype.hasOwnProperty.call(VALUE_FR, k) ? VALUE_FR[k] : v; };
+  function valuesFr(entries) {
+    const m = new Map();
+    for (const [v, k] of entries || []) { const l = valueFr(v); m.set(l, (m.get(l) || 0) + k); }
+    return [...m].sort((x, y) => y[1] - x[1]);
+  }
 
   return {
     id: 'tiktok', label: 'TikTok', short: 'TikTok', VERSION, AGG_V, ACC, stores: STORES,
     rebuiltKv: /^(ttagg|ttcorpus)\|/, detect, importArchives, aggregateAll, task,
     api: {
       VERSION, AGG_V, ACC, SESSION_GAP, KIND_FR, fld, ttTime, whenOf, intOf, videoId, msgClass, CDN, listKind, want, convName, actRec, msgRec, netRow, newRead, guessMe, takeItems, wantFor, addBatch, dateFromName,
-      notePartner, singleIsTT, detect, sessionsOf, buildAgg, buildCorpus, convRecords, load, loadCorpus, stale, activity, people, dkOf, ymOf, TXT_ONLY,
+      notePartner, singleIsTT, detect, sessionsOf, buildAgg, buildCorpus, convRecords, load, loadCorpus, stale, activity, people, cardRows, valueFr, valuesFr, dkOf, ymOf, TXT_ONLY,
     },
   };
 }

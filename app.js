@@ -4,7 +4,7 @@
  * 5.1 : Snapchat. 5.2 : TikTok (tt-engine.js, tt-app.js), export JSON seulement.) */
 (() => {
   'use strict';
-  const APP_VERSION = '5.2.0';
+  const APP_VERSION = '5.2.1';
   // Modules de plateforme chargés par la page (moteur) : passés au moteur ici et au fil d'arrière-plan à chaque tâche
   const MODS = (typeof self !== 'undefined' && self.MIROIR_MODULES) || [];
   const E = engineMain(MODS);
@@ -408,11 +408,12 @@
     <g fill="#a77bff"><circle cx="170" cy="128" r="9"/><circle cx="130" cy="92" r="6"/><circle cx="214" cy="104" r="7"/><circle cx="150" cy="176" r="5"/><circle cx="196" cy="170" r="6"/><circle cx="120" cy="140" r="4"/><circle cx="222" cy="146" r="4"/></g>
     <path d="M110 150c2-34 16-62 40-78" stroke="#c7a8ff" stroke-width="5" stroke-linecap="round" fill="none" opacity=".5"/>
   </svg>`;
+  // Rappel de sauvegarde, en haut de l'accueil de chaque plateforme (5.2.1 : avant, seulement sur celui d'Instagram)
   function backupReminder() {
-    if (!S.accounts.length) return '';
+    if (!platsWithData().length) return '';
     const lb = S.lastBackup, days = lb ? (Date.now() - lb.at) / 864e5 : null;
     if (days !== null && days < 90) return '';
-    return `<button class="change" data-act="goto-backup"><span>${lb ? `Dernière sauvegarde il y a ${n(Math.floor(days))} jours.` : 'Aucune sauvegarde pour l\'instant.'} Ta base garde l'historique fusionné de tous tes exports : <b>sauvegarde-la</b> pour ne pas le perdre si Chrome vide ses données.</span></button>`;
+    return `<button class="change" data-act="goto-backup"><span>${lb ? `Dernière sauvegarde il y a ${pl(Math.floor(days), 'jour', 'jours')}.` : 'Aucune sauvegarde pour l\'instant.'} Ta base garde l'historique fusionné de tous tes exports : <b>sauvegarde-la</b> pour ne pas le perdre si ton navigateur vide ses données.</span></button>`;
   }
   function viewHome() {
     if (!S.accounts.length) {
@@ -460,7 +461,7 @@
     }
     h += circleCard();
     h += activityCard(sc);
-    h += bilanCard(sc);
+    h += bilanCard(sc) || (platsWithData().length > 1 ? yearTile() : '');
     h += '</div>';
     main.innerHTML = h;
     applyWidths(main);
@@ -3152,17 +3153,25 @@
     const discreet = !!S.ui.discreet;
     const blob = await new Promise(r => factCanvas(f, discreet).toBlob(r, 'image/png'));
     if (!blob) return toast("Impossible de créer l'image sur ce navigateur.");
-    const name = `miroir-anecdote-${f.id}.png`, file = new File([blob], name, { type: 'image/png' });
-    const named = f.hide && f.hide.length && !discreet;
+    const name = `miroir-anecdote-${f.id}.png`, named = f.hide && f.hide.length && !discreet;
+    const how = await sendImage(blob, name, 'Une anecdote Miroir');
+    if (how === 'partage' && named) toast('Les noms étaient lisibles : active le mode discret (œil) pour les flouter.');
+    if (how === 'fichier') toast(named ? 'Image enregistrée, noms lisibles : le mode discret (œil) les floute.' : 'Image enregistrée : ' + name);
+  }
+  // Partage natif du téléphone ; sinon, le fichier PNG est téléchargé. Rend 'partage', 'fichier', ou '' si tu as annulé
+  async function sendImage(blob, name, title) {
+    const file = new File([blob], name, { type: 'image/png' });
     if (navigator.canShare && navigator.share && navigator.canShare({ files: [file] })) {
-      try { await navigator.share({ files: [file], title: 'Une anecdote Miroir' }); if (named) toast('Les noms étaient lisibles : active le mode discret (œil) pour les flouter.'); return; }
-      catch (e) { if (e && e.name === 'AbortError') return; }
+      try { await navigator.share({ files: [file], title }); return 'partage'; }
+      catch (e) { if (e && e.name === 'AbortError') return ''; }
     }
-    // Repli : téléchargement du fichier PNG
+    saveImage(blob, name);
+    return 'fichier';
+  }
+  function saveImage(blob, name) {
     const url = URL.createObjectURL(blob), a = document.createElement('a');
     a.href = url; a.download = name; document.body.append(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 5000);
-    toast(named ? 'Image enregistrée, noms lisibles : le mode discret (œil) les floute.' : 'Image enregistrée : ' + name);
   }
   // « Voir › » d'une anecdote : aller à sa source
   async function factSource() {
@@ -3417,7 +3426,8 @@
       const empty = !Y.first && !T.sent && !T.received;
       sh.body.innerHTML = `<div class="chips small" role="tablist">${years.map(y => `<button class="chip${y === st.year ? ' on' : ''}" data-byear="${y}">${y}</button>`).join('')}</div>
         <div class="bilan-hero"><span class="faint">${esc(who)}</span><h1>Ton année ${st.year}</h1>${cur ? '<span class="badge warn">année en cours, jusqu\'à ton dernier export</span>' : ''}
-          <p class="faint">${Y.first ? `Du ${fd(Y.first)} au ${fd(Y.last)} · ${pl(Y.days, 'jour actif', 'jours actifs')}` : 'Aucune interaction datée cette année.'}</p></div>
+          <p class="faint">${Y.first ? `Du ${fd(Y.first)} au ${fd(Y.last)} · ${pl(Y.days, 'jour actif', 'jours actifs')}` : 'Aucune interaction datée cette année.'}</p>
+          <div class="actions"><button class="btn pri sm" data-act="bilan-img" data-year="${st.year}">${ICON.share}Créer l'image à partager</button></div></div>
         ${empty ? '' : `<div class="kv">${kv.map(([k, l]) => `<div><b>${n(T[k])}</b><span>${l}</span></div>`).join('')}</div>`}
         ${evo ? `<div class="card"><h2>Par rapport à ${st.year - 1}</h2><table class="tbl"><thead><tr><th></th><th>${st.year}</th><th>évolution</th></tr></thead><tbody>${evo}</tbody></table>${cur ? '<p class="faint">L\'année en cours n\'est pas finie : la comparaison porte sur une année incomplète.</p>' : ''}</div>` : ''}
         <div class="card"><h2>Mois par mois</h2><div class="chips small"><button class="chip${st.serie === 'inter' ? ' on' : ''}" data-bser="inter">Interactions</button><button class="chip${st.serie === 'msg' ? ' on' : ''}" data-bser="msg">Messages envoyés</button></div><div class="chart" id="bil-m"></div>
@@ -3445,6 +3455,145 @@
       if (e.target.closest('[data-bcopy]') && st.Y) copyText(bilanText(st.Y, who), 'Bilan', true);
     });
     draw();
+  }
+
+  /* ================= Bilan annuel en image, toutes plateformes (5.2.1) =================
+   * L'image est faite pour être publiée. Elle n'est dessinée qu'à partir de E.yearCard : des libellés fixes, des nombres et
+   * les dates de début et de fin des listes. Aucun nom, pseudo (pas même le tien), mot, titre ni recherche n'y entre. */
+  const CARD_SITE = 'keko47.github.io/miroir/site/';
+  const yearTile = () => `<button class="card tile bilan-tile" data-act="bilan-img"><span class="l">Bilan annuel</span><span class="v">Ton année en image</span><span class="d">Tes totaux de l'année, toutes plateformes réunies et sans aucun nom : à partager ou à garder.</span></button>`;
+  // Lignes d'une plateforme ; pour Instagram, celles du ou des comptes choisis en haut de l'écran
+  async function cardRowsOf(id, year) {
+    if (id !== 'instagram') return UIS[id] && UIS[id].cardRows ? UIS[id].cardRows(year) : [];
+    const sc = scope(), acts = [];
+    for (const x of sc) for (const r of await actsOf(x.a.u)) acts.push(r);
+    return E.igCardRows(acts, sc.flatMap(x => x.convs));
+  }
+  const cardAlt = (year, C) => `Mon année ${year}. ` + C.map(c => `${c.label}${c.period ? ', ' + c.period : ''} : ${c.rows.map(r => `${n(r.n)} ${r.label}${r.period ? ` (${r.period})` : ''}`).join(', ')}.`).join(' ');
+  // 1080 × 1350 comme les anecdotes : tient dans une publication, et entre les boutons d'une story
+  function yearCanvas(year, C) {
+    const W = 1080, H = 1350, PX = 84, IW = W - 2 * PX, cv = document.createElement('canvas');
+    cv.width = W; cv.height = H;
+    const ctx = cv.getContext('2d');
+    ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H);
+    ctx.textBaseline = 'alphabetic';
+    const font = (fs, w) => { ctx.font = `${w || 400} ${fs}px system-ui, "Google Sans Text", Roboto, -apple-system, "Segoe UI", sans-serif`; };
+    // Plus grande taille (jusqu'à fs) à laquelle tous les textes tiennent dans la largeur
+    const fit = (texts, fs, w, maxW) => { font(fs, w); const m = Math.max(1, ...texts.map(t => ctx.measureText(t).width)); return m > maxW ? Math.floor((fs * maxW) / m) : fs; };
+    const put = (t, x, y, fs, w, color, align) => { font(fs, w); ctx.fillStyle = color; ctx.textAlign = align || 'left'; ctx.fillText(t, x, y); ctx.textAlign = 'left'; };
+    const INK = '#f4f2f7', INK2 = '#a8a2b5', VIO = '#a77bff';
+    // En-tête
+    put(C.length > 1 ? 'Mon année sur les réseaux' : 'Mon année sur ' + C[0].label, PX, 94, 38, 400, INK2);
+    put(String(year), PX - 6, 230, 146, 700, INK);
+    drawMascot(ctx, 'fier', W - PX - 148, 46, 0.96);
+    // 12 cases : une par mois, d'autant plus vive que le mois est chargé (échelle propre à la plateforme), vide si la liste n'a rien
+    const cells = (m, y, h) => {
+      const gap = 9, w = (IW - 11 * gap) / 12, max = Math.max(1, ...m), mix = (a, b, t) => Math.round(a + (b - a) * t);
+      m.forEach((v, i) => {
+        const x = PX + i * (w + gap), t = v / max, r = Math.min(12, h / 3);
+        ctx.beginPath(); ctx.roundRect(x + 1, y + 1, w - 2, h - 2, r);
+        if (v) { ctx.fillStyle = `rgb(${mix(46, 122, t)}, ${mix(20, 44, t)}, ${mix(98, 255, t)})`; ctx.fill(); }
+        else { ctx.strokeStyle = '#36323f'; ctx.lineWidth = 2; ctx.stroke(); }
+        put('JFMAMJJASOND'[i], x + w / 2, y + h / 2 + h * 0.19, Math.round(h * 0.54), 600, v ? '#fff' : '#8a8496', 'center');
+      });
+    };
+    // Une ou deux plateformes : premier nombre en très grand. Trois ou quatre : trois nombres de front
+    const big = C.length <= 2, TOP = 282, END = 1220;
+    const shape = (c, k) => {
+      const per = c.rows.some(r => r.period), L = {};
+      if (big) {
+        const more = c.rows.length > 1;
+        L.name = 38 * k; L.hero = 172 * k; L.lab = 220 * k; L.num = 300 * k; L.sub = 338 * k; L.per = 372 * k;
+        L.cells = (!more ? 246 : c.rows.slice(1).some(r => r.period) ? 400 : 366) * k; L.h = 54 * k;
+      } else { L.name = 30 * k; L.num = 106 * k; L.sub = 144 * k; L.per = 177 * k; L.cells = (per ? 198 : 166) * k; L.h = 42 * k; }
+      L.total = L.cells + L.h;
+      return L;
+    };
+    const sum = k => C.reduce((t, c) => t + shape(c, k).total, 0), MIN = 30;
+    let k = Math.min(C.length === 1 ? 1.55 : big ? 1.08 : 1.24, (END - TOP - MIN * (C.length - 1)) / sum(1));
+    const free = END - TOP - sum(k), gap = C.length > 1 ? Math.min(90, free / (C.length - 1)) : 0;
+    // Mêmes tailles de texte dans tous les blocs : la plus longue ligne décide
+    const cols = big ? 2 : 3, cw = IW / cols, small = C.flatMap(c => (big ? c.rows.slice(1) : c.rows));
+    const fn = fit(small.map(r => n(r.n)), Math.round((big ? 60 : 64) * k), 600, cw - 24), fl = fit(small.map(r => r.label), Math.round((big ? 31 : 30) * k), 400, cw - 24), fp = fit(small.map(r => r.period), Math.round(27 * k), 400, cw - 24);
+    let y0 = TOP + Math.max(0, (free - gap * (C.length - 1)) / 2);
+    // Une seule plateforme : son nom est déjà dans le titre, la ligne du haut reste vide sauf pour une période commune
+    if (C.length === 1 && !C[0].period) y0 -= 40 * k;
+    C.forEach((c, i) => {
+      const L = shape(c, k), at = v => y0 + v;
+      if (i) { ctx.strokeStyle = '#221f29'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(PX, y0 - gap / 2); ctx.lineTo(W - PX, y0 - gap / 2); ctx.stroke(); }
+      if (C.length > 1) put(c.label, PX, at(L.name), Math.round((big ? 40 : 36) * k), 600, VIO);
+      if (c.period) put(c.period, C.length > 1 ? W - PX : PX, at(L.name), Math.round(30 * k), 400, INK2, C.length > 1 ? 'right' : 'left');
+      let rows = c.rows;
+      if (big) {
+        const r = rows[0], t = n(r.n);
+        put(t, PX - 4, at(L.hero), fit([t], Math.round(140 * k), 700, IW), 700, INK);
+        const lt = r.label + (r.period ? ', ' + r.period : '');
+        put(lt, PX, at(L.lab), fit([lt], Math.round(38 * k), 400, IW), 400, INK2);
+        rows = rows.slice(1);
+      }
+      rows.forEach((r, j) => {
+        const x = PX + j * cw;
+        put(n(r.n), x - 2, at(L.num), fn, 600, INK);
+        put(r.label, x, at(L.sub), fl, 400, INK2);
+        if (r.period) put(r.period, x, at(L.per), fp, 400, VIO);
+      });
+      cells(c.months, at(L.cells), L.h);
+      y0 += L.total + gap;
+    });
+    // Légende et signature discrète
+    put("Une case par mois. Vide : rien dans l'archive ce mois-là.", PX, H - 86, 26, 400, '#8a8496');
+    ctx.strokeStyle = '#6200ee'; ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.ellipse(PX + 10, H - 47, 9, 12, 0, 0, Math.PI * 2); ctx.stroke();
+    put('Miroir', PX + 34, H - 38, 28, 600, INK2);
+    font(28, 600);
+    put(CARD_SITE, PX + 34 + ctx.measureText('Miroir').width + 16, H - 38, 28, 400, '#8a8496');
+    return cv;
+  }
+  async function cardSheet(year0) {
+    const plats = platsWithData();
+    if (!plats.length) return toast("Pas encore d'activité importée.");
+    const sh = sheet('Ton année en image');
+    sh.lockClose = true;
+    sh.body.innerHTML = '<p class="hint">Calcul de ton année…</p>';
+    const label = Object.fromEntries(E.platforms().map(p => [p.id, p.short]));
+    const ys = new Set();
+    for (const id of plats) for (const y of E.cardYears(await cardRowsOf(id, 0))) ys.add(y);
+    if (sh.closed) return;
+    const years = [...ys].sort((a, b) => b - a);
+    if (!years.length) { sh.body.innerHTML = '<p class="empty">Aucune activité datée dans tes exports.</p>'; return; }
+    const st = { year: years.includes(year0) ? year0 : years[0], off: new Set(), blob: null, url: '', turn: 0 };
+    const free = () => { if (st.url) URL.revokeObjectURL(st.url); st.url = ''; st.blob = null; };
+    sh.onClose = free;
+    const draw = async () => {
+      const turn = ++st.turn, all = [];
+      for (const id of plats) { const c = E.yearCard(id, label[id] || id, await cardRowsOf(id, st.year), st.year); if (c) all.push(c); }
+      // Au moins une plateforme reste choisie
+      let C = all.filter(c => !st.off.has(c.id));
+      if (!C.length) { st.off.clear(); C = all; }
+      const blob = await new Promise(r => yearCanvas(st.year, C).toBlob(r, 'image/png'));
+      if (sh.closed || turn !== st.turn) return;
+      free();
+      if (!blob) { sh.body.innerHTML = '<p class="empty">Impossible de créer l\'image sur ce navigateur.</p>'; return; }
+      st.blob = blob; st.url = URL.createObjectURL(blob);
+      const ig = C.some(c => c.id === 'instagram') && S.accounts.length > 1;
+      sh.body.innerHTML = `<div class="chips small" role="group" aria-label="Année">${years.map(y => `<button class="chip${y === st.year ? ' on' : ''}" data-cyear="${y}" aria-pressed="${y === st.year}">${y}</button>`).join('')}</div>
+        ${all.length > 1 ? `<div class="chips small" role="group" aria-label="Plateformes sur l'image">${all.map(c => { const on = C.includes(c); return `<button class="chip${on ? ' on' : ''}" data-cplat="${esc(c.id)}" aria-pressed="${on}">${esc(c.label)}</button>`; }).join('')}</div>` : ''}
+        <img class="yearimg" width="1080" height="1350" alt="${esc(cardAlt(st.year, C))}">
+        <div class="actions"><button class="btn pri" data-cshare>${ICON.share}Partager</button><button class="btn" data-csave>${ICON.save}Enregistrer</button></div>
+        <p class="faint">Seulement des totaux et des dates : aucun nom, pseudo, mot, titre ni recherche n'est écrit sur l'image.${all.length > 1 ? ' Touche une plateforme pour la retirer.' : ''}${ig ? ` Instagram : ${S.sel === 'all' ? 'tes comptes réunis' : `compte <span class="pii">${esc(accLabel(S.sel))}</span> seulement`}, comme en haut de l'écran.` : ''}</p>
+        <p class="faint">Les dates sont celles de tes archives : une plateforme qui n'a gardé que quelques mois l'affiche.${C.some(c => c.id === 'snapchat') ? ' Snapchat n\'exporte presque aucun snap envoyé : seuls les reçus sont comptés.' : ''}${C.some(c => c.id === 'tiktok') ? ' TikTok compte une vidéo dès qu\'elle s\'affiche, même une seconde.' : ''}</p>`;
+      $('.yearimg', sh.body).src = st.url;
+    };
+    sh.body.addEventListener('click', async e => {
+      const y = e.target.closest('[data-cyear]'), p = e.target.closest('[data-cplat]');
+      if (y) { st.year = +y.dataset.cyear; return draw(); }
+      if (p) { const id = p.dataset.cplat; if (st.off.has(id)) st.off.delete(id); else st.off.add(id); return draw(); }
+      if (!st.blob) return;
+      const name = `miroir-bilan-${st.year}.png`;
+      if (e.target.closest('[data-csave]')) { saveImage(st.blob, name); return toast('Image enregistrée : ' + name); }
+      if (e.target.closest('[data-cshare]') && (await sendImage(st.blob, name, 'Mon année ' + st.year)) === 'fichier') toast('Image enregistrée : ' + name);
+    });
+    return draw();
   }
 
   /* ================= Étiquettes personnalisées ================= */
@@ -3849,6 +3998,7 @@
     }
     if (a === 'diag') return copyText(await diagText(), 'Diagnostic', true);
     if (a === 'bilan') return bilanSheet(act.dataset.year ? +act.dataset.year : null);
+    if (a === 'bilan-img') return cardSheet(act.dataset.year ? +act.dataset.year : null);
     if (a === 'labels') return labelsSheet();
     if (a === 'ghosts') { const G = ghostItems(scope()); return userListSheet('Abonnements fantômes', G, g => `Suivi depuis le ${fd(g.ts)}${g.back ? ' · te suit' : ''}`); }
     if (a === 'persist') { const ok = await navigator.storage.persist(); toast(ok ? 'Données protégées' : "Le navigateur a refusé (installe l'appli puis réessaie)"); return storageInfo(); }
@@ -4001,7 +4151,7 @@
     const U = {
       S, E, APP_VERSION, $, $$, esc, n, pl, fd, fdt, fday, size, DF, DTF, DAYF, MF, MSF, DAYS, ICON, main,
       avatar, hue, bigNum, sheet, dialog, toast, copyText, applyWidths, drawBars, heatHTML, placeHourLabels, bindTip, yearTicks,
-      mascot, markHide, nbspFr, shareFactObj, moreList, runTask, loadAll, render, refreshBehind, go, pickFile, fmtDur, pct,
+      mascot, markHide, nbspFr, shareFactObj, backupReminder, yearTile, moreList, runTask, loadAll, render, refreshBehind, go, pickFile, fmtDur, pct,
       monthLabel, dayLabel, emoShow, sheets: () => sheets,
     };
     for (const [id, make] of Object.entries(self.MIROIR_UI || {})) {
