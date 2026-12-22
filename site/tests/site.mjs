@@ -240,7 +240,7 @@ ok('mise en page de 320 à 1920 px : aucun débordement, zones tactiles de 44 px
     assert.ok(k < 100, 'appli jamais mise de côté');
     await s.page.waitForTimeout(100);
   }
-  assert.equal(await s.page.evaluate(async () => (await (await caches.open((await caches.keys())[0])).keys()).length), 15, 'fichiers de l\'appli gardés');
+  assert.equal(await s.page.evaluate(async () => (await (await caches.open((await caches.keys())[0])).keys()).length), readFileSync(join(ROOT, 'sw.js'), 'utf8').match(/const SHELL = \[([^\]]+)\]/)[1].split(',').length, 'fichiers de l\'appli gardés');
   await s.page.click('[data-copy]');
   assert.equal(await s.page.evaluate(() => navigator.clipboard.readText()), 'contact.miroir@proton.me');
   assert.equal(await s.page.textContent('#copy-msg'), 'Adresse copiée.');

@@ -1,10 +1,10 @@
 /* Miroir — interface (V3 : lecteur fiable, rapport de lecture, liaison des conversations, historique, comparaison, bilan annuel, étiquettes, verrouillage, mode avancé ;
  * 5.0 : plusieurs plateformes. Instagram vit ici ; chaque autre plateforme apporte son module moteur (yt-engine.js, snap-engine.js) et son interface
  * (yt-app.js, snap-app.js), branchés au lancement : sélecteur de plateforme en haut, 4 onglets en bas au vocabulaire de la plateforme active.
- * 5.1 : Snapchat. 5.2 : TikTok (tt-engine.js, tt-app.js), export JSON seulement.) */
+ * 5.1 : Snapchat. 5.2 : TikTok (tt-engine.js, tt-app.js), export JSON seulement. 5.2.2 : alerte de format, constats, partage et QR code (qr.js).) */
 (() => {
   'use strict';
-  const APP_VERSION = '5.2.1';
+  const APP_VERSION = '5.2.2';
   // Modules de plateforme chargés par la page (moteur) : passés au moteur ici et au fil d'arrière-plan à chaque tâche
   const MODS = (typeof self !== 'undefined' && self.MIROIR_MODULES) || [];
   const E = engineMain(MODS);
@@ -60,6 +60,8 @@
   };
   const vibrate = ms => { try { navigator.vibrate && navigator.vibrate(ms); } catch (_) { /* ignoré */ } };
   const inPreview = window.top !== window;
+  // Site de présentation : signature du bilan en image, lien et QR code de partage (à changer ici si le site déménage)
+  const CARD_SITE = 'keko47.github.io/miroir/site/', SITE_URL = 'https://' + CARD_SITE;
   // Un emoji d'un seul caractère s'affiche parfois en noir et blanc : on force la version couleur
   const emoShow = e => ([...e].length === 1 ? e + '\uFE0F' : e);
   const ICON = {
@@ -125,7 +127,7 @@
       }
       const convs = await E.getAll(db, 'convs', E.prefix(a.u));
       const agg = (await E.kvGet(db, 'agg|' + a.u)) || null;
-      S.A[a.u] = { a, snaps: sn, relSnap, prevSnap, prevF, rels, convs, agg, people: (agg && agg.people) || {}, imports: imports.filter(i => i.acc === a.u).sort(byDate) };
+      S.A[a.u] = { a, snaps: sn, relSnap, prevSnap, prevF, rels, convs, agg, people: (agg && agg.people) || {}, imports: imports.filter(i => i.acc === a.u).sort(byDate), advs: await advSet(a.u) };
       derive(S.A[a.u]);
     }
     if (!S.accounts.length) S.sel = null;
@@ -415,6 +417,25 @@
     if (days !== null && days < 90) return '';
     return `<button class="change" data-act="goto-backup"><span>${lb ? `Dernière sauvegarde il y a ${pl(Math.floor(days), 'jour', 'jours')}.` : 'Aucune sauvegarde pour l\'instant.'} Ta base garde l'historique fusionné de tous tes exports : <b>sauvegarde-la</b> pour ne pas le perdre si ton navigateur vide ses données.</span></button>`;
   }
+  /* ---------- Constats (5.2.2) ----------
+   * Phrases et seuils dans engine.js (QUIPS). Ici, seulement leur place : une par accueil et par jour, et quelques remarques
+   * juste sous le chiffre qu'elles commentent. */
+  const quipP = q => (q ? `<p class="quip" data-quip="${q.kind}">${esc(q.line)}</p>` : '');
+  function homeQuip(list) {
+    const t = new Date(), q = E.dayQuip(list, Math.floor(Date.UTC(t.getFullYear(), t.getMonth(), t.getDate()) / 864e5));
+    return q ? `<p class="quip home" data-quip="${q.kind}">${esc(q.fact)} ${esc(q.line)}</p>` : '';
+  }
+  // Première conversation face à la suivante, tous comptes affichés
+  function topConvData(sc) {
+    const L = sc.flatMap(x => x.convs.map(c => c.n || 0)).sort((p, q) => q - p);
+    return { n: L[0] || 0, next: L[1] || 0, tot: sumTotals(sc).msgs || 1, sujet: 'Ta conversation n° 1', quoi: 'messages', suivant: 'la suivante' };
+  }
+  const advData = sc => ({ n: new Set(sc.flatMap(x => [...x.advs])).size, abonnes: new Set(sc.flatMap(x => [...x.F.keys()])).size });
+  function igQuips(sc) {
+    const T = deepOf(sc);
+    return [['nuit', { n: T.nightMe, tot: T.sent, quoi: 'messages envoyés' }], ['ecrase', topConvData(sc)], ['serie', { n: T.streak ? T.streak.n : 0 }], ['rafale', { n: T.bestDay ? T.bestDay.n : 0, quoi: 'messages' }],
+      ['likes', { n: sumTotals(sc).like }], ['annonceurs', advData(sc)], ['fantomes', { n: ghostItems(sc).length }]];
+  }
   function viewHome() {
     if (!S.accounts.length) {
       main.innerHTML = `<div class="view welcome">
@@ -459,6 +480,7 @@
         h += `<p class="muted">Importe un export « Depuis le début » contenant tes abonnés pour créer le premier instantané.</p></div>`;
       }
     }
+    h += homeQuip(igQuips(sc));
     h += circleCard();
     h += activityCard(sc);
     h += bilanCard(sc) || (platsWithData().length > 1 ? yearTile() : '');
@@ -804,6 +826,14 @@
     if (onChip) onChip.scrollIntoView({ inline: 'center', block: 'nearest' });
     refreshList();
   }
+  // Liste vide : dite selon la liste, ou selon le filtre
+  function emptyRel() {
+    const R = S.rel;
+    if (R.q.trim()) return 'Personne à ce pseudo dans cette liste.';
+    if (R.tag !== 'all') return 'Personne avec cette étiquette ici.';
+    return { partis: 'Personne n\'est parti entre tes deux derniers instantanés.', nouveaux: 'Pas de nouveau visage entre tes deux derniers instantanés.', notBack: 'Personne : tous les comptes que tu suis te suivent aussi.',
+      fans: 'Personne : tu suis déjà tous tes abonnés.', req_sent: 'Aucune demande en attente.' }[R.cat] || 'Personne ici : la liste est vide.';
+  }
   function refreshList() {
     const items = relItems();
     let label = (CATS.find(c => c[0] === S.rel.cat) || CATS[0])[2];
@@ -814,7 +844,7 @@
     $('#rcount').textContent = pl(items.length, 'compte', 'comptes');
     S.vl = { items, label, cat: S.rel.cat, host: $('#vl'), pool: [] };
     S.vl.host.style.height = items.length ? items.length * 64 + 'px' : 'auto';
-    S.vl.host.innerHTML = items.length ? '' : '<p class="empty">Personne ici.</p>';
+    S.vl.host.innerHTML = items.length ? '' : `<p class="empty">${esc(emptyRel())}</p>`;
     drawRows(true);
   }
   function rowHTML(it) {
@@ -1042,18 +1072,12 @@
 
   /* ================= Comparaison des deux comptes ================= */
   // Ce qu'Instagram sait de toi côté pub, réutilisé par « Ce qu'Instagram sait » et par la comparaison
-  async function adProfile(a) {
-    if (S.prof[a]) return S.prof[a];
-    const isPlainV = v => typeof v === 'string' && v.trim() && !/^https?:\/\//i.test(v) && !/^\d{9,13}$/.test(v) && !/^(true|false|vrai|faux|oui|non)$/i.test(v.trim());
-    const blocks = [];
-    for (const r of await rawFile(a, /^(your_topics|recommended_topics|other_categories_used_to_reach_you)$/)) {
-      const vals = new Set();
-      for (const p of E.lvPairs(r.j)) if (isPlainV(p.v) && String(p.v).length <= 80) vals.add(String(p.v).trim());
-      if (vals.size) blocks.push({ t: E.describe(r.p).title, vals: [...vals] });
-    }
+  const isPlainV = v => typeof v === 'string' && v.trim() && !/^https?:\/\//i.test(v) && !/^\d{9,13}$/.test(v) && !/^(true|false|vrai|faux|oui|non)$/i.test(v.trim());
+  // Fichier des annonceurs : noms de marques, dans l'un ou l'autre des formats de Meta
+  function advRead(recs) {
     const adv = [], advCats = [];
     let advRecs = 0;
-    for (const r of await rawFile(a, /^advertisers_using_your_activity_or_information$/)) {
+    for (const r of recs) {
       for (const it of E.recordsOf(r.j)) {
         if (!it || typeof it !== 'object') continue;
         if (Array.isArray(it.label_values) && it.label_values.some(x => x && Array.isArray(x.vec))) {
@@ -1072,6 +1096,30 @@
         if (name) adv.push({ name, list: !!it.has_data_file_custom_audience || flag(/liste|list|fichier|file/i), re: !!it.has_remarketing_custom_audience || flag(/recibl|remarket|interact/i), shop: !!it.has_in_person_store_visit || flag(/magasin|store|visit/i) });
       }
     }
+    return { adv, advCats, advRecs };
+  }
+  // Marques distinctes d'un compte (5.2.2), lues au chargement : ce seul fichier est ouvert, pas tout le reste des données brutes
+  async function advSet(a) {
+    const out = new Set();
+    try {
+      const keys = await E.reqP(S.db.transaction('rawx').objectStore('rawx').getAllKeys(E.prefix(a)));
+      const recs = [];
+      for (const k of keys) if (/(^|\/)advertisers_using_your_activity_or_information\.json$/.test(k[1])) recs.push(await E.getOne(S.db, 'rawx', k));
+      const r = advRead(recs.filter(Boolean));
+      for (const c of r.advCats) for (const nm of c.names) out.add(nm);
+      for (const v of r.adv) out.add(v.name);
+    } catch (_) { /* sans cette donnée, pas de constat */ }
+    return out;
+  }
+  async function adProfile(a) {
+    if (S.prof[a]) return S.prof[a];
+    const blocks = [];
+    for (const r of await rawFile(a, /^(your_topics|recommended_topics|other_categories_used_to_reach_you)$/)) {
+      const vals = new Set();
+      for (const p of E.lvPairs(r.j)) if (isPlainV(p.v) && String(p.v).length <= 80) vals.add(String(p.v).trim());
+      if (vals.size) blocks.push({ t: E.describe(r.p).title, vals: [...vals] });
+    }
+    const { adv, advCats, advRecs } = advRead(await rawFile(a, /^advertisers_using_your_activity_or_information$/));
     const interests = new Set(blocks.flatMap(b => b.vals));
     const advertisers = new Set([...advCats.flatMap(c => c.names), ...adv.map(v => v.name)]);
     const adsMonths = {};
@@ -1573,7 +1621,7 @@
       h += `<div class="card"><h2>Emojis les plus utilisés</h2><div class="chips small"><button class="chip${A.emo === 'mine' ? ' on' : ''}" data-ae="mine">Les miens</button><button class="chip${A.emo === 'all' ? ' on' : ''}" data-ae="all">Tous</button></div>
         <div class="emos">${emo.map(([e, v]) => `<div><span class="e">${esc(emoShow(e))}</span><b>${n(v)}</b></div>`).join('') || '<p class="faint">Aucun emoji.</p>'}</div></div>`;
       const convs = sc.flatMap(x => x.convs.map(c => ({ x, c }))).sort((a, b) => (b.c.n || 0) - (a.c.n || 0));
-      h += `<div class="card"><h2>Conversations</h2><label class="search">${ICON.search}<input id="cq" type="search" placeholder="Filtrer par nom" autocomplete="off"></label><div class="plist" id="clist"></div></div>`;
+      h += `<div class="card"><h2>Conversations</h2>${quipP(E.quip('ecrase', topConvData(sc)))}<label class="search">${ICON.search}<input id="cq" type="search" placeholder="Filtrer par nom" autocomplete="off"></label><div class="plist" id="clist"></div></div>`;
       for (const x of sc) h += convLinkCard(x);
       S.convList = convs;
     }
@@ -1602,7 +1650,7 @@
     if (!box) return;
     const nq = E.norm(q);
     const rows = S.convList.filter(({ c }) => !nq || E.norm(c.title).includes(nq) || E.norm(c.other).includes(nq));
-    box.innerHTML = moreList(rows.map(({ x, c }) => `<button class="prow" data-oc="${esc(x.a.u)}" data-c="${esc(c.c)}">${avatar(c.other || c.c)}<div class="main"><div class="t"><span class="pii">${esc(c.title || c.other)}</span></div><div class="s">${pl(c.n || 0, 'message', 'messages')} · ${c.group ? 'groupe' : c._u ? '<span class="pii">@' + esc(c._u) + '</span>' : 'non reliée'}${multi() ? ' · ' + esc(accLabel(x.a.u)) : ''} · dernier le ${fd(c.last)}</div></div></button>`), q ? 60 : 15) || '<p class="empty">Aucune conversation.</p>';
+    box.innerHTML = moreList(rows.map(({ x, c }) => `<button class="prow" data-oc="${esc(x.a.u)}" data-c="${esc(c.c)}">${avatar(c.other || c.c)}<div class="main"><div class="t"><span class="pii">${esc(c.title || c.other)}</span></div><div class="s">${pl(c.n || 0, 'message', 'messages')} · ${c.group ? 'groupe' : c._u ? '<span class="pii">@' + esc(c._u) + '</span>' : 'non reliée'}${multi() ? ' · ' + esc(accLabel(x.a.u)) : ''} · dernier le ${fd(c.last)}</div></div></button>`), q ? 60 : 15) || `<p class="empty">${q ? 'Aucune conversation à ce nom.' : 'Aucune conversation.'}</p>`;
   }
 
   // Recherche : texte normalisé de tous les messages, écrit d'un bloc à l'import, parcouru en entier
@@ -1747,6 +1795,7 @@
     return `<div class="card"><h2>Style et habitudes</h2>
       <div class="kv"><div><b>${n(T.avgMe)}</b><span>caractères par message (toi), ${n(T.avgThem)} pour les autres</span></div><div><b>${n(T.wordsMe)}</b><span>mots écrits par toi ≈ ${n(pages)} pages${novels >= 0.1 ? `, ${(Math.round(novels * 10) / 10).toLocaleString('fr-FR')} roman${novels >= 2 ? 's' : ''}` : ''}</span></div><div><b>${pct(T.nightMe, T.sent)} %</b><span>de tes messages entre minuit et 5 h</span></div></div>
       <div class="kv"><div><b>${n(T.laughMe)}</b><span>rires de ta part (mdr, ptdr, haha, 😂…)</span></div><div><b>${n(T.laughThem)}</b><span>rires des autres</span></div><div><b>${n(T.wordsThem)}</b><span>mots reçus</span></div></div>
+      ${quipP(E.quip('nuit', { n: T.nightMe, tot: T.sent, quoi: 'messages' }))}
       <details class="fold"><summary class="faint">Formats, plus long message, complices de nuit${htags.size ? ', mots-dièse' : ''}</summary>
         <h3 class="sec">Formats</h3><div class="plist">${fm.map(([f, v]) => `<div class="frow"><div class="main"><div class="t">${esc(FMT_TXT[f] || f)}</div><div class="bar-track"><i data-w="${(100 * v) / ftot}"></i></div></div><div class="end num">${n(v)}</div></div>`).join('')}</div>
         ${T.longest ? `<h3 class="sec">Plus long message</h3><button class="frow" data-ctx="${esc(T.longest.a)}|${esc(T.longest.c)}|${T.longest.ts}|${T.longest.o}"><div class="main"><div class="t">${n(T.longest.n)} caractères, ${T.longest.me ? 'de toi' : 'reçu'}</div><div class="faint pii">${esc(lc ? convName(lc) : '')} · ${fd(T.longest.ts)}</div></div><div class="end">Voir ›</div></button>` : ''}
@@ -1760,8 +1809,8 @@
     if (!T.streak && !T.bestDay && !T.silence) return '';
     const sc_ = T.streak && convOf(T.streak.a, T.streak.c), bc = T.bestDay && T.bestDay.c && convOf(T.bestDay.a, T.bestDay.c), si = T.silence && convOf(T.silence.a, T.silence.c);
     return `<div class="card"><h2>Records</h2><div class="plist">
-      ${T.streak ? `<button class="frow" data-oc="${esc(T.streak.a)}" data-c="${esc(T.streak.c)}"><div class="main"><div class="t">${pl(T.streak.n, 'jour de suite', 'jours de suite')}</div><div class="faint"><span class="pii">${esc(sc_ ? convName(sc_) : '')}</span> · du ${fday(T.streak.from)} au ${fday(T.streak.to)}</div></div><div class="end">Plus longue série</div></button>` : ''}
-      ${T.bestDay ? `<div class="frow"><div class="main"><div class="t">${pl(T.bestDay.n, 'message', 'messages')} en une journée</div><div class="faint">${esc(DAYF.format(new Date(T.bestDay.date + 'T12:00:00')))}${bc ? ` · surtout avec <span class="pii">${esc(convName(bc))}</span>` : ''}</div></div><div class="end">Journée la plus bavarde</div></div>` : ''}
+      ${T.streak ? `<button class="frow" data-oc="${esc(T.streak.a)}" data-c="${esc(T.streak.c)}"><div class="main"><div class="t">${pl(T.streak.n, 'jour de suite', 'jours de suite')}</div><div class="faint"><span class="pii">${esc(sc_ ? convName(sc_) : '')}</span> · du ${fday(T.streak.from)} au ${fday(T.streak.to)}</div>${quipP(E.quip('serie', { n: T.streak.n }))}</div><div class="end">Plus longue série</div></button>` : ''}
+      ${T.bestDay ? `<div class="frow"><div class="main"><div class="t">${pl(T.bestDay.n, 'message', 'messages')} en une journée</div><div class="faint">${esc(DAYF.format(new Date(T.bestDay.date + 'T12:00:00')))}${bc ? ` · surtout avec <span class="pii">${esc(convName(bc))}</span>` : ''}</div>${quipP(E.quip('rafale', { n: T.bestDay.n, quoi: 'messages' }))}</div><div class="end">Journée la plus bavarde</div></div>` : ''}
       ${T.silence ? `<button class="frow" data-ctx="${esc(T.silence.a)}|${esc(T.silence.c)}|${T.silence.to}|0"><div class="main"><div class="t">${fmtDur(T.silence.s)} de silence</div><div class="faint"><span class="pii">${esc(si ? convName(si) : '')}</span> · du ${fd(T.silence.from)} au ${fd(T.silence.to)}, brisé par ${T.silence.me ? 'toi' : "l'autre"}</div></div><div class="end">Plus long silence brisé</div></button>` : ''}
     </div></div>`;
   }
@@ -2046,13 +2095,13 @@
       for (const c of advCats) for (const nm of new Set(c.names)) all.set(nm, (all.get(nm) || 0) + 1);
       S.adv[a] = { cats: advCats, all };
       const multi2 = [...all.values()].filter(v => v > 1).length;
-      h += `<div class="card"><h2>${pl(all.size, 'annonceur te cible', 'annonceurs te ciblent')}</h2><p class="faint">Marques qui ont transmis à Meta une liste de personnes où tu figures. Chacune peut apparaître dans plusieurs listes.</p>
+      h += `<div class="card"><h2>${pl(all.size, 'annonceur te cible', 'annonceurs te ciblent')}</h2><p class="faint">Marques qui ont transmis à Meta une liste de personnes où tu figures. Chacune peut apparaître dans plusieurs listes.</p>${quipP(E.quip('annonceurs', { n: all.size, abonnes: x.F.size }))}
         <div class="plist">${advCats.map(c => `<div class="frow"><div class="main"><div class="t">${esc(c.short)}</div><div class="faint">${esc(c.label)}</div></div><div class="end num">${n(c.names.length)}</div></div>`).join('')}</div>
         ${multi2 ? `<p class="faint">${pl(multi2, 'marque figure', 'marques figurent')} dans plusieurs listes.</p>` : ''}<div class="actions"><button class="btn sm" data-act="adv" data-acc="${esc(a)}">Voir et chercher les marques</button></div></div>`;
     }
     if (adv.length) {
       const nl = adv.filter(v => v.list).length;
-      h += `<div class="card"><h2>${pl(adv.length, 'annonceur te cible', 'annonceurs te ciblent')}</h2><p class="faint">${n(nl)} avec une liste de clients contenant tes coordonnées (fichier envoyé à Meta), les autres d'après ton activité sur leur site ou leur appli (reciblage).</p>
+      h += `<div class="card"><h2>${pl(adv.length, 'annonceur te cible', 'annonceurs te ciblent')}</h2><p class="faint">${n(nl)} avec une liste de clients contenant tes coordonnées (fichier envoyé à Meta), les autres d'après ton activité sur leur site ou leur appli (reciblage).</p>${quipP(E.quip('annonceurs', { n: adv.length, abonnes: x.F.size }))}
         <div class="plist">${moreList(adv.map(v => `<div class="prow">${avatar(v.name)}<div class="main"><div class="t">${esc(v.name)}</div><div class="status">${v.list ? '<span class="badge warn">liste de clients</span>' : ''}${v.re ? '<span class="badge">reciblage</span>' : ''}${v.shop ? '<span class="badge">visite en magasin</span>' : ''}</div></div></div>`), 60)}</div></div>`;
     } else if (advRecs) {
       h += `<div class="card"><h2>${pl(advRecs, 'entrée sur les annonceurs', 'entrées sur les annonceurs')}</h2><p class="faint">Miroir n'a pas su y lire de nom de marque. Ouvre le fichier dans la liste plus bas, ou copie son squelette depuis le rapport de lecture pour me le montrer.</p></div>`;
@@ -2637,6 +2686,7 @@
     h += dirCard();
     h += `<div class="set-group">Application</div><div class="card" id="update-card"><h2>Mises à jour</h2><p class="faint">Miroir ${APP_VERSION}. Une nouvelle version s'installe d'elle-même au lancement suivant ; ici, tu peux la chercher tout de suite.</p>
       <div class="actions"><button class="btn sm" data-act="upd-check">Rechercher des mises à jour</button></div><div class="upd-res" id="upd-res" aria-live="polite"></div></div>`;
+    h += shareCard();
     h += `<div class="card" id="sas-card"><h2>Vie privée et limites</h2><p class="faint">Comment Miroir garde tout sur ce téléphone, le test du mode avion pour le vérifier, et ce que les exports ne contiennent pas.</p><div class="actions"><button class="btn sm" data-act="sas">Revoir</button></div></div>`;
     h += `<div class="card" id="guide-card"><h2>Guide de démarrage</h2><p class="faint">Comment demander ton archive à Instagram, à Google (YouTube et YouTube Music), à Snapchat ou à TikTok, les bons réglages et l'import, en 4 écrans.</p><div class="actions"><button class="btn sm" data-act="guide">Revoir le guide</button></div></div>`;
     h += `<div class="card"><h2>Stockage sur le téléphone</h2><p class="faint" id="store">Calcul…</p><div class="actions" id="store-act"></div></div>`;
@@ -2654,6 +2704,42 @@
     applyWidths(main);
     storageInfo();
     if (S.ui.advanced) fillTools();
+  }
+  /* ---------- Partager Miroir (5.2.2) ----------
+   * Seulement l'adresse du site de présentation : rien des données. Le QR code est calculé dans la page (qr.js) ;
+   * le partage passe par le téléphone, sans que Miroir ne contacte quoi que ce soit. */
+  const SHARE_TXT = "Miroir lit tes archives Instagram, YouTube, Snapchat et TikTok directement sur ton téléphone. Rien n'est envoyé nulle part.";
+  const canShareLink = () => { try { return typeof navigator.share === 'function' && (typeof navigator.canShare !== 'function' || navigator.canShare({ title: 'Miroir', text: SHARE_TXT, url: SITE_URL })); } catch (_) { return false; } };
+  function shareCard() {
+    let qr = '';
+    try { qr = miroirQR(SITE_URL).svg('QR code vers ' + SITE_URL); } catch (_) { /* sans QR code : le lien et les boutons suffisent */ }
+    const nat = canShareLink();
+    return `<div class="card" id="share-card"><h2>Partager Miroir</h2><p class="faint">Fais scanner ce QR code, ou envoie le lien du site. Seule cette adresse est partagée, jamais tes données.</p>
+      ${qr ? `<div class="qrbox">${qr}</div>` : ''}<p class="mono share-url">${esc(SITE_URL)}</p>
+      <div class="actions">${nat ? `<button class="btn sm pri" data-act="share-app">${ICON.share}Partager</button>` : ''}<button class="btn sm${nat ? '' : ' pri'}" data-act="share-copy">${ICON.copy}<span>Copier le lien</span></button></div></div>`;
+  }
+  async function shareApp() {
+    if (canShareLink()) {
+      try { await navigator.share({ title: 'Miroir', text: SHARE_TXT, url: SITE_URL }); return; }
+      catch (e) { if (e && e.name === 'AbortError') return; /* refusé par le navigateur : copie du lien */ }
+    }
+    return copyLink();
+  }
+  async function copyLink() {
+    let ok = false;
+    try { await navigator.clipboard.writeText(SITE_URL); ok = true; } catch (_) {
+      // Presse-papiers refusé ou absent : ancienne méthode, par une zone de texte invisible
+      const t = document.createElement('textarea');
+      t.value = SITE_URL; t.readOnly = true; t.className = 'offscreen';
+      document.body.append(t); t.select();
+      try { ok = document.execCommand('copy'); } catch (_e) { ok = false; }
+      t.remove();
+    }
+    toast(ok ? 'Lien copié : il ne reste qu\'à le coller.' : 'Copie refusée ici : le lien est affiché sous le QR code.');
+    const b = $('[data-act="share-copy"]');
+    if (!ok || !b) return;
+    b.classList.add('done'); $('span', b).textContent = 'Lien copié ✓';
+    setTimeout(() => { b.classList.remove('done'); $('span', b).textContent = 'Copier le lien'; }, 2500);
   }
   // Recherche manuelle d'une mise à jour : vérification immédiate du script hors ligne
   async function checkUpdate() {
@@ -2690,20 +2776,31 @@
       <label class="switch"><input type="checkbox" data-advanced${S.ui.advanced ? ' checked' : ''}><span>Afficher les journaux bruts et les outils techniques</span></label>${S.ui.advanced ? '' : '<div class="actions"><button class="btn sm" data-act="advanced-on">Activer le mode avancé</button></div>'}
       <p class="faint">Rapports de lecture, fichiers bruts de l'archive, journaux horodatés, contenu de la base, recalcul et diagnostic : en bas de ces Réglages. Désactivé, l'appli ne montre que l'essentiel.</p></div>`;
   }
+  // Pendant un import : une ligne qui change toutes les 7 s, toujours vraie. Rien pendant une sauvegarde ou une restauration
+  function waitLine(p, sec) {
+    if (p.phase === 'final') return 'Tout est lu. Il ne reste plus qu\'à compter.';
+    if (!['scan', 'import', 'yt', 'mod'].includes(p.phase)) return '';
+    if (p.phase === 'scan') return 'Je lis le sommaire. Les photos et les vidéos restent fermées.';
+    const L = ['Je lis, je trie, je range. Toi, tu n\'as rien à faire.'];
+    if (p.totalBytes >= 50e6) L.push(`${size(p.totalBytes)} de données, sans les photos. Personne ne t'en voudra de ne pas avoir tout relu.`);
+    L.push('Ce qui est déjà connu est ignoré : rien ne sera compté deux fois.', 'C\'est ton appareil qui travaille, pas un serveur. S\'il chauffe un peu, c\'est normal.');
+    return L[Math.floor(sec / 7) % L.length];
+  }
   function progressHTML(p) {
     const pct = (100 * (p.bytes || p.done || 0)) / Math.max(1, p.totalBytes || p.total || 1);
     const el = Math.round((Date.now() - p.startedAt) / 1000);
     // « mod » : import d'un module de plateforme (Snapchat…), qui donne son nom
     const what = { scan: 'Lecture des sommaires', import: 'Import de @' + esc(p.acc || ''), yt: 'Import YouTube et YouTube Music', mod: 'Import ' + esc(p.label || ''), final: 'Calculs', migrate: 'Mise à jour des données', backup: 'Sauvegarde', restore: 'Restauration' }[p.phase] || 'Travail en cours';
-    const flow = p.phase === 'yt' || p.phase === 'mod';
+    const flow = p.phase === 'yt' || p.phase === 'mod', wait = waitLine(p, el);
     return `<div class="prog"><b>${what}</b> <span class="faint">· ${Math.floor(el / 60)} min ${String(el % 60).padStart(2, '0')} s</span>
       <div class="track"><i data-w="${pct.toFixed(1)}"></i></div>
       <div class="faint">${p.phase === 'import' ? `${n(p.done)} / ${n(p.total)} fichiers de données · ${size(p.bytes)} sur ${size(p.totalBytes)}` : flow ? `${n(p.done)} entrées lues · ${size(p.bytes)} sur ${size(p.totalBytes)} de données` : esc(p.text || '')}</div>
-      ${p.phase === 'import' || flow ? `<div class="file">${esc(p.text || '')}</div>` : ''}<p class="faint">Garde l'appli ouverte pendant l'opération.</p></div>`;
+      ${p.phase === 'import' || flow ? `<div class="file">${esc(p.text || '')}</div>` : ''}${wait ? `<p class="quip">${esc(wait)}</p>` : ''}<p class="faint">Garde l'appli ouverte pendant l'opération.</p></div>`;
   }
   function resultsHTML(r) {
     let h = '';
     if (r.cancelled) h += '<div class="res">Import annulé : rien n\'a été modifié.</div>';
+    if (r.format && r.format.length) h += `<div class="fmt-box"><b>${r.format.length > 1 ? 'Des fichiers sont' : 'Un fichier est'} au mauvais format</b><p>Il faut du JSON. La marche à suivre tient en quelques étapes.</p><button class="btn sm pri" data-act="fmt-help">Voir comment faire</button></div>`;
     for (const x of r.results || []) {
       const lines = [];
       lines.push(x.snap ? `Instantané d'abonnés : ${pl(x.followers, 'abonné', 'abonnés')}, ${pl(x.following, 'abonnement', 'abonnements')}` : x.mode === 'partial' && x.relx ? `Période partielle : ${pl(x.relx, 'relation notée', 'relations notées')} sans toucher aux instantanés (pas de faux départs)` : 'Pas de liste d\'abonnés : instantanés inchangés');
@@ -2734,6 +2831,27 @@
     } catch (_) { box.textContent = 'Information indisponible dans ce navigateur.'; }
   }
 
+  /* ---------- Stockage durable (5.2.2) ----------
+   * Demande au navigateur de ne pas vider la base quand le téléphone manque de place. À chaque import ou restauration, et au
+   * démarrage s'il y a des données (une fois par mois au plus, pour ne pas insister là où le navigateur pose la question).
+   * Rend true (accordé), false (refusé) ou null (fonction absente) ; ne lève jamais d'erreur. */
+  const KEEP_KEY = 'miroir-persist';
+  async function keepStorage(start) {
+    try {
+      const st = navigator.storage;
+      if (!st || typeof st.persist !== 'function') return null;
+      if (typeof st.persisted === 'function' && (await st.persisted())) return true;
+      if (start) {
+        let last = 0;
+        try { last = +localStorage.getItem(KEEP_KEY) || 0; } catch (_) { /* stockage indisponible */ }
+        if (Date.now() - last < 30 * 864e5 && Date.now() >= last) return false;
+      }
+      try { localStorage.setItem(KEEP_KEY, String(Date.now())); } catch (_) { /* ignoré */ }
+      return !!(await st.persist());
+    } catch (_) { return null; }
+  }
+  window.addEventListener('appinstalled', () => { keepStorage(); });
+
   // Lancement d'une tâche lourde dans le fil d'arrière-plan
   let wakeLock = null, progT = 0;
   async function runTask(type, payload, opts = {}) {
@@ -2741,7 +2859,7 @@
     S.busy = { phase: opts.phase || 'scan', text: 'Préparation…', done: 0, total: 1, bytes: 0, totalBytes: 1, startedAt: Date.now() };
     $('#iprog').classList.remove('hidden');
     if (opts.show !== false) go('reglages');
-    try { if (navigator.storage && navigator.storage.persist) await navigator.storage.persist(); } catch (_) { /* ignoré */ }
+    if (type === 'import' || type === 'restore') keepStorage(); // sans attendre : une question du navigateur (Firefox) ne bloque pas l'import
     const wakeOk = !document.featurePolicy || document.featurePolicy.allowsFeature('screen-wake-lock');
     try { if (navigator.wakeLock && wakeOk) wakeLock = await navigator.wakeLock.request('screen'); } catch (_) { wakeLock = null; }
     const url = URL.createObjectURL(new Blob(['(' + engineMain.toString() + ')([' + MODS.map(f => f.toString()).join(',\n') + '])'], { type: 'text/javascript' }));
@@ -2765,12 +2883,55 @@
           const now = Date.now();
           if (now - progT > 150) { progT = now; const box = $('#progress') || $('#mig'); if (box) { box.innerHTML = progressHTML(S.busy); applyWidths(box); } }
         } else if (d.type === 'ask') {
-          worker.postMessage({ type: 'answer', id: d.id, value: await (d.q.kind === 'plan' ? askPlan(d.q.groups) : askAccount(d.q)) });
+          worker.postMessage({ type: 'answer', id: d.id, value: await (d.q.kind === 'plan' ? askPlan(d.q.groups) : d.q.kind === 'format' ? formatAlert(d.q) : askAccount(d.q)) });
         } else if (d.type === 'done') { await end(); resolve({ res: d.res }); }
         else if (d.type === 'error') { await end(); resolve({ error: d.message }); }
       };
       worker.onerror = async e => { e.preventDefault(); await end(); resolve({ error: e.message || 'Erreur inattendue (mémoire insuffisante ?)' }); };
       worker.postMessage(Object.assign({ type }, payload));
+    });
+  }
+  const META_DYI = 'https://accountscenter.instagram.com/info_and_permissions/dyi/';
+  /* ---------- Archive au mauvais format (5.2.2) ----------
+   * Une alerte plein écran, avant toute écriture : ce qui bloque, pourquoi, et comment redemander l'archive en JSON. */
+  const FMT_GUIDE = {
+    instagram: { label: 'Instagram', url: META_DYI, link: "Ouvrir la page d'export de Meta", steps: ['Instagram › <b>Paramètres</b> › <b>Espace Comptes</b> › <b>Vos informations et autorisations</b> › <b>Exporter vos informations</b>.', 'Crée une exportation <b>sur ton appareil</b>.', 'Format : <b>JSON</b>, à la place de HTML. Plage de dates : <b>Depuis toujours</b>.', 'Importe ici le nouveau ZIP, sans l\'ouvrir.'] },
+    tiktok: { label: 'TikTok', steps: ['TikTok › <b>Profil</b> › menu <b>☰</b> › <b>Paramètres et confidentialité</b> › <b>Compte</b> › <b>Télécharger tes données</b>.', 'Choisis <b>Toutes les données</b>.', 'Format du fichier : <b>JSON</b>, à la place de TXT.', 'Télécharge-la dans les 4 jours (ensuite le lien expire), puis importe ici le ZIP, sans l\'ouvrir.'] },
+    snapchat: { label: 'Snapchat', url: 'https://accounts.snapchat.com/', link: 'Ouvrir le site de Snapchat', steps: ['Snapchat › <b>Paramètres</b> › <b>Mes données</b>.', 'Active <b>« Exporter des fichiers JSON »</b> : sans ça, Snapchat n\'envoie que des pages web.', 'Laisse la plage de dates désactivée, puis envoie la demande.', 'Importe ici le fichier <b>mydata~….zip</b>, sans l\'ouvrir.'] },
+    youtube: { label: 'YouTube', url: 'https://takeout.google.com/', link: 'Ouvrir Google Takeout', steps: ['Google Takeout › <b>Tout désélectionner</b>, puis coche <b>YouTube et YouTube Music</b>.', '<b>Formats multiples</b> › ligne « historique » : choisis <b>JSON</b>.', 'Importe ici le ZIP reçu, sans l\'ouvrir.'], note: "L'historique YouTube est la seule exception : dans le ZIP de Takeout, Miroir sait aussi le lire en HTML." },
+  };
+  function formatAlert(q) {
+    return new Promise(resolve => {
+      const files = q.files || [], rest = q.rest || [], ids = Object.keys(FMT_GUIDE);
+      const known = [...new Set(files.map(f => f.plat).filter(p => FMT_GUIDE[p]))], tabs = files.some(f => !FMT_GUIDE[f.plat]) ? ids : known;
+      const fmts = [...new Set(files.map(f => (f.fmt === 'txt' ? 'TXT' : 'HTML')))], fmt = fmts.join(' et '), many = files.length > 1;
+      let cur = known[0] || tabs[0], go = false;
+      const sh = sheet('Import arrêté');
+      sh.el.classList.add('fmt-alert'); sh.el.setAttribute('role', 'alertdialog');
+      sh.onClose = () => resolve(go);
+      const why = [fmts.includes('HTML') ? 'Le HTML est une page web : fait pour être affiché dans un navigateur, pas pour être analysé de façon fiable.' : '', fmts.includes('TXT') ? 'Le TXT est un texte brut : fait pour être lu à l\'écran, pas pour être analysé de façon fiable.' : '', 'Le JSON contient les mêmes informations, rangées pour qu\'une appli les lise sans se tromper.'].filter(Boolean).join(' ');
+      const draw = () => {
+        const g = FMT_GUIDE[cur];
+        sh.body.innerHTML = `<div class="g-mascot">${mascot('surpris')}</div>
+          <h1 class="fmt-h" tabindex="-1">${many ? 'Ces fichiers sont' : 'Cette archive est'} au format ${fmt}. Il faut du JSON.</h1>
+          <p class="fmt-files pii">${files.slice(0, 3).map(f => esc(f.name)).join('<br>')}${files.length > 3 ? `<br>et ${pl(files.length - 3, 'autre', 'autres')}` : ''}</p>
+          <p class="fmt-ok"><b>Rien n'a été importé, rien n'est abîmé.</b> C'est une erreur très courante : ce format est souvent coché d'avance.</p>
+          <h2>Pourquoi ça bloque</h2><p>${why}</p>
+          <h2>Redemander l'archive en JSON${tabs.length > 1 ? '' : ' à ' + g.label}</h2>
+          ${tabs.length > 1 ? `<div class="chips fmt-tabs">${tabs.map(t => `<button class="chip${t === cur ? ' on' : ''}" data-fmt="${t}" aria-pressed="${t === cur}">${FMT_GUIDE[t].label}</button>`).join('')}</div>` : ''}
+          <ol class="g-steps">${g.steps.map(s => `<li>${s}</li>`).join('')}</ol>
+          ${g.note ? `<p class="faint">${g.note}</p>` : ''}
+          ${g.url ? `<a class="btn full" href="${g.url}" target="_blank" rel="noopener noreferrer">${g.link}</a>` : ''}
+          <div class="actions sticky-act">${rest.length ? `<button class="btn pri" data-fmt-go>${rest.length > 1 ? `Importer les ${n(rest.length)} autres fichiers` : "Importer l'autre fichier"}</button><button class="btn" data-fmt-stop>Tout annuler</button>` : '<button class="btn pri full" data-fmt-stop>J\'ai compris</button>'}</div>`;
+      };
+      sh.body.addEventListener('click', e => {
+        const t = e.target.closest('[data-fmt]');
+        if (t) { cur = t.dataset.fmt; const y = sh.body.scrollTop; draw(); sh.body.scrollTop = y; return; }
+        if (e.target.closest('[data-fmt-go]')) { go = true; sh.close(); } else if (e.target.closest('[data-fmt-stop]')) sh.close();
+      });
+      draw();
+      $('.fmt-h', sh.body).focus({ preventScroll: true });
+      vibrate(30);
     });
   }
   function askAccount(q) {
@@ -2823,7 +2984,9 @@
     if (got.length && platsWithData().includes(got[0])) { S.plat = got[0]; S.ui.plat = got[0]; try { await E.kvSet(S.db, 'ui', S.ui); } catch (_) { /* ignoré */ } }
     go('reglages');
     const none = r.res && !r.res.cancelled && !(r.res.results || []).length && !(r.res.mods || []).length && (r.res.errors || []).length;
-    toast(r.error ? 'Import interrompu' : r.res.cancelled ? 'Import annulé' : none ? "Rien n'a été importé : voir le détail" : 'Import terminé');
+    // Rien d'autre que du HTML (ou du TXT) dans la sélection : l'alerte s'ouvre maintenant, la tâche est déjà finie et la base intacte
+    if (none && r.res.format) { await formatAlert({ files: r.res.format, rest: [] }); return; }
+    toast(r.error ? 'Import interrompu' : r.res.cancelled ? 'Import annulé' : none ? "Rien n'a été importé : voir le détail" : 'Import terminé : Miroir est à jour');
   }
   async function doBackup() {
     const pw = await dialog({ title: 'Sauvegarder', text: 'Mot de passe facultatif : sans lui, le fichier est lisible par quiconque y accède. Avec, impossible de le restaurer si tu l\'oublies.', input: 'Mot de passe (facultatif)', password: true, buttons: [{ label: 'Sauvegarder', value: '$input', cls: 'pri' }, { label: 'Annuler', value: false }] });
@@ -2957,7 +3120,7 @@
     const ev = f => sc.reduce((o, x) => { const e = x.agg && x.agg.ev && x.agg.ev[f]; if (e) { o.n += e.n; if (e.tmin && (!o.from || e.tmin < o.from)) o.from = e.tmin; } return o; }, { n: 0, from: 0 });
     const ads = ev('ads_viewed'), lg = ev('login_activity');
     d.ads = ads.n; d.adsFrom = ads.from; d.logins = lg.n; d.loginsFrom = lg.from;
-    d.advertisers = ev('advertisers_using_your_activity_or_information').n;
+    d.advertisers = advData(sc).n; // 5.2.2 : compté dans le fichier des annonceurs (sans date, il n'entre pas dans les historiques)
     let old = null;
     const F = new Map(), mutual = new Set();
     for (const x of sc) for (const [u, ts] of x.F) {
@@ -3219,7 +3382,7 @@
     const nk = G.length ? 0 : nextDayWith(day);
     const nav = `<div class="daynav"><button class="icon-btn" data-otd="-1" aria-label="Jour précédent">‹</button><b>Le ${esc(lab)}</b><button class="icon-btn" data-otd="1" aria-label="Jour suivant">›</button></div>`;
     const body = G.length ? G.map(g => `<div class="otd-y"><div class="oy">${g.year}<span>il y a ${g.ago > 1 ? n(g.ago) + ' ans' : 'un an'}</span></div><div class="plist">${otdRows(g.list)}</div></div>`).join('')
-      : `<p class="faint otd-empty">Rien de daté un ${esc(lab)}, les années précédentes.</p>${nk ? `<button class="btn sm" data-otd="${nk}">Aller au ${esc(DMF.format(new Date(day.getFullYear(), day.getMonth(), day.getDate() + nk, 12)))}</button>` : ''}`;
+      : `<p class="faint otd-empty">Rien de daté un ${esc(lab)}, les années précédentes. Journée calme, ou absente de l'archive.</p>${nk ? `<button class="btn sm" data-otd="${nk}">Aller au ${esc(DMF.format(new Date(day.getFullYear(), day.getMonth(), day.getDate() + nk, 12)))}</button>` : ''}`;
     return `<h2>Ce jour-là</h2><p class="faint">Ce qui s'est passé à cette date les années précédentes : nouveaux abonnés, tes publications, ton profil, tes records et tes conversations.</p>${nav}
       ${A.off ? '<button class="btn sm" data-otd="0">Revenir à aujourd\'hui</button>' : ''}${body}`;
   }
@@ -3258,7 +3421,6 @@
   /* ================= Guide de démarrage (4.1) =================
    * Affiché tout seul au premier lancement, base vide seulement ; « Passer » toujours visible ;
    * à revoir depuis Réglages › Guide de démarrage. */
-  const META_DYI = 'https://accountscenter.instagram.com/info_and_permissions/dyi/';
   const GUIDE = [
     { mood: 'content', h: 'Bienvenue dans Miroir', body: () => `<p>Miroir analyse tes archives Instagram, YouTube et YouTube Music, Snapchat et TikTok <b>directement sur ce téléphone</b>.</p>
       <ul class="g-list"><li>Pas de serveur, pas de compte, pas de mot de passe.</li><li>Aucune connexion réseau : rien ne quitte l'appareil.</li><li>Tes données restent dans le navigateur, effaçables à tout moment depuis les Réglages.</li></ul>
@@ -3460,7 +3622,6 @@
   /* ================= Bilan annuel en image, toutes plateformes (5.2.1) =================
    * L'image est faite pour être publiée. Elle n'est dessinée qu'à partir de E.yearCard : des libellés fixes, des nombres et
    * les dates de début et de fin des listes. Aucun nom, pseudo (pas même le tien), mot, titre ni recherche n'y entre. */
-  const CARD_SITE = 'keko47.github.io/miroir/site/';
   const yearTile = () => `<button class="card tile bilan-tile" data-act="bilan-img"><span class="l">Bilan annuel</span><span class="v">Ton année en image</span><span class="d">Tes totaux de l'année, toutes plateformes réunies et sans aucun nom : à partager ou à garder.</span></button>`;
   // Lignes d'une plateforme ; pour Instagram, celles du ou des comptes choisis en haut de l'écran
   async function cardRowsOf(id, year) {
@@ -4001,7 +4162,10 @@
     if (a === 'bilan-img') return cardSheet(act.dataset.year ? +act.dataset.year : null);
     if (a === 'labels') return labelsSheet();
     if (a === 'ghosts') { const G = ghostItems(scope()); return userListSheet('Abonnements fantômes', G, g => `Suivi depuis le ${fd(g.ts)}${g.back ? ' · te suit' : ''}`); }
-    if (a === 'persist') { const ok = await navigator.storage.persist(); toast(ok ? 'Données protégées' : "Le navigateur a refusé (installe l'appli puis réessaie)"); return storageInfo(); }
+    if (a === 'share-app') return shareApp();
+    if (a === 'share-copy') return copyLink();
+    if (a === 'fmt-help') { if (S.lastImport && S.lastImport.format) formatAlert({ files: S.lastImport.format, rest: [] }); return; }
+    if (a === 'persist') { const ok = await keepStorage(); toast(ok ? 'Données protégées' : "Le navigateur a refusé (installe l'appli puis réessaie)"); return storageInfo(); }
     if (a === 'install' && S.installEvt) { S.installEvt.prompt(); S.installEvt = null; return; }
     if (a === 'clearact' || a === 'delacc') {
       const acc = act.dataset.acc;
@@ -4151,7 +4315,7 @@
     const U = {
       S, E, APP_VERSION, $, $$, esc, n, pl, fd, fdt, fday, size, DF, DTF, DAYF, MF, MSF, DAYS, ICON, main,
       avatar, hue, bigNum, sheet, dialog, toast, copyText, applyWidths, drawBars, heatHTML, placeHourLabels, bindTip, yearTicks,
-      mascot, markHide, nbspFr, shareFactObj, backupReminder, yearTile, moreList, runTask, loadAll, render, refreshBehind, go, pickFile, fmtDur, pct,
+      mascot, markHide, nbspFr, shareFactObj, backupReminder, yearTile, homeQuip, quipP, moreList, runTask, loadAll, render, refreshBehind, go, pickFile, fmtDur, pct,
       monthLabel, dayLabel, emoShow, sheets: () => sheets,
     };
     for (const [id, make] of Object.entries(self.MIROIR_UI || {})) {
@@ -4207,6 +4371,7 @@
     await loadAll();
     render();
     registerSW();
+    if (platsWithData().length) keepStorage(true);
     // Premier lancement, base vide : le guide de démarrage, une seule fois
     const guideNow = async () => { try { if (!platsWithData().length && !S.lock && !(await E.kvGet(S.db, 'guideSeen'))) openGuide(); } catch (_) { /* sans guide */ } };
     // 5.1.2 : le sas d'entrée (vie privée, test du mode avion, limites des exports) passe avant, une fois par téléphone

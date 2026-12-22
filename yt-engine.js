@@ -13,7 +13,7 @@
  */
 function youtubeEngine(core) {
   'use strict';
-  const VERSION = '5.2.1';
+  const VERSION = '5.2.2';
   const ACC = 'yt'; // un seul profil YouTube par appareil (le champ « a » garde la porte ouverte à plusieurs)
   const AGG_V = 1;  // version des statistiques YouTube : plus ancienne → recalcul local au lancement
   const STORES = {
@@ -809,14 +809,14 @@ function youtubeEngine(core) {
     const q = s => `« ${s} »`;
     if (B.oldest && B.oldest.t) add('plus-vieux', 'nostalgique', `${B.oldest.m ? 'Le plus vieux morceau' : 'La plus vieille vidéo'} de ton archive : ${q(B.oldest.t)}${B.oldest.c ? `, de ${B.oldest.c}` : ''}, le ${core.fdl(B.oldest.tm / 1000)}.`, [B.oldest.t, B.oldest.c], { day: dkOf(B.oldest.tm) });
     const tracks = B.items.filter(i => i[4]), vids = B.items.filter(i => !i[4]);
-    if (!video && tracks[0] && tracks[0][5] >= 3) add('rejoue', 'rieur', `${q(tracks[0][0])}${tracks[0][1] ? ` de ${tracks[0][1]}` : ''} : ton morceau le plus rejoué, ${nf(tracks[0][5])} écoutes.`, [tracks[0][0], tracks[0][1]], { track: [tracks[0][2], tracks[0][0]] });
+    if (!video && tracks[0] && tracks[0][5] >= 3) add('rejoue', 'rieur', `${q(tracks[0][0])}${tracks[0][1] ? ` de ${tracks[0][1]}` : ''} : ton morceau le plus rejoué, ${nf(tracks[0][5])} écoutes.${core.quipLine('boucle', { n: tracks[0][5] })}`, [tracks[0][0], tracks[0][1]], { track: [tracks[0][2], tracks[0][0]] });
     if (!music && vids[0] && vids[0][5] >= 3) add('revue', 'surpris', `La vidéo que tu as le plus revue : ${q(vids[0][0])}, ${nf(vids[0][5])} fois.`, [vids[0][0]], vids[0][2] ? { ent: vids[0][2] } : null);
     if (B.bestDay && B.bestDay.n >= 10) add('journee', 'surpris', `Le ${core.fdk(B.bestDay.dk)}, ${nf(B.bestDay.n)} ${what} en une seule journée. Ton record.`, [], { day: B.bestDay.dk });
     if (B.night && B.night[2] >= 5) add('nuit', 'nuit', `Ta bande-son de nuit (entre minuit et 5 h) : ${B.night[1]}, ${nf(B.night[2])} ${music ? 'écoutes' : 'lectures'} à ces heures-là.`, [B.night[1]], { ent: B.night[0] });
     if (B.earliest && B.ents.length >= 3) add('decouvert', 'fier', `${B.earliest[1]} est dans ${music ? 'ton top 10 des artistes' : video ? 'ton top 10 des chaînes' : 'ton top 10'} depuis le plus longtemps : première lecture le ${core.fdl(B.earliest[2] / 1000)}.`, [B.earliest[1]], { ent: B.earliest[0] });
     const ob = B.obs && B.obs[0];
     if (ob) add('obsession', 'rieur', ob.kind === 'morceau' ? `Du ${core.fdl(ob.from / 1000)} au ${core.fdl(ob.to / 1000)}, ${q(ob.t)} en boucle : ${nf(ob.n)} écoutes en 7 jours.` : `Du ${core.fdl(ob.from / 1000)} au ${core.fdl(ob.to / 1000)}, ${ob.c} en boucle : ${nf(ob.n)} vidéos en 7 jours.`, [ob.t, ob.c], { obs: 1 });
-    if (B.streak && B.streak.n >= 5) add('serie', 'fier', `${nf(B.streak.n)} jours de suite avec au moins ${music ? 'un morceau' : video ? 'une vidéo' : 'une vidéo ou un morceau'}, du ${core.fdk(B.streak.from)} au ${core.fdk(B.streak.to)}.`, [], { day: B.streak.from });
+    if (B.streak && B.streak.n >= 5) add('serie', 'fier', `${nf(B.streak.n)} jours de suite avec au moins ${music ? 'un morceau' : video ? 'une vidéo' : 'une vidéo ou un morceau'}, du ${core.fdk(B.streak.from)} au ${core.fdk(B.streak.to)}.${core.quipLine('serie', { n: B.streak.n })}`, [], { day: B.streak.from });
     if (B.loyal && B.loyal[2] >= 3) add('fidele', 'content', `${B.loyal[1]} t'accompagne depuis ${nf(B.loyal[2])} années différentes, ${nf(B.loyal[3])} ${music ? 'écoutes' : 'lectures'} au total.`, [B.loyal[1]], { ent: B.loyal[0] });
     const t1 = B.ents[0];
     if (t1 && t1[2] >= 5) add(music ? 'artiste1' : video ? 'chaine1' : 'numero1', 'fier', `${music ? 'Ton artiste n° 1' : video ? 'Ta chaîne n° 1' : 'Ton n° 1, toutes catégories'} : ${t1[1]}, ${nf(t1[2])} ${music ? 'écoutes' : video ? 'vidéos' : 'lectures'}.`, [t1[1]], { ent: t1[0] });
@@ -831,7 +831,7 @@ function youtubeEngine(core) {
     if (agg.comments && agg.comments.n >= 1) add('commentaires', 'content', `${nf(agg.comments.n)} commentaire${agg.comments.n > 1 ? 's' : ''} écrit${agg.comments.n > 1 ? 's' : ''}${agg.comments.first ? `, le premier le ${core.fdl(agg.comments.first.tm / 1000)}` : ''}${agg.comments.chans[0] ? `. Ta chaîne la plus commentée : ${agg.comments.chans[0][1]}` : ''}.`, [agg.comments.chans[0] && agg.comments.chans[0][1]], { tab: 'commentaires' });
     if (!music && agg.ads && agg.ads.n >= 5) add('pubs', 'surpris', `${nf(agg.ads.n)} publicités vues d'après ton historique, depuis le ${core.fdl(agg.ads.first / 1000)}. Elles ne comptent dans aucun classement.`, [], { tab: 'annees' });
     const wl = (agg.pl || []).find(p => p.wl);
-    if (!music && wl && wl.n >= 3) add('plus-tard', 'pensif', `${nf(wl.n)} vidéos attendent toujours dans « À regarder plus tard ».`, [], { pl: wl.name });
+    if (!music && wl && wl.n >= 3) add('plus-tard', 'pensif', `${nf(wl.n)} vidéos attendent toujours dans « À regarder plus tard ».${core.quipLine('plustard', { n: wl.n })}`, [], { pl: wl.name });
     if (!video && agg.lib && agg.lib.n >= 5) add('bibliotheque', 'fier', `${nf(agg.lib.n)} titres dans ta bibliothèque YouTube Music, de ${nf(agg.lib.artists)} artistes.`, [], { tab: 'annees' });
     return F;
   }

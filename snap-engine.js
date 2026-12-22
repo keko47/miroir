@@ -19,7 +19,7 @@
  * réimporter n'ajoute que les nouveautés, et un texte connu n'est jamais effacé par un export où il manque. */
 function snapchatEngine(core) {
   'use strict';
-  const VERSION = '5.2.1';
+  const VERSION = '5.2.2';
   const ACC = 'sc'; // un seul compte Snapchat par appareil (le champ « a » garde la porte ouverte à plusieurs)
   // version des statistiques Snapchat : plus ancienne → recalcul local au lancement (2 : séries d'échanges, pseudos associés ;
   // 3 : Score Snap lu sans facteur ×10, séries en cours datées, « sans retour » qui ne compte plus les envois absents de l'export)
@@ -794,15 +794,15 @@ function snapchatEngine(core) {
     if (B && B.ranks[0] && B.ranks[0][2] >= 5) { const r = B.ranks[0]; add('ami1', 'fier', `Ton n° 1 sur Snapchat${snaps ? ' (snaps)' : msgs ? ' (messages)' : ''} : ${r[1]}, ${nf(r[2])} ${what} échangés.`, [r[1]], { person: r[0] }); }
     const sr = agg.series && agg.series[0];
     const live = sr && sr[5] && sr[5] >= sr[2]; // le record est la série en cours : dit une fois
-    if (sr && sr[2] >= 3) add('serie-ami', 'fier', live ? `Ta plus longue série d'échanges : ${nf(sr[2])} jours de suite avec ${sr[1]}, depuis le ${core.fdk(sr[3])}, toujours en cours à ton dernier export.` : `Ta plus longue série d'échanges : ${nf(sr[2])} jours de suite avec ${sr[1]}, du ${core.fdk(sr[3])} au ${core.fdk(sr[4])}.`, [sr[1]], { person: sr[0] });
+    if (sr && sr[2] >= 3) add('serie-ami', 'fier', live ? `Ta plus longue série d'échanges : ${nf(sr[2])} jours de suite avec ${sr[1]}, depuis le ${core.fdk(sr[3])}, toujours en cours à ton dernier export.${core.quipLine('serie', { n: sr[2] })}` : `Ta plus longue série d'échanges : ${nf(sr[2])} jours de suite avec ${sr[1]}, du ${core.fdk(sr[3])} au ${core.fdk(sr[4])}.${core.quipLine('serie', { n: sr[2] })}`, [sr[1]], { person: sr[0] });
     const cur = (agg.series || []).filter(f => f[5] >= 3 && !(live && f === sr)).sort((x, y) => y[5] - x[5])[0];
     if (cur) add('serie-cours', 'content', `Série en cours à la date de ton dernier export : ${nf(cur[5])} jours d'échanges de suite avec ${cur[1]}.`, [cur[1]], { person: cur[0] });
     const nb = agg.balance && agg.balance.noBack;
     if (!msgs && nb && nb[0]) add('sans-retour', 'pensif', `${nb[0][1]} a reçu ${nf(nb[0][2])} snaps de toi sans t'en renvoyer un seul${nb.length > 1 ? ` ; ${nf(nb.length - 1)} autre${nb.length > 2 ? 's' : ''} dans ce cas` : ''}, sur la période de tes exports.`, [nb[0][1]], { list: 'noBack' });
     const s = agg.snaps;
     if (!msgs && s && s.sentI + s.sentV >= 10) add('photo-video', 'content', `${nf((100 * s.sentI) / (s.sentI + s.sentV))} % de tes snaps envoyés sont des photos, ${nf((100 * s.sentV) / (s.sentI + s.sentV))} % des vidéos.`, [], { tab: 'snaps' });
-    if (B && B.bestDay && B.bestDay.n >= 10) add('journee', 'surpris', `Le ${core.fdk(B.bestDay.dk)}, ${nf(B.bestDay.n)} ${what} en une seule journée${B.bestDay.u ? `, surtout avec ${(agg.P[B.bestDay.u] || {}).name || B.bestDay.u}` : ''}. Ton record.`, [B.bestDay.u && ((agg.P[B.bestDay.u] || {}).name || B.bestDay.u)], { day: B.bestDay.dk });
-    if (B && B.night >= 5 && B.n) add('nuit', 'nuit', `${nf(B.night)} ${what} entre minuit et 5 h, soit ${nf((100 * B.night) / B.n)} % du total${B.nightTop ? `. Ton complice de nuit : ${B.nightTop[1]}` : ''}.`, [B.nightTop && B.nightTop[1]], B.nightTop ? { person: B.nightTop[0] } : { tab: 'horloge' });
+    if (B && B.bestDay && B.bestDay.n >= 10) add('journee', 'surpris', `Le ${core.fdk(B.bestDay.dk)}, ${nf(B.bestDay.n)} ${what} en une seule journée${B.bestDay.u ? `, surtout avec ${(agg.P[B.bestDay.u] || {}).name || B.bestDay.u}` : ''}. Ton record.${core.quipLine('rafale', { n: B.bestDay.n, quoi: what })}`, [B.bestDay.u && ((agg.P[B.bestDay.u] || {}).name || B.bestDay.u)], { day: B.bestDay.dk });
+    if (B && B.night >= 5 && B.n) add('nuit', 'nuit', `${nf(B.night)} ${what} entre minuit et 5 h, soit ${nf((100 * B.night) / B.n)} % du total.${core.quipLine('nuit', { n: B.night, tot: B.n, quoi: what })}${B.nightTop ? ` Ton complice de nuit : ${B.nightTop[1]}.` : ''}`, [B.nightTop && B.nightTop[1]], B.nightTop ? { person: B.nightTop[0] } : { tab: 'horloge' });
     if (B && B.streak && B.streak.n >= 5) add('serie', 'fier', `${nf(B.streak.n)} jours de suite avec au moins un ${snaps ? 'snap' : msgs ? 'message' : 'snap ou message'}, du ${core.fdk(B.streak.from)} au ${core.fdk(B.streak.to)}.`, [], { day: B.streak.from });
     const Fr = agg.friends;
     if (Fr && Fr.oldest[0] && Fr.oldest[0][2]) { const o = Fr.oldest[0]; add('ancien-ami', 'nostalgique', `Ton plus ancien ami Snapchat : ${o[1]}, ajouté le ${fdl(o[2])}.`, [o[1]], { person: o[0] }); }

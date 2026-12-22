@@ -672,3 +672,41 @@ button.word:active { opacity: .7; }
 .tt .bal { margin-top: 12px; }
 .tt .change + .lede { margin-top: 14px; }
 .msg .ext { font-size: 13px; margin-left: 4px; }
+
+/* ---------- 5.2.2 : constats, alerte de format, partage ---------- */
+/* Une remarque, pas un titre : même taille que le texte secondaire, un ton plus clair */
+.quip { color: var(--ink2); font-size: 14px; line-height: 1.45; margin-top: 8px; overflow-wrap: break-word; }
+.quip.home { font-size: 15px; margin: 18px 0 4px; }
+.kv + .quip { margin-top: 14px; }
+.prog .quip { margin: 10px 0 2px; }
+/* Alerte plein écran : aucune marge où l'on puisse la fermer sans la voir */
+.sheet.fmt-alert { top: 0; max-height: none; border-radius: 0; border-top: 4px solid var(--warn); padding-top: var(--safe-t); }
+.fmt-alert .grab { display: none; }
+.fmt-alert .head { padding-top: 8px; }
+.fmt-alert .head h2 { color: var(--warn); }
+.fmt-alert .body { flex: 1; width: 100%; max-width: 600px; margin: 0 auto; padding-bottom: 0; }
+.fmt-alert .g-mascot .mascot { width: 84px; margin-top: 0; }
+.fmt-h { font-size: 26px; line-height: 1.2; margin: 12px 0 10px; letter-spacing: -.02em; }
+.fmt-h:focus { outline: none; }
+.fmt-alert .faint { color: var(--ink2); }
+.fmt-files { font-size: 14px; color: var(--ink2); overflow-wrap: anywhere; }
+.fmt-ok { border: 1px solid rgba(255, 183, 77, .4); border-radius: 14px; padding: 12px 14px; margin-top: 14px; }
+.fmt-alert h2 { font-size: 18px; margin-top: 22px; }
+.fmt-alert .head h2 { margin-top: 0; }
+.fmt-alert .body > p:not(.faint):not(.fmt-files), .fmt-alert .g-steps { color: var(--ink2); font-size: 16px; line-height: 1.5; }
+.fmt-alert .body > h2 + p { margin-top: 6px; }
+.fmt-alert .body b { color: var(--ink); font-weight: 600; }
+.fmt-alert .g-steps { margin-bottom: 14px; }
+.fmt-alert .g-steps li { margin: 8px 0; }
+.fmt-alert .fmt-tabs { margin-top: 10px; }
+.fmt-alert .faint + .btn { margin-top: 12px; }
+.fmt-alert .sticky-act { margin-top: 18px; padding: 14px 0 calc(var(--safe-b) + 16px); background: var(--bg); border-top: 1px solid var(--line); }
+.fmt-box { border: 1px solid rgba(255, 183, 77, .4); border-radius: 14px; padding: 14px 16px; margin-top: 14px; }
+.fmt-box b { color: var(--warn); font-weight: 600; }
+.fmt-box p { color: var(--ink2); font-size: 14px; margin: 4px 0 12px; }
+/* QR code : toujours noir sur blanc, assez grand pour être lu d'un autre téléphone */
+.qrbox { background: #fff; border-radius: 16px; padding: 4px; width: min(280px, 100%); margin: 16px auto 0; }
+.qrbox .qr { display: block; width: 100%; height: auto; }
+.share-url { text-align: center; margin-top: 12px; font-size: 13px; color: var(--ink2); user-select: all; }
+.btn.done { color: var(--keep); border-color: var(--keep); background: none; }
+.offscreen { position: fixed; left: -9999px; top: 0; opacity: 0; }

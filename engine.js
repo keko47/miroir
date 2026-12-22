@@ -24,7 +24,7 @@ function engineMain(platformModules) {
   // Base v4 (5.0) : seuls des magasins s'ajoutent (YouTube), ceux d'Instagram ne bougent pas : rien à réimporter.
   // Base v5 (5.1) : idem pour Snapchat. Base v6 (5.2) : idem pour TikTok. Le schéma des données reste le 5 : aucune migration,
   // aucun recalcul, rien à réimporter.
-  const DB_NAME = 'miroir', DB_VERSION = 6, SCHEMA = 5, VERSION = '5.2.1';
+  const DB_NAME = 'miroir', DB_VERSION = 6, SCHEMA = 5, VERSION = '5.2.2';
   const STORES = {
     accounts: { keyPath: 'u' },
     imports: { keyPath: 'id', idx: [['acc', 'acc']] },
@@ -1478,12 +1478,34 @@ function engineMain(platformModules) {
     for (const p of PLATS) { let s = 0; try { s = p.detect(z) || 0; } catch (_) { s = 0; } if (s > bs) { bs = s; best = p; } }
     return best;
   }
+  /* ---------- Archive au mauvais format (5.2.2) ----------
+   * Pages web (.html) au lieu du JSON, ou TXT pour TikTok : reconnues avant toute écriture, pour que l'interface l'explique
+   * et donne la marche à suivre. L'historique YouTube en HTML reste lu (5.1) : il n'est jamais signalé ici.
+   * Rend { fmt: 'html' | 'txt', plat: plateforme ou null si rien ne permet de la dire }, ou null si le format convient. */
+  const HTML_FILE = /\.x?html?$/i;
+  const htmlHead = h => /^\s*(?:<\?xml[^>]*>\s*)?<(?:!doctype\s+html|html)\b/i.test(String(h || '').replace(/^\uFEFF/, ''));
+  function guessPlat(txt) {
+    const t = pathKey(txt), at = [['instagram', /instagram/], ['snapchat', /snapchat|mydata[~_-]?\d/], ['tiktok', /tiktok/], ['youtube', /youtube|takeout/]].filter(([, re]) => re.test(t));
+    return at.length === 1 ? at[0][0] : null;
+  }
+  function wrongFormat(z, all) {
+    if (z.single) {
+      if (z.plat || !(HTML_FILE.test(z.name) || htmlHead(z.head))) return null;
+      return { fmt: 'html', plat: guessPlat(z.name) || guessPlat((z.head || '').slice(0, 20000)) };
+    }
+    if (z.err || z.plat === 'youtube') return null;
+    const has = (y, re) => y.entries.some(e => re.test(e.name));
+    if (has(z, /\.json$/i)) return null;
+    if (z.plat === 'tiktok') return has(z, /\.txt$/i) ? { fmt: 'txt', plat: 'tiktok' } : null;
+    if (!has(z, HTML_FILE)) return null;
+    // Snapchat découpe un gros export en « mydata~123.zip », « mydata~123-2.zip »… : le JSON peut être dans une autre partie
+    const stem = y => pathKey(y.name).replace(/\.zip$/, '').replace(/\s*\(\d+\)$/, '').replace(/-\d{1,3}$/, '');
+    if (z.plat === 'snapchat' && (all || []).some(y => y !== z && y.plat === 'snapchat' && !y.single && stem(y) === stem(z) && has(y, /\.json$/i))) return null;
+    return { fmt: 'html', plat: z.sure ? z.plat : guessPlat(z.name) };
+  }
   const isZipFile = async f => /\.zip$/i.test(f.name) || (f.size >= 4 && (await peekText(f, 2)) === 'PK');
 
   async function runImport(files, io) {
-    const db = await openDB();
-    for (const i of await getAll(db, 'imports')) if (!i.complete) await deleteImport(db, i.id);
-
     const all = [];
     for (let i = 0; i < files.length; i++) {
       const f = files[i];
@@ -1502,7 +1524,7 @@ function engineMain(platformModules) {
         }
         const p = detectPlatform(z);
         if (p && !p.ready) z.err = `Archive ${p.label} reconnue : son analyse arrive avec Miroir ${p.soon}. Rien n'a été importé.` + (p.note ? ' ' + p.note(z) : '');
-        else if (p) z.plat = p.id;
+        else if (p) { z.plat = p.id; z.sure = true; }
         else if (z.single) z.err = /^\s*\{/.test(z.head) && /"[A-Za-z0-9._]{1,30}"\s*:\s*"[^"]*"\s*[,}]/.test(z.head.slice(0, 400)) && !/"(header|title|titleUrl)"/.test(z.head)
           ? "Ce fichier ressemble à un annuaire (pseudo → nom) : importe-le dans Réglages › Annuaire local."
           : 'Fichier non reconnu : pour Instagram, choisis le ZIP de l\'export ; pour YouTube, le ZIP Google Takeout ou watch-history (.json ou .html) ; pour Snapchat, le ZIP « mydata » ou un de ses fichiers JSON ; pour TikTok, le ZIP « TikTok_Data » au format JSON ou user_data_tiktok.json.';
@@ -1512,11 +1534,27 @@ function engineMain(platformModules) {
       all.push(z);
     }
     const errOf = () => all.filter(z => z.err).map(z => ({ name: z.name, err: z.err }));
+    // 5.2.2 : pages web au lieu du JSON (ou TXT pour TikTok), signalées avant la moindre écriture. S'il y a aussi des fichiers
+    // lisibles dans la sélection, c'est toi qui décides de les importer ou de tout arrêter.
+    const bad = all.map(z => ({ z, b: wrongFormat(z, all) })).filter(x => x.b);
+    const format = bad.map(({ z, b }) => Object.assign({ name: z.name }, b));
+    for (const { z, b } of bad) {
+      const p = platOf(b.plat);
+      z.err = `Archive${p ? ' ' + p.label : ''} au format ${b.fmt.toUpperCase()} : Miroir a besoin du format JSON. Rien n'en a été importé.`;
+    }
+    if (bad.length) {
+      // Une partie qui ne contient que des photos n'a rien à apporter seule
+      const rest = all.filter(z => !z.err && (z.single || z.plat === 'youtube' || z.entries.some(e => /\.json$/i.test(e.name))));
+      const go = rest.length ? await io.ask({ kind: 'format', files: format, rest: rest.map(z => z.name) }) : false;
+      if (!go) return { results: [], mods: [], cancelled: !!rest.length, errors: errOf(), format };
+    }
+    const db = await openDB();
+    for (const i of await getAll(db, 'imports')) if (!i.complete) await deleteImport(db, i.id);
     // Instagram : choix « Depuis le début » / « Période partielle » demandé avant toute écriture ;
     // l'annuler annule tout l'import (aucune plateforme n'est touchée)
     const igZ = all.filter(z => !z.err && z.plat === 'instagram');
     const ig = igZ.length ? await igPrepare(db, igZ, io) : null;
-    if (ig && ig.cancelled) { db.close(); return { results: [], mods: [], cancelled: true, errors: errOf() }; }
+    if (ig && ig.cancelled) { db.close(); return { results: [], mods: [], cancelled: true, errors: errOf(), format }; }
     const out = { results: [], mods: [], errors: [] };
     if (ig && ig.groups.length) Object.assign(out, await igRun(db, ig, io));
     for (const p of PLATS) {
@@ -1528,6 +1566,7 @@ function engineMain(platformModules) {
     }
     db.close();
     out.errors = errOf().concat(out.errors);
+    if (format.length) out.format = format;
     return out;
   }
 
@@ -2686,26 +2725,81 @@ function engineMain(platformModules) {
     const m = Math.round(d / 30.44);
     return m < 24 ? m + ' mois' : (Math.round((m / 12) * 10) / 10).toLocaleString('fr-FR') + ' ans';
   }
+  /* ---------- Constats (5.2.2) ----------
+   * Une remarque pince-sans-rire, posée sous un vrai chiffre. Règles tenues par les tests :
+   *  - jamais au hasard : les mêmes chiffres donnent toujours la même phrase, et rien ne s'affiche sous le seuil ;
+   *  - jamais un nom, un pseudo ni un mot de l'archive : seulement des nombres déjà affichés ailleurs dans l'appli ;
+   *  - rien sur ce qui peut blesser (départs, silences, messages sans réponse, blocages), ni sur les sauvegardes et les erreurs.
+   * quip(genre, chiffres) rend { fact, line } (le constat complet, et la remarque seule quand le chiffre est déjà à l'écran), ou null. */
+  const nfq = x => NF0.format(Math.round(x || 0));
+  const QUIPS = {
+    // { n, tot, quoi } : ce qui se passe entre minuit et 5 h
+    nuit(d) {
+      const p = d.n / d.tot;
+      if (!(d.n >= 50 && p >= 0.15)) return null;
+      return [`${nfq(100 * p)} % de tes ${d.quoi} entre minuit et 5 h.`, p >= 0.5 ? "À ce stade, c'est le jour qui fait exception." : p >= 0.3 ? 'Ton fuseau horaire officiel reste à confirmer.' : "Le reste de la journée sert d'échauffement."];
+    },
+    // { n, next, tot, sujet, quoi, suivant } : un n° 1 très loin devant
+    ecrase(d) {
+      if (!(d.n >= 200 && d.next > 0 && d.n > 3 * d.next)) return null;
+      return [`${d.sujet} pèse ${nfq((100 * d.n) / d.tot)} % de tes ${d.quoi}.`, `Plus de ${nfq(Math.ceil(d.n / d.next) - 1)} fois ${d.suivant} : pas eu besoin de photo-finish.`];
+    },
+    // { n } jours de suite
+    serie(d) {
+      if (!(d.n >= 30)) return null;
+      return [`Ta plus longue série : ${nfq(d.n)} jours de suite.`, d.n >= 366 ? "Plus d'un an sans en sauter un. Peu de plantes vertes ont ce suivi." : d.n >= 100 ? 'Beaucoup de bonnes résolutions ont tenu moins longtemps.' : 'Dimanches compris.'];
+    },
+    // { n, quoi } en une seule journée
+    rafale(d) {
+      if (!(d.n >= 300)) return null;
+      const m = Math.round(1440 / d.n);
+      return [`${nfq(d.n)} ${d.quoi} en une seule journée.`, d.n > 1440 ? "Plus d'un par minute, nuit comprise." : m <= 1 ? 'Environ un par minute, nuit comprise.' : `Environ un toutes les ${m} minutes, nuit comprise.`];
+    },
+    // TikTok : { n } vidéos ouvertes en une journée ; { n } vidéos dans une même session
+    pouce: d => (d.n >= 500 ? [`${nfq(d.n)} vidéos ouvertes en une seule journée.`, 'Le pouce a fait des heures sup.'] : null),
+    session: d => (d.n >= 100 ? [`${nfq(d.n)} vidéos dans ta plus longue session.`, '« Allez, la dernière » est une notion assez souple.'] : null),
+    // { n, abonnes } : annonceurs
+    annonceurs(d) {
+      if (!(d.n >= 50)) return null;
+      return [`${nfq(d.n)} annonceurs te ciblent.`, d.abonnes && d.n > d.abonnes ? `Pour ${nfq(d.abonnes)} abonné${d.abonnes > 1 ? 's' : ''} : ton public le plus fourni n'est pas celui que tu as choisi.` : `À un par jour, il faudrait ${durFr(d.n * 86400)} pour tous les saluer.`];
+    },
+    // { n, src } : activité hors TikTok
+    pistage: d => (d.n >= 100 && d.src >= 2 ? [`${nfq(d.n)} événements envoyés à TikTok par ${nfq(d.src)} applis et sites.`, "Aucun n'a eu besoin que tu ouvres TikTok."] : null),
+    fantomes: d => (d.n >= 30 ? [`${nfq(d.n)} comptes suivis depuis plus d'un an sans un like ni un mot.`, 'Une cohabitation très calme.'] : null),
+    likes: d => (d.n >= 5000 ? [`${nfq(d.n)} likes donnés.`, `À une seconde pièce, ça fait ${durFr(d.n)} de pouce.`] : null),
+    plustard: d => (d.n >= 30 ? [`${nfq(d.n)} vidéos dans « À regarder plus tard ».`, `À une par jour, la liste sera vide dans ${durFr(d.n * 86400)}. À condition de ne plus rien y ajouter.`] : null),
+    boucle: d => (d.n >= 50 ? [`${nfq(d.n)} écoutes pour ton morceau le plus rejoué.`, "À ce stade, c'est lui qui te connaît par cœur."] : null),
+  };
+  function quip(kind, d) {
+    const r = d && Object.prototype.hasOwnProperty.call(QUIPS, kind) ? QUIPS[kind](d) : null;
+    return r ? { kind, fact: r[0], line: r[1] } : null;
+  }
+  const quipLine = (kind, d) => { const q = quip(kind, d); return q ? ' ' + q.line : ''; };
+  // Le constat du jour, sur un accueil : toujours le même dans la journée, un autre le lendemain s'il y en a plusieurs
+  function dayQuip(list, day) {
+    const L = (list || []).map(([k, d]) => quip(k, d)).filter(Boolean);
+    return L.length ? L[((day % L.length) + L.length) % L.length] : null;
+  }
   function anecdotes(d) {
     const F = [], add = (id, mood, text, hide) => F.push({ id, mood, text, hide: (hide || []).filter(Boolean) });
     const T = d.deep || {}, nf = x => NF0.format(Math.round(x || 0));
     if (T.laughMe >= 3) add('rires', 'rieur', `Tu as ri ${nf(T.laughMe)} fois par écrit (mdr, ptdr, haha, 😂…), contre ${nf(T.laughThem)} fois chez les autres. ${T.laughMe > T.laughThem ? 'Tu ris plus qu\'on ne rit avec toi.' : 'On rit plus avec toi que tu ne ris.'}`);
-    if (T.nightMe >= 5 && T.sent) add('nuit', 'nuit', `${nf(T.nightMe)} de tes messages sont partis entre minuit et 5 h, soit ${nf((100 * T.nightMe) / T.sent)} % de tout ce que tu as envoyé.${d.nightName ? ` Ton complice de nuit : ${d.nightName}.` : ''}`, [d.nightName]);
+    if (T.nightMe >= 5 && T.sent) add('nuit', 'nuit', `${nf(T.nightMe)} de tes messages sont partis entre minuit et 5 h, soit ${nf((100 * T.nightMe) / T.sent)} % de tout ce que tu as envoyé.${quipLine('nuit', { n: T.nightMe, tot: T.sent, quoi: 'messages' })}${d.nightName ? ` Ton complice de nuit : ${d.nightName}.` : ''}`, [d.nightName]);
     if (T.wordsMe >= 500) { const pages = T.wordsMe / 250, novels = T.wordsMe / 80000; add('pages', 'fier', `Tu as écrit ${nf(T.wordsMe)} mots dans tes messages : de quoi remplir environ ${nf(pages)} pages de livre${novels >= 1 ? `, soit ${(Math.round(novels * 10) / 10).toLocaleString('fr-FR')} roman${novels >= 2 ? 's' : ''}` : ''}.`); }
     if (T.longest && T.longest.n >= 200) add('long', 'surpris', `${T.longest.me ? 'Ton plus long message' : 'Le plus long message que tu as reçu'} fait ${nf(T.longest.n)} caractères, le ${fdl(T.longest.ts)}. À ce stade, c'est une lettre.`);
-    if (T.bestDay && T.bestDay.n >= 20) add('jour', 'surpris', `Le ${fdk(T.bestDay.date)}, ${nf(T.bestDay.n)} messages en une seule journée${d.bestDayName ? `, surtout avec ${d.bestDayName}` : ''}. Ta journée la plus bavarde.`, [d.bestDayName]);
-    if (T.streak && T.streak.n >= 3) add('serie', 'fier', `${nf(T.streak.n)} jours de suite à échanger avec ${d.streakName || 'la même personne'}, du ${fdk(T.streak.from)} au ${fdk(T.streak.to)}.`, [d.streakName]);
+    if (T.bestDay && T.bestDay.n >= 20) add('jour', 'surpris', `Le ${fdk(T.bestDay.date)}, ${nf(T.bestDay.n)} messages en une seule journée${d.bestDayName ? `, surtout avec ${d.bestDayName}` : ''}. Ta journée la plus bavarde.${quipLine('rafale', { n: T.bestDay.n, quoi: 'messages' })}`, [d.bestDayName]);
+    if (T.streak && T.streak.n >= 3) add('serie', 'fier', `${nf(T.streak.n)} jours de suite à échanger avec ${d.streakName || 'la même personne'}, du ${fdk(T.streak.from)} au ${fdk(T.streak.to)}.${quipLine('serie', { n: T.streak.n })}`, [d.streakName]);
     if (T.silence && T.silence.s >= 60 * 86400) add('silence', 'nostalgique', `Le plus long silence brisé : ${durFr(T.silence.s)} sans un mot${d.silenceName ? ` avec ${d.silenceName}` : ''}, puis ${T.silence.me ? 'c\'est toi qui as relancé' : 'on t\'a relancé'} le ${fdl(T.silence.to)}.`, [d.silenceName]);
     if (d.rtMe != null && d.rtThem != null) add('delais', 'pensif', `En médiane, tu réponds en ${durFr(d.rtMe)} ; on te répond en ${durFr(d.rtThem)}. ${d.rtMe < d.rtThem ? 'Tu dégaines plus vite.' : d.rtMe > d.rtThem ? 'Tu prends ton temps.' : 'Même tempo.'}${d.rtWho ? ` (Compte ${d.rtWho}.)` : ''}`, [d.rtWho]);
     if (d.emo && d.emo[1] >= 3) add('emoji', 'rieur', `Ton émoji fétiche : ${d.emo[0]}, envoyé ${nf(d.emo[1])} fois.`);
     if (d.word && d.word[1] >= 3) add('mot', 'content', `Ton mot fétiche : « ${d.word[0]} », écrit ${nf(d.word[1])} fois.`, [d.word[0]]);
     if (d.peak && d.peak.n) add('heure', 'content', `Ton heure de pointe sur Instagram : le ${DAYS_FR[Math.floor(d.peak.i / 24)]} vers ${d.peak.i % 24} h.`);
-    if (d.likes >= 10 && d.likesFrom) { const days = Math.max(1, ((d.likesTo || d.likesFrom) - d.likesFrom) / 86400); add('likes', 'fier', `${nf(d.likes)} likes donnés depuis ${MFL.format(new Date(d.likesFrom * 1000))}, soit ${(Math.round((d.likes / days) * 10) / 10).toLocaleString('fr-FR')} par jour en moyenne.`); }
+    if (d.likes >= 10 && d.likesFrom) { const days = Math.max(1, ((d.likesTo || d.likesFrom) - d.likesFrom) / 86400); add('likes', 'fier', `${nf(d.likes)} likes donnés depuis ${MFL.format(new Date(d.likesFrom * 1000))}, soit ${(Math.round((d.likes / days) * 10) / 10).toLocaleString('fr-FR')} par jour en moyenne.${quipLine('likes', { n: d.likes })}`); }
     if (d.topLike && d.topLike[1] >= 3) add('fan', 'content', `La personne que tu likes le plus : ${d.topLike[0]}, ${nf(d.topLike[1])} fois.`, [d.topLike[0]]);
-    if (d.ghosts >= 1) add('fantomes', 'pensif', `${nf(d.ghosts)} compte${d.ghosts > 1 ? 's' : ''} suivi${d.ghosts > 1 ? 's' : ''} depuis plus d'un an sans un seul like, commentaire ni message de ta part.`);
+    if (d.ghosts >= 1) add('fantomes', 'pensif', `${nf(d.ghosts)} compte${d.ghosts > 1 ? 's' : ''} suivi${d.ghosts > 1 ? 's' : ''} depuis plus d'un an sans un seul like, commentaire ni message de ta part.${quipLine('fantomes', { n: d.ghosts })}`);
     if (d.lost) add('perdu', 'nostalgique', `${d.lost.name} : ${nf(d.lost.n)} messages échangés, puis plus rien depuis ${durFr(d.lost.since)}.`, [d.lost.name]);
     if (d.ads >= 5 && d.adsFrom) add('pubs', 'surpris', `${nf(d.ads)} publicités vues, d'après ton archive, depuis le ${fdl(d.adsFrom)}.`);
-    if (d.advertisers >= 1) add('annonceurs', 'surpris', `${nf(d.advertisers)} annonceur${d.advertisers > 1 ? 's ont' : ' a'} utilisé ton activité ou une liste de clients contenant tes coordonnées.`);
+    if (d.advertisers >= 1) add('annonceurs', 'surpris', `${nf(d.advertisers)} annonceur${d.advertisers > 1 ? 's ont' : ' a'} utilisé ton activité ou une liste de clients contenant tes coordonnées.${quipLine('annonceurs', { n: d.advertisers, abonnes: d.followers })}`);
     if (d.logins >= 5 && d.loginsFrom) add('connexions', 'pensif', `${nf(d.logins)} connexions enregistrées par Instagram depuis le ${fdl(d.loginsFrom)}.`);
     if (d.firstMsg && d.firstMsg.ts) add('premier', 'nostalgique', `Ton plus vieux message conservé date du ${fdl(d.firstMsg.ts)}${d.firstMsg.name ? `, avec ${d.firstMsg.name}` : ''}.`, [d.firstMsg.name]);
     if (d.oldest) add('ancien', 'fier', `Ton plus ancien abonné encore là : ${d.oldest.name}, depuis le ${fdl(d.oldest.ts)}.`, [d.oldest.name]);
@@ -2949,7 +3043,7 @@ function engineMain(platformModules) {
   const core = {
     VERSION, IS_WORKER, openDB, getAll, getOne, putOne, putMany, delKeys, countOf, kvGet, kvSet, prefix, reqP, txDone,
     readEntryText, entryText, entryStream, jsonItems, jsonGroups, jsonDeep, parseCSV, csvTables, peekText, pathKey, h53, norm, normText, eachWord, eachEmoji,
-    nameKey, searchPlan, searchIn, buildVocab, hlRanges, onThisDay, ymd, median, longestStreak, dayNum, pool, durFr, fdl, fdk, NF0, DAYS_FR, MFL,
+    nameKey, searchPlan, searchIn, buildVocab, hlRanges, onThisDay, ymd, median, longestStreak, dayNum, pool, durFr, fdl, fdk, NF0, DAYS_FR, MFL, quip, quipLine,
   };
   const MODULES = {};
   for (const make of platformModules || []) {
@@ -2980,7 +3074,7 @@ function engineMain(platformModules) {
     lvPairs, userFromUrl, uaInfo, nameExact, nameKey, skeleton, evKey, isThreadsPath, buildDir, linkAll, computeLinksAll,
     linkKind, platformOf, scrubKeys, scrubText, scrubSkel, scrubLabs, scrubPath, relHistory, snapDiff, snapTime, uniqueTitles,
     pinMake, pinCheck, pinWait, yearStats, ymd, firstRecord,
-    msgClass, fmtOf, convDeep, longestStreak, relationBalance, tagsOf, median, countWords, AGG_V, SILENCE, anecdotes, onThisDay, momentOf, MOMENT_F,
+    msgClass, fmtOf, convDeep, longestStreak, relationBalance, tagsOf, median, countWords, AGG_V, SILENCE, anecdotes, quip, dayQuip, wrongFormat, onThisDay, momentOf, MOMENT_F,
     cleanMsgText, within1, buildVocab, termVariants, searchPlan, searchIn, hlRanges,
   };
 }

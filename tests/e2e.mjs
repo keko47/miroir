@@ -44,13 +44,18 @@
 //     libellés TikTok en français, « 1 session » au singulier ; bilan en image : chaque texte dessiné est intercepté et doit
 //     être un libellé connu, un nombre ou une date ; vraies périodes, signature, mêmes totaux que le bilan d'Instagram,
 //     plateformes à retirer, PNG 1080 × 1350 téléchargé ou donné au partage du téléphone.
-// Lancement : node tests/e2e.mjs <dossier V2> <dossier 3.0> <dossier 3.0.1> <dossier 3.1> <dossier 3.2> <dossier 4.0> <dossier 4.1> <dossier 5.0> <dossier 5.1.1> <dossier 5.1.2> <dossier 5.2.0> [dossier des captures]
+// 20 (5.2.2). Base remplie par la 5.2.1 ouverte avec la 5.2.2, sans réimport ni recalcul ; stockage durable demandé au démarrage,
+//     sans erreur s'il est absent, refusé ou sans réponse ; alerte de format (ZIP et page HTML, TXT, sélection mélangée) : base
+//     identique avant et après ; constats présents avec de gros chiffres, absents avec de petits, sans nom ni débordement ;
+//     partage natif, copie en repli, QR code relu depuis l'image affichée, tout en mode avion et sans requête hors du site.
+// Lancement : node tests/e2e.mjs <dossier V2> <dossier 3.0> <dossier 3.0.1> <dossier 3.1> <dossier 3.2> <dossier 4.0> <dossier 4.1> <dossier 5.0> <dossier 5.1.1> <dossier 5.1.2> <dossier 5.2.0> <dossier 5.2.1> [dossier des captures]
 import http from 'node:http';
 import { readFileSync, writeFileSync, mkdtempSync, mkdirSync, existsSync } from 'node:fs';
 import { join, extname, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import assert from 'node:assert/strict';
-import { exportA, exportB, exportA0, exportA3, exportE, ANNUAIRE, EXPECT } from './fixtures.mjs';
+import { exportA, exportB, exportA0, exportA3, exportE, exportQuips, igHtmlOnly, ANNUAIRE, EXPECT } from './fixtures.mjs';
+import { readQR, readSVG } from './qr-decode.mjs';
 import { ytTakeout, ytWatchOnly, ytTakeoutHtml, ytTakeoutEN, ytHtmlEN } from './fixtures-yt.mjs';
 import { makeZip } from './zip.mjs';
 import { snapExports, snapOldChat, snapHtmlOnly, snapOtherAccount, tiktokArchives } from './fixtures-snap.mjs';
@@ -59,10 +64,10 @@ import { tiktokExport1, tiktokExport2, tiktokTxtOnly, TT_EXPECT, SENSITIVE } fro
 const PW = process.env.PLAYWRIGHT_MODULE || '/opt/npm-tools/node_modules/playwright/index.mjs';
 const { chromium } = await import(PW);
 const CUR = resolve(new URL('..', import.meta.url).pathname);
-const V2 = resolve(process.argv[2] || ''), V30 = resolve(process.argv[3] || ''), V301 = resolve(process.argv[4] || ''), V31 = resolve(process.argv[5] || ''), V32 = resolve(process.argv[6] || ''), V40 = resolve(process.argv[7] || ''), V41 = resolve(process.argv[8] || ''), V50 = resolve(process.argv[9] || ''), V511 = resolve(process.argv[10] || ''), V512 = resolve(process.argv[11] || ''), V520 = resolve(process.argv[12] || '');
-const SHOTS = process.argv[13] || join(tmpdir(), 'miroir-shots');
+const V2 = resolve(process.argv[2] || ''), V30 = resolve(process.argv[3] || ''), V301 = resolve(process.argv[4] || ''), V31 = resolve(process.argv[5] || ''), V32 = resolve(process.argv[6] || ''), V40 = resolve(process.argv[7] || ''), V41 = resolve(process.argv[8] || ''), V50 = resolve(process.argv[9] || ''), V511 = resolve(process.argv[10] || ''), V512 = resolve(process.argv[11] || ''), V520 = resolve(process.argv[12] || ''), V521 = resolve(process.argv[13] || '');
+const SHOTS = process.argv[14] || join(tmpdir(), 'miroir-shots');
 const CURV = readFileSync(join(CUR, 'app.js'), 'utf8').match(/APP_VERSION = '([^']+)'/)[1];
-for (const d of [V2, V30, V301, V31, V32, V40, V41, V50, V511, V512, V520]) if (!existsSync(join(d, 'engine.js'))) { console.error('Usage : node tests/e2e.mjs <dossier V2> <dossier 3.0> <dossier 3.0.1> <dossier 3.1> <dossier 3.2> <dossier 4.0> <dossier 4.1> <dossier 5.0> <dossier 5.1.1> <dossier 5.1.2> <dossier 5.2.0> [captures]'); process.exit(2); }
+for (const d of [V2, V30, V301, V31, V32, V40, V41, V50, V511, V512, V520, V521]) if (!existsSync(join(d, 'engine.js'))) { console.error('Usage : node tests/e2e.mjs <dossier V2> <dossier 3.0> <dossier 3.0.1> <dossier 3.1> <dossier 3.2> <dossier 4.0> <dossier 4.1> <dossier 5.0> <dossier 5.1.1> <dossier 5.1.2> <dossier 5.2.0> <dossier 5.2.1> [captures]'); process.exit(2); }
 mkdirSync(SHOTS, { recursive: true });
 
 const work = mkdtempSync(join(tmpdir(), 'miroir-e2e-'));
@@ -1233,8 +1238,15 @@ const importAny = async (files, re = /Import terminé/) => {
   await page.click('#btn-settings');
   await page.evaluate(() => { document.querySelector('#toast').innerHTML = ''; }); // le message de l'import précédent ne compte pas
   await page.setInputFiles('#file', files);
-  await toastWait(page, /Import terminé|Import interrompu|Rien n'a été importé|Import annulé/, 120000);
+  await page.waitForFunction(() => /Import terminé|Import interrompu|Rien n'a été importé|Import annulé/.test(document.querySelector('#toast').textContent) || document.querySelector('.sheet.fmt-alert.on'), null, { timeout: 120000 });
   await page.waitForFunction(() => document.querySelector('#iprog').classList.contains('hidden'));
+  // 5.2.2 : archive au mauvais format, dite par une alerte plein écran (à la place du message en bas de l'écran)
+  if (await page.$('.sheet.fmt-alert.on')) {
+    const al = await page.innerText('.sheet.fmt-alert');
+    await page.click('.sheet.fmt-alert [data-fmt-stop]'); await page.waitForFunction(() => !document.querySelector('.sheet.fmt-alert'));
+    assert.ok(re.test(al), 'alerte : ' + al);
+    return al + '\n' + (await page.innerText('#import-card'));
+  }
   const t = await page.textContent('#toast');
   assert.ok(re.test(t), 'import : ' + t);
   return page.innerText('#import-card');
@@ -1268,7 +1280,7 @@ check('YouTube : watch-history.json importé seul, fusionné sans doublon', () =
 const res3b = await importAny([ttTxt], /Rien n'a été importé/);
 const y3 = await dump(page);
 check('TikTok (5.2) : archive TXT reconnue et refusée avec la marche à suivre (redemander en JSON, lien valable 4 jours), rien d\'importé', () => {
-  assert.match(res3b, /TikTok : Archive TikTok au format TXT : Miroir ne lit que le format JSON\.[\s\S]*Télécharger tes données[\s\S]*format JSON[\s\S]*4 jours\. Rien n'a été importé\./);
+  assert.match(res3b, /au format TXT\. Il faut du JSON\.[\s\S]*Rien n'a été importé[\s\S]*Redemander l'archive en JSON à TikTok[\s\S]*Télécharger tes données[\s\S]*Toutes les données[\s\S]*JSON, à la place de TXT[\s\S]*4 jours[\s\S]*Archive TikTok au format TXT : Miroir a besoin du format JSON\. Rien n'en a été importé\./);
   assert.equal(y3.ytw.length, y2.ytw.length); assert.equal(y3.act.length, ig12.act.length); assert.deepEqual(y3.tta, {}); assert.equal(y3.ttacc.length, 0);
 });
 const nAll = y2.ytw.filter(r => !r.ad).length, nMus = y2.ytw.filter(r => !r.ad && r.m).length, nVid = nAll - nMus;
@@ -1620,7 +1632,7 @@ const sResE = await importAny([hoFile], /Rien n'a été importé/);
 const sResF = await importAny([oaFile], /Rien n'a été importé/);
 const sd5 = await dump(page);
 check('Snapchat en HTML seulement, ou archive d\'un autre compte : expliqué pas à pas, rien d\'importé', () => {
-  assert.match(sResE, /Archive Snapchat au format HTML seulement[\s\S]*Mes données[\s\S]*Exporter des fichiers JSON/);
+  assert.match(sResE, /Cette archive est au format HTML\. Il faut du JSON\.[\s\S]*Redemander l'archive en JSON à Snapchat[\s\S]*Mes données[\s\S]*Exporter des fichiers JSON[\s\S]*Archive Snapchat au format HTML : Miroir a besoin du format JSON/);
   assert.match(sResF, /celle de @quelqu_un, mais Miroir contient déjà le Snapchat de @robin_snap/);
   assert.equal(sd5.scm, sd4.scm); assert.equal(sd5.scfr.length, 2); assert.equal(sd5.scacc.length, 1);
 });
@@ -2331,7 +2343,7 @@ await ctx.close();
     assert.deepEqual(t3.tta, t2.tta); assert.equal(t3.ttm, t2.ttm); assert.deepEqual(t3.ttPosts, [56, 1250]);
     assert.match(r3, /Historique de visionnage : 0 vidéo ajoutée, 56 déjà connues/);
     assert.match(r3, /Archive plus ancienne que la dernière importée/);
-    assert.match(r4, /TikTok : Archive TikTok au format TXT : Miroir ne lit que le format JSON\.[\s\S]*Profil › menu ☰ › Paramètres et confidentialité › Compte › Télécharger tes données[\s\S]*« Toutes les données » et le format JSON[\s\S]*expire au bout de 4 jours\. Rien n'a été importé\./);
+    assert.match(r4, /au format TXT\. Il faut du JSON\.[\s\S]*Rien n'a été importé[\s\S]*Redemander l'archive en JSON à TikTok[\s\S]*Télécharger tes données[\s\S]*Toutes les données[\s\S]*JSON, à la place de TXT[\s\S]*4 jours[\s\S]*Archive TikTok au format TXT : Miroir a besoin du format JSON\. Rien n'en a été importé\./);
     assert.match(r5, /Cette archive est celle de @autre\.compte, mais Miroir contient déjà le TikTok de @robin\.tt[\s\S]*Rien n'a été importé/);
     assert.deepEqual(t5.tta, t2.tta); assert.equal(t5.ttm, t2.ttm); assert.deepEqual(t5.ttacc, [{ user: 'robin.tt', imports: 3 }]);
   });
@@ -2653,6 +2665,202 @@ await ctx.close();
     for (const w of ['@', 'test_', 'alice', 'bob']) assert.ok(!igAlt.includes(w), w);
   });
   await ctx.close();
+}
+
+/* ---------- 20 (5.2.2). Alerte de format, constats, partage et QR code, stockage durable ---------- */
+{
+  const d20 = join(work, 'v522'); mkdirSync(d20, { recursive: true });
+  const put20 = p0 => { const f = join(d20, p0.name); writeFileSync(f, p0.buf); return f; };
+  const IH = igHtmlOnly(), fA = put20(A), fIH = put20(IH), fPage = put20(IH.page), fOther = put20(IH.other), fSc = put20(snapHtmlOnly()), fTx = put20(tiktokTxtOnly()), fQ = put20(exportQuips());
+  const SITE = 'https://keko47.github.io/miroir/site/', ALERT = '.sheet.fmt-alert.on';
+  // Base entière, octet pour octet (tous les magasins), pour prouver qu'aucune écriture n'a eu lieu
+  const raw20 = () => page.evaluate(async () => {
+    const db = await new Promise(r => { const q = indexedDB.open('miroir'); q.onsuccess = () => r(q.result); }), out = {};
+    for (const st of db.objectStoreNames) out[st] = await new Promise(r => { const s = db.transaction(st).objectStore(st), g = s.getAll(); g.onsuccess = () => r(JSON.stringify(g.result)); });
+    db.close(); return out;
+  });
+  const NOKV = o => { const x = { ...o }; delete x.kv; return x; };
+  // Rien ne dépasse de l'écran en largeur
+  const wide = sel => page.evaluate(s => [...document.querySelectorAll(s + ',' + s + ' *')].filter(e => { const r = e.getBoundingClientRect(); return r.width && !e.closest('.chips, .seg2') && !e.closest('svg') && (r.right > innerWidth + 0.5 || r.left < -0.5); }).map(e => e.className || e.tagName).slice(0, 5), sel);
+  // Lisibilité : contraste d'au moins 4,5 pour 1 (norme WCAG AA) et texte d'au moins 13 px, sur chaque texte affiché
+  const unread = sel => page.evaluate(s => {
+    const rgb = c => (c.match(/[\d.]+/g) || []).map(Number), lum = c => { const [r, g, b] = c.slice(0, 3).map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+    const back = e => { for (; e; e = e.parentElement) { const c = rgb(getComputedStyle(e).backgroundColor); if (c.length === 3 || c[3] === 1) return c; } return [0, 0, 0]; };
+    return [...document.querySelectorAll(s + ' *')].filter(e => !e.closest('svg') && [...e.childNodes].some(x => x.nodeType === 3 && x.textContent.trim())).map(e => { const st = getComputedStyle(e), a = lum(rgb(st.color)), b = lum(back(e)); return [e.textContent.trim().slice(0, 40), +((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)).toFixed(2), parseFloat(st.fontSize)]; }).filter(x => x[1] < 4.5 || x[2] < 13);
+  }, sel);
+  const pick = async files => { await page.click('#btn-settings'); await page.evaluate(() => { document.querySelector('#toast').innerHTML = ''; }); await page.setInputFiles('#file', files); };
+  const persistStub = (c, mode) => c.addInitScript(m => {
+    window.__persist = 0; localStorage.removeItem('miroir-test');
+    const def = (k, v) => Object.defineProperty(StorageManager.prototype, k, { configurable: true, writable: true, value: v });
+    if (m === 'absent') { delete StorageManager.prototype.persist; delete StorageManager.prototype.persisted; return; }
+    def('persisted', async () => m === 'accordé'); def('persist', () => { window.__persist++; return m === 'erreur' ? Promise.reject(new TypeError('non')) : m === 'muet' ? new Promise(() => {}) : Promise.resolve(true); });
+  }, mode);
+
+  // Base remplie par la 5.2.1, puis ouverte avec la 5.2.2
+  ROOT = V521;
+  const prof20 = mkdtempSync(join(tmpdir(), 'miroir-521-'));
+  ({ ctx, page } = await open(prof20));
+  await page.goto(URL0); await page.waitForSelector('#guide'); await page.click('[data-guide-skip]');
+  await importZips(page, [fA]);
+  const b521 = await raw20();
+  await ctx.close();
+  ROOT = CUR;
+  ({ ctx, page } = await open(prof20));
+  await persistStub(ctx, 'refusé');
+  const outside = []; page.on('request', q => { if (!q.url().startsWith(URL0) && !/^(blob|data):/.test(q.url())) outside.push(q.url()); });
+  await page.goto(URL0); await page.waitForSelector('#main .hero'); await page.waitForTimeout(500);
+  const a522 = await raw20(), t20 = (await page.textContent('#toast')) || '', p1 = await page.evaluate(() => window.__persist);
+  await page.reload(); await page.waitForSelector('#main .hero'); await page.waitForTimeout(400);
+  const p2 = await page.evaluate(() => window.__persist);
+  check('5.2.1 → 5.2.2 : base ouverte telle quelle, sans réimport ni recalcul ; stockage durable demandé au démarrage, sans insister au suivant', () => {
+    assert.deepEqual(a522, b521); assert.ok(!/Statistiques|Calcul|impossible/.test(t20), t20); assert.deepEqual([p1, p2], [1, 0]);
+  });
+  const quips0 = await page.$$eval('.quip', L => L.map(e => e.textContent));
+
+  // Archive Instagram en HTML : alerte plein écran, base intacte
+  await pick([fIH]); await page.waitForSelector(ALERT); await page.waitForTimeout(450);
+  const al1 = await page.innerText(ALERT), box1 = await page.$eval(ALERT, e => { const r = e.getBoundingClientRect(); return [r.top, r.left, innerWidth - r.right, innerHeight - r.bottom, e.getAttribute('role')]; });
+  const btn1 = await page.$eval(ALERT + ' [data-fmt-stop]', e => { const r = e.getBoundingClientRect(); return r.top > 0 && r.bottom <= innerHeight && document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) === e; }), w1 = await wide(ALERT);
+  await page.screenshot({ path: join(SHOTS, '120-alerte-html.png') });
+  const dim1 = await unread(ALERT), h1 = await raw20(), busy1 = await page.$eval('#iprog', e => !e.classList.contains('hidden'));
+  await page.goBack(); await page.waitForFunction(() => !document.querySelector('.sheet.fmt-alert')); // retour du téléphone : l'alerte se ferme, l'appli reste
+  const card1 = await page.innerText('#import-card');
+  await page.screenshot({ path: join(SHOTS, '121-apres-alerte.png') });
+  await page.click('[data-act="fmt-help"]'); await page.waitForSelector(ALERT); const al1b = await page.innerText(ALERT); await page.click(ALERT + ' [data-fmt-stop]'); await page.waitForTimeout(400);
+  check('archive HTML : alerte plein écran, raison et étapes pour Instagram, bouton toujours visible, aucune écriture en base ; à revoir depuis les Réglages', () => {
+    assert.match(al1, /Import arrêté[\s\S]*Cette archive est au format HTML\. Il faut du JSON\.[\s\S]*instagram-test_public-2026-12-20-html01\.zip[\s\S]*Rien n'a été importé, rien n'est abîmé\.[\s\S]*Pourquoi ça bloque[\s\S]*fait pour être affiché dans un navigateur, pas pour être analysé de façon fiable[\s\S]*Redemander l'archive en JSON à Instagram[\s\S]*Espace Comptes[\s\S]*Format : JSON[\s\S]*Depuis toujours/);
+    assert.ok(!/TikTok|Snapchat/.test(al1)); assert.deepEqual(box1, [0, 0, 0, 0, 'alertdialog']); assert.ok(btn1); assert.deepEqual(w1, []); assert.deepEqual(dim1, []); assert.equal(busy1, false);
+    assert.deepEqual(h1, a522); assert.match(card1, /Un fichier est au mauvais format[\s\S]*Voir comment faire/); assert.equal(al1b, al1);
+  });
+  // Page inconnue : mini-guide des quatre plateformes ; page reconnue ; Snapchat et TikTok ensemble
+  await pick([fOther]); await page.waitForSelector(ALERT);
+  const tabs = await page.$$eval(ALERT + ' [data-fmt]', L => L.map(e => e.textContent)), guides = {};
+  for (const id of ['instagram', 'tiktok', 'snapchat', 'youtube']) { await page.click(`${ALERT} [data-fmt="${id}"]`); guides[id] = await page.innerText(ALERT + ' .body'); assert.deepEqual(await wide(ALERT), []); }
+  await page.waitForTimeout(400); await page.screenshot({ path: join(SHOTS, '122-alerte-mini-guide.png') });
+  await page.click(ALERT + ' [data-fmt-stop]'); await page.waitForTimeout(400);
+  await pick([fPage]); await page.waitForSelector(ALERT); const al3 = await page.innerText(ALERT); await page.click(ALERT + ' [data-fmt-stop]'); await page.waitForTimeout(400);
+  await pick([fSc, fTx]); await page.waitForSelector(ALERT); const al4 = await page.innerText(ALERT), tabs4 = await page.$$eval(ALERT + ' [data-fmt]', L => L.map(e => e.textContent)); await page.click(ALERT + ' [data-fmt-stop]'); await page.waitForTimeout(400);
+  const h4 = await raw20();
+  check('mini-guide des quatre plateformes quand la page est inconnue, étapes propres à chacune ; plusieurs archives refusées d\'un coup ; toujours rien d\'écrit', () => {
+    assert.deepEqual(tabs, ['Instagram', 'TikTok', 'Snapchat', 'YouTube']);
+    assert.match(guides.instagram, /Exporter vos informations/); assert.match(guides.tiktok, /JSON, à la place de TXT/); assert.match(guides.snapchat, /Exporter des fichiers JSON/); assert.match(guides.youtube, /Formats multiples[\s\S]*seule exception[\s\S]*lire en HTML/);
+    assert.match(al3, /en JSON à Instagram/); assert.match(al4, /Ces fichiers sont au format HTML et TXT/); assert.deepEqual(tabs4, ['Snapchat', 'TikTok']); assert.deepEqual(h4, a522);
+  });
+  // Sélection mélangée : l'alerte passe avant toute écriture ; « Tout annuler » puis « Importer l'autre fichier »
+  await pick([fIH, fQ]); await page.waitForSelector(ALERT);
+  const h5 = await raw20(), al5 = await page.innerText(ALERT);
+  await page.click(ALERT + ' [data-fmt-stop]'); await toastWait(page, /Import annulé/); const h5b = await raw20();
+  await page.waitForTimeout(400);
+  await pick([fIH, fQ]); await page.waitForSelector(ALERT); await page.click(ALERT + ' [data-fmt-go]');
+  await page.waitForSelector('[data-go]'); const p20 = await page.evaluate(() => window.__persist); await page.click('[data-go]'); await toastWait(page, /Import terminé/);
+  const mixed = await page.innerText('#import-card'), c20 = await raw20();
+  check('sélection mélangée : rien d\'écrit avant ta réponse, « Tout annuler » ne touche à rien, sinon seul le JSON est importé', () => {
+    assert.match(al5, /Importer l'autre fichier[\s\S]*Tout annuler/); assert.deepEqual(h5, a522); assert.deepEqual(h5b, a522);
+    assert.match(mixed, /@test_public[\s\S]*Archive Instagram au format HTML : Miroir a besoin du format JSON\. Rien n'en a été importé/); assert.notEqual(c20.msg, a522.msg); assert.ok(p20 >= 1);
+  });
+
+  // Constats : gros chiffres, sur l'accueil (un par jour), sous les records, la conversation n° 1 et les annonceurs
+  const homes = new Set(), over = [];
+  for (let d = 0; d < 8; d++) {
+    await page.clock.setFixedTime(new Date(2026, 11, 21 + d, 12)); await page.click('#nav button[data-v="relations"]'); await page.click('#nav button[data-v="accueil"]'); await page.waitForSelector('#main .hero');
+    const L = await page.$$eval('.quip.home', q => q.map(e => e.textContent)); assert.equal(L.length, 1); homes.add(L[0].replace(/[\u202f\u00a0]/g, ' '));
+  }
+  await page.setViewportSize({ width: 340, height: 700 }); over.push(...(await wide('#main')));
+  await page.$eval('.quip.home', e => e.scrollIntoView({ block: 'center' })); await page.screenshot({ path: join(SHOTS, '123-constat-accueil.png') });
+  await page.click('#nav button[data-v="activite"]'); await page.click('[data-atab="msg"]').catch(() => {}); await page.waitForSelector('#clist');
+  const inMsg = await page.$$eval('.quip', L => L.map(e => e.dataset.quip + ' : ' + e.textContent)); over.push(...(await wide('#main')));
+  await page.$eval('.quip[data-quip="serie"]', e => e.scrollIntoView({ block: 'center' })); await page.screenshot({ path: join(SHOTS, '124-constat-records.png') });
+  await page.click('[data-atab="sait"]').catch(() => {}); await page.waitForSelector('#sait .card'); const inAdv = await page.$$eval('#sait .quip', L => L.map(e => e.textContent)); over.push(...(await wide('#main')));
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.click('#nav button[data-v="anecdotes"]'); await page.waitForSelector('.fact');
+  const facts20 = []; for (let i = 0; i < 40; i++) { facts20.push(await page.textContent('.fact')); const nx = await page.$('[data-act="anec-next"]'); if (nx) await nx.click(); }
+  check('constats : absents avec de petits chiffres, justes et variés avec de gros, sans aucun nom, sans débordement à 340 px', () => {
+    assert.deepEqual(quips0, []); assert.ok(homes.size >= 5, [...homes].join('\n')); const all = [...homes].join('\n');
+    assert.match(all, /130 jours de suite/); assert.match(all, /240 annonceurs te ciblent\. Pour 6 abonnés/); assert.match(all, /Ta conversation n° 1 pèse \d+ % de tes messages\. Plus de \d+ fois la suivante/); assert.match(all, /entre minuit et 5 h/);
+    assert.deepEqual(inMsg.map(s => s.split(' : ')[0]).sort(), ['ecrase', 'nuit', 'rafale', 'serie']); assert.equal(inAdv.length, 1); assert.deepEqual(over, []);
+    for (const w of ['Alice', 'Bob', 'alice_a', 'test_public', 'Robin', 'Marque']) assert.ok(!(all + inMsg.join() + inAdv.join()).includes(w), w);
+    const F = facts20.join('\n'); assert.match(F, /240 annonceurs ont utilisé/); assert.match(F, /Beaucoup de bonnes résolutions/);
+  });
+
+  // Les trois autres accueils : petits chiffres d'abord, puis statistiques en base grossies (nuits, série, longue session, hors TikTok)
+  const f20 = [...TK.parts, ...snapExports(new Date(2026, 11, 20, 12)).exp2, tiktokExport1()].map(put20);
+  await importAny(f20);
+  await page.evaluate(() => new Promise(res => { const q = indexedDB.open('miroir'); q.onsuccess = () => { const db = q.result, t = db.transaction('kv', 'readwrite'), st = t.objectStore('kv'), g = st.getAll(); t.oncomplete = () => { db.close(); res(); };
+    g.onsuccess = () => { for (const r of g.result) { const v = r.v;
+      if (/^ytagg\|/.test(r.k)) { v.B.all.hours[2] += 9000; v.B.all.n += 9000; v.B.music.items[0][5] = 80; } else if (/^scagg\|/.test(r.k)) { v.B.all.night = 900; v.B.all.n = 1500; v.series[0][2] = 150; } else if (/^ttagg\|/.test(r.k)) { v.watch.top[0][2] = 312; v.off.n = 1240; v.off.nSources = 38; } else continue;
+      st.put(r); } }; }; }));
+  await page.reload(); await page.waitForSelector('#main .hero');
+  const mods20 = {};
+  for (const id of ['youtube', 'snapchat', 'tiktok']) {
+    await page.click('#btn-plat'); await page.click(`.sheet.on [data-plat="${id}"]`); await page.waitForTimeout(450); mods20[id] = new Set();
+    for (let d = 0; d < 6; d++) { await page.clock.setFixedTime(new Date(2026, 11, 21 + d, 12)); await page.click('#nav button[data-v="relations"]'); await page.click('#nav button[data-v="accueil"]'); await page.waitForSelector('#main .hero'); const q = await page.$$eval('.quip.home', L => L.map(e => e.textContent)); assert.equal(q.length, 1, id); mods20[id].add(q[0].replace(/[\u202f\u00a0]/g, ' ')); }
+    assert.deepEqual(await wide('.quip.home'), [], id); assert.ok(await page.$eval('#main', e => e.scrollWidth <= e.clientWidth), id + ' : défilement horizontal'); mods20[id] = [...mods20[id]].join('\n');
+  }
+  await page.click('#nav button[data-v="relations"]'); await page.waitForSelector('#tt-hors'); const tt20 = await page.$$eval('.quip', L => L.map(e => e.dataset.quip));
+  check('constats sur YouTube, Snapchat et TikTok : tirés de leurs propres statistiques', () => {
+    assert.match(mods20.youtube, /% de tes vidéos et morceaux entre minuit et 5 h/); assert.match(mods20.youtube, /80 écoutes pour ton morceau le plus rejoué/);
+    assert.match(mods20.snapchat, /60 % de tes snaps et messages entre minuit et 5 h\. À ce stade/); assert.match(mods20.snapchat, /150 jours de suite/);
+    assert.match(mods20.tiktok, /312 vidéos dans ta plus longue session/); assert.match(mods20.tiktok, /1 240 événements envoyés à TikTok par 38 applis et sites/); assert.deepEqual(tt20, ['session', 'pistage']);
+  });
+
+  // Partager Miroir : partage natif, annulation, repli, QR code
+  await page.evaluate(() => { window.__sh = []; navigator.canShare = () => true; navigator.share = async o => { window.__sh.push(o); if (window.__sh.length === 2) throw new DOMException('non', 'AbortError'); if (window.__sh.length === 3) throw new DOMException('non', 'NotAllowedError'); };
+    window.__clip = []; Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async t => { window.__clip.push(t); } } }); });
+  await page.click('#btn-settings'); await page.waitForSelector('#share-card');
+  const share1 = await page.innerText('#share-card'), T0 = () => page.evaluate(() => { document.querySelector('#toast').innerHTML = ''; });
+  const go20 = async sel => { await T0(); await page.click('#share-card ' + sel); await page.waitForTimeout(200); return page.evaluate(() => [window.__sh.length, window.__clip.length, document.querySelector('#toast').textContent, document.querySelector('[data-act="share-copy"]').textContent]); };
+  const s1 = await go20('[data-act="share-app"]'), s2 = await go20('[data-act="share-app"]'), s3 = await go20('[data-act="share-app"]');
+  const sent = await page.evaluate(() => [window.__sh, window.__clip]);
+  await page.$eval('#share-card', e => e.scrollIntoView({ block: 'center' })); await page.waitForTimeout(150);
+  await page.screenshot({ path: join(SHOTS, '125-partager.png') });
+  const wSh = await wide('#share-card'), svg20 = await page.$eval('#share-card .qr', e => e.outerHTML), qrShot = await page.locator('#share-card .qr').screenshot(), bx = await page.$eval('#share-card .qr', e => e.getBoundingClientRect().width);
+  // Image réellement affichée : pixels relus dans la page, puis décodés
+  const px = await page.evaluate(async b64 => { const i = new Image(); i.src = 'data:image/png;base64,' + b64; await i.decode(); const c = document.createElement('canvas'); c.width = i.width; c.height = i.height; const g = c.getContext('2d'); g.drawImage(i, 0, 0); const d = g.getImageData(0, 0, c.width, c.height).data, S = 37, out = []; for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) out.push(d[4 * (Math.floor(((y + 0.5) * c.height) / S) * c.width + Math.floor(((x + 0.5) * c.width) / S))] < 128 ? 1 : 0); return out; }, qrShot.toString('base64'));
+  writeFileSync(join(SHOTS, '126-qr.png'), qrShot);
+  let js = null; try { const m = await import(process.env.JSQR_MODULE || 'jsqr'); js = m.default.default || m.default; } catch (_) { /* second lecteur, facultatif */ }
+  const seen2 = js && (await page.evaluate(async b64 => { const i = new Image(); i.src = 'data:image/png;base64,' + b64; await i.decode(); const c = document.createElement('canvas'); c.width = i.width; c.height = i.height; const g = c.getContext('2d'); g.drawImage(i, 0, 0); return [c.width, c.height, [...g.getImageData(0, 0, c.width, c.height).data]]; }, qrShot.toString('base64')));
+  check('partager Miroir : lien exact avec sa barre finale, texte prêt, annulation sans effet, copie si le partage est refusé', () => {
+    assert.deepEqual(sent[0][0], { title: 'Miroir', text: "Miroir lit tes archives Instagram, YouTube, Snapchat et TikTok directement sur ton téléphone. Rien n'est envoyé nulle part.", url: SITE });
+    assert.match(share1, /Partager Miroir[\s\S]*jamais tes données[\s\S]*https:\/\/keko47\.github\.io\/miroir\/site\/[\s\S]*Partager[\s\S]*Copier le lien/);
+    assert.deepEqual([s1.slice(0, 3), s2.slice(0, 3)], [[1, 0, ''], [2, 0, '']]); assert.deepEqual([s3[0], s3[1], s3[3]], [3, 1, 'Lien copié ✓']); assert.match(s3[2], /Lien copié/); assert.deepEqual(sent[1], [SITE]);
+  });
+  check(`QR code affiché : relu depuis le SVG et depuis les pixels de l'écran${js ? ', et par jsQR' : ''}`, () => {
+    assert.equal(readSVG(svg20).text, SITE); assert.equal(readQR(29, (x, y) => px[(y + 4) * 37 + x + 4]).text, SITE); assert.ok(bx >= 240, 'largeur ' + bx); assert.deepEqual(wSh, []);
+    if (js) assert.equal(js(new Uint8ClampedArray(seen2[2]), seen2[0], seen2[1]).data, SITE);
+  });
+  // Navigateur sans partage natif : un seul bouton, copie ; presse-papiers absent : ancienne méthode
+  await page.evaluate(() => { navigator.share = undefined; }); await page.click('#nav button[data-v="accueil"]'); await page.click('#btn-settings'); await page.waitForSelector('#share-card');
+  const btns = await page.$$eval('#share-card .btn', L => L.map(e => e.textContent)), c1 = await go20('[data-act="share-copy"]');
+  await page.evaluate(() => { Object.defineProperty(navigator, 'clipboard', { configurable: true, value: undefined }); window.__ex = []; document.execCommand = c => { window.__ex.push(c + ' ' + document.activeElement.value); return window.__ex.length === 1; }; });
+  const c2 = await go20('[data-act="share-copy"]'), c3 = await go20('[data-act="share-copy"]'), ex = await page.evaluate(() => [window.__ex, document.querySelectorAll('.offscreen').length]);
+  check('sans partage natif : copie du lien confirmée à l\'écran, ancienne méthode si le presse-papiers manque, refus dit clairement', () => {
+    assert.deepEqual(btns, ['Copier le lien']); assert.equal(c1[1], 2); assert.match(c1[2], /Lien copié/);
+    assert.deepEqual(ex, [['copy ' + SITE, 'copy ' + SITE], 0]); assert.match(c2[2], /Lien copié/); assert.match(c3[2], /Copie refusée ici/);
+  });
+  check('aucune requête hors du site pendant tout le scénario', () => assert.deepEqual(outside, []));
+  await ctx.close();
+
+  // Stockage durable : absent, en erreur, déjà accordé, ou sans réponse (Firefox qui attend) : jamais d'erreur ni d'import bloqué
+  const pers = {};
+  for (const mode of ['absent', 'erreur', 'accordé', 'muet']) {
+    ({ ctx, page } = await open(mkdtempSync(join(tmpdir(), 'miroir-pers-')))); await persistStub(ctx, mode);
+    await page.goto(URL0); await page.waitForSelector('#guide'); await page.click('[data-guide-skip]');
+    const vide = await page.evaluate(() => window.__persist); await importZips(page, [fA]);
+    pers[mode] = [vide, await page.evaluate(() => window.__persist)]; await ctx.close();
+  }
+  check('stockage durable : rien demandé sur une base vide, demandé à l\'import, sans effet s\'il est absent, en erreur, déjà accordé ou sans réponse', () => {
+    assert.deepEqual(pers, { absent: [0, 0], erreur: [0, 1], 'accordé': [0, 0], muet: [0, 1] });
+  });
+
+  // Mode avion, appli installée (script hors ligne actif) : elle s'ouvre, le QR code s'affiche, le partage marche
+  const ctxO = await chromium.launchPersistentContext(mkdtempSync(join(tmpdir(), 'miroir-avion-')), { viewport: { width: 390, height: 844 } });
+  await skipSas(ctxO); const po = ctxO.pages()[0] || await ctxO.newPage(); po.on('pageerror', e => errors.push(String(e)));
+  await po.goto(URL0); await po.waitForSelector('#guide'); await po.click('[data-guide-skip]'); await po.evaluate(() => navigator.serviceWorker.ready); await po.reload(); await po.waitForFunction(() => !!navigator.serviceWorker.controller);
+  await ctxO.setOffline(true); await po.reload(); await po.waitForSelector('#btn-settings'); if (await po.$('#guide')) await po.click('[data-guide-skip]');
+  await po.click('#btn-settings'); await po.waitForSelector('#share-card .qr');
+  const svgO = await po.$eval('#share-card .qr', e => e.outerHTML), shell = await po.evaluate(async () => (await (await caches.open((await caches.keys())[0])).keys()).map(r => new URL(r.url).pathname));
+  await ctxO.close();
+  check('mode avion : appli ouverte hors ligne, QR code lisible, qr.js dans le script hors ligne', () => { assert.equal(readSVG(svgO).text, SITE); assert.ok(shell.includes('/qr.js'), shell.join()); });
 }
 
 /* ---------- 11. Bouton « Rechercher des mises à jour » (script hors ligne actif) ---------- */
