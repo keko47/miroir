@@ -1,0 +1,288 @@
+// Tests du site vitrine dans Chromium (Playwright). Aucune visite de test n'arrive chez GoatCounter : son script est remplacé
+// par un faux compteur, et toute autre requête vers l'extérieur est bloquée et signalée comme une erreur.
+// Lancement, depuis la racine du dépôt : node site/tests/site.mjs
+import http from 'node:http';
+import { readFileSync, existsSync, statSync } from 'node:fs';
+import { join, extname, resolve } from 'node:path';
+import assert from 'node:assert/strict';
+
+const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || '/opt/npm-tools/node_modules/playwright/index.mjs');
+const ROOT = resolve(new URL('../..', import.meta.url).pathname);
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
+// Même adresse que GitHub Pages : le dépôt sous /miroir/
+const server = http.createServer((q, r) => {
+  const u = new URL(q.url, 'http://x').pathname;
+  let f = u.startsWith('/miroir/') ? join(ROOT, u.slice(8)) : '';
+  if (f && existsSync(f) && statSync(f).isDirectory()) f = join(f, 'index.html');
+  if (!f || !existsSync(f)) { r.writeHead(404); r.end(); return; }
+  r.writeHead(200, { 'content-type': MIME[extname(f)] || 'application/octet-stream', 'cache-control': 'no-cache' });
+  r.end(readFileSync(f));
+});
+await new Promise(ok => server.listen(0, '127.0.0.1', ok));
+const BASE = `http://127.0.0.1:${server.address().port}/miroir/`, SITE = BASE + 'site/';
+const browser = await chromium.launch();
+const FAKE = 'window.__hits = window.__hits || []; window.goatcounter = { count: h => window.__hits.push(h || { path: "page" }) }; window.goatcounter.count();';
+let n = 0;
+const ok = t => { n++; console.log('ok  ' + t); };
+
+async function open({ w = 390, h = 844, gc = 'fake', url = SITE, ctx, ...o } = {}) {
+  ctx = ctx || await browser.newContext({ viewport: { width: w, height: h }, ...o });
+  const errors = [], outside = [];
+  await ctx.route(u => !u.href.startsWith(BASE), async route => {
+    const u = route.request().url();
+    if (u === 'https://gc.zgo.at/count.js') {
+      if (gc === 'blocked') return route.abort();
+      if (typeof gc === 'number') await new Promise(k => setTimeout(k, gc));
+      return route.fulfill({ contentType: 'text/javascript', body: FAKE });
+    }
+    outside.push(u);
+    return route.abort();
+  });
+  const page = await ctx.newPage();
+  page.on('pageerror', e => errors.push('exception : ' + e.message));
+  page.on('console', m => { if (m.type() === 'error' && !(gc === 'blocked' && /ERR_FAILED/.test(m.text()))) errors.push(m.text()); });
+  if (url) { await page.goto(url); await page.waitForFunction(() => window.MiroirDemo && document.querySelector('#phone .d-main')); }
+  return { ctx, page, errors, outside };
+}
+const clean = s => { assert.deepEqual(s.errors, [], 'erreurs dans la console'); assert.deepEqual(s.outside, [], 'requêtes vers l\'extérieur'); };
+
+/* 1. Mise en page : cinq largeurs, aucun débordement, zones tactiles et contrastes */
+for (const [w, h] of [[320, 568], [360, 740], [430, 932], [768, 1024], [1280, 720], [1920, 1080]]) {
+  const s = await open({ w, h });
+  const r = await s.page.evaluate(() => {
+    const vw = document.documentElement.clientWidth, out = [], small = [], cut = [], low = [];
+    const lum = c => { const [r, g, b] = c.match(/[\d.]+/g).map(Number).map(v => { v /= 255; return v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }); return .2126 * r + .7152 * g + .0722 * b; };
+    for (const e of document.querySelectorAll('header *, main *, footer *')) {
+      if (e.closest('.mi, .ring, svg, noscript') || !e.getClientRects().length) continue;
+      const b = e.getBoundingClientRect(), cs = getComputedStyle(e);
+      if (b.right > vw + 1 || b.left < -1) out.push(e.tagName + '.' + e.className);
+      if (e.matches('.b, summary, .seg button, .links a') && b.height < 43.5) small.push(e.textContent.trim() + ' ' + b.height);
+      if (e.matches('.b, .seg button, h1, h2, h3, .mail') && e.scrollWidth > e.clientWidth + 1 && cs.display !== 'inline') cut.push(e.textContent.trim());
+      if ([...e.childNodes].some(t => t.nodeType === 3 && t.data.trim()) && !e.closest('.zero-n')) {
+        const bg = e.closest('.b-pri') ? 'rgb(98, 0, 238)' : 'rgb(0, 0, 0)', a = lum(cs.color) + .05, z = lum(bg) + .05, k = Math.max(a, z) / Math.min(a, z);
+        if (k < 4.5) low.push(e.textContent.trim().slice(0, 30) + ' ' + k.toFixed(2));
+      }
+    }
+    // Ovale du logo : visible de chaque côté du téléphone, sans toucher la légende ni le titre
+    const R = q => document.querySelector(q).getBoundingClientRect(), ring = R('.ring'), fr = R('#frame'), cap = R('.cap'), tx = R('.intro-t'), pill = R('.launch .b');
+    const hero = [ring.left < fr.left - 12, ring.right > fr.right + 12, ring.bottom <= cap.top, vw < 960 ? tx.bottom <= ring.top : tx.right <= ring.left + 1, pill.bottom < fr.bottom && pill.left > fr.left, fr.bottom < cap.top].map((v, i) => (v ? '' : 'règle ' + i)).filter(Boolean);
+    return { hero, sw: document.documentElement.scrollWidth - vw, out, small, cut, low, ext: [...document.querySelectorAll('.extract')].map(e => [e.children.length, e.scrollWidth - e.clientWidth]) };
+  });
+  assert.ok(r.sw <= 0, `défilement horizontal à ${w} px : ${r.sw}`);
+  for (const k of ['hero', 'out', 'small', 'cut', 'low']) assert.deepEqual(r[k], [], `${k} à ${w} px`);
+  r.ext.forEach(([c, over]) => { assert.ok(c > 1); assert.ok(over <= 0, 'extrait trop large'); });
+  clean(s); await s.ctx.close();
+}
+ok('mise en page de 320 à 1920 px : aucun débordement, zones tactiles de 44 px, contrastes de 4,5 au moins');
+
+/* 2. Métadonnées, liens, sécurité */
+{
+  const s = await open();
+  const m = await s.page.evaluate(() => ({ og: Object.fromEntries([...document.querySelectorAll('meta[property^="og:"]')].map(e => [e.getAttribute('property'), e.content])), desc: document.querySelector('meta[name=description]').content, title: document.title,
+    csp: document.querySelector('meta[http-equiv]').content, links: [...document.querySelectorAll('a[href]')].map(a => a.getAttribute('href')), open: [...document.querySelectorAll('[data-open]')].map(a => a.href),
+    gc: document.querySelector('script[data-goatcounter]').outerHTML, ids: [...document.querySelectorAll('[id]')].map(e => e.id), blank: [...document.querySelectorAll('a[target=_blank]')].every(a => /noopener/.test(a.rel)) }));
+  for (const k of ['type', 'site_name', 'locale', 'url', 'title', 'description', 'image', 'image:alt']) assert.ok(m.og['og:' + k], 'og:' + k);
+  assert.ok(m.desc.length <= 170 && m.title.length <= 65);
+  const png = readFileSync(join(ROOT, 'site', m.og['og:image'].split('/').pop()));
+  assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [1200, 630]);
+  assert.equal(m.gc, '<script data-goatcounter="https://miroir.goatcounter.com/count" async="" src="https://gc.zgo.at/count.js"></script>');
+  assert.ok(m.open.length >= 4 && m.open.every(u => u === BASE));
+  for (const h of m.links.filter(x => x.startsWith('#'))) assert.ok(m.ids.includes(h.slice(1)), 'ancre ' + h);
+  assert.equal(new Set(m.ids).size, m.ids.length, 'identifiants en double');
+  assert.ok(m.links.some(h => h.startsWith('mailto:contact.miroir@proton.me')) && m.links.some(h => h.startsWith('https://github.com/keko47/miroir')) && m.blank);
+  assert.ok(!/unsafe/.test(m.csp));
+  clean(s); await s.ctx.close();
+  ok('partage (Open Graph), image 1200 × 630, liens et ancres, balise GoatCounter à l\'identique');
+}
+
+/* 3. Événements GoatCounter */
+{
+  const s = await open({ w: 1280, h: 800 });
+  await s.page.evaluate(() => document.querySelectorAll('[data-open]').forEach(a => a.addEventListener('click', e => e.preventDefault())));
+  await s.page.click('.intro [data-open]');
+  await s.page.click('.intro-t [data-demo]');
+  await s.page.click('[data-demo=tiktok]');
+  await s.page.click('[data-install]');
+  await s.page.evaluate(() => window.dispatchEvent(new Event('appinstalled')));
+  const hits = await s.page.evaluate(() => window.__hits);
+  assert.deepEqual(hits.map(h => h.path), ['page', 'event/open-app', 'event/demo', 'event/install-click', 'event/app-installed']);
+  assert.ok(hits.slice(1).every(h => h.event === true && h.title && !h.path.startsWith('/')));
+  clean(s); await s.ctx.close();
+  // Script encore en route : l'événement attend, puis part une seule fois
+  const l = await open({ w: 1280, h: 800, gc: 1200, url: null });
+  await l.page.goto(SITE, { waitUntil: 'commit' });
+  await l.page.waitForFunction(() => window.MiroirDemo && document.querySelector('#phone .d-main'));
+  await l.page.evaluate(() => document.querySelector('.intro-t [data-demo]').click());
+  assert.equal(await l.page.evaluate(() => !!window.goatcounter), false);
+  await l.page.waitForFunction(() => window.__hits && window.__hits.length === 2);
+  assert.deepEqual(await l.page.evaluate(() => window.__hits.map(h => h.path)), ['page', 'event/demo']);
+  await l.ctx.close();
+  // Script bloqué par un bloqueur de publicité : tout marche, aucune erreur
+  const b = await open({ gc: 'blocked' });
+  await b.page.evaluate(() => { document.querySelectorAll('[data-open]').forEach(a => a.addEventListener('click', e => e.preventDefault())); window.dispatchEvent(new Event('appinstalled')); });
+  for (const q of ['.intro [data-open]', '[data-install]', '.intro-t [data-demo]']) await b.page.click(q);
+  assert.equal(await b.page.evaluate(() => document.documentElement.classList.contains('full')), true);
+  clean(b); await b.ctx.close();
+  ok('événements open-app, demo, install-click, app-installed ; script lent ou bloqué sans erreur');
+}
+
+/* 4. Démo : tous les écrans, onglets et fiches */
+{
+  const s = await open({ w: 1280, h: 900 });
+  await s.page.click('.intro-t [data-demo]');
+  let screens = 0, sheets = 0;
+  const check = async where => {
+    screens++;
+    const r = await s.page.evaluate(() => { const m = document.querySelector('#phone .d-main'), bad = [...m.querySelectorAll('.big, .kv b, .tile .v, .btn, .hv, .balrow .v')].filter(e => e.getBoundingClientRect().right > m.getBoundingClientRect().right + 1 || e.scrollWidth > e.clientWidth + 2 && getComputedStyle(e).display !== 'inline').map(e => e.textContent); return { t: document.querySelector('#phone').innerText, over: m.scrollWidth - m.clientWidth, bad, nav: [...document.querySelectorAll('#phone .d-nav button')].map(b => b.scrollWidth - b.clientWidth) }; });
+    assert.ok(!/undefined|NaN|null|\[object|Infinity/.test(r.t), where + ' : texte cassé');
+    assert.ok(r.over <= 0, where + ' : débordement ' + r.over);
+    assert.deepEqual(r.bad, [], where + ' : chiffre coupé');
+    assert.ok(r.nav.every(x => x <= 0), where + ' : barre du bas');
+  };
+  for (const p of ['instagram', 'youtube', 'snapchat', 'tiktok']) {
+    await s.page.evaluate(x => window.MiroirDemo.setPlat(x), p);
+    for (let v = 0; v < 4; v++) {
+      await s.page.click(`#phone .d-nav button:nth-child(${v + 1})`);
+      const F = await s.page.locator('#phone .d-switch:not(.hidden) button').count();
+      for (let f = 0; f < Math.max(1, F); f++) {
+        if (F) await s.page.click(`#phone .d-switch button:nth-child(${f + 1})`);
+        await check(`${p} écran ${v + 1} filtre ${f}`);
+        const T = await s.page.locator('#phone .d-main [data-d^="t:"]').count();
+        for (let t = 0; t < T; t++) { await s.page.evaluate(i => document.querySelectorAll('#phone .d-main [data-d^="t:"]')[i].click(), t); await check(`${p} écran ${v + 1} onglet ${t}`); }
+      }
+      if (F) await s.page.click('#phone .d-switch button:nth-child(1)');
+      // Toutes les fiches de l'écran s'ouvrent, sans rien casser, et se ferment
+      const L = await s.page.evaluate(() => [...new Set([...document.querySelectorAll('#phone .d-main [data-d^="p:"], #phone .d-main [data-d^="ent:"], #phone .d-main [data-d^="acc:"], #phone .d-main [data-d^="search:"]')].map(b => b.dataset.d))]);
+      for (const d of L) {
+        const r = await s.page.evaluate(x => { [...document.querySelectorAll('#phone .d-main [data-d]')].find(b => b.dataset.d === x).click(); const b = document.querySelector('#phone .sheet.on .body'); const o = { t: b.innerText, over: b.scrollWidth - b.clientWidth, open: window.MiroirDemo.open }; document.querySelector('#phone .sheet.on [data-d=close]').click(); return { ...o, after: window.MiroirDemo.open }; }, d);
+        sheets++;
+        assert.ok(r.open === 1 && r.after === 0 && r.t.length > 20 && !/undefined|NaN|null/.test(r.t) && r.over <= 0, `fiche ${d} ${JSON.stringify(r)}`);
+      }
+    }
+  }
+  // Cohérence des chiffres affichés
+  const c = await s.page.evaluate(() => { const { IG, SC, TT, YT } = window.MiroirDemo.data, S = a => a.reduce((x, y) => x + y, 0); return [S(IG.heat) === IG.mine, S(IG.months.map(m => m[1])) === IG.mine + IG.recv, S(TT.sizes.map(x => x[1])) === TT.sessions, S(TT.hours) === TT.nW, S(TT.heat) === TT.nW, S(YT.hV) === YT.nV, S(YT.hM) === YT.nM, S(SC.hours.snaps) === SC.sS + SC.sR, IG.curve.at(-1)[1] === IG.F, IG.curve.at(-1)[1] - IG.curve.at(-2)[1] === IG.plus - IG.minus, S(YT.artists.map(a => a[1])) < YT.nM, S(YT.chans.map(a => a[1])) < YT.nV]; });
+  assert.ok(c.every(Boolean), 'chiffres incohérents ' + c);
+  // Recherche sans accents, surlignée ; mode discret ; case de l'horloge ; info-bulle
+  await s.page.evaluate(() => window.MiroirDemo.setPlat('instagram'));
+  await s.page.click('#phone [data-d="search:"]');
+  await s.page.fill('#phone [data-s]', 'RANDONNEE');
+  assert.equal(await s.page.textContent('#phone mark'), 'randonnée');
+  await s.page.fill('#phone [data-s]', 'zzz');
+  assert.match(await s.page.textContent('#phone [data-res]'), /Aucun résultat/);
+  await s.page.keyboard.press('Escape');
+  await s.page.click('#phone .d-disc');
+  await s.page.waitForTimeout(300);
+  assert.ok(await s.page.evaluate(() => [...document.querySelectorAll('#phone .d-main .pii, #phone .d-main .av')].every(e => getComputedStyle(e).filter.includes('blur'))));
+  await s.page.click('#phone .d-disc');
+  await s.page.click('#phone .d-nav button:nth-child(3)');
+  await s.page.click('#phone [data-d="t:act:msg"]');
+  await s.page.click('#phone .heat i:nth-child(100)');
+  assert.match(await s.page.textContent('#phone .heat-cap'), /^Le \w+ de \d+ h à \d+ h : .+ messages\.$/);
+  // La démo n'ouvre aucune base et ne garde rien
+  assert.deepEqual(await s.page.evaluate(async () => [(await indexedDB.databases()).length, localStorage.length, document.cookie]), [0, 0, '']);
+  clean(s); await s.ctx.close();
+  ok(`démo : ${screens} écrans et ${sheets} fiches sans texte cassé ni débordement, chiffres cohérents, aucune base ouverte`);
+}
+
+/* 5. Démo en plein écran sur téléphone, bouton Retour */
+{
+  const s = await open({ w: 360, h: 700, hasTouch: true, isMobile: true });
+  const state = () => s.page.evaluate(() => { const f = document.querySelector('#frame').getBoundingClientRect(); return { full: document.documentElement.classList.contains('full'), box: [f.left, f.top, f.width, f.height].map(Math.round), sheets: window.MiroirDemo.open, inert: document.querySelector('main').inert }; });
+  await s.page.evaluate(() => document.querySelector('[data-demo=snapchat]').scrollIntoView({ behavior: 'instant', block: 'center' }));
+  const y = await s.page.evaluate(() => Math.round(scrollY));
+  await s.page.tap('[data-demo=snapchat]');
+  assert.deepEqual(await state(), { full: true, box: [0, 0, 360, 700], sheets: 0, inert: true });
+  assert.match(await s.page.textContent('#phone .plat-pill'), /Snapchat/);
+  assert.ok(await s.page.evaluate(() => { const n = document.querySelector('#phone .d-nav').getBoundingClientRect(), m = document.querySelector('#phone .d-main'); return Math.round(n.bottom) <= innerHeight && m.scrollWidth <= m.clientWidth; }), 'barre du bas à l\'écran');
+  await s.page.tap('#phone .d-main .rk');
+  assert.equal((await state()).sheets, 1);
+  await s.page.goBack(); assert.deepEqual([(await state()).full, (await state()).sheets], [true, 0]);
+  await s.page.goBack(); await s.page.waitForFunction(() => !document.documentElement.classList.contains('full'));
+  assert.equal(await s.page.evaluate(() => Math.round(scrollY)), y, 'la page revient au même endroit');
+  await s.page.tap('[data-demo=snapchat]');
+  await s.page.tap('#phone .d-main .rk'); await s.page.tap('[data-demo-quit]');
+  await s.page.waitForFunction(() => !document.documentElement.classList.contains('full') && window.MiroirDemo.open === 0);
+  assert.equal(await s.page.evaluate(() => document.querySelector('main').inert || !document.querySelector('.stage #frame')), false);
+  assert.equal(s.page.url(), SITE);
+  clean(s); await s.ctx.close();
+  ok('démo en plein écran : bouton Retour (fiche puis démo), « Quitter », page rendue telle quelle');
+}
+
+/* 6. Installation, appareil, copie */
+{
+  const s = await open({ w: 1280, h: 800, permissions: ['clipboard-read', 'clipboard-write'] });
+  const cdp = await s.ctx.newCDPSession(s.page), man = await cdp.send('Page.getAppManifest');
+  assert.equal(man.url, BASE + 'manifest.webmanifest');
+  assert.deepEqual(man.errors, []);
+  assert.equal(new URL(JSON.parse(man.data).start_url, man.url).href, BASE);
+  assert.deepEqual((await cdp.send('Page.getInstallabilityErrors')).installabilityErrors.map(e => e.errorId).filter(e => e !== 'in-incognito'), []);
+  // Proposition d'installation simulée : acceptée, et l'appli est mise de côté pour le mode avion
+  await s.page.evaluate(() => { const e = new Event('beforeinstallprompt', { cancelable: true }); e.prompt = () => { window.__asked = true; return Promise.resolve(); }; e.userChoice = Promise.resolve({ outcome: 'accepted' }); window.dispatchEvent(e); });
+  await s.page.click('[data-install]');
+  assert.equal(await s.page.evaluate(() => window.__asked), true);
+  // waitForFunction n'attend pas une promesse : on interroge la page jusqu'à ce que les deux scripts soient actifs
+  for (let k = 0; ; k++) {
+    if (await s.page.evaluate(async () => { const r = await navigator.serviceWorker.getRegistrations(); return r.length === 2 && r.every(x => x.active && x.active.state === 'activated'); })) break;
+    assert.ok(k < 100, 'appli jamais mise de côté');
+    await s.page.waitForTimeout(100);
+  }
+  assert.equal(await s.page.evaluate(async () => (await (await caches.open((await caches.keys())[0])).keys()).length), 15, 'fichiers de l\'appli gardés');
+  await s.page.click('[data-copy]');
+  assert.equal(await s.page.evaluate(() => navigator.clipboard.readText()), 'contact.miroir@proton.me');
+  assert.equal(await s.page.textContent('#copy-msg'), 'Adresse copiée.');
+  clean(s);
+  await s.ctx.setOffline(true);
+  await s.page.goto(BASE);
+  await s.page.waitForSelector('#sas, #guide');
+  assert.match(await s.page.textContent('#sas'), /mode avion/);
+  await s.ctx.close();
+  const UA = { ios: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1', android: 'Mozilla/5.0 (Linux; Android 15; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36 Instagram 390.0.0.0 Android' };
+  for (const d in UA) {
+    const p = await open({ userAgent: UA[d] });
+    assert.deepEqual(await p.page.evaluate(() => [...document.querySelectorAll('[data-panel]')].filter(e => !e.hidden).map(e => e.dataset.panel)), [d]);
+    assert.equal(await p.page.evaluate(() => document.querySelector('#inapp').hidden), d === 'ios');
+    await p.page.click('[data-install]');
+    assert.ok((await p.page.textContent('#install-msg')).length > 20);
+    clean(p); await p.ctx.close();
+  }
+  ok('installation : manifeste de l\'appli, appli prête hors ligne, aide par appareil, navigateur intégré signalé ; copie de l\'adresse');
+}
+
+/* 7. Cohabitation avec le script hors ligne de l'appli */
+{
+  const isSite = p => p.waitForFunction(() => document.querySelector('h1') && /Vois ce que/.test(document.querySelector('h1').textContent), null, { timeout: 15000 });
+  // Appli déjà ouverte, site jamais visité : le cas qui afficherait l'appli à la place du site
+  const a = await open({ url: null });
+  await a.page.goto(BASE);
+  await a.page.waitForSelector('#sas');
+  await a.page.evaluate(() => navigator.serviceWorker.ready);
+  await a.page.reload();
+  await a.page.waitForFunction(() => !!navigator.serviceWorker.controller);
+  await a.page.goto(SITE);
+  await isSite(a.page);
+  for (const u of [SITE + 'index.html', SITE + '#installer', SITE]) { await a.page.goto(u); await isSite(a.page); }
+  // L'appli n'a pas bougé : même script, même cache, toujours hors ligne
+  await a.page.goto(BASE);
+  await a.page.waitForSelector('#sas');
+  const v = readFileSync(join(ROOT, 'sw.js'), 'utf8').match(/VERSION = '([^']+)'/)[1];
+  assert.deepEqual(await a.page.evaluate(async () => [navigator.serviceWorker.controller.scriptURL, await caches.keys(), (await navigator.serviceWorker.getRegistrations()).map(r => new URL(r.scope).pathname).sort()]), [BASE + 'sw.js', [v], ['/miroir/', '/miroir/site/']]);
+  await a.ctx.setOffline(true);
+  await a.page.reload();
+  await a.page.waitForSelector('#sas');
+  await a.ctx.close();
+  // Site d'abord, appli ensuite, retour au site
+  const b = await open();
+  await b.page.evaluate(() => navigator.serviceWorker.ready);
+  await b.page.click('.intro [data-open]');
+  await b.page.waitForSelector('#sas');
+  await b.page.evaluate(() => navigator.serviceWorker.ready);
+  await b.page.reload(); await b.page.waitForFunction(() => !!navigator.serviceWorker.controller);
+  await b.page.goto(SITE); await isSite(b.page);
+  await b.ctx.close();
+  ok('cohabitation : site affiché même si l\'appli était déjà installée, appli intacte et toujours hors ligne');
+}
+
+await browser.close();
+server.close();
+console.log(`\n${n} groupes de tests passés.`);

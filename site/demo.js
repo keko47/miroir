@@ -1,0 +1,529 @@
+/* Démo de Miroir — les écrans de l'appli 5.2.0, remplis avec un profil entièrement inventé.
+ * Ce fichier n'ouvre aucune base et ne lit rien de l'appli : le site et Miroir partagent la même adresse (donc le même
+ * stockage), et la démo ne doit jamais pouvoir toucher aux vraies données de quelqu'un.
+ * Personnes, comptes, chaînes, artistes et marques : tous fictifs. */
+(() => {
+  'use strict';
+  const $ = (s, r = document) => r.querySelector(s);
+  const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const NF = new Intl.NumberFormat('fr-FR'), n = x => NF.format(x || 0);
+  const pl = (k, one, many) => `${n(k)} ${k > 1 ? many : one}`;
+  const sum = a => a.reduce((x, y) => x + y, 0);
+  const norm = s => String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/œ/g, 'oe');
+  const P = s => `<span class="pii">${esc(s)}</span>`;
+
+  /* ---------- Chiffres inventés, toujours les mêmes d'une visite à l'autre ---------- */
+  function rng(a) { return () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+  // Répartit un total selon des poids : la somme des cases redonne toujours exactement le total affiché
+  function spread(total, w) {
+    const s = sum(w), raw = w.map(x => (total * x) / s), out = raw.map(Math.floor);
+    let left = total - sum(out);
+    raw.map((x, i) => [x - out[i], i]).sort((a, b) => b[0] - a[0]).slice(0, left).forEach(([, i]) => { out[i]++; });
+    return out;
+  }
+  const H_JOUR = [6, 3, 1.5, .6, .4, .6, 2, 8, 9, 6, 6, 8, 15, 12, 7, 7, 9, 14, 19, 19, 21, 26, 28, 17];
+  const H_NUIT = [22, 15, 8, 3, 1, .6, 1.5, 6, 7, 5, 5, 6, 12, 10, 6, 6, 8, 12, 15, 17, 21, 28, 33, 30];
+  const W_JOURS = [1, .95, 1.05, 1.1, 1.3, 1.55, 1.45];
+  function heat(total, hours, seed) { const r = rng(seed), w = []; for (const d of W_JOURS) for (const h of hours) w.push(d * h * (.65 + .7 * r())); return spread(total, w); }
+  function hoursOf(H) { return Array.from({ length: 24 }, (_, h) => sum(W_JOURS.map((_, d) => H[d * 24 + h]))); }
+  function months(total, count, seed) {
+    const r = rng(seed), keys = [];
+    for (let k = count - 1, y = 2026, m = 12; k >= 0; k--) { keys.unshift(`${y}-${String(m).padStart(2, '0')}`); if (--m === 0) { m = 12; y--; } }
+    const v = spread(total, keys.map((_, i) => (.55 + .9 * r()) * (1 + (.8 * i) / count)));
+    return keys.map((k, i) => [k, v[i]]);
+  }
+  const MOIS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
+  const DAYS = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi', 'Dimanche'];
+  const mLabel = k => { const [y, m] = k.split('-'); return `${MOIS[m - 1]} ${y}`; };
+
+  const ME = 'Camille';
+  const NAMES = { nora: 'Nora', theo: 'Théo', jade: 'Jade', sacha: 'Sacha', ines: 'Inès', malo: 'Malo', clara: 'Clara', hugo: 'Hugo', zoe: 'Zoé', karim: 'Karim' };
+  const at = id => id + '.demo';
+
+  /* Instagram */
+  const IG = (() => {
+    // messages de toi, messages reçus, likes, commentaires, réactions aux stories, « se suivent depuis »
+    const p = { nora: [1840, 2012, 214, 61, 48, '14 mai 2019'], theo: [1126, 980, 97, 22, 31, '2 sept. 2020'], jade: [702, 815, 188, 40, 57, '19 juil. 2021'], sacha: [468, 402, 35, 9, 12, '7 févr. 2022'],
+      ines: [301, 388, 122, 27, 19, '23 oct. 2019'], malo: [144, 201, 64, 11, 8, '5 avr. 2023'], clara: [96, 84, 143, 31, 22, '30 août 2020'], hugo: [61, 70, 28, 4, 3, '11 janv. 2024'], zoe: [22, 31, 41, 6, 5, '16 mars 2024'], karim: [18, 9, 12, 2, 1, '8 nov. 2025'] };
+    const lg = x => Math.log2(1 + x), raw = {};
+    for (const k in p) { const [a, b, l, c, s] = p[k]; raw[k] = 18 * lg(a + b) + 16 * lg(c) + 12 * lg(s) + 10 * lg(l) + 4; }
+    const top = Math.max(...Object.values(raw)), score = {};
+    for (const k in raw) score[k] = Math.round((100 * raw[k]) / top);
+    const mine = sum(Object.values(p).map(x => x[0])) + 1912, recv = sum(Object.values(p).map(x => x[1])) + 3480;
+    const F = 487, G = 612, mutual = 341;
+    const ext = L => L.map(([u, d]) => [at(u), d]);
+    return { p, score, mine, recv, F, G, mutual, req: 14, plus: 23, minus: 9, likes: 4386, comments: 512, stories: 437, saved: 268, convs: 64,
+      heat: heat(mine, H_JOUR, 11), months: months(mine + recv, 36, 12),
+      inter: heat(4386 + 512 + 437 + 268, H_JOUR, 13), interM: months(4386 + 512 + 437 + 268, 36, 14),
+      curve: [['2019-03', 12], ['2020-01', 61], ['2021-01', 148], ['2022-01', 229], ['2023-01', 304], ['2024-01', 371], ['2025-01', 426], ['2026-01', 459], ['2026-06', 473], ['2026-12', 487]],
+      lists: {
+        notBack: ['Pas en retour', G - mutual, 'Tu le suis depuis le', ext([['rando_brumes', '28 nov. 2026'], ['studio_papier', '9 oct. 2026'], ['le_potager_bleu', '17 août 2026'], ['photo_argentique', '2 mai 2026'], ['cine_du_coin', '21 févr. 2026'], ['atelier_nuage', '13 déc. 2025'], ['velo_du_nord', '6 sept. 2025'], ['jeux_en_boite', '30 mars 2025'], ['cuisine_du_soir', '12 janv. 2025'], ['plantes_et_cie', '4 juil. 2024']])],
+        fans: ['Tu ne les suis pas', F - mutual, 'Te suit depuis le', ext([['promo_mystere', '3 déc. 2026'], ['axel_photo', '19 nov. 2026'], ['club_photo_sud', '27 sept. 2026'], ['mina_dessine', '8 juin 2026'], ['oscar_en_roue', '15 avr. 2026'], ['le_cafe_vert', '1 mars 2026'], ['rose_et_noir', '24 oct. 2025'], ['yuna_voyage', '11 mai 2025']])],
+        mutual: ['Mutuels', mutual, 'Mutuel, te suit depuis le', Object.keys(p).map(k => [at(k), p[k][5], k])],
+        nouveaux: ['Nouveaux', 23, 'Abonné depuis le', ext([['promo_mystere', '3 déc. 2026'], ['axel_photo', '19 nov. 2026'], ['nils_grimpe', '2 nov. 2026'], ['club_photo_sud', '27 sept. 2026'], ['ada_tricote', '14 août 2026'], ['simon_cuisine', '6 juil. 2026']])],
+        partis: ['Partis', 9, 'Parti entre le 3 juin 2026 et le 12 déc. 2026', ext(['eliott_surf', 'maya_lit', 'bar_du_port', 'gabin_foot', 'le_petit_label', 'lola_danse', 'noe_bricole', 'ciné_plein_air'].map(u => [norm(u), '']).concat([['victor_en_van', '']]))],
+      },
+      words: [['demain', 312], ['trop', 287], ['ouais', 254], ['week-end', 163], ['photo', 141], ['resto', 118], ['train', 96], ['bisous', 91], ['anniversaire', 58], ['vacances', 54], ['concert', 47], ['randonnée', 39]],
+      topics: ['Randonnée', 'Cuisine maison', 'Photographie', 'Jeux de société', 'Concerts', 'Voyages en train', "Plantes d'intérieur", 'Course à pied', 'Cinéma', 'Décoration', 'Animaux de compagnie', 'Bricolage'],
+      adv: [['Une enseigne de sport', 1, 1], ['Une appli de livraison', 1, 0], ['Une banque en ligne', 1, 0], ['Un site de voyages', 0, 1], ['Une marque de cosmétiques', 1, 0], ['Un vendeur de meubles', 0, 1]], nAdv: 138, contacts: 214 };
+  })();
+
+  /* YouTube et YouTube Music */
+  const YT = (() => {
+    const Y = [2019, 2020, 2021, 2022, 2023, 2024, 2025, 2026], V = [412, 1630, 1874, 1541, 1722, 1960, 2204, 2318], M = [88, 640, 1212, 1890, 2406, 2733, 3150, 2987];
+    const nV = sum(V), nM = sum(M);
+    return { Y, V, M, nV, nM,
+      artists: [['Velours Nord', 1204, '6 mars 2020'], ['Ondine et Cie', 918, '22 janv. 2021'], ['Minuit Sud', 742, '18 juin 2021'], ['Paul Orage', 566, '3 oct. 2019'], ['Les Marées Hautes', 431, '9 mai 2022'], ['Tilleul', 318, '27 févr. 2023'], ['Station Mercure', 246, '14 nov. 2023'], ['Bleu Pétrole Trio', 171, '1 avr. 2024']],
+      tracks: [['Dernier métro', 'Velours Nord', 187, '6 mars 2020'], ['Le phare', 'Ondine et Cie', 164, '22 janv. 2021'], ['Pluie de juin', 'Minuit Sud', 139, '18 juin 2021'], ['Kilomètre zéro', 'Paul Orage', 121, '3 oct. 2019'], ['Sous la dune', 'Les Marées Hautes', 98, '9 mai 2022'], ['Tisane', 'Tilleul', 77, '27 févr. 2023']],
+      chans: [['Le Labo du dimanche', 684, '11 avr. 2019'], ['Cuisine de poche', 512, '2 mai 2020'], ['Planète Rando', 437, '19 août 2020'], ['Histoires de rails', 355, '7 janv. 2022'], ['Réparer sans jeter', 298, '30 sept. 2021'], ['Une heure, une partie', 214, '12 mars 2023'], ['Ciels du soir', 163, '5 juil. 2024']],
+      tops: { all: ['Paul Orage', 'Velours Nord', 'Velours Nord', 'Ondine et Cie', 'Velours Nord', 'Minuit Sud', 'Velours Nord', 'Les Marées Hautes'], video: ['Le Labo du dimanche', 'Cuisine de poche', 'Cuisine de poche', 'Histoires de rails', 'Le Labo du dimanche', 'Planète Rando', 'Réparer sans jeter', 'Le Labo du dimanche'] },
+      hV: hoursOf(heat(nV, H_JOUR, 21)), hM: hoursOf(heat(nM, H_NUIT, 22)),
+      obs: [['Dernier métro', 'Velours Nord', '9 mars 2020', '15 mars 2020', 41, 38], ['Pluie de juin', 'Minuit Sud', '19 juin 2021', '25 juin 2021', 33, 44], ['Tisane', 'Tilleul', '2 févr. 2024', '8 févr. 2024', 27, 29]],
+      subs: 142, never: 37, old: 41, ghosts: [['Méditation express', 'jamais regardée'], ['Trading facile', 'jamais regardée'], ['Yoga du matin', 'dernière vidéo le 14 janv. 2021'], ['Apprendre le banjo', 'dernière vidéo le 3 avr. 2020']],
+      search: [['recette pâte à crêpes', 23], ['réparer chaîne vélo', 14], ['velours nord concert', 11], ['bruit de pluie', 9], ['nœud de cravate', 7]], nSearch: 1846, nDist: 1312 };
+  })();
+
+  /* Snapchat : snaps de toi (presque jamais exportés), snaps reçus, messages de toi, messages reçus, façon de s'ajouter, date */
+  const SC = (() => {
+    const p = { jade: [31, 1422, 806, 874, 'ajouté par pseudo', '4 sept. 2018', 211, 211, '16 mai 2026'], nora: [44, 1187, 640, 702, 'ajoutée en retour', '12 juin 2017', 148, 0, '3 janv. 2025', '30 mai 2025'], sacha: [18, 733, 388, 351, 'Snapcode', '27 déc. 2019', 62, 34, '9 nov. 2026'],
+      theo: [9, 412, 296, 240, 'ajouté en retour', '1 mars 2018', 41, 0, '2 févr. 2024', '13 mars 2024'], ines: [12, 368, 104, 131, 'discussion de groupe', '18 oct. 2020', 19, 0, '6 août 2025', '24 août 2025'], hugo: [3, 219, 71, 66, 'ajout rapide', '22 avr. 2021', 0, 0], zoe: [2, 104, 23, 40, 'ajout rapide', '9 juil. 2023', 0, 0], karim: [0, 58, 0, 6, 'ajout rapide', '15 mai 2024', 0, 0] };
+    const c = i => sum(Object.values(p).map(x => x[i]));
+    const sS = c(0) + 26, sR = c(1) + 1904, mS = c(2) + 1377, mR = c(3) + 2461;
+    return { p, sS, sR, mS, mR, friends: 96, plus: 5, minus: 2, mem: 1214, score: 84310, hours: { snaps: hoursOf(heat(sS + sR, H_JOUR, 31)), msgs: hoursOf(heat(mS + mR, H_NUIT, 32)) },
+      months: { snaps: months(sS + sR, 24, 33), msgs: months(mS + mR, 24, 34) }, interests: ['Musique', 'Mode', 'Cinéma', 'Cuisine', 'Photographie', 'Voyages', 'Jeux vidéo', 'Sport'] };
+  })();
+
+  /* TikTok */
+  const TT = (() => {
+    // écrits de toi / reçus, vidéos envoyées / reçues, vidéos reçues finies dans tes j'aime ou favoris, dont après réception
+    const p = { jade: [412, 388, 214, 306, 97, 71], theo: [188, 203, 91, 148, 38, 29], nora: [156, 140, 77, 122, 41, 33], malo: [44, 61, 12, 88, 17, 12], zoe: [21, 18, 30, 25, 6, 5], hugo: [9, 14, 3, 19, 2, 2] };
+    const c = i => sum(Object.values(p).map(x => x[i]));
+    const off = [['Boutique de baskets', { 'Vue de produit': 288, 'Ajout au panier': 124 }], ['Appli de livraison', { "Ouverture de l'appli": 301, Achat: 46 }], ['Jeu de cartes mobile', { "Ouverture de l'appli": 262 }], ['Site de voyages', { 'Vue de produit': 141, Recherche: 58 }], ['Magasin de meubles', { 'Vue de produit': 73, Inscription: 1 }], ['Appli de rencontres', { Inscription: 1, "Ouverture de l'appli": 39 }]];
+    const types = {};
+    for (const [, e] of off) for (const k in e) types[k] = (types[k] || 0) + e[k];
+    const nW = 21480, H = heat(nW, H_NUIT, 41);
+    return { p, T: [c(0), c(1)], V: [c(2), c(3)], back: c(4), after: c(5), nW, sessions: 342, per: 41, distinct: 20912, days: 79, sizes: [['1 à 5 vidéos', 58], ['6 à 20', 76], ['21 à 50', 92], ['51 à 100', 71], ['Plus de 100', 45]],
+      top: [['Samedi 14 novembre 2026', '23 h 08', '2 h 41', 412], ['Dimanche 4 octobre 2026', '14 h 22', '17 h 03', 368], ['Vendredi 11 décembre 2026', '21 h 47', '0 h 32', 291]],
+      hours: hoursOf(H), heat: H, F: 212, G: 389, mutual: 148, likesIn: 1902, likes: 6210, favs: 318, comments: 243, searches: 507, ended: 48730, likesM: months(6210, 36, 42),
+      off: off.map(([s, e]) => [s, sum(Object.values(e)), e]).sort((a, b) => b[1] - a[1]), types: Object.entries(types).sort((a, b) => b[1] - a[1]) };
+  })();
+  const nOff = sum(TT.off.map(o => o[1]));
+
+  /* Quelques messages, pour la fiche d'une personne et la recherche : [plateforme, personne, de toi ?, date, texte] */
+  const MSG = [
+    ['instagram', 'nora', 0, '11 déc. 2026, 18:42', 'On se fait un resto vendredi ? Le petit italien a rouvert'],
+    ['instagram', 'nora', 1, '11 déc. 2026, 18:44', 'Ouiii, je réserve pour 20 h. Je prends la pizza aux courgettes direct'],
+    ['instagram', 'nora', 0, '11 déc. 2026, 18:45', 'Tu prends TOUJOURS la pizza aux courgettes'],
+    ['instagram', 'theo', 1, '6 déc. 2026, 12:10', 'Le train de 14 h 12 est encore supprimé, je rêve'],
+    ['instagram', 'theo', 0, '6 déc. 2026, 12:31', 'Prends celui de 15 h, je viens te chercher à la gare'],
+    ['instagram', 'jade', 0, '29 nov. 2026, 22:03', 'Les photos de la randonnée sont trop belles, envoie-moi celle du lac'],
+    ['instagram', 'jade', 1, '29 nov. 2026, 22:15', 'Demain, promis. J\'en ai 240 à trier'],
+    ['instagram', 'sacha', 1, '18 oct. 2026, 09:26', 'Joyeux anniversaire ! Rappelle-moi ton âge, que je compte les bougies'],
+    ['instagram', 'ines', 0, '2 août 2026, 16:50', 'Alors, ces vacances en Bretagne ? Il fait beau ou il fait breton ?'],
+    ['instagram', 'ines', 1, '2 août 2026, 17:12', 'Breton. Mais on a mangé des crêpes quatre jours de suite'],
+    ['instagram', 'malo', 1, '21 juin 2026, 19:33', 'Le concert commence à 21 h, on se retrouve devant ?'],
+    ['snapchat', 'jade', 1, '17 déc. 2026, 23:51', 'Je dors pas, tu dors pas, on regarde un épisode ?'],
+    ['snapchat', 'jade', 0, '17 déc. 2026, 23:52', 'Un seul. Comme hier. (On en a regardé quatre)'],
+    ['snapchat', 'nora', 0, '14 déc. 2026, 08:14', 'Mon chat a encore dormi sur mon clavier, le mail est parti tout seul'],
+    ['snapchat', 'nora', 1, '14 déc. 2026, 08:20', 'Il écrit mieux que toi le matin'],
+    ['snapchat', 'sacha', 1, '9 déc. 2026, 13:05', 'Tu as pris les billets de train pour le week-end ?'],
+    ['snapchat', 'theo', 0, '30 nov. 2026, 20:40', 'Pizza ou crêpes ce soir ? Attention, il y a une mauvaise réponse'],
+    ['snapchat', 'ines', 0, '22 août 2026, 11:18', 'Dernier jour de vacances, je refuse de faire ma valise'],
+    ['tiktok', 'jade', 0, '16 déc. 2026, 21:30', 'La recette de crêpes de la vidéo, il FAUT qu\'on la fasse'],
+    ['tiktok', 'jade', 1, '16 déc. 2026, 21:34', 'J\'ai déjà acheté la farine'],
+    ['tiktok', 'theo', 0, '8 déc. 2026, 19:02', 'C\'est toi en randonnée au bout de 200 mètres'],
+    ['tiktok', 'theo', 1, '8 déc. 2026, 19:05', 'Faux. Au bout de 100'],
+    ['tiktok', 'nora', 0, '27 nov. 2026, 00:12', 'Le chat de la vidéo est exactement le mien'],
+    ['tiktok', 'malo', 1, '3 nov. 2026, 18:48', 'On fait pareil pour ton anniversaire, sans l\'extincteur'],
+  ];
+  const TITLES = [...YT.tracks.map(t => [t[0], `${t[1]}, ${n(t[2])} écoutes`]), ...YT.artists.map(a => [a[0], `artiste, ${n(a[1])} écoutes`]), ...YT.chans.map(c => [c[0], `chaîne, ${n(c[1])} vidéos`]), ...YT.search.map(s => [s[0], `recherche tapée ${n(s[1])} fois`]),
+    ['Crêpes fines sans grumeaux', 'Cuisine de poche, vue 6 fois'], ['Traverser la France en train de nuit', 'Histoires de rails, vue 3 fois'], ['Trois jours de randonnée sous la pluie', 'Planète Rando, vue 4 fois']];
+  const SUGG = { instagram: ['pizza', 'train', 'vacances', 'photos'], youtube: ['crêpes', 'train', 'velours nord', 'pluie'], snapchat: ['pizza', 'chat', 'vacances'], tiktok: ['crêpes', 'chat', 'randonnée'] };
+
+  const nightShare = h => Math.round((100 * sum(h.slice(0, 5))) / sum(h));
+  const FACTS = {
+    instagram: [
+      ['fier', `Tu as envoyé ${n(IG.mine)} messages et tu en as reçu ${n(IG.recv)}. Nora, à elle seule, en représente ${Math.round((100 * (IG.p.nora[0] + IG.p.nora[1])) / (IG.mine + IG.recv))} %.`, ['Nora']],
+      ['surpris', `Le 21 juin 2026, 318 messages en une seule journée, surtout avec Malo. Ta journée la plus bavarde.`, ['Malo']],
+      ['nostalgique', `Le plus long silence brisé : 7 mois sans un mot avec Hugo, puis c'est toi qui as relancé le 11 janvier 2026.`, ['Hugo']],
+      ['rieur', `Ton émoji fétiche : 🥲, envoyé 411 fois. Personne ne juge.`, []],
+      ['nuit', `${n(sum(hoursOf(IG.heat).slice(0, 5)))} de tes messages sont partis entre minuit et 5 h, soit ${nightShare(hoursOf(IG.heat))} % de tout ce que tu as envoyé. Ton complice de nuit : Jade.`, ['Jade']],
+    ],
+    youtube: [
+      ['rieur', `« ${YT.tracks[0][0]} » de ${YT.tracks[0][1]} : ton morceau le plus rejoué, ${n(YT.tracks[0][2])} écoutes.`, [YT.tracks[0][0], YT.tracks[0][1]]],
+      ['pensif', `${n(YT.never + YT.old)} abonnements fantômes sur ${n(YT.subs)} : jamais regardés, ou plus depuis un an.`, []],
+      ['surpris', `Du 9 au 15 mars 2020, « Dernier métro » en boucle : 41 écoutes en 7 jours.`, ['Dernier métro']],
+      ['nuit', `Ta bande-son de nuit, entre minuit et 5 h : Minuit Sud. Difficile de faire plus logique.`, ['Minuit Sud']],
+    ],
+    snapchat: [
+      ['fier', `Ta plus longue série d'échanges : ${n(SC.p.jade[6])} jours de suite avec Jade, depuis le ${SC.p.jade[8]}, toujours en cours à ton dernier export.`, ['Jade']],
+      ['nostalgique', `Ton plus ancien ami Snapchat : Nora, ajoutée le 12 juin 2017.`, ['Nora']],
+      ['pensif', `Ta façon la plus fréquente de te faire des amis sur Snapchat : « ajout rapide », pour 38 % d'entre eux.`, []],
+      ['nuit', `${n(sum(SC.hours.msgs.slice(0, 5)))} messages entre minuit et 5 h. Un épisode de plus, sans doute.`, []],
+    ],
+  };
+
+  /* ---------- Dessins et petits composants (repris de l'appli) ---------- */
+  const svg = (d, w) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w || 2}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+  const IC = {
+    home: svg('<path d="M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1h-5v-6h-4v6H5a1 1 0 0 1-1-1z"/>'),
+    ppl: svg('<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.6 3.3-5.5 6.5-5.5s5.9 1.9 6.5 5.5"/><path d="M16 4.8a3.5 3.5 0 0 1 0 6.4M18.5 14.8c1.7.8 2.8 2.5 3 5.2"/>'),
+    act: svg('<path d="M3 12h4l3-8 4 16 3-8h4"/>'),
+    fun: svg('<circle cx="12" cy="12" r="8.5"/><circle cx="9" cy="10.5" r=".6" fill="currentColor"/><circle cx="15" cy="10.5" r=".6" fill="currentColor"/><path d="M8.8 14.5c1.6 1.8 4.8 1.8 6.4 0"/>'),
+    note: svg('<path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/>'),
+    msg: svg('<path d="M4 5.5A1.5 1.5 0 0 1 5.5 4h13A1.5 1.5 0 0 1 20 5.5v9a1.5 1.5 0 0 1-1.5 1.5H10l-4.5 4v-4A1.5 1.5 0 0 1 4 14.5z"/>'),
+    search: svg('<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>'),
+    close: svg('<path d="M6 6l12 12M18 6 6 18"/>'),
+    chev: svg('<path d="m7 10 5 5 5-5"/>', 2.4).replace('<svg', '<svg class="chev"'),
+    eye: svg('<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>'),
+    flame: svg('<path d="M12 3c.5 3.5 5 5.4 5 10.2A5 5 0 0 1 12 18.500a5 5 0 0 1-5-5.300c0-2 1-3.2 2-4.2.3 1.5 1 2.2 1.8 2.500C10.3 8.5 10.8 5.5 12 3z"/>'),
+    instagram: svg('<rect x="3.5" y="3.5" width="17" height="17" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.2" cy="6.8" r=".6" fill="currentColor"/>'),
+    youtube: svg('<rect x="2.5" y="5.5" width="19" height="13" rx="4"/><path d="M10 9.200v5.600l4.8-2.800z" fill="currentColor"/>'),
+    snapchat: svg('<path d="M12 3.500c3 0 4.8 2.2 4.8 5v2.200l2.2-.6-.6 1.6-1.9.8c.5 1.6 1.9 2.8 3.5 3.3-.6.8-1.9 1-2.9 1.100l-.4 1.300c-1.2-.2-2.4.1-3.4.8-.6.4-1.1.6-1.3.6s-.7-.2-1.3-.6c-1-.7-2.2-1-3.4-.8l-.4-1.300c-1-.1-2.3-.3-2.9-1.1 1.6-.5 3-1.7 3.5-3.300l-1.9-.8-.6-1.6 2.2.6V8.500c0-2.8 1.8-5 4.8-5z"/>'),
+    tiktok: svg('<path d="M14 3v11.500a3.5 3.5 0 1 1-3.5-3.5"/><path d="M14 3c.4 2.7 2.3 4.6 5 5"/>'),
+  };
+  const LOGO = '<svg viewBox="0 0 32 32" aria-hidden="true"><ellipse cx="16" cy="16" rx="10.5" ry="13.5" fill="#6200ee"/><ellipse cx="16" cy="16" rx="7.5" ry="10.5" fill="#000"/><path d="M11.5 17.5c.4-4.2 2.4-7.3 5.4-8.6" stroke="#a77bff" stroke-width="2" stroke-linecap="round" fill="none"/></svg>';
+  const eyes = (x, y) => `<ellipse cx="${80 - x}" cy="${y}" rx="4" ry="5.5" class="mf"/><ellipse cx="${80 + x}" cy="${y}" rx="4" ry="5.5" class="mf"/>`;
+  const FACE = {
+    fier: [eyes(16, 78) + '<path d="M56 66L72 65M88 64Q96 58 104 63"/><path d="M70 99Q84 105 92 94"/>', '<path d="M33 92L21 104L33 115M127 92L139 104L127 115"/>'],
+    rieur: ['<path d="M58 80Q64 72 70 80M90 80Q96 72 102 80"/><path d="M68 96Q80 114 92 96Z" class="mf"/>', '<path d="M34 82Q20 70 22 52M126 82Q140 70 138 52"/>'],
+    surpris: ['<circle cx="64" cy="78" r="7"/><circle cx="96" cy="78" r="7"/><circle cx="64" cy="78" r="2.6" class="mf"/><circle cx="96" cy="78" r="2.6" class="mf"/><ellipse cx="80" cy="104" rx="5.5" ry="7.5"/>', '<path d="M33 90L15 80M127 90L145 80"/>'],
+    nuit: ['<path d="M58 78Q64 83 70 78M90 78Q96 83 102 78"/><circle cx="80" cy="100" r="3.5"/>', '<path d="M33 98Q26 110 26 122M127 98Q134 110 134 122"/>'],
+    pensif: [eyes(16, 76) + '<path d="M90 63Q98 59 106 64"/><path d="M71 101L87 98"/>', '<path d="M33 96Q22 106 20 118M127 96Q138 106 140 118"/>'],
+    nostalgique: [eyes(16, 81) + '<path d="M57 67L70 63M103 67L90 63"/><path d="M73 101Q80 105 87 101"/>', '<path d="M33 98Q29 112 34 123M127 98Q131 112 126 123"/>'],
+  };
+  const mascot = m => `<svg class="mascot pop" viewBox="0 0 160 192" aria-hidden="true"><ellipse cx="80" cy="185" rx="28" ry="4" class="msh"/><rect x="72" y="140" width="16" height="38" rx="8" class="mhd"/><ellipse cx="80" cy="139" rx="11" ry="5" class="mhd"/><g class="marm">${FACE[m][1]}</g><ellipse cx="80" cy="80" rx="48" ry="56" class="mfr"/><path d="M46 64Q48 40 66 30" class="mgl"/><path d="M44 76v5" class="mgl"/><g class="mfc">${FACE[m][0]}</g></svg>`;
+
+  const hue = s => { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return Math.abs(h) % 12; };
+  const avatar = (u, lg) => `<span class="av h${hue(u)}${lg ? ' lg' : ''}" aria-hidden="true">${esc((norm(u).replace(/[^a-z0-9]/g, '').slice(0, 2) || '?').toUpperCase())}</span>`;
+  const big = x => { const t = n(x); return `<div class="big${t.length > 6 ? ' l7' : ''}" data-n="${esc(t)}">${esc(t)}</div>`; };
+  const tile = (l, v, d, go) => `<button class="tile" data-d="${go}"><span class="l">${l}</span><span class="v${typeof v === 'string' ? ' vt' : ''}">${typeof v === 'string' ? v : n(v)}</span><span class="d">${d}</span></button>`;
+  const kv = (L, cls) => `<div class="kv${cls ? ' ' + cls : ''}">${L.map(([v, l]) => `<div><b>${typeof v === 'number' ? n(v) : v}</b><span>${l}</span></div>`).join('')}</div>`;
+  const card = (id, h, body) => `<div class="card"${id ? ` data-id="${id}"` : ''}><h2>${h}</h2>${body}</div>`;
+  const faint = t => `<p class="faint">${t}</p>`;
+  const sec = t => `<h3 class="sec">${t}</h3>`;
+  const chips = (key, L, cur, small) => `<div class="chips${small ? ' small' : ''}">${L.map(([k, l, c]) => `<button class="chip${cur === k ? ' on' : ''}" aria-pressed="${cur === k}" data-d="t:${key}:${k}">${l}${c != null ? ` <b>${n(c)}</b>` : ''}</button>`).join('')}</div>`;
+  const split = (a, b) => `<span class="split"><i class="me" data-w="${(100 * a) / Math.max(1, a + b)}"></i><i class="th" data-w="${(100 * b) / Math.max(1, a + b)}"></i></span>`;
+  const balrow = (l, a, b) => `<div class="balrow"><span class="l">${l}</span>${split(a, b)}<span class="v num">${n(a)} / ${n(b)}</span></div>`;
+  function hbars(L) { const max = Math.max(1, ...L.map(e => (Array.isArray(e[1]) ? sum(e[1]) : e[1]))); return `<div class="hbars">${L.map(([l, v]) => { const two = Array.isArray(v); return `<div class="hb"><span class="hl">${esc(l)}</span><span class="ht">${two ? `<i data-w="${(100 * v[0]) / max}"></i><i class="mu" data-w="${(100 * v[1]) / max}"></i>` : `<i data-w="${(100 * v) / max}"></i>`}</span><span class="hv num">${n(two ? sum(v) : v)}</span></div>`; }).join('')}</div>`; }
+  function hoursHTML(h) {
+    const max = Math.max(...h), bi = h.indexOf(max);
+    return `<div class="hours" role="img" aria-label="Répartition sur 24 heures, pic vers ${bi} h">${h.map((v, i) => `<span class="hc${i < 6 || i >= 22 ? ' nt' : ''}${i === bi ? ' pk' : ''}"><i data-hh="${(100 * v) / max}"></i></span>`).join('')}</div><div class="hours-ax"><span>0 h</span><span>6 h</span><span>12 h</span><span>18 h</span><span>23 h</span></div>${faint(`Pic vers ${bi} h. ${nightShare(h)} % entre minuit et 5 h.`)}`;
+  }
+  function heatHTML(H, unit) {
+    const max = Math.max(...H), bi = H.indexOf(max);
+    let c = '';
+    for (let d = 0; d < 7; d++) { c += `<span class="hd">${DAYS[d][0]}</span>`; for (let h = 0; h < 24; h++) { const v = H[d * 24 + h]; c += `<i class="q${v ? Math.min(4, 1 + Math.floor((3.999 * v) / max)) : 0}" data-d="cell:${d}:${h}:${v}:${unit}"></i>`; } }
+    return `<div class="heat">${c}<span></span>${[0, 6, 12, 18].map(h => `<b class="hh hh${h}">${h} h</b>`).join('')}</div><div class="heat-legend"><span>moins</span><i class="q1"></i><i class="q2"></i><i class="q3"></i><i class="q4"></i><span>plus</span></div><p class="faint heat-cap" aria-live="polite">Pic : le ${DAYS[Math.floor(bi / 24)].toLowerCase()} vers ${bi % 24} h (${n(max)} ${unit}). Appuie sur une case pour le détail.</p>`;
+  }
+  const chart = (k, unit) => `<div class="chart" data-chart="${k}" data-unit="${unit}"></div>`;
+  const CHARTS = { igF: ['line', IG.curve], igM: ['bars', IG.months], igI: ['bars', IG.interM], ttL: ['bars', TT.likesM] };
+  function drawChart(box) {
+    const spec = CHARTS[box.dataset.chart] || [], unit = box.dataset.unit;
+    const [kind, pts] = box.dataset.chart === 'scM' ? ['bars', scMonths()] : spec;
+    if (!kind) return;
+    const W = box.clientWidth || 320, H = kind === 'line' ? 190 : 170, pr = 46, pt = 14, pb = 24;
+    const vmax = Math.max(...pts.map(p => p[1])), step = Math.pow(10, Math.floor(Math.log10(vmax))) / (vmax / Math.pow(10, Math.floor(Math.log10(vmax))) < 3 ? 2 : 1), top = Math.ceil(vmax / step) * step;
+    const T = k => { const [y, m] = k.split('-').map(Number); return y * 12 + m - 1; };
+    const t0 = T(pts[0][0]), t1 = T(pts[pts.length - 1][0]), slot = (W - pr) / pts.length, bw = Math.max(2, Math.min(24, slot - 2));
+    const X = i => (kind === 'line' ? 4 + ((T(pts[i][0]) - t0) / (t1 - t0)) * (W - 4 - pr) : i * slot + slot / 2), Y = v => pt + (1 - v / top) * (H - pt - pb);
+    let g = '';
+    for (const v of [0, top / 2, top]) g += `<line x1="0" x2="${W - pr}" y1="${Y(v)}" y2="${Y(v)}" stroke="#221f2c"/><text x="${W - pr + 8}" y="${Y(v) + 4}">${n(v)}</text>`;
+    const every = Math.ceil((t1 - t0) / 12 / Math.max(2, Math.floor((W - pr) / 64)));
+    for (let y = Math.ceil(t0 / 12), k = 0; y * 12 <= t1; y++, k++) { const x = kind === 'line' ? 4 + ((y * 12 - t0) / (t1 - t0)) * (W - 4 - pr) : (y * 12 - t0) * slot + slot / 2; if (k % Math.max(1, every) === 0 && x > 18 && x < W - pr - 12) g += `<text x="${x.toFixed(1)}" y="${H - 6}" text-anchor="middle">${y}</text>`; }
+    if (kind === 'line') {
+      const d = pts.map((p, i) => `${i ? 'L' : 'M'}${X(i).toFixed(1)} ${Y(p[1]).toFixed(1)}`).join('');
+      g += `<path d="${d}L${X(pts.length - 1)} ${Y(0)}L${X(0)} ${Y(0)}Z" fill="#a77bff" fill-opacity=".1"/><path d="${d}" fill="none" stroke="#a77bff" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
+      for (const i of [pts.length - 2, pts.length - 1]) g += `<circle cx="${X(i)}" cy="${Y(pts[i][1])}" r="4" fill="#a77bff" stroke="#000" stroke-width="2"/>`;
+    } else g += pts.map((p, i) => `<path class="cb" d="M${(X(i) - bw / 2).toFixed(1)} ${Y(0)}V${Y(p[1]).toFixed(1)}h${bw.toFixed(1)}V${Y(0)}z" fill="#a77bff"/>`).join('');
+    box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" height="${H}" role="img" aria-label="${kind === 'line' ? 'Courbe' : 'Colonnes par mois'} : ${esc(unit)}">${g}</svg><div class="tip"></div>`;
+    const tip = box.lastChild;
+    box.onpointerdown = box.onpointermove = e => {
+      const r = box.getBoundingClientRect(), x = ((e.clientX - r.left) * W) / r.width;
+      let b = 0;
+      pts.forEach((_, i) => { if (Math.abs(X(i) - x) < Math.abs(X(b) - x)) b = i; });
+      $$('.cb', box).forEach((c, i) => c.setAttribute('fill', i === b ? '#d4c2ff' : '#a77bff'));
+      tip.textContent = `${mLabel(pts[b][0])} : ${n(pts[b][1])} ${unit}`;
+      tip.style.left = Math.max(80, Math.min(W - 80, X(b))) + 'px'; tip.style.top = '-22px';
+      tip.classList.add('on');
+    };
+    box.onpointerleave = box.onpointercancel = () => { tip.classList.remove('on'); $$('.cb', box).forEach(c => c.setAttribute('fill', '#a77bff')); };
+  }
+  // Largeurs et hauteurs posées en JavaScript : comme dans l'appli, la politique de sécurité interdit les attributs style
+  function fill(root) {
+    $$('[data-w]', root).forEach(e => { e.style.width = Math.max(0, Math.min(100, +e.dataset.w)) + '%'; });
+    $$('[data-hh]', root).forEach(e => { e.style.height = Math.max(0, Math.min(100, +e.dataset.hh)) + '%'; });
+    $$('[data-chart]', root).forEach(drawChart);
+  }
+
+  /* ---------- État ---------- */
+  const st = { plat: 'instagram', v: 'accueil', f: { youtube: 'all', snapchat: 'all' }, t: { rel: 'notBack', act: 'msg', rank: 'artists', ami: 'top', net: 'notBack', mp: 'people' }, an: {}, q: '' };
+  const PLAT = { instagram: 'Instagram', youtube: 'YouTube', snapchat: 'Snapchat', tiktok: 'TikTok' };
+  const NAV = {
+    instagram: [['accueil', 'Accueil', IC.home], ['relations', 'Relations', IC.ppl], ['activite', 'Activité', IC.act], ['anecdotes', 'Anecdotes', IC.fun]],
+    youtube: [['accueil', 'Accueil', IC.home], ['rangs', 'Chaînes & Artistes', IC.note], ['activite', 'Activité', IC.act], ['anecdotes', 'Anecdotes', IC.fun]],
+    snapchat: [['accueil', 'Accueil', IC.home], ['amis', 'Amis', IC.ppl], ['activite', 'Activité', IC.act], ['anecdotes', 'Anecdotes', IC.fun]],
+    tiktok: [['accueil', 'Accueil', IC.home], ['activite', 'Activité', IC.act], ['messages', 'Messages', IC.msg], ['reseau', 'Réseau', IC.ppl]],
+  };
+  const FILTERS = { youtube: [['all', 'Les deux'], ['video', 'Vidéo'], ['music', 'Musique']], snapchat: [['all', 'Tout'], ['snaps', 'Snaps'], ['msgs', 'Messages']] };
+  const more = (shown, total, what) => (total > shown ? `<p class="hint">La démo montre ${n(shown)} ${what} sur ${n(total)}.</p>` : '');
+
+  /* ---------- Vues ---------- */
+  const scVal = p => { const m = st.f.snapchat, s = m !== 'msgs', g = m !== 'snaps'; return [(s ? p[0] : 0) + (g ? p[2] : 0), (s ? p[1] : 0) + (g ? p[3] : 0)]; };
+  const scRanks = () => Object.keys(SC.p).map(k => [k, ...scVal(SC.p[k])]).filter(r => r[1] + r[2]).sort((a, b) => b[1] + b[2] - a[1] - a[2]);
+  const scMonths = () => { const m = st.f.snapchat; return m === 'all' ? SC.months.snaps.map(([k, v], i) => [k, v + SC.months.msgs[i][1]]) : SC.months[m]; };
+  const scUnit = () => ({ all: 'snaps et messages', snaps: 'snaps', msgs: 'messages' }[st.f.snapchat]);
+  const scRow = ([k, a, b], i) => `<button class="prow rk" data-d="p:${k}"><span class="rkn num">${i + 1}</span><div class="main"><div class="t">${P(NAMES[k])}</div><div class="s">${n(a + b)} ${scUnit()}, ${n(a)} de toi, ${n(b)} reçus</div>${split(a, b)}</div></button>`;
+  const rankRow = ([name, k, since], i, max, unit, sub) => `<button class="prow rk" data-d="ent:${esc(name)}"><span class="rkn num">${i + 1}</span><div class="main"><div class="t">${P(name)}</div><div class="s">${sub ? P(sub) + ', ' : ''}${n(k)} ${unit}, depuis le ${since}</div><div class="bar-track"><i data-w="${(100 * k) / max}"></i></div></div></button>`;
+  const circle = k => { const [a, b, l, c, s] = IG.p[k]; return `<button class="prow" data-d="p:${k}">${avatar(NAMES[k])}<div class="main"><div class="t">${P(NAMES[k])}</div><div class="s">${n(a + b)} messages, ${n(l)} likes, ${n(c)} commentaires, ${n(s)} réactions</div><div class="bar-track"><i data-w="${IG.score[k]}"></i></div></div><span class="end num">${IG.score[k]}</span></button>`; };
+  const offRow = ([s, k, e]) => `<div class="frow"><div class="main"><div class="t">${esc(s)}</div><div class="faint">${Object.entries(e).map(([t, v]) => `${esc(t)} (${n(v)})`).join(', ')}</div></div><div class="end num">${n(k)}</div></div>`;
+  const igChange = `<button class="change" data-d="go:relations:rel:partis"><span>Entre le 3 juin 2026 et le 12 déc. 2026 : <b class="plus">+${IG.plus}</b> nouveaux, <b class="minus">−${IG.minus}</b> partis</span></button>`;
+
+  const VIEWS = {
+    instagram: {
+      accueil: () => `<div class="hero"><div class="who"><span class="pii">@camille.demo</span><span class="faint">Instantané du 12 déc. 2026</span></div>${big(IG.F)}<div class="sub">abonnés · ${n(IG.G)} abonnements</div></div>${igChange}
+        <div class="row2">${tile('Mutuels', IG.mutual, 'vous vous suivez', 'go:relations:rel:mutual')}${tile('Ne te suivent pas en retour', IG.G - IG.mutual, 'tu les suis', 'go:relations:rel:notBack')}${tile('Tu ne les suis pas', IG.F - IG.mutual, 'ils te suivent', 'go:relations:rel:fans')}${tile('Demandes en attente', IG.req, 'envoyées, sans réponse', 'toast:Cette liste n\'est pas dans la démo')}</div>
+        ${card('', 'Tes abonnés au fil du temps', faint('Points : compte exact à chacun de tes instantanés. Avant le premier, seul un minimum est connu.') + chart('igF', 'abonnés'))}
+        ${card('', 'Ton cercle réel', faint("Les personnes avec qui tu interagis le plus, d'après tes messages, likes, commentaires et réactions.") + `<div class="plist">${Object.keys(IG.p).sort((a, b) => IG.score[b] - IG.score[a]).slice(0, 6).map(circle).join('')}</div>`)}
+        <button class="card tile" data-d="go:activite"><span class="l">Ton activité, tous exports fusionnés</span>${kv([[IG.likes, 'likes donnés'], [IG.comments, 'commentaires'], [IG.stories, 'réactions aux stories'], [IG.convs, 'conversations'], [IG.mine + IG.recv, 'messages'], [IG.saved, 'enregistrements']])}</button>`,
+      relations: () => {
+        const [, total, label, L] = IG.lists[st.t.rel], q = norm(st.q), rows = L.filter(r => norm(r[0]).includes(q));
+        return `<div class="tools"><label class="search">${IC.search}<input type="search" data-q placeholder="Filtrer par pseudo" aria-label="Filtrer par pseudo" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(st.q)}"></label>${chips('rel', Object.entries(IG.lists).map(([k, x]) => [k, x[0], x[1]]), st.t.rel)}</div>
+          <div class="listbar"><span>${pl(total, 'compte', 'comptes')}</span></div><div class="plist">${rows.map(([u, d, k]) => `<button class="prow" data-d="${k ? 'p:' + k : 'acc:' + u + ':' + st.t.rel + ':' + d}">${avatar(u)}<div class="main"><div class="t">${P('@' + u)}</div><div class="s">${label}${d ? ' ' + d : ''}</div></div></button>`).join('') || '<p class="empty">Personne ici.</p>'}</div>${more(L.length, total, 'comptes')}`;
+      },
+      activite: () => {
+        const t = st.t.act, tabs = `<div class="seg2">${[['msg', 'Messages'], ['inter', 'Interactions'], ['sait', "Ce qu'Instagram sait"]].map(([k, l]) => `<button class="${t === k ? 'on' : ''}" aria-pressed="${t === k}" data-d="t:act:${k}">${l}</button>`).join('')}</div>`;
+        if (t === 'inter') return `${tabs}${kv([[IG.likes, 'likes donnés'], [IG.comments, 'commentaires'], [IG.stories, 'réactions aux stories']], 'big3')}${card('', 'Quand tu es actif', faint("Likes, commentaires, réactions et enregistrements, à l'heure de ton téléphone.") + heatHTML(IG.inter, 'interactions'))}${card('', 'Mois par mois', chart('igI', 'interactions'))}`;
+        if (t === 'sait') return `${tabs}<p class="lede">Comment Instagram te range pour choisir ce qu'il te montre.</p>${card('', "Centres d'intérêt et catégories", `<div class="words">${IG.topics.map(x => `<span class="word pub">${esc(x)}</span>`).join('')}</div>`)}${card('', `${n(IG.nAdv)} annonceurs te ciblent`, faint('Liste de clients : la marque a transmis à Meta un fichier où tu figures. Reciblage : ton passage sur son site ou son appli.') + `<div class="plist">${IG.adv.map(([x, a, b]) => `<div class="prow">${avatar(x)}<div class="main"><div class="t">${esc(x)}</div><div class="status">${a ? '<span class="badge warn">liste de clients</span>' : ''}${b ? '<span class="badge">reciblage</span>' : ''}</div></div></div>`).join('')}</div>` + more(IG.adv.length, IG.nAdv, 'annonceurs'))}${card('', `${n(IG.contacts)} contacts synchronisés`, faint('Contacts de ton téléphone transmis à Instagram pour te suggérer des comptes.'))}`;
+        return `${tabs}${kv([[IG.mine + IG.recv, 'messages'], [IG.mine, 'envoyés par toi'], [IG.convs, 'conversations']], 'big3')}
+          ${card('', 'Ton horloge vue par Instagram', faint('Tes messages envoyés, jour par jour et heure par heure.') + heatHTML(IG.heat, 'messages'))}${card('', 'Messages par mois', chart('igM', 'messages'))}
+          ${card('', 'Mots les plus fréquents', `<div class="words">${IG.words.map(([w, v]) => `<button class="word" data-d="search:${esc(w)}">${esc(w)} <b>${n(v)}</b></button>`).join('')}</div>` + faint('Appuie sur un mot pour le chercher.'))}`;
+      },
+    },
+    youtube: {
+      accueil: () => {
+        const m = st.f.youtube, N = m === 'video' ? YT.nV : m === 'music' ? YT.nM : YT.nV + YT.nM, per = YT.Y.map((_, i) => (m === 'video' ? YT.V[i] : m === 'music' ? YT.M[i] : YT.V[i] + YT.M[i])), max = Math.max(...per);
+        const T = [];
+        if (m !== 'music') T.push(tile('Chaîne n° 1', P(YT.chans[0][0]), `${n(YT.chans[0][1])} vidéos`, 'ent:' + YT.chans[0][0]));
+        if (m !== 'video') T.push(tile('Artiste n° 1', P(YT.artists[0][0]), `${n(YT.artists[0][1])} écoutes`, 'ent:' + YT.artists[0][0]), tile('Morceau n° 1', P(YT.tracks[0][0]), `${P(YT.tracks[0][1])}, ${n(YT.tracks[0][2])} écoutes`, 'ent:' + YT.tracks[0][1]));
+        if (m === 'all') T.push(`<button class="tile" data-d="go:activite"><span class="l">Vidéo / Musique</span><span class="v">${n(YT.nV)}</span><span class="d">vidéos, et ${n(YT.nM)} écoutes</span></button>`);
+        if (m === 'video') T.push(tile('Abonnements fantômes', YT.never + YT.old, `sur ${n(YT.subs)}`, 'go:activite'));
+        return `<div class="hero"><div class="who"><span class="badge acc">${{ all: 'YouTube et YouTube Music', video: 'YouTube', music: 'YouTube Music' }[m]}</span>${P(ME)}</div>${big(N)}<div class="sub">${{ all: 'visionnages et écoutes', video: 'vidéos regardées', music: 'écoutes' }[m]} · du 11 avr. 2019 au 14 déc. 2026</div></div><div class="row2">${T.join('')}</div>
+          ${card('', 'Année par année', faint('Le total de chaque année, et ton n° 1.') + `<div class="ylist">${YT.Y.map((y, i) => i).reverse().map(i => `<div class="yrow"><span class="yy">${YT.Y[i]}</span><div class="main"><div class="ybar"><i data-w="${(100 * per[i]) / max}"></i></div><div class="s">n° 1 : ${P((m === 'video' ? YT.tops.video : YT.tops.all)[i])}</div></div><span class="end num">${n(per[i])}</span></div>`).join('')}</div>`)}`;
+      },
+      rangs: () => {
+        const m = st.f.youtube, ok = [['artists', 'Artistes', 312], ['tracks', 'Morceaux', 2140], ['chans', 'Chaînes', 1406]].filter(([k]) => (m === 'music' ? k !== 'chans' : m === 'video' ? k === 'chans' : true));
+        if (!ok.some(([k]) => k === st.t.rank)) st.t.rank = ok[0][0];
+        const k = st.t.rank, L = YT[k], q = norm(st.q), T = k === 'tracks', max = T ? L[0][2] : L[0][1];
+        return `<h1 class="ttl">Chaînes & Artistes</h1><p class="lede">Tes artistes et morceaux, et tes chaînes. Vidéos supprimées et publicités écartées.</p>${chips('rank', ok, k)}<label class="search">${IC.search}<input type="search" data-q placeholder="Filtrer" aria-label="Filtrer la liste" autocomplete="off" spellcheck="false" value="${esc(st.q)}"></label>
+          <div class="plist ranks">${L.map((r, i) => (norm(r[0] + (T ? r[1] : '')).includes(q) ? (T ? `<button class="prow rk" data-d="ent:${esc(r[1])}"><span class="rkn num">${i + 1}</span><div class="main"><div class="t">${P(r[0])}</div><div class="s">${P(r[1])}, ${n(r[2])} écoutes, depuis le ${r[3]}</div><div class="bar-track"><i data-w="${(100 * r[2]) / max}"></i></div></div></button>` : rankRow(r, i, max, k === 'chans' ? 'vidéos' : 'écoutes')) : '')).join('') || '<p class="empty">Rien ici.</p>'}</div>${more(L.length, ok.find(x => x[0] === k)[2], { artists: 'artistes', tracks: 'morceaux', chans: 'chaînes' }[k])}`;
+      },
+      activite: () => {
+        const m = st.f.youtube, h = m === 'video' ? YT.hV : m === 'music' ? YT.hM : YT.hV.map((v, i) => v + YT.hM[i]);
+        return `<h1 class="ttl">Activité</h1><p class="lede">Tes vidéos et tes écoutes au fil des années et des heures, tes boucles, tes abonnements et tes recherches.</p>
+          ${card('', 'Année par année', hbars(YT.Y.map((y, i) => [y, m === 'video' ? YT.V[i] : m === 'music' ? YT.M[i] : [YT.V[i], YT.M[i]]])) + (m === 'all' ? '<div class="legend"><span class="lv">Vidéo</span><span class="lm">Musique</span></div>' : ''))}
+          ${card('', 'Ton horloge', faint('Sur 24 heures (heure du téléphone) : tes habitudes de jour et de nuit.') + hoursHTML(h))}
+          ${m !== 'video' ? card('', "Phases d'obsession", faint('Un même morceau lancé au moins 10 fois en 7 jours.') + `<div class="plist">${YT.obs.map(o => `<div class="frow"><div class="main"><div class="t">${P(`« ${o[0]} »`)}</div><div class="faint">${P(o[1])}, du ${o[2]} au ${o[3]}, ${o[5]} % de tes écoutes ces jours-là</div></div><div class="end num">${o[4]}×</div></div>`).join('')}</div>`) : ''}
+          ${m !== 'music' ? card('', 'Abonnements fantômes', faint(`Chaînes de tes ${n(YT.subs)} abonnements jamais regardées, ou plus regardées depuis plus d'un an.`) + kv([[YT.never, 'jamais regardées'], [YT.old, 'plus depuis un an'], [YT.subs - YT.never, 'regardées au moins une fois']]) + `<div class="plist">${YT.ghosts.map(g => `<div class="frow"><div class="main"><div class="t">${P(g[0])}</div><div class="faint">${g[1]}</div></div></div>`).join('')}</div>`) : ''}
+          ${card('', 'Tes recherches', faint(`${n(YT.nSearch)} recherches, dont ${n(YT.nDist)} différentes.`) + `<div class="plist">${YT.search.map(([q, k]) => `<button class="frow" data-d="search:${esc(q)}"><div class="main"><div class="t pii">${esc(q)}</div></div><div class="end num">${k}×</div></button>`).join('')}</div>`)}`;
+      },
+    },
+    snapchat: {
+      accueil: () => {
+        const m = st.f.snapchat, N = (m !== 'msgs' ? SC.sS + SC.sR : 0) + (m !== 'snaps' ? SC.mS + SC.mR : 0), R = scRanks();
+        return `<div class="hero"><div class="who"><span class="badge acc">Snapchat</span>${P(ME)}</div>${big(N)}<div class="sub">${scUnit()} échangés · du 4 janv. 2025 au 18 déc. 2026</div></div>
+          <button class="change" data-d="go:amis"><span>Entre le 9 août 2026 et le 18 déc. 2026 : <b class="plus">+${SC.plus}</b> amis, <b class="minus">−${SC.minus}</b></span></button>
+          <div class="row2">${tile('Ami n° 1', P(NAMES[R[0][0]]), `${n(R[0][1] + R[0][2])} ${scUnit()}`, 'p:' + R[0][0])}${tile('Plus longue série', `${SC.p.jade[6]} jours`, `avec ${P('Jade')}, en cours`, 'go:amis:ami:series')}${m !== 'snaps' ? tile('Messages envoyés', SC.mS, `${n(SC.mR)} reçus, ${Math.round((100 * SC.mS) / (SC.mS + SC.mR))} % venus de toi`, 'go:activite') : tile('Snaps reçus', SC.sR, `+ ${n(SC.sS)} envoyés retrouvés`, 'go:activite')}${tile('Amis', SC.friends, 'liste du 18 déc. 2026', 'go:amis')}${tile('Souvenirs', SC.mem, 'depuis le 4 sept. 2018', 'toast:Les Souvenirs ne sont pas dans la démo')}${tile('Score Snap', SC.score, "d'après ton export", 'go:activite')}</div>
+          ${card('', 'Tes meilleurs amis', faint("Échangés dans tes conversations à deux. En violet ce qui vient de toi, en vert ce qui vient de l'autre.") + `<div class="plist">${R.slice(0, 5).map(scRow).join('')}</div>`)}`;
+      },
+      amis: () => {
+        const t = st.t.ami, ser = Object.keys(SC.p).filter(k => SC.p[k][6]), nb = ['karim'];
+        let h = '';
+        if (t === 'series') {
+          const row = (k, on) => { const p = SC.p[k], s = !on ? `du ${p[8]} au ${p[9]}` : p[7] >= p[6] ? `depuis le ${p[8]}, <b class="lit">son record</b>` : `depuis le ${p[8]}, record : ${p[6]} jours`; return `<button class="prow" data-d="p:${k}"><span class="pav fl${on ? '' : ' off'}">${IC.flame}</span><div class="main"><div class="t">${P(NAMES[k])}</div><div class="s">${s}</div></div><span class="end num">${on ? p[7] : p[6]} j</span></button>`; };
+          h = sec('En cours') + `<div class="plist">${ser.filter(k => SC.p[k][7]).map(k => row(k, 1)).join('')}</div>` + sec('Terminées') + `<div class="plist">${ser.filter(k => !SC.p[k][7]).map(k => row(k, 0)).join('')}</div>`;
+        } else if (t === 'retour') h = sec('Aucune trace de réponse de ta part') + faint("Snapchat ne garde presque aucun snap envoyé : tu as pu leur répondre par snap sans que ça apparaisse ici.") + `<div class="plist">${nb.map(k => `<button class="prow" data-d="p:${k}">${avatar(NAMES[k])}<div class="main"><div class="t">${P(NAMES[k])}</div><div class="s">${n(SC.p[k][1])} snaps reçus, ${n(SC.p[k][3])} messages reçus</div></div></button>`).join('')}</div>`;
+        else h = `<div class="plist ranks">${scRanks().map(scRow).join('')}</div>${more(scRanks().length, SC.friends, 'amis')}`;
+        return `<h1 class="ttl">Amis</h1><p class="lede">${{ top: 'Du plus au moins, dans tes conversations à deux.', series: "Jours de suite avec au moins un échange, snap ou message. La journée bascule à 4 h.", retour: "Au moins 5 snaps d'un seul côté." }[t]}</p>${chips('ami', [['top', 'Meilleurs amis', SC.friends], ['series', 'Séries', ser.length], ['retour', 'Sans retour', nb.length]], t)}${h}`;
+      },
+      activite: () => {
+        const m = st.f.snapchat, h = m === 'all' ? SC.hours.snaps.map((v, i) => v + SC.hours.msgs[i]) : SC.hours[m];
+        return `<h1 class="ttl">Activité</h1><p class="lede">Tes snaps et tes messages au fil des mois et des heures, et ce que Snapchat sait de toi.</p>
+          ${card('', 'Mois par mois', chart('scM', scUnit()))}${card('', 'Ton horloge', faint('Sur 24 heures (heure du téléphone).') + hoursHTML(h))}
+          ${card('', 'Tes snaps', kv([[SC.sR, 'reçus'], [SC.sS, 'envoyés retrouvés'], ['31 %', 'de vidéos']]) + faint("Snapchat exporte tous les snaps reçus, mais presque aucun de ceux que tu envoies : « envoyés retrouvés » n'est qu'un minimum."))}
+          ${card('', 'Ce que Snapchat sait de toi', kv([[2017 + '', 'compte créé le 12 juin 2017'], [SC.score, 'Score Snap'], [SC.friends, 'amis']]) + sec("Centres d'intérêt qu'il t'attribue") + `<div class="words">${SC.interests.map(x => `<span class="word pub">${esc(x)}</span>`).join('')}</div>`)}`;
+      },
+    },
+    tiktok: {
+      accueil: () => `<div class="hero"><div class="who"><span class="badge acc">TikTok</span>${P(ME)}</div>${big(TT.nW)}<div class="sub">vidéos ouvertes · historique du 28 sept. 2026 au 18 déc. 2026</div><p class="faint tt-honest">TikTok note chaque vidéo qui s'affiche, même un swipe d'une seconde : c'est un nombre de vidéos, pas un temps regardé.</p></div>
+        <div class="row2">${tile("Vues jusqu'au bout", TT.ended, "depuis l'inscription", 'go:activite')}${tile('Sessions de visionnage', TT.sessions, `${TT.per} vidéos par session en médiane`, 'go:activite')}${tile('Abonnés', TT.F, `dont ${TT.mutual} mutuels`, 'go:reseau:net:mutual')}${tile('Abonnements', TT.G, `${TT.G - TT.mutual} sans retour`, 'go:reseau:net:notBack')}${tile("J'aime donnés", TT.likes, 'depuis le 8 févr. 2021', 'go:activite')}${tile('Activité hors TikTok', nOff, `${TT.off.length} sources extérieures`, 'go:activite')}</div>
+        ${card('', 'Ton horloge TikTok', faint('Tes vidéos ouvertes, heure du téléphone.') + hoursHTML(TT.hours))}`,
+      activite: () => `<h1 class="ttl">Activité</h1><p class="lede">Ce que tu fais sur TikTok, et ce que d'autres applis et sites envoient à TikTok.</p>
+        ${card('', 'Visionnage', '<p class="tt-bounds">Historique de visionnage du 28 sept. 2026 au 18 déc. 2026</p>' + kv([[TT.nW, 'vidéos ouvertes'], [TT.sessions, 'sessions'], [TT.per, 'vidéos par session (médiane)']]) + sec('Taille des sessions') + hbars(TT.sizes) + sec('Tes plus longues sessions') + `<div class="plist">${TT.top.map(s => `<div class="frow"><div class="main"><div class="t">${s[0]}</div><div class="faint">de ${s[1]} à ${s[2]}, entre la première et la dernière vidéo</div></div><div class="end num">${s[3]} vidéos</div></div>`).join('')}</div>`)}
+        ${card('', "J'aime et favoris", kv([[TT.likes, "j'aime donnés"], [TT.favs, 'vidéos en favoris'], [TT.comments, 'commentaires']]) + sec("J'aime, mois par mois") + chart('ttL', "j'aime"))}
+        ${card('', 'Jour × heure', heatHTML(TT.heat, 'vidéos'))}
+        ${card('', 'Activité hors TikTok', faint("Des applis, sites et annonceurs partenaires envoient à TikTok ce que tu fais chez eux, même quand tu n'es pas sur TikTok.") + kv([[nOff, 'événements reçus par TikTok'], [TT.off.length, 'sources extérieures'], [TT.types.length, "types d'événement"]]) + sec('Qui envoie le plus') + `<div class="plist">${TT.off.map(offRow).join('')}</div>` + sec("Types d'événement") + hbars(TT.types))}`,
+      messages: () => {
+        const t = st.t.mp, R = Object.keys(TT.p).map(k => [k, ...TT.p[k]]).sort((a, b) => b[1] + b[2] + b[3] + b[4] - a[1] - a[2] - a[3] - a[4]);
+        const L = t === 'people' ? R.map((r, i) => `<button class="prow rk" data-d="p:${r[0]}"><span class="rkn num">${i + 1}</span><div class="main"><div class="t">${P(at(r[0]))}</div><div class="s">${n(r[1] + r[2])} écrits, ${n(r[3] + r[4])} vidéos</div>${split(r[1] + r[3], r[2] + r[4])}</div></button>`)
+          : R.map(r => `<button class="prow" data-d="p:${r[0]}">${avatar(r[0])}<div class="main"><div class="t">${P(at(r[0]))}</div><div class="s">${r[5]} de ses ${n(r[4])} vidéos envoyées, ${r[6]} après réception</div></div><span class="end num">${r[5]}</span></button>`);
+        return `<h1 class="ttl">Messages</h1>${kv([[sum(TT.T), 'messages écrits'], [sum(TT.V), 'vidéos TikTok partagées'], [R.length, 'personnes']])}<div class="bal">${balrow('Écrits', TT.T[0], TT.T[1])}${balrow('Vidéos', TT.V[0], TT.V[1])}</div>
+          <button class="change" data-d="t:mp:back"><span>Vidéos reçues en message qui ont fini dans tes j'aime ou favoris : <b>${n(TT.back)}</b> sur ${n(TT.V[1])} (dont ${n(TT.after)} après réception).</span></button><p class="lede">En violet ce qui vient de toi, en vert ce qui vient de l'autre.</p>${chips('mp', [['people', 'Personnes', R.length], ['back', 'Vidéos aimées', R.length]], t)}<div class="plist ranks">${L.join('')}</div>`;
+      },
+      reseau: () => {
+        const D = { mutual: ['Mutuels', TT.mutual, "Vous vous suivez l'un l'autre.", 'tu le suis depuis le', Object.keys(TT.p).map((k, i) => [at(k), ['3 mars 2022', '19 mai 2022', '7 sept. 2021', '24 janv. 2024', '30 juin 2024', '11 oct. 2025'][i], k])], notBack: ['Sans retour', TT.G - TT.mutual, 'Tu les suis, ils ne te suivent pas.', 'suivi depuis le', [['chats_en_retard', '2 déc. 2026'], ['pates_en_90_secondes', '14 nov. 2026'], ['guitare_facile', '30 août 2026'], ['le_bricoleur_du_soir', '12 mai 2026'], ['histoires_de_trains', '25 janv. 2026']].map(([u, d]) => [at(u), d])], fans: ['Non suivis', TT.F - TT.mutual, 'Ils te suivent, tu ne les suis pas.', 'abonné depuis le', [['user_mystere', '9 déc. 2026'], ['danse_du_lundi', '1 nov. 2026'], ['recettes_volantes', '17 juil. 2026']].map(([u, d]) => [at(u), d])] };
+        const [, total, lede, label, L] = D[st.t.net];
+        return `<h1 class="ttl">Réseau</h1>${faint(`${n(TT.F)} abonnés et ${n(TT.G)} abonnements dans la liste du 18 déc. 2026.`)}<p class="lede">${lede}</p>${chips('net', Object.entries(D).map(([k, x]) => [k, x[0], x[1]]), st.t.net)}<div class="plist">${L.map(([u, d, k]) => `<button class="prow" data-d="${k ? 'p:' + k : 'acc:' + u + ':' + st.t.net + ':' + d}">${avatar(u)}<div class="main"><div class="t">${P('@' + u)}</div><div class="s">${label} ${d}</div></div></button>`).join('')}</div>${more(L.length, total, 'comptes')}`;
+      },
+    },
+  };
+  function anecdotes() {
+    const F = FACTS[st.plat], i = (st.an[st.plat] || 0) % F.length, [mood, text, hide] = F[i];
+    let h = esc(text);
+    for (const x of hide) h = h.split(esc(x)).join(P(x));
+    return `<h1 class="ttl">Anecdotes</h1><p class="lede">Des faits tirés de ton archive. Rien n'est estimé ni inventé (sauf dans cette démo, où tout l'est).</p><section class="anec" aria-live="polite">${mascot(mood)}<div class="bubble in"><p class="fact">${h}</p></div><div class="anec-nav"><span class="faint num">${i + 1} sur ${F.length}</span><button class="btn pri" data-d="an">Une autre</button></div></section>`;
+  }
+
+  /* ---------- Coque ---------- */
+  let root, main;
+  function shell(el) {
+    root = el;
+    root.innerHTML = `<div class="d-top"><div class="bar"><div class="brand">${LOGO}<span>Miroir</span></div><button class="plat-pill" data-d="plats"></button><button class="icon-btn d-disc" data-d="disc" aria-pressed="false" aria-label="Mode discret : flouter noms, pseudos et messages">${IC.eye}</button><button class="icon-btn" data-d="search:" aria-label="Rechercher">${IC.search}</button></div><div class="d-switch"></div></div><div class="d-main" tabindex="-1"></div><div class="d-nav"></div><div class="d-sheets"></div><div class="d-toast" aria-live="polite"></div>`;
+    main = $('.d-main', root);
+    root.addEventListener('click', onClick);
+    root.addEventListener('input', e => { if (!e.target.matches('[data-q]')) return; st.q = e.target.value; const p = e.target.selectionStart; render(true); const i = $('[data-q]', main); i.focus(); try { i.setSelectionRange(p, p); } catch (_) { /* sans importance */ } });
+    root.addEventListener('keydown', e => { if (e.key === 'Escape' && sheets.length) { e.stopPropagation(); back(); } });
+    let w = 0;
+    if (window.ResizeObserver) new ResizeObserver(() => { if (main.clientWidth && main.clientWidth !== w) { w = main.clientWidth; $$('[data-chart]', root).forEach(drawChart); } }).observe(main);
+    render();
+  }
+  function render(keep) {
+    const pill = $('.plat-pill', root);
+    pill.innerHTML = `<span class="pi">${IC[st.plat]}</span><span>${PLAT[st.plat]}</span>${IC.chev}`;
+    pill.setAttribute('aria-label', `Plateforme affichée : ${PLAT[st.plat]}. Changer de plateforme`);
+    const F = FILTERS[st.plat], sw = $('.d-switch', root);
+    sw.classList.toggle('hidden', !F);
+    sw.innerHTML = F ? F.map(([k, l]) => `<button class="${st.f[st.plat] === k ? 'on' : ''}" aria-pressed="${st.f[st.plat] === k}" data-d="f:${k}">${l}</button>`).join('') : '';
+    if (!NAV[st.plat].some(x => x[0] === st.v)) st.v = 'accueil';
+    $('.d-nav', root).innerHTML = NAV[st.plat].map(([v, l, ic]) => `<button class="${v === st.v ? 'on' : ''}"${v === st.v ? ' aria-current="page"' : ''} data-d="v:${v}"><span class="ic">${ic}</span><span class="lab">${l}</span></button>`).join('');
+    main.innerHTML = `<div class="view">${(VIEWS[st.plat][st.v] || anecdotes)()}</div>`;
+    fill(main);
+    if (!keep) main.scrollTop = 0;
+    const on = $('.chips .chip.on', main);
+    if (on) { const box = on.parentElement; box.scrollLeft = on.offsetLeft - box.offsetLeft - box.clientWidth / 2 + on.offsetWidth / 2; }
+  }
+  /* Feuilles : en plein écran, le bouton Retour du téléphone ferme la feuille puis la démo, comme dans l'appli */
+  const sheets = [];
+  let full = false;
+  function sheet(title, html, pii) {
+    const bd = document.createElement('div'), sh = document.createElement('div'), from = document.activeElement;
+    bd.className = 'backdrop'; sh.className = 'sheet' + (pii ? ' pii-title' : '');
+    sh.setAttribute('role', 'dialog'); sh.setAttribute('aria-label', title);
+    sh.innerHTML = `<div class="grab"><i></i></div><div class="head"><h2>${esc(title)}</h2><button class="icon-btn" data-d="close" aria-label="Fermer">${IC.close}</button></div><div class="body">${html}</div>`;
+    bd.addEventListener('click', back);
+    $('.d-sheets', root).append(bd, sh);
+    sheets.push({ bd, sh, from });
+    if (full) history.pushState({ demo: sheets.length }, '');
+    fill(sh);
+    void sh.offsetWidth;
+    bd.classList.add('on'); sh.classList.add('on');
+    $('[data-d="close"]', sh).focus({ preventScroll: true });
+    return sh;
+  }
+  function pop() {
+    const s = sheets.pop();
+    if (!s) return false;
+    s.bd.classList.remove('on'); s.sh.classList.remove('on');
+    setTimeout(() => { s.bd.remove(); s.sh.remove(); }, 300);
+    if (s.from && s.from.isConnected) s.from.focus({ preventScroll: true });
+    return true;
+  }
+  function back() { if (full) history.back(); else pop(); }
+  function toast(t) { const b = $('.d-toast', root); b.innerHTML = `<div>${esc(t)}</div>`; clearTimeout(toast.t); toast.t = setTimeout(() => { b.innerHTML = ''; }, 2600); }
+
+  const bubble = ([, k, me, d, x], hl) => `<div class="msg${me ? ' me' : ''}"><small>${me ? '' : esc(NAMES[k]) + ' · '}${d}</small>${hl ? hl(x) : esc(x)}</div>`;
+  function person(k) {
+    const pf = st.plat, name = NAMES[k], last = MSG.filter(m => m[0] === pf && m[1] === k).slice(0, 3);
+    let h = `<div class="ent-head">${avatar(name, true)}<div><div class="n pii">${esc(name)}</div><div class="u pii">@${at(k)}</div>`;
+    if (pf === 'instagram') {
+      const [a, b, l, c, s, d] = IG.p[k];
+      h += `</div></div><div class="status"><span class="badge acc">Mutuel</span><span class="badge">Te suit depuis le ${d}</span></div>${card('', `Proximité : ${IG.score[k]}/100`, `<div class="bar-track"><i data-w="${IG.score[k]}"></i></div>`)}${kv([[a + b, 'messages'], [l, 'likes donnés'], [c, 'commentaires'], [s, 'réactions aux stories']])}${sec('Qui écrit le plus')}<div class="bal">${balrow('Messages', a, b)}</div>`;
+    } else if (pf === 'snapchat') {
+      const p = SC.p[k];
+      h += `<div class="u">Ami depuis le ${p[5]}, ${p[4]}</div></div></div>${kv([[p[0] + p[1], 'snaps échangés'], [p[2] + p[3], 'messages'], [p[6] || '–', 'jours, plus longue série']])}${sec('Qui envoie quoi')}<div class="bal">${balrow('Snaps', p[0], p[1])}${balrow('Messages', p[2], p[3])}</div>${faint("Snapchat n'exporte pas les snaps envoyés non enregistrés : tes envois sont donc sous-estimés.")}`;
+    } else {
+      const p = TT.p[k];
+      h += `<div class="u">Abonnement mutuel</div></div></div>${kv([[p[0] + p[1], 'messages écrits'], [p[3], 'vidéos reçues'], [p[4], "dans tes j'aime ou favoris"]])}${sec('Qui envoie quoi')}<div class="bal">${balrow('Écrits', p[0], p[1])}${balrow('Vidéos', p[2], p[3])}</div>`;
+    }
+    h += faint('Violet : toi ; vert : ' + P(name) + '.') + (last.length ? sec('Derniers messages') + last.map(m => bubble(m)).join('') : '');
+    sheet(name, h, true);
+  }
+  function entity(name) {
+    const a = YT.artists.find(x => x[0] === name), c = YT.chans.find(x => x[0] === name), r = a || c;
+    if (!r) return;
+    const T = YT.tracks.filter(t => t[1] === name), R = rng(r[1]), w = YT.Y.map((_, i) => (a ? YT.M[i] : YT.V[i]) * (.4 + R())), from = +r[2].slice(-4), y = spread(r[1], w.map((x, i) => (YT.Y[i] < from ? 0 : x)));
+    sheet(name, `<div class="ent-head">${avatar(name, true)}<div><div class="n pii">${esc(name)}</div><div class="u">${a ? 'Artiste' : 'Chaîne'}, depuis le ${r[2]}</div></div></div>${kv([[r[1], a ? 'écoutes' : 'vidéos regardées'], [y.filter(Boolean).length, 'années différentes']])}${sec('Année par année')}${hbars(YT.Y.map((k, i) => [k, y[i]]).filter(x => x[1]))}${T.length ? sec('Tes morceaux') + T.map(t => `<div class="frow"><div class="main"><div class="t">${P(t[0])}</div><div class="faint">depuis le ${t[3]}</div></div><div class="end num">${n(t[2])}×</div></div>`).join('') : ''}`, true);
+  }
+  /* Recherche : mot entier, sans accents ni majuscules, comme dans l'appli */
+  function search(q0) {
+    const sh = sheet(`Rechercher dans ${PLAT[st.plat]}`, `<label class="search">${IC.search}<input type="search" data-s placeholder="${st.plat === 'youtube' ? 'Titre, artiste, chaîne, recherche' : "Mot d'un message ou prénom"}" aria-label="Rechercher" autocomplete="off" autocapitalize="off" spellcheck="false"></label><div class="chips small sopts">${SUGG[st.plat].map(w => `<button class="chip" data-w0="${esc(w)}">${esc(w)}</button>`).join('')}</div><div data-res></div>`);
+    const inp = $('[data-s]', sh), out = $('[data-res]', sh);
+    const run = () => {
+      const q = norm(inp.value).trim().split(/\s+/).filter(Boolean);
+      if (!q.length) { out.innerHTML = '<p class="hint">Essaie un des mots proposés, ou le tien.</p>'; return; }
+      const re = /[\p{L}\p{N}]+/gu, hit = x => { const w = (x.match(re) || []).map(norm); return q.every(t => w.includes(t)); };
+      const hl = x => x.replace(re, w => `\u0001${q.includes(norm(w)) ? 1 : 0}${w}\u0002`).split(/(\u0001[01][^\u0002]*\u0002)/).map(p => (p[0] !== '\u0001' ? esc(p) : p[1] === '1' ? `<mark>${esc(p.slice(2, -1))}</mark>` : esc(p.slice(2, -1)))).join('');
+      let h = '', k = 0;
+      if (st.plat === 'youtube') { const L = TITLES.filter(t => hit(t[0])); k = L.length; h = L.map(t => `<div class="frow"><div class="main"><div class="t pii">${hl(t[0])}</div><div class="faint">${esc(t[1])}</div></div></div>`).join(''); }
+      else {
+        const L = MSG.filter(m => m[0] === st.plat && hit(m[4])), who = Object.keys(NAMES).filter(x => hit(NAMES[x]) && ({ instagram: IG.p, snapchat: SC.p, tiktok: TT.p }[st.plat])[x]);
+        k = L.length + who.length;
+        h = who.map(x => `<button class="prow" data-d="p:${x}">${avatar(NAMES[x])}<div class="main"><div class="t">${P(NAMES[x])}</div><div class="s">@${at(x)}</div></div></button>`).join('') + L.map(m => `<button class="hit" data-d="p:${m[1]}">${m[2] ? `<span class="faint">à ${P(NAMES[m[1]])}</span>` : ''}${bubble(m, hl)}</button>`).join('');
+      }
+      out.innerHTML = `<p class="faint search-count">${pl(k, 'résultat', 'résultats')} dans les messages de la démo</p>`.replace('messages', st.plat === 'youtube' ? 'titres' : 'messages') + (h || '<p class="empty">Aucun résultat. La démo ne contient que quelques exemples.</p>');
+      fill(out);
+    };
+    inp.addEventListener('input', run);
+    sh.addEventListener('click', e => { const w = e.target.closest('[data-w0]'); if (w) { inp.value = w.dataset.w0; run(); } });
+    inp.value = q0 || '';
+    run();
+  }
+
+  function onClick(e) {
+    const b = e.target.closest('[data-d]');
+    if (!b || !root.contains(b)) return;
+    const [a, x, y, z] = b.dataset.d.split(':');
+    if (a === 'v') { st.v = x; st.q = ''; render(); }
+    else if (a === 'f') { st.f[st.plat] = x; render(true); }
+    else if (a === 't') { st.t[x] = y; st.q = ''; render(true); }
+    else if (a === 'go') { st.v = x; st.q = ''; if (y) st.t[y] = z; render(); }
+    else if (a === 'an') { st.an[st.plat] = (st.an[st.plat] || 0) + 1; render(true); const nx = $('[data-d="an"]', main); if (nx) nx.focus({ preventScroll: true }); }
+    else if (a === 'p') person(x);
+    else if (a === 'ent') entity(x);
+    else if (a === 'acc') { const [, , c, d] = b.dataset.d.split(':'), L = { notBack: 'Tu le suis, il ne te suit pas', fans: 'Il te suit, tu ne le suis pas', nouveaux: "Nouvel abonné depuis l'instantané précédent", partis: 'Ne te suit plus' }[c]; sheet('@' + x, `<div class="ent-head">${avatar(x, true)}<div><div class="n pii">@${esc(x)}</div></div></div><div class="frow"><div class="main"><div class="t">${L}</div><div class="faint">${d ? `depuis le ${esc(d)}` : 'parti entre le 3 juin 2026 et le 12 déc. 2026'}</div></div></div>${faint('Aucun message échangé avec ce compte.')}`, true); }
+    else if (a === 'cell') { $$('.sel', b.parentElement).forEach(c => c.classList.remove('sel')); b.classList.add('sel'); $('.heat-cap', b.closest('.card')).textContent = `Le ${DAYS[+x].toLowerCase()} de ${y} h à ${(+y + 1) % 24} h : ${n(+z)} ${b.dataset.d.split(':')[4]}.`; }
+    else if (a === 'plats') sheet('Plateformes', `<p class="faint">Chaque plateforme a ses propres onglets. Tes données restent séparées et sur ton appareil.</p><div class="plist">${Object.keys(PLAT).map(k => `<button class="prow plat-row${st.plat === k ? ' on' : ''}" data-d="plat:${k}"><span class="pav">${IC[k]}</span><div class="main"><div class="t">${k === 'youtube' ? 'YouTube & YouTube Music' : PLAT[k]}</div><div class="s">${{ instagram: `${n(IG.F)} abonnés, ${n(IG.mine + IG.recv)} messages`, youtube: `${n(YT.nV + YT.nM)} visionnages et écoutes`, snapchat: `${n(SC.friends)} amis, ${n(SC.sS + SC.sR + SC.mS + SC.mR)} snaps et messages`, tiktok: `${n(TT.nW)} vidéos ouvertes` }[k]}</div></div><span class="end">${st.plat === k ? '<span class="badge acc">Affichée</span>' : 'Ouvrir ›'}</span></button>`).join('')}</div>`);
+    else if (a === 'plat') { back(); setPlat(x); }
+    else if (a === 'disc') { const on = root.classList.toggle('discreet'); b.setAttribute('aria-pressed', on); toast(on ? 'Mode discret : noms et messages floutés' : 'Mode discret désactivé'); }
+    else if (a === 'search') search(x);
+    else if (a === 'close') back();
+    else if (a === 'toast') toast(x);
+  }
+  function setPlat(p, v) { if (!PLAT[p]) return; st.plat = p; st.v = v || 'accueil'; st.q = ''; render(); }
+
+  /* Extraits fixes, pour la présentation des plateformes : mêmes chiffres que la démo */
+  const EXTRACTS = {
+    instagram: () => `<h2>Tes abonnés au fil du temps</h2>${chart('igF', 'abonnés')}${igChange}`,
+    youtube: () => `<h2>Tes artistes</h2><div class="plist ranks">${YT.artists.slice(0, 4).map((r, i) => rankRow(r, i, YT.artists[0][1], 'écoutes')).join('')}</div>`,
+    snapchat: () => `<h2>Tes meilleurs amis</h2><div class="plist">${scRanks().slice(0, 4).map(scRow).join('')}</div>`,
+    tiktok: () => `<h2>Activité hors TikTok</h2>${faint("Ce que d'autres applis et sites envoient à TikTok sur toi.")}<div class="plist">${TT.off.slice(0, 4).map(offRow).join('')}</div>`,
+  };
+  window.MiroirDemo = {
+    mount: shell, setPlat, pop,
+    get open() { return sheets.length; },
+    setFull(v) { full = v; },
+    extract(el, k) { el.innerHTML = EXTRACTS[k](); fill(el); },
+    data: { IG, YT, SC, TT, nOff },
+  };
+})();
