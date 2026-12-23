@@ -19,7 +19,7 @@
  * réimporter n'ajoute que les nouveautés, et un texte connu n'est jamais effacé par un export où il manque. */
 function snapchatEngine(core) {
   'use strict';
-  const VERSION = '5.3.0';
+  const VERSION = '5.3.1';
   const ACC = 'sc'; // un seul compte Snapchat par appareil (le champ « a » garde la porte ouverte à plusieurs)
   // version des statistiques Snapchat : plus ancienne → recalcul local au lancement (2 : séries d'échanges, pseudos associés ;
   // 3 : Score Snap lu sans facteur ×10, séries en cours datées, « sans retour » qui ne compte plus les envois absents de l'export)

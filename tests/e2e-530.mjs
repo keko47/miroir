@@ -16,6 +16,7 @@ const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || '/opt/npm-too
 const CUR = resolve(new URL('..', import.meta.url).pathname), HERE = resolve(new URL('.', import.meta.url).pathname), SEUL = /e2e-530/.test(process.argv[1] || '');
 const V523 = process.env.MIROIR_523 || (SEUL ? process.argv[2] : '') || '', SHOTS = (SEUL ? process.argv[3] : process.argv[14]) || join(tmpdir(), 'miroir-shots');
 mkdirSync(SHOTS, { recursive: true });
+const CURV = readFileSync(join(CUR, 'app.js'), 'utf8').match(/APP_VERSION = '([^']+)'/)[1];
 let ROOT = CUR;
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
 const server = http.createServer((req, res) => { let p = decodeURIComponent(new URL(req.url, 'http://x').pathname); if (p.endsWith('/')) p += 'index.html'; const f = join(ROOT, p); if (!f.startsWith(ROOT) || !existsSync(f)) { res.writeHead(404); return res.end(); } res.writeHead(200, { 'Content-Type': TYPES[extname(f)] || 'application/octet-stream', 'Cache-Control': 'no-store' }); res.end(readFileSync(f)); });
@@ -70,12 +71,12 @@ if (V523 && existsSync(join(V523, 'engine.js'))) {
   const { ctx, page } = await open({ online: true });
   await importFiles(page, four()); const d0 = await raw(page), v0 = await page.textContent('[data-egg="version"]');
   ROOT = CUR; let v1 = '', loads = 0;
-  for (; loads < 6 && !/5\.3\.0/.test(v1); loads++) { await page.goto(URL0); await page.waitForSelector('#switch button, #main .hero'); await page.waitForTimeout(1500); await page.click('#btn-settings'); v1 = await page.textContent('[data-egg="version"]'); }
-  await ctx.setOffline(true); await page.reload(); await page.waitForSelector('#switch button, #main .hero'); await page.waitForTimeout(700); // la 5.3.0 est entièrement en cache
+  for (; loads < 6 && !v1.includes(CURV); loads++) { await page.goto(URL0); await page.waitForSelector('#switch button, #main .hero'); await page.waitForTimeout(1500); await page.click('#btn-settings'); v1 = await page.textContent('[data-egg="version"]'); }
+  await ctx.setOffline(true); await page.reload(); await page.waitForSelector('#switch button, #main .hero'); await page.waitForTimeout(700); // la nouvelle version est entièrement en cache
   const t0 = await page.textContent('#toast'), d1 = await raw(page), homes = {};
   for (const p of ['instagram', 'youtube', 'snapchat', 'tiktok']) { await plat(page, p); homes[p] = (await page.innerText('#main')).length; }
-  check('5.2.3 installée et remplie (quatre plateformes) mise à jour en 5.3.0 : base identique à l\'octet près, sans réimport ni recalcul, puis relancée sans réseau', () => {
-    assert.match(v0, /5\.2\.3/); assert.match(v1, /5\.3\.0/); assert.deepEqual([d0.version, d1.version], [6, 7]); assert.equal(others(d1), others(d0)); for (const s of NEW) { assert.equal(d0[s], undefined); assert.deepEqual(d1[s], []); }
+  check('5.2.3 installée et remplie (quatre plateformes) mise à jour en ' + CURV + ' : base identique à l\'octet près, sans réimport ni recalcul, puis relancée sans réseau', () => {
+    assert.match(v0, /5\.2\.3/); assert.ok(v1.includes(CURV), v1); assert.deepEqual([d0.version, d1.version], [6, 7]); assert.equal(others(d1), others(d0)); for (const s of NEW) { assert.equal(d0[s], undefined); assert.deepEqual(d1[s], []); }
     assert.ok(!/Calcul|incompl/.test(t0), t0); for (const [p, k] of Object.entries(homes)) assert.ok(k > 200, p);
   });
   const card = await importFiles(page, [save(F.metaUnified())]), d2 = await raw(page);
@@ -178,7 +179,7 @@ if (V523 && existsSync(join(V523, 'engine.js'))) {
 
 /* ---------- 4. Les sauvegardes figées de chaque version : même base qu'avec la 5.2.3 ---------- */
 if (V523 && existsSync(join(V523, 'engine.js'))) {
-  const files = readdirSync(join(HERE, 'sauvegardes')).filter(x => /\.miroir$/.test(x)).sort(), diff = [];
+  const files = readdirSync(join(HERE, 'sauvegardes')).filter(x => /\.miroir$/.test(x) && !/-5\.3\./.test(x)).sort(), diff = [];
   const by = async (root, f) => {
     ROOT = root; const ctx = await chromium.launchPersistentContext(mkdtempSync(join(work, 's-')), { serviceWorkers: 'block' }), page = ctx.pages()[0]; await page.goto(URL0); await page.waitForTimeout(200);
     const err = await page.evaluate(b => new Promise(res => { const w = new Worker(URL.createObjectURL(new Blob(['(' + engineMain + ')([' + self.MIROIR_MODULES.join(',') + '])'], { type: 'text/javascript' }))); w.onmessage = e => { if (e.data.type === 'done' || e.data.type === 'error') { w.terminate(); res(e.data.type === 'error' ? e.data.message : ''); } }; w.postMessage({ type: 'restore', file: new File([Uint8Array.from(atob(b), c => c.charCodeAt(0))], 'a.miroir'), password: '' }); }), readFileSync(join(HERE, 'sauvegardes', f)).toString('base64'));

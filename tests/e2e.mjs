@@ -50,6 +50,7 @@
 //     partage natif, copie en repli, QR code relu depuis l'image affichée, tout en mode avion et sans requête hors du site.
 // 21 (5.2.3). Sécurité, sauvegardes figées, parties manquantes, rapport anonyme, clins d'œil : tests/e2e-523.mjs (variable MIROIR_522 : dossier de la 5.2.2).
 // 22 (5.3.0). Facebook et Messenger, base 5.2.3 ouverte telle quelle, sauvegardes figées comparées à la 5.2.3 : tests/e2e-530.mjs (variable MIROIR_523 : dossier de la 5.2.3).
+// 23 (5.3.1). Thème clair, dépôt de fichiers, code de Miroir refusé, clins d'œil, rendu sombre comparé à la 5.3.0 : tests/e2e-531.mjs (variable MIROIR_530 : dossier de la 5.3.0).
 // Lancement : node tests/e2e.mjs <dossier V2> <dossier 3.0> <dossier 3.0.1> <dossier 3.1> <dossier 3.2> <dossier 4.0> <dossier 4.1> <dossier 5.0> <dossier 5.1.1> <dossier 5.1.2> <dossier 5.2.0> <dossier 5.2.1> [dossier des captures]
 import http from 'node:http';
 import { readFileSync, writeFileSync, mkdtempSync, mkdirSync, existsSync } from 'node:fs';
@@ -2726,7 +2727,7 @@ await ctx.close();
   check('5.2.1 → 5.2.2 : base ouverte telle quelle, sans réimport ni recalcul ; stockage durable demandé au démarrage, sans insister au suivant', () => {
     assert.deepEqual(sans53(a522), b521); assert.ok(!/Statistiques|Calcul|impossible/.test(t20), t20); assert.deepEqual([p1, p2], [1, 0]);
   });
-  const quips0 = await page.$$eval('.quip', L => L.map(e => e.textContent));
+  const quips0 = await page.$$eval('.quip:not([data-quip="insomnie"], [data-quip="vendredi13"])', L => L.map(e => e.textContent));
 
   // Archive Instagram en HTML : alerte plein écran, base intacte
   await pick([fIH]); await page.waitForSelector(ALERT); await page.waitForTimeout(450);
@@ -2921,4 +2922,5 @@ check('aucune erreur JavaScript dans la page', () => assert.deepEqual(real, []))
 /* ---------- 21 (5.2.3) ---------- */
 await import('./e2e-523.mjs');
 await import('./e2e-530.mjs');
+await import('./e2e-531.mjs');
 console.log('\nCaptures :', SHOTS);

@@ -267,7 +267,7 @@ for (const f of readdirSync(join(HERE, 'sauvegardes')).filter(x => /\.miroir$/.t
   await page.reload(); await page.waitForSelector('#switch button, #main .hero'); await page.waitForTimeout(500);
   const t2 = (await page.textContent('#toast')) || '', home = await page.innerText('#main'), kv = Object.fromEntries(d.kv.map(r => [r.k, r.v]));
   check(`sauvegarde figée de la ${f.match(/\d+\.\d+\.\d+/)[0]} (format ${head.v}) : restaurée en entier, mise au schéma actuel, statistiques prêtes, aucun recalcul au lancement suivant`, () => {
-    assert.match(t, new RegExp(`Restauration terminée : ${head.records} éléments$`)); assert.equal(head.v, 1); assert.equal(kv.schema, 5);
+    assert.match(t.replace(/(\d)[\u202f\u00a0](?=\d{3})/g, '$1'), new RegExp(`Restauration terminée : ${head.records} éléments$`)); assert.equal(head.v, 1); assert.equal(kv.schema, 5);
     for (const [s, n] of Object.entries(cnt)) assert.equal(d[s].length, n, s);
     assert.ok(kv['agg|test_public'].msg.total > 0 && kv['aggv|test_public'] === 5); assert.ok(!/Calcul|jour/.test(t2), t2); assert.match(home, /abonnés/);
     if (/5\.2\.\d/.test(f)) for (const k of ['ytagg|yt', 'scagg|sc', 'ttagg|tt']) assert.ok(kv[k], k);
