@@ -24,7 +24,7 @@ function engineMain(platformModules) {
   // Base v4 (5.0) : seuls des magasins s'ajoutent (YouTube), ceux d'Instagram ne bougent pas : rien à réimporter.
   // Base v5 (5.1) : idem pour Snapchat. Base v6 (5.2) : idem pour TikTok. Base v7 (5.3) : idem pour Facebook et Messenger.
   // Le schéma des données reste le 5 : aucune migration, aucun recalcul, rien à réimporter.
-  const DB_NAME = 'miroir', DB_VERSION = 7, SCHEMA = 5, VERSION = '5.3.0';
+  const DB_NAME = 'miroir', DB_VERSION = 7, SCHEMA = 5, VERSION = '5.3.1';
   const STORES = {
     accounts: { keyPath: 'u' },
     imports: { keyPath: 'id', idx: [['acc', 'acc']] },
@@ -1670,6 +1670,7 @@ function engineMain(platformModules) {
     return at.length === 1 ? at[0][0] : null;
   }
   function wrongFormat(z, all) {
+    if (z.own) return null;
     if (z.single) {
       if (z.plat || !(HTML_FILE.test(z.name) || htmlHead(z.head))) return null;
       return { fmt: 'html', plat: guessPlat(z.name) || guessPlat((z.head || '').slice(0, 20000)) };
@@ -1718,6 +1719,19 @@ function engineMain(platformModules) {
     return out;
   }
 
+  /* ---------- Le code de Miroir pris pour une archive (5.3.1) ----------
+   * Un script, la feuille de style ou la page de l'appli, ou le ZIP de son dépôt GitHub (« miroir-main.zip ») : refusé avant toute
+   * écriture. Un script n'est reconnu que par son contenu, une page par son titre et ses scripts, un ZIP par sa racine : une
+   * discussion qui parle de Miroir, ou un Takeout qui contient une copie du dépôt, n'est jamais pris pour lui. */
+  const OWN_FILES = ['engine.js', 'app.js', 'sw.js', 'manifest.webmanifest'];
+  function ownCode(z) {
+    if (!z.single) { const L = new Set((z.entries || []).map(x => x.name)); return OWN_FILES.every(f => L.has((z.prefix || '') + f)); }
+    const h = String(z.head || '');
+    if (/\.(?:m?js|css)$/i.test(z.name)) return /^\uFEFF?\s{0,20}\/[*/][^\n]{0,80}\bMiroir\b/.test(h) || /\b(?:engineMain|miroirEggs|MIROIR_UI|MIROIR_MODULES)\b/.test(h);
+    if (!HTML_FILE.test(z.name) && !htmlHead(h)) return false;
+    return /<title>Miroir\b/.test(h) && (/<script src="[^"]{0,300}\bengine\.js"/.test(h) || h.includes('href="https://keko47.github.io/miroir/site/"'));
+  }
+
   const isZipFile = async f => /\.zip$/i.test(f.name) || (f.size >= 4 && (await peekText(f, 2)) === 'PK');
 
   async function runImport(files, io) {
@@ -1739,8 +1753,10 @@ function engineMain(platformModules) {
           z.entries = [singleEntry(f)];
           z.prefix = '';
         }
-        const p = detectPlatform(z);
-        if (p && !p.ready) z.err = `Archive ${p.label} reconnue : son analyse arrive avec Miroir ${p.soon}. Rien n'a été importé.` + (p.note ? ' ' + p.note(z) : '');
+        z.own = ownCode(z);
+        const p = z.own ? null : detectPlatform(z);
+        if (z.own) { z.err = "C'est le code de Miroir, pas une archive de tes données. Rien n'en a été importé."; z.guard = 'miroir'; }
+        else if (p && !p.ready) z.err = `Archive ${p.label} reconnue : son analyse arrive avec Miroir ${p.soon}. Rien n'a été importé.` + (p.note ? ' ' + p.note(z) : '');
         else if (p) { z.plat = p.id; z.plats = platsOf(z, p); z.sure = true; }
         else if (z.single) z.err = /^\s*\{/.test(z.head) && /"[A-Za-z0-9._]{1,30}"\s*:\s*"[^"]*"\s*[,}]/.test(z.head.slice(0, 400)) && !/"(header|title|titleUrl)"/.test(z.head)
           ? "Ce fichier ressemble à un annuaire (pseudo → nom) : importe-le dans Réglages › Annuaire local."
@@ -3692,7 +3708,7 @@ function engineMain(platformModules) {
     openDB, getAll, getOne, putOne, putMany, delKeys, countOf, kvGet, kvSet, prefix, snapRange, reqP, txDone,
     deleteImport, clearActivity, deleteAccount, readHeader,
     structureReport, structKey, structPath, structName, structAudit, structClean,
-    dict, bare, hasProtoKey, tooDeep, unsafePath, partOf, missingParts, guardArchive, cleanRecord, LIMITS, MAX_TS, BACKUP_V,
+    dict, bare, hasProtoKey, tooDeep, unsafePath, ownCode, partOf, missingParts, guardArchive, cleanRecord, LIMITS, MAX_TS, BACKUP_V,
     readZipIndex, readEntryText, fixMoji, personalInfo, relLists, relItem, ownerOf, ownerOfV2, rankTwin, tsOf, textOf, hrefOf, shortcode,
     actKind, scanStats, realCount, recordsOf, tsOfEv, labelInventory, relFileCat, VERSION, norm, normText, looksUser, describe, folderOf, eachWord, eachEmoji, h53, canon, STORES, LEGACY, SCHEMA,
     lvPairs, userFromUrl, uaInfo, nameExact, nameKey, skeleton, evKey, isThreadsPath, buildDir, linkAll, computeLinksAll,

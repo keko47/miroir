@@ -3,14 +3,16 @@
  * (yt-app.js, snap-app.js), branchés au lancement : sélecteur de plateforme en haut, 4 onglets en bas au vocabulaire de la plateforme active.
  * 5.1 : Snapchat. 5.2 : TikTok (tt-engine.js, tt-app.js), export JSON seulement. 5.2.2 : alerte de format, constats, partage et QR code (qr.js).
  * 5.2.3 : garde-fous contre les fichiers piégés, rapport de structure anonyme, parties manquantes, clins d'œil (eggs.js).
- * 5.3 : Facebook (fb-engine.js, fb-app.js) et Messenger (ms-engine.js, ms-app.js), lus ensemble ou séparément dans le ZIP de Meta.) */
+ * 5.3 : Facebook (fb-engine.js, fb-app.js) et Messenger (ms-engine.js, ms-app.js), lus ensemble ou séparément dans le ZIP de Meta.
+ * 5.3.1 : thème clair ou automatique (theme.js, jetons de style.css), dépôt de fichiers sur ordinateur, nouveaux clins d'œil.) */
 (() => {
   'use strict';
-  const APP_VERSION = '5.3.0';
+  const APP_VERSION = '5.3.1';
   // Modules de plateforme chargés par la page (moteur) : passés au moteur ici et au fil d'arrière-plan à chaque tâche
   const MODS = (typeof self !== 'undefined' && self.MIROIR_MODULES) || [];
   const E = engineMain(MODS);
   const EGG = typeof miroirEggs === 'function' ? miroirEggs() : null; // clins d'œil : l'appli marche pareil sans eux
+  const THEME = self.miroirTheme || null; // thème : sans ce fichier, l'appli reste sombre
   // Dictionnaires sans prototype pour tout ce qui est rangé par pseudo ou par clé venue des archives (« constructor » est un pseudo
   // possible). Définis ici, pas pris au moteur : la page doit démarrer même face à un moteur d'une autre version, pour se réparer.
   const dict = () => Object.create(null);
@@ -40,7 +42,9 @@
   // Grand chiffre de l'accueil (5.1.2) : son reflet est dessiné par la feuille de style à partir de data-n, dans la place
   // réservée sous le chiffre (plus de -webkit-box-reflect, qui débordait sur la ligne d'en dessous) ; taille réduite pour
   // les très grands nombres, qui ne dépassent jamais de l'écran
+  let bigShown = null; // grand chiffre de l'accueil affiché (clin d'œil des comptes ronds)
   function bigNum(x) {
+    bigShown = x;
     const t = n(x), len = t.replace(/\s/g, '').length;
     return `<div class="big${len >= 9 ? ' l9' : len >= 7 ? ' l7' : ''}" data-n="${esc(t)}">${esc(t)}</div>`;
   }
@@ -101,6 +105,7 @@
     labels: { defs: [], by: {}, next: 1 }, lock: null, locked: false, hiddenAt: 0, pickUntil: 0, actCache: dict(),
     // 5.0 : plateforme affichée et données des modules (YouTube…), chargées par leur interface
     plat: null, P: {},
+    booting: true, // 5.3.1 : jusqu'au premier affichage
   };
   // Interfaces des modules de plateforme (yt-app.js…), créées au lancement avec la boîte à outils commune
   const UIS = {};
@@ -379,6 +384,8 @@
     render();
   }
   function render() {
+    bigShown = null;
+    if (EGG) document.body.classList.toggle('avril', EGG.april(new Date()));
     renderView();
     shellCheck();
   }
@@ -422,11 +429,11 @@
 
   /* ================= Accueil ================= */
   const MIRROR_SVG = `<svg class="mirror" viewBox="0 0 340 260" aria-hidden="true">
-    <defs><radialGradient id="mg" cx="50%" cy="40%" r="60%"><stop offset="0" stop-color="#1b1030"/><stop offset="1" stop-color="#000"/></radialGradient></defs>
+    <defs><radialGradient id="mg" cx="50%" cy="40%" r="60%"><stop offset="0" stop-color="var(--mir1)"/><stop offset="1" stop-color="var(--bg)"/></radialGradient></defs>
     <ellipse cx="170" cy="130" rx="96" ry="122" fill="#6200ee"/><ellipse cx="170" cy="130" rx="84" ry="110" fill="url(#mg)"/>
-    <g stroke="#3b2a5c" stroke-width="1.5"><path d="M130 92 170 128 214 104M170 128 150 176 196 170 214 104M150 176 120 140 130 92M196 170 222 146"/></g>
-    <g fill="#a77bff"><circle cx="170" cy="128" r="9"/><circle cx="130" cy="92" r="6"/><circle cx="214" cy="104" r="7"/><circle cx="150" cy="176" r="5"/><circle cx="196" cy="170" r="6"/><circle cx="120" cy="140" r="4"/><circle cx="222" cy="146" r="4"/></g>
-    <path d="M110 150c2-34 16-62 40-78" stroke="#c7a8ff" stroke-width="5" stroke-linecap="round" fill="none" opacity=".5"/>
+    <g stroke="var(--mir2)" stroke-width="1.5" fill="var(--bg)"><path d="M130 92 170 128 214 104M170 128 150 176 196 170 214 104M150 176 120 140 130 92M196 170 222 146"/></g>
+    <g fill="var(--acc2)"><circle cx="170" cy="128" r="9"/><circle cx="130" cy="92" r="6"/><circle cx="214" cy="104" r="7"/><circle cx="150" cy="176" r="5"/><circle cx="196" cy="170" r="6"/><circle cx="120" cy="140" r="4"/><circle cx="222" cy="146" r="4"/></g>
+    <path d="M110 150c2-34 16-62 40-78" stroke="var(--mir3)" stroke-width="5" stroke-linecap="round" fill="none" opacity=".5"/>
   </svg>`;
   // Rappel de sauvegarde, en haut de l'accueil de chaque plateforme (5.2.1 : avant, seulement sur celui d'Instagram)
   function backupReminder() {
@@ -440,7 +447,9 @@
    * juste sous le chiffre qu'elles commentent. */
   const quipP = q => (q ? `<p class="quip" data-quip="${q.kind}">${esc(q.line)}</p>` : '');
   function homeQuip(list) {
-    const t = new Date(), q = E.dayQuip(list, Math.floor(Date.UTC(t.getFullYear(), t.getMonth(), t.getDate()) / 864e5));
+    const t = new Date(), m = EGG && EGG.moment(t, bigShown); // 5.3.1 : nuit blanche, vendredi 13 ou compte rond passent devant
+    if (m) return `<p class="quip home" data-quip="${m.id}">${esc(m.line)}</p>`;
+    const q = E.dayQuip(list, Math.floor(Date.UTC(t.getFullYear(), t.getMonth(), t.getDate()) / 864e5));
     return q ? `<p class="quip home" data-quip="${q.kind}">${esc(q.fact)} ${esc(q.line)}</p>` : '';
   }
   // Première conversation face à la suivante, tous comptes affichés
@@ -569,14 +578,14 @@
       pts.forEach((p, i) => { d += (i ? 'L' : 'M') + X(p.t).toFixed(1) + ' ' + Y(p.v).toFixed(1); });
       const area = d + `L${X(t1).toFixed(1)} ${Y(0)}L${X(t0).toFixed(1)} ${Y(0)}Z`;
       let grid = '';
-      for (const v of [0, top / 2, top]) grid += `<line x1="${pl_}" x2="${W - pr}" y1="${Y(v)}" y2="${Y(v)}" stroke="#221f2c" stroke-width="1"/><text x="${W - pr + 8}" y="${Y(v) + 4}">${n(v)}</text>`;
+      for (const v of [0, top / 2, top]) grid += `<line x1="${pl_}" x2="${W - pr}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--grid)" stroke-width="1"/><text x="${W - pr + 8}" y="${Y(v) + 4}">${n(v)}</text>`;
       grid += yearTicks(t0, t1, X, W - pr, H);
       const last = pts[pts.length - 1];
       svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
       svg.setAttribute('height', H);
-      svg.innerHTML = `${grid}<path d="${area}" fill="#a77bff" fill-opacity=".1"/><path d="${d}" fill="none" stroke="#a77bff" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
-        <circle cx="${X(last.t)}" cy="${Y(last.v)}" r="6" fill="#0d0c12"/><circle cx="${X(last.t)}" cy="${Y(last.v)}" r="4" fill="#a77bff"/>
-        <g class="cross" visibility="hidden"><line y1="${pt}" y2="${H - pb}" stroke="#7d778b" stroke-width="1"/><circle r="6" fill="#0d0c12"/><circle r="4" fill="#a77bff"/></g>`;
+      svg.innerHTML = `${grid}<path d="${area}" fill="var(--acc2)" fill-opacity=".1"/><path d="${d}" fill="none" stroke="var(--acc2)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+        <circle cx="${X(last.t)}" cy="${Y(last.v)}" r="6" fill="var(--pop)"/><circle cx="${X(last.t)}" cy="${Y(last.v)}" r="4" fill="var(--acc2)"/>
+        <g class="cross" visibility="hidden"><line y1="${pt}" y2="${H - pb}" stroke="var(--cross)" stroke-width="1"/><circle r="6" fill="var(--pop)"/><circle r="4" fill="var(--acc2)"/></g>`;
       geo = { X, Y };
     };
     const show = e => {
@@ -637,17 +646,17 @@
       const X = i => i * slot + (slot - bw) / 2;
       const Y = v => pt + (1 - v / top) * (H - pt - pb);
       let g = '';
-      for (const v of [0, top / 2, top]) g += `<line x1="0" x2="${W - pr}" y1="${Y(v)}" y2="${Y(v)}" stroke="#221f2c" stroke-width="1"/><text x="${W - pr + 8}" y="${Y(v) + 4}">${n(v)}</text>`;
+      for (const v of [0, top / 2, top]) g += `<line x1="0" x2="${W - pr}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--grid)" stroke-width="1"/><text x="${W - pr + 8}" y="${Y(v) + 4}">${n(v)}</text>`;
       g += yearTicks(pts[0].t, pts[pts.length - 1].t, t => X(pts.findIndex(p => p.t >= t)) + bw / 2, W - pr, H);
       let bars = '';
       pts.forEach((p, i) => {
         if (!p.v) return;
         const y = Y(p.v), h = Y(0) - y, r = Math.min(4, bw / 2, h);
-        bars += `<path d="M${X(i)} ${Y(0)}V${y + r}q0 -${r} ${r} -${r}h${bw - 2 * r}q${r} 0 ${r} ${r}V${Y(0)}Z" fill="#a77bff"/>`;
+        bars += `<path d="M${X(i)} ${Y(0)}V${y + r}q0 -${r} ${r} -${r}h${bw - 2 * r}q${r} 0 ${r} ${r}V${Y(0)}Z" fill="var(--acc2)"/>`;
       });
       svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
       svg.setAttribute('height', H);
-      svg.innerHTML = g + bars + `<rect class="hl" y="${pt}" height="${H - pt - pb}" fill="#ffffff" fill-opacity=".06" visibility="hidden"/>`;
+      svg.innerHTML = g + bars + `<rect class="hl" y="${pt}" height="${H - pt - pb}" fill="var(--hl)" fill-opacity=".06" visibility="hidden"/>`;
       geo = { slot, X, bw };
     };
     const show = e => {
@@ -664,8 +673,8 @@
     new ResizeObserver(draw).observe(box);
     draw();
   }
-  // Couleurs des deux comptes (validées sur la surface sombre, daltonisme compris) et de leur partie commune
-  const COL = { a: '#a77bff', b: '#e76624', both: '#00a888' };
+  // Couleurs des deux comptes (validées sur les deux thèmes, daltonisme compris) et de leur partie commune : jetons de style.css
+  const COL = { a: 'var(--sa)', b: 'var(--sb)', both: 'var(--sc)' };
   const MFU = new Intl.DateTimeFormat('fr-FR', { month: 'long', year: 'numeric', timeZone: 'UTC' });
   // Date d'une borne d'historique : celle de l'instantané quand c'en est un, sinon la date elle-même
   const ht = (H, t) => { const i = H.T.indexOf(t); return i >= 0 ? fday(H.dates[i]) : fd(t); };
@@ -694,14 +703,14 @@
           + `<path d="${path(known, 'hi')}" fill="none" stroke="${COL.a}" stroke-opacity=".55" stroke-width="1"/>`;
       }
       let grid = '';
-      for (const v of [0, top / 2, top]) grid += `<line x1="${pl_}" x2="${W - pr}" y1="${Y(v)}" y2="${Y(v)}" stroke="#221f2c" stroke-width="1"/><text x="${W - pr + 8}" y="${Y(v) + 4}">${n(v)}</text>`;
+      for (const v of [0, top / 2, top]) grid += `<line x1="${pl_}" x2="${W - pr}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--grid)" stroke-width="1"/><text x="${W - pr + 8}" y="${Y(v) + 4}">${n(v)}</text>`;
       grid += yearTicks(t0 * 1000, t1 * 1000, t => X(t / 1000), W - pr, H);
       const lines = (early.length > 1 ? `<path d="${path(early, 'lo')}" fill="none" stroke="${COL.a}" stroke-opacity=".5" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>` : '')
         + (known.length > 1 ? `<path d="${path(known, 'lo')}" fill="none" stroke="${COL.a}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>` : '');
-      const dots = pts.filter(p => p.snap >= 0).map(p => `<circle cx="${X(p.t)}" cy="${Y(p.lo)}" r="6" fill="#0d0c12"/><circle cx="${X(p.t)}" cy="${Y(p.lo)}" r="4" fill="${COL.a}"/>`).join('');
+      const dots = pts.filter(p => p.snap >= 0).map(p => `<circle cx="${X(p.t)}" cy="${Y(p.lo)}" r="6" fill="var(--pop)"/><circle cx="${X(p.t)}" cy="${Y(p.lo)}" r="4" fill="${COL.a}"/>`).join('');
       svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
       svg.setAttribute('height', H);
-      svg.innerHTML = grid + band + lines + dots + `<g class="cross" visibility="hidden"><line y1="${pt}" y2="${H - pb}" stroke="#7d778b" stroke-width="1"/></g>`;
+      svg.innerHTML = grid + band + lines + dots + `<g class="cross" visibility="hidden"><line y1="${pt}" y2="${H - pb}" stroke="var(--cross)" stroke-width="1"/></g>`;
       geo = { X };
     };
     const show = e => {
@@ -743,7 +752,7 @@
       const X = t => pl_ + ((t - t0) / Math.max(1, t1 - t0)) * (W - pl_ - pr);
       const Y = v => pt + (1 - v / top) * (H - pt - pb);
       let g = '';
-      for (const v of [0, top / 2, top]) g += `<line x1="${pl_}" x2="${W - pr}" y1="${Y(v)}" y2="${Y(v)}" stroke="#221f2c" stroke-width="1"/><text x="${W - pr + 8}" y="${Y(v) + 4}">${n(v)}</text>`;
+      for (const v of [0, top / 2, top]) g += `<line x1="${pl_}" x2="${W - pr}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--grid)" stroke-width="1"/><text x="${W - pr + 8}" y="${Y(v) + 4}">${n(v)}</text>`;
       g += yearTicks(t0, t1, X, W - pr, H);
       let lines = '', ends = '';
       const lastY = series.map(s => Y(s.months[months[months.length - 1][0]] || 0));
@@ -751,13 +760,13 @@
         const d = months.map(([k, t], i) => (i ? 'L' : 'M') + X(t).toFixed(1) + ' ' + Y(s.months[k] || 0).toFixed(1)).join('');
         lines += `<path d="${d}" fill="none" stroke="${s.color}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
         const ex = X(t1), ey = lastY[si];
-        ends += `<circle cx="${ex}" cy="${ey}" r="6" fill="#0d0c12"/><circle cx="${ex}" cy="${ey}" r="4" fill="${s.color}"/>`;
+        ends += `<circle cx="${ex}" cy="${ey}" r="6" fill="var(--pop)"/><circle cx="${ex}" cy="${ey}" r="4" fill="${s.color}"/>`;
       });
       // Noms en bout de courbe seulement s'ils ne se chevauchent pas (la légende reste au-dessus)
       if (series.length === 2 && Math.abs(lastY[0] - lastY[1]) >= 14) series.forEach((s, si) => { ends += `<text class="dl" x="${X(t1) - 8}" y="${lastY[si] - 8}" text-anchor="end">${esc(s.name)}</text>`; });
       svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
       svg.setAttribute('height', H);
-      svg.innerHTML = g + lines + ends + `<g class="cross" visibility="hidden"><line y1="${pt}" y2="${H - pb}" stroke="#7d778b" stroke-width="1"/></g>`;
+      svg.innerHTML = g + lines + ends + `<g class="cross" visibility="hidden"><line y1="${pt}" y2="${H - pb}" stroke="var(--cross)" stroke-width="1"/></g>`;
       geo = { X };
     };
     const show = e => {
@@ -1300,12 +1309,12 @@
     });
   }
   let toastT = 0;
-  function toast(msg) {
+  function toast(msg, ms) {
     const t = $('#toast');
     t.classList.toggle('pii', !!S.ui.discreet && /@|«/.test(msg));
     t.innerHTML = `<div>${esc(msg)}</div>`;
     clearTimeout(toastT);
-    toastT = setTimeout(() => { t.innerHTML = ''; }, 2800);
+    toastT = setTimeout(() => { t.innerHTML = ''; }, ms || 2800);
   }
   async function copyText(text, what, masc) {
     try { await navigator.clipboard.writeText(text); toast(what + (masc ? ' copié' : ' copiée')); } catch (_) { toast('Copie refusée par le navigateur ici.'); }
@@ -2679,7 +2688,7 @@
       <p class="lede">Tes archives, leur sauvegarde, le code de verrouillage et les outils.</p>
       <div class="card" id="import-card"><h2>Importer des archives</h2><p class="faint">Instagram : les archives ZIP de l'export, au format JSON. YouTube et YouTube Music : le ZIP brut de Google Takeout, tel quel (même 2 Go, photos et vidéos comprises : seuls les fichiers de données sont lus), historique en JSON ou en HTML. Snapchat : le ZIP « mydata » au format JSON, toutes ses parties. TikTok : le ZIP « TikTok_Data » au format JSON (pas TXT), ou user_data_tiktok.json seul ; le lien de TikTok expire au bout de 4 jours. Facebook et Messenger : le ZIP de Meta au format JSON (pas HTML), un seul fichier pour les deux ; photos, vidéos et dossiers sensibles ne sont jamais ouverts. La plateforme est reconnue toute seule ; réimporter n'ajoute que les nouveautés, sans doublon ni effacement.</p>
       <div class="drop-zone"><button class="btn pri" data-act="pick"${busy ? ' disabled' : ''}>${ICON.upload}Choisir les fichiers</button>
-      <p>Sélectionne toutes les parties d'un même export d'un coup (ou plus tard : elles se complètent).</p></div>
+      <p>Sélectionne toutes les parties d'un même export d'un coup (ou plus tard : elles se complètent).</p><p class="pc">Sur ordinateur, tu peux aussi les déposer n'importe où dans la page.</p></div>
       <div id="progress">${busy ? progressHTML(busy) : ''}</div>${!busy && S.lastImport ? resultsHTML(S.lastImport) : ''}</div>`;
     h += structureCard();
     h += platCard();
@@ -2700,6 +2709,7 @@
       </div>`;
     }
     for (const ui of Object.values(UIS)) { try { h += ui.settingsHTML(); } catch (_) { /* module sans réglages */ } }
+    h += themeCard();
     h += `<div class="set-group">Protection</div>` + settingsCard();
     h += `<div class="card" id="backup-card"><h2>Sauvegarde</h2><p class="faint">${lb ? `Dernière sauvegarde : ${fdt(lb.at / 1000)} (${size(lb.size)}${lb.enc ? ', protégée par mot de passe' : ''}).` : 'Aucune sauvegarde pour l\'instant.'} Un fichier enregistré dans tes téléchargements : toute ta base (historique fusionné, étiquettes, liens), compressée et, si tu veux, chiffrée.</p>
       ${S.bkNote ? `<div class="bk-note" id="bk-note" role="status"><b>Range ce fichier dans un endroit sûr.</b> ${S.bkNote === 'enc' ? 'Il est chiffré : sans ton mot de passe, personne ne peut le lire, toi non plus.' : 'Il n\'est pas chiffré : quiconque l\'ouvre peut tout lire.'} Le dossier Téléchargements est souvent synchronisé avec Google Drive ou iCloud : déplace-le si tu ne veux pas qu\'une copie parte en ligne.</div>` : ''}
@@ -2719,13 +2729,28 @@
     }
     h += `<div class="set-group">Confidentialité</div><div class="card"><h2>Rien ne sort du téléphone</h2><p class="faint">Tes archives sont lues directement par le navigateur de ce téléphone. L'appli n'a le droit de contacter aucun serveur (règle de sécurité <span class="mono">connect-src 'none'</span>) : rien n'est envoyé nulle part. Pour le vérifier, active le mode avion : tout continue de fonctionner.</p></div>
       <div class="card"><h2>Tout effacer</h2><p class="faint">Supprime toutes les données, étiquettes et liens de cet appareil.</p><div class="actions"><button class="btn sm danger" data-act="wipe">Tout effacer</button></div></div>
-      <p class="hint" data-egg="version">Miroir ${APP_VERSION}</p></div>`;
+      <p class="hint" data-egg="version">Miroir ${APP_VERSION}</p>
+      ${EGG ? '<div class="no-touch"><button class="btn sm" data-egg="non">Ne pas cliquer</button><p class="quip" role="status"></p></div>' : ''}</div>`;
     if (S.view !== 'reglages') return;
     main.innerHTML = h;
     applyWidths(main);
     storageInfo();
     if (S.ui.advanced) fillTools();
   }
+  /* ---------- Thème (5.3.1) ----------
+   * Posé par theme.js avant le premier affichage ; ici, seulement le choix. Les boutons changent sur place : la page ne bouge pas. */
+  const THEMES = [['dark', 'Sombre'], ['light', 'Clair'], ['auto', 'Automatique']];
+  const themeCard = () => (THEME ? `<div class="set-group">Affichage</div><div class="card" id="theme-card"><h2>Thème</h2><p class="faint">Automatique suit le réglage clair ou sombre de ton appareil. Ce choix reste sur cet appareil : il ne part pas dans les sauvegardes.</p>
+      <div class="seg theme-seg" role="group" aria-label="Thème">${THEMES.map(([k, l]) => `<button class="chip${THEME.get() === k ? ' on' : ''}" data-theme-set="${k}" aria-pressed="${THEME.get() === k}">${l}</button>`).join('')}</div></div>` : '');
+  function markTheme() { $$('[data-theme-set]').forEach(b => { const on = b.dataset.themeSet === THEME.get(); b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); }); }
+  if (THEME) THEME.onChange(markTheme);
+  function pickTheme(v) {
+    const was = THEME.now();
+    THEME.set(v);
+    const line = EGG ? EGG.theme(was, THEME.now(), v, new Date().getHours()) : '';
+    if (line) toast(line, 4500);
+  }
+
   /* ---------- Rapport de structure anonyme (5.2.3) ----------
    * Pour un fichier qui ne passe pas : le moteur en tire un squelette sans aucune donnée (structureReport, engine.js), dans le
    * fil d'arrière-plan. Il s'affiche en entier : tu vois exactement ce que tu enverrais, et rien ne part tout seul. */
@@ -2874,8 +2899,10 @@
     for (const g of r.gaps || []) h += `<div class="res"><span class="badge warn">Incomplet</span> ${esc(gapLine(g))} ${g.missing.length > 1 ? 'Ajoute-les quand tu les auras' : 'Ajoute-la quand tu l\'auras'} : rien ne sera compté deux fois.</div>`;
     if (r.odd) h += `<div class="res">${pl(r.odd, 'fichier au chemin anormal (« ../ ») a été ignoré', 'fichiers aux chemins anormaux (« ../ ») ont été ignorés')}.</div>`;
     // Un @pseudo dans un message d'erreur (archive d'un autre compte…) est flouté en mode discret, comme ailleurs
-    for (const e of r.errors || []) h += `<div class="res err"><b>${esc(e.name)}</b> : ${esc(e.err).replace(/@[\w.~-]+/g, m => `<span class="pii">${m}</span>`)}${e.guard && EGG ? `<p class="quip">${esc(EGG.trap(e.guard))}</p>` : ''}</div>`;
-    if ((r.errors || []).length) h += '<p class="faint"><button class="lnk" data-act="structure">Générer un rapport de structure (anonyme)</button> pour signaler le problème sans rien montrer de tes données.</p>';
+    let abyme = false; // plusieurs fichiers de Miroir d'un coup : la phrase une seule fois
+    const trapLine = g => { if (!g || !EGG || (g === 'miroir' && abyme)) return ''; if (g === 'miroir') abyme = true; return `<p class="quip">${esc(EGG.trap(g))}</p>`; };
+    for (const e of r.errors || []) h += `<div class="res err"><b>${esc(e.name)}</b> : ${esc(e.err).replace(/@[\w.~-]+/g, m => `<span class="pii">${m}</span>`)}${trapLine(e.guard)}</div>`;
+    if ((r.errors || []).some(e => e.guard !== 'miroir')) h += '<p class="faint"><button class="lnk" data-act="structure">Générer un rapport de structure (anonyme)</button> pour signaler le problème sans rien montrer de tes données.</p>';
     return h;
   }
   async function storageInfo() {
@@ -3041,6 +3068,39 @@
       draw();
     });
   }
+  // Nouvelle version en attente : l'installer d'abord est proposé, avant tout import (bouton ou dépôt)
+  async function importReady() {
+    if (!S.waiting) return true;
+    const go = await dialog({ title: 'Nouvelle version prête', text: "Installe-la avant d'importer : sinon l'import tournera avec l'ancienne version.", buttons: [{ label: 'Installer maintenant', value: 'up', cls: 'pri' }, { label: 'Importer quand même', value: 'go' }, { label: 'Annuler', value: null }] });
+    if (go === 'up') { S.updating = true; S.waiting.postMessage('skip'); }
+    return go === 'go';
+  }
+  /* ---------- Dépôt de fichiers sur ordinateur (5.3.1) ----------
+   * N'importe où dans la page. Sans ça, le navigateur quittait Miroir pour ouvrir le fichier déposé : c'est donc empêché même quand
+   * le dépôt n'est pas possible (verrou, guide, fiche ou question ouverte, opération en cours). */
+  const hasFiles = e => !!e.dataTransfer && [...e.dataTransfer.types].includes('Files');
+  const canDrop = () => !S.busy && !S.locked && !S.booting && !$('.modal-wrap, .pin, #sas, #guide, #boom') && (!sheets.length || !!structSh);
+  const dragOff = () => document.body.classList.remove('drag');
+  document.addEventListener('dragover', e => {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    const ok = canDrop();
+    e.dataTransfer.dropEffect = ok ? 'copy' : 'none';
+    document.body.classList.toggle('drag', ok);
+  });
+  document.addEventListener('dragleave', e => { if (!e.relatedTarget) dragOff(); });
+  document.addEventListener('dragend', dragOff);
+  document.addEventListener('drop', async e => {
+    if (!hasFiles(e)) return;
+    e.preventDefault(); dragOff();
+    if (!canDrop()) return;
+    const files = [...e.dataTransfer.files];
+    if ([...(e.dataTransfer.items || [])].some(i => { const x = i.webkitGetAsEntry && i.webkitGetAsEntry(); return !!x && x.isDirectory; })) return toast("C'est un dossier : dépose plutôt le ZIP reçu, sans l'ouvrir.", 4500);
+    if (!files.length) return;
+    if (structSh) return makeStructure(files);
+    if (files.length === 1 && /\.miroir$/i.test(files[0].name)) return doRestore(files[0]); // demande confirmation avant de remplacer quoi que ce soit
+    if (await importReady()) startImport(files);
+  });
   async function startImport(files) {
     if (!files.length) return;
     S.lastImport = null;
@@ -3575,7 +3635,7 @@
       el.tabIndex = -1;
       document.body.append(el);
     }
-    const mirror = '<svg viewBox="0 0 32 32" aria-hidden="true"><ellipse cx="16" cy="16" rx="10.5" ry="13.5" fill="#6200ee"/><ellipse cx="16" cy="16" rx="7.5" ry="10.5" fill="#000"/><path d="M11.5 17.5c.4-4.2 2.4-7.3 5.4-8.6" stroke="#a77bff" stroke-width="2" stroke-linecap="round" fill="none"/></svg>';
+    const mirror = '<svg viewBox="0 0 32 32" aria-hidden="true"><ellipse cx="16" cy="16" rx="10.5" ry="13.5" fill="#6200ee"/><ellipse cx="16" cy="16" rx="7.5" ry="10.5" fill="var(--bg)"/><path d="M11.5 17.5c.4-4.2 2.4-7.3 5.4-8.6" stroke="var(--acc2)" stroke-width="2" stroke-linecap="round" fill="none"/></svg>';
     el.innerHTML = `<div class="g-body sas-body"><div class="sas-brand">${mirror}<span>Miroir</span></div>
       <h1 id="sas-h">Avant d'entrer</h1>
       <p>Miroir lit tes archives Instagram, YouTube, Snapchat, TikTok, Facebook et Messenger sur ce téléphone. Trois choses à savoir.</p>
@@ -4179,6 +4239,8 @@
       toast('Import supprimé');
       return render();
     }
+    const th = t.closest('[data-theme-set]');
+    if (th && THEME) return pickTheme(th.dataset.themeSet);
     const plab = t.closest('[data-plab]');
     if (plab) {
       const row = plab.closest('[data-labu]'), u = row.dataset.labu, d = labelDef(plab.dataset.plab);
@@ -4198,14 +4260,7 @@
       if (S.view === 'relations') viewRelations();
       return;
     }
-    if (a === 'pick') {
-      if (S.waiting) {
-        const go = await dialog({ title: 'Nouvelle version prête', text: "Installe-la avant d'importer : sinon l'import tournera avec l'ancienne version.", buttons: [{ label: 'Installer maintenant', value: 'up', cls: 'pri' }, { label: 'Importer quand même', value: 'go' }, { label: 'Annuler', value: null }] });
-        if (go === 'up') { S.updating = true; S.waiting.postMessage('skip'); return; }
-        if (!go) return;
-      }
-      return pickFile('#file');
-    }
+    if (a === 'pick') { if (await importReady()) pickFile('#file'); return; }
     if (a === 'sort') { const k = Object.keys(SORTS); S.rel.sort = k[(k.indexOf(S.rel.sort) + 1) % k.length]; $('#rsort').textContent = SORTS[S.rel.sort]; return refreshList(); }
     if (a === 'copy') { if (S.vl) copyText(S.vl.items.map(i => '@' + i.u).join('\n'), `Liste de ${pl(S.vl.items.length, 'pseudo', 'pseudos')}`); return; }
     if (a === 'threads') return threadsSheet(act.dataset.acc);
@@ -4340,10 +4395,68 @@
       if (has && old.dataset.egg === r.id) return;
       const p = has ? old : document.createElement('p');
       p.className = 'quip egg'; p.dataset.egg = r.id; p.dataset.kind = r.kind; p.setAttribute('role', 'status');
-      p.textContent = r.line;
+      p.textContent = r.fx === 'roll' && !roll() ? EGG.say('immobile') : r.line;
       if (!has) host.after(p);
+      if (r.fx === 'flip') flip(true); else if (r.fx === 'retro') retro();
     }, 450);
   });
+  // Une rotation complète de la page ; false si l'appareil demande moins d'animations (la phrase le dit à la place)
+  let rollT = 0;
+  function roll() {
+    if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return false;
+    clearTimeout(rollT);
+    document.body.classList.add('roll');
+    rollT = setTimeout(() => document.body.classList.remove('roll'), 1200);
+    return true;
+  }
+  // Vieux terminal vert, dix secondes (jetons de style.css) : aucun écran n'est redessiné, rien de ce que tu faisais n'est perdu
+  let retroT = 0;
+  function retro() {
+    const set = on => { document.documentElement.classList.toggle('retro', on); if (THEME) THEME.paint(); };
+    clearTimeout(retroT);
+    set(true);
+    retroT = setTimeout(() => set(false), 10000);
+  }
+  // Code Konami au clavier, hors d'un champ de saisie
+  document.addEventListener('keydown', e => {
+    if (!EGG || S.locked || e.ctrlKey || e.metaKey || e.altKey || (e.target.closest && e.target.closest('input, textarea, select'))) return;
+    if (EGG.key(e.key)) { retro(); toast(EGG.reply('konami').line, 10000); }
+  });
+  /* Impatience : cinq appuis en une seconde environ, pendant un import, un calcul ou le chargement du début. Jamais pendant une
+   * sauvegarde ou une restauration, ni sur un vrai bouton, une question posée par l'import ou le code de verrouillage */
+  const hurry = EGG ? EGG.burst(5, 1200) : () => false;
+  document.addEventListener('pointerdown', e => {
+    if (!(S.busy || S.booting) || S.locked || (S.busy && /^(backup|restore)$/.test(S.busy.phase))) return;
+    if (!e.target.closest || e.target.closest('.pin, .modal-wrap, .sheet, .backdrop, #sas, #guide, button:not([disabled]), a, input, select, summary')) return;
+    if (hurry()) toast(EGG.say('impatience'), 4500);
+  }, true);
+  // Mode avion activé pendant l'utilisation : une fois par session, et jamais par-dessus le sas d'entrée, le guide ou le verrou
+  let cut = false;
+  window.addEventListener('offline', () => {
+    if (!EGG || cut || S.locked || S.booting || S.busy || $('#sas, #guide, .pin')) return;
+    cut = true;
+    toast(EGG.say('reseau'), 4500);
+  });
+  // « Ne pas cliquer » : 3, 2, 1, une seconde d'écran noir, et la vérité tout de suite après. Un appui n'importe où arrête tout
+  function boom(out) {
+    const el = document.createElement('div');
+    el.id = 'boom'; el.setAttribute('role', 'timer');
+    let k = 3, t = 0;
+    const end = () => {
+      clearTimeout(t); el.remove(); document.removeEventListener('visibilitychange', end);
+      const line = EGG.say('fausse');
+      if (out.isConnected) out.textContent = line;
+      toast(line, 6000);
+    };
+    const step = () => {
+      if (k > 0) { el.textContent = String(k--); vibrate(15); t = setTimeout(step, 1000); return; }
+      el.textContent = ''; el.classList.add('off'); t = setTimeout(end, 900);
+    };
+    el.addEventListener('click', end);
+    document.addEventListener('visibilitychange', end);
+    document.body.append(el);
+    step();
+  }
   const tap7 = EGG ? EGG.taps(7, 1200) : () => false;
   let flipT = 0;
   // Sept fois sur le numéro de version : le reflet s'inverse, 15 s au plus, ou jusqu'à ce qu'on le remette à l'endroit
@@ -4363,6 +4476,13 @@
   }
   document.addEventListener('click', e => {
     if (e.target.closest('[data-flip-off]')) return flip(false);
+    const no = e.target.closest('[data-egg="non"]');
+    if (no && EGG) {
+      if (S.busy) return toast('Une opération est déjà en cours.');
+      const r = EGG.push(), out = no.parentElement.querySelector('.quip');
+      out.textContent = r.line;
+      return r.boom ? boom(out) : undefined;
+    }
     const m = e.target.closest('.mascot'), v = e.target.closest('[data-egg="version"]');
     if (!(m || v) || !tap7(m ? 'mascotte' : 'version')) return;
     if (v) return flip(true);
@@ -4476,10 +4596,11 @@
     if (EGG) EGG.hello(APP_VERSION);
     watchShell();
     shellCheck();
-    if (versionMismatch()) return;
+    if (versionMismatch()) { S.booting = false; return; }
     $$('#nav button').forEach(b => { const ic = b.querySelector('.ic'); if (ic) NAV_IG_IC[b.dataset.v] = ic.innerHTML; });
     buildUIs();
     try { S.db = await E.openDB(); } catch (e) {
+      S.booting = false;
       main.innerHTML = `<div class="empty"><p>Stockage local indisponible : ${esc(e.message || e)}</p><p class="faint">La navigation privée bloque souvent ce stockage. Ouvre l'appli dans un onglet normal.</p></div>`;
       return;
     }
@@ -4518,6 +4639,7 @@
       }
     } catch (_) { /* idem */ }
     await loadAll();
+    S.booting = false;
     render();
     registerSW();
     if (platsWithData().length) keepStorage(true);
