@@ -45,7 +45,8 @@ async function open(o = {}) {
 const toastIs = (page, re, ms = LONG) => page.waitForFunction(r => new RegExp(r).test((document.querySelector('#toast') || {}).textContent || ''), re.source, { timeout: ms });
 const noToast = page => page.evaluate(() => { document.querySelector('#toast').innerHTML = ''; });
 const toastOf = page => page.textContent('#toast');
-const idle = page => page.waitForFunction(() => document.querySelector('#iprog').classList.contains('hidden'));
+// Tâche finie et écran redessiné : en mode avancé, les Réglages se réaffichent un court instant après le message
+const idle = page => page.waitForFunction(() => document.querySelector('#iprog').classList.contains('hidden') && !document.querySelector('#import-card .prog'));
 const closeSheets = async page => { for (let i = 0; i < 10; i++) { const more = await page.evaluate(() => { const L = document.querySelectorAll('.sheet.on [data-close]'); if (L.length) L[L.length - 1].click(); return L.length; }); if (!more) break; await page.waitForTimeout(380); } };
 async function settings(page) { await closeSheets(page); await page.click('#btn-settings'); await page.waitForSelector('#theme-card, #import-card'); await noToast(page); }
 async function importFiles(page, files) {
