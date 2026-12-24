@@ -179,7 +179,7 @@ if (V523 && existsSync(join(V523, 'engine.js'))) {
 
 /* ---------- 4. Les sauvegardes figées de chaque version : même base qu'avec la 5.2.3 ---------- */
 if (V523 && existsSync(join(V523, 'engine.js'))) {
-  const files = readdirSync(join(HERE, 'sauvegardes')).filter(x => /\.miroir$/.test(x) && !/-5\.3\./.test(x)).sort(), diff = [];
+  const files = readdirSync(join(HERE, 'sauvegardes')).filter(x => /\.miroir$/.test(x) && !/-5\.[34]\./.test(x)).sort(), diff = [];
   const by = async (root, f) => {
     ROOT = root; const ctx = await chromium.launchPersistentContext(mkdtempSync(join(work, 's-')), { serviceWorkers: 'block' }), page = ctx.pages()[0]; await page.goto(URL0); await page.waitForTimeout(200);
     const err = await page.evaluate(b => new Promise(res => { const w = new Worker(URL.createObjectURL(new Blob(['(' + engineMain + ')([' + self.MIROIR_MODULES.join(',') + '])'], { type: 'text/javascript' }))); w.onmessage = e => { if (e.data.type === 'ask') w.postMessage({ type: 'answer', id: e.data.id, value: true }); if (e.data.type === 'done' || e.data.type === 'error') { w.terminate(); res(e.data.type === 'error' ? e.data.message : ''); } }; w.postMessage({ type: 'restore', file: new File([Uint8Array.from(atob(b), c => c.charCodeAt(0))], 'a.miroir'), password: '' }); }), readFileSync(join(HERE, 'sauvegardes', f)).toString('base64'));

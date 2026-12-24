@@ -1687,7 +1687,8 @@ function engineMain(platformModules) {
     : "Elle est au format TXT : pour la 5.2, redemande-la au format JSON (TikTok › Paramètres et confidentialité › Compte › Télécharger tes données).");
   const PLATS = [
     { id: 'instagram', label: 'Instagram', short: 'Instagram', ready: true, native: true,
-      detect: z => (z.single || isFbZip(z) ? 0 : (/^instagram-/i.test(z.name) ? 50 : 0) + z.entries.reduce((t, e) => t + (IG_DETECT.test(pathKey(e.name)) ? 1 : 0), 0)) },
+      // Le contenu décide (5.4.1) : le nom « instagram-… » ne pèse que s'il est confirmé, ou si l'archive ne ressemble à aucune autre
+      detect: z => { if (z.single || isFbZip(z)) return 0; const k = z.entries.reduce((t, e) => t + (IG_DETECT.test(pathKey(e.name)) ? 1 : 0), 0); return k + (/^instagram-/i.test(z.name) ? (k ? 50 : 1) : 0); } },
     // Snapchat : analysé depuis la 5.1 par son module (snap-engine.js), qui remplace cette entrée ; sans lui, archive reconnue et refusée
     { id: 'snapchat', label: 'Snapchat', short: 'Snapchat', ready: false, soon: '5.1',
       detect: z => (z.single ? 0 : z.entries.reduce((t, e) => t + (SNAP_DETECT.test(pathKey(e.name)) ? 1 : 0), 0)) },

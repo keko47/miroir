@@ -100,4 +100,8 @@ export async function run({ E, vm, ok, eq, assert, readFileSync, here }) {
   ok('identifiant démesuré dans une sauvegarde : cet élément est écarté, la sauvegarde reste valable ; une clé du mauvais type la refuse toujours', () => {
     const f = { n: 0 }; assert.equal(E.cleanRecord('ytc', { a: 'yt', id: 'x'.repeat(30000), x: 'a' }, f), 1); assert.equal(E.cleanRecord('ytc', { a: 'yt', id: 5 }, f), 0); assert.equal(typeof E.cleanRecord('ytc', { a: 'yt', id: 'x', x: 'a' }, f), 'object');
   });
+  ok('archive mal nommée : le contenu décide, le nom confirme ou sert de dernier recours', () => {
+    const at = (name, ...P) => E.platsOf({ name, entries: P.map(n => ({ name: n })) })[0], SN = ['json/chat_history.json', 'json/friends.json'], IG = 'connections/followers_and_following/followers_1.json';
+    eq([at('instagram-moi.zip', ...SN), at('instagram-moi.zip', 'user_data_tiktok.json'), at('mydata~1797000000000.zip', IG), at('instagram-moi.zip', IG), at('instagram-moi-2.zip', 'media/posts/a.jpg')], ['snapchat', 'tiktok', 'instagram', 'instagram', 'instagram']);
+  });
 }
