@@ -227,7 +227,7 @@ body.discreet #btn-discreet .eye-off { display: block; }
 .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
 
 /* ---------- Graphiques ---------- */
-.chart { position: relative; margin-top: 10px; touch-action: pan-y; }
+.chart { position: relative; margin-top: 10px; touch-action: pan-y pinch-zoom; }
 .chart svg { display: block; width: 100%; overflow: visible; }
 .chart .tip { position: absolute; top: 0; z-index: 1; pointer-events: none; background: var(--pop); box-shadow: var(--lift); border: 1px solid var(--line2); border-radius: 10px; padding: 6px 10px; font-size: 13px; white-space: nowrap; transform: translateX(-50%); opacity: 0; transition: opacity .15s; }
 .chart .tip.on { opacity: 1; }
@@ -286,7 +286,7 @@ body.discreet #btn-discreet .eye-off { display: block; }
 .listbar .btn.sm { padding: 0 13px; white-space: nowrap; }
 .listbar .btn.sm[data-act="copy"] { width: 40px; padding: 0; }
 .vlist { position: relative; background: var(--s1); box-shadow: var(--elev); border-radius: var(--r); overflow: hidden; }
-.vrow { position: absolute; left: 0; right: 0; top: 0; height: 64px; overflow: hidden; touch-action: pan-y; }
+.vrow { position: absolute; left: 0; right: 0; top: 0; height: 64px; overflow: hidden; touch-action: pan-y pinch-zoom; }
 .vrow .bgk, .vrow .bgd { position: absolute; inset: 0; display: flex; align-items: center; padding: 0 20px; font-weight: 600; font-size: 14px; opacity: 0; }
 .vrow .bgk { background: rgba(var(--rk), .14); color: var(--keep); }
 .vrow .bgd { background: rgba(var(--rd), .14); color: var(--drop); justify-content: flex-end; }
@@ -483,7 +483,7 @@ mark { background: rgba(var(--rv), .35); color: var(--ink); border-radius: 3px; 
 
 /* ---------- Liaison en série, validation en lot ---------- */
 .tri-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 40px; }
-.tri-card { position: relative; margin-top: 8px; border-radius: var(--r); touch-action: pan-y; }
+.tri-card { position: relative; margin-top: 8px; border-radius: var(--r); touch-action: pan-y pinch-zoom; }
 .tri-card .bgk, .tri-card .bgd { position: absolute; inset: 0; border-radius: var(--r); display: flex; align-items: center; padding: 0 24px; font-weight: 700; opacity: 0; }
 .tri-card .bgk { background: rgba(var(--rk), .14); color: var(--keep); }
 .tri-card .bgd { background: rgba(var(--rd), .14); color: var(--drop); justify-content: flex-end; }
@@ -891,7 +891,8 @@ button.word:active { opacity: .7; }
 #st-pre { max-height: 55vh; overflow: auto; }
 .quip.egg { margin: 8px 2px 4px; color: var(--acc2); }
 .quip.egg-secret { text-align: center; max-width: 34ch; margin: 10px auto 0; color: var(--acc2); }
-[data-egg="version"], .mascot { touch-action: manipulation; }
+[data-egg="version"] { touch-action: manipulation; }
+.mascot { touch-action: pan-y pinch-zoom; } /* le glissement horizontal lui revient ; défiler et pincer restent au téléphone */
 /* Reflet inversé : la page seule se retourne ; la barre du bas et le bouton pour revenir restent à l'endroit */
 #main { transition: transform .5s var(--ease); }
 body.flip #main { transform: scaleX(-1); }
@@ -932,7 +933,53 @@ body.roll { animation: roll 1.1s var(--ease); }
 #boom { position: fixed; inset: 0; z-index: 44; display: grid; place-items: center; background: var(--bg); color: var(--ink); font-size: 120px; font-weight: 250; font-variant-numeric: tabular-nums; cursor: pointer; }
 #boom.off { background: #000; color: transparent; }
 /* 1er avril : le logo se reflète du mauvais côté et les barres se remplissent à l'envers */
-body.avril .brand svg, body.avril #iprog, body.avril .prog .track { transform: scaleX(-1); }
+body.avril .brand svg, body.avril2 .brand svg, body.avril #iprog, body.avril .prog .track { transform: scaleX(-1); }
+/* ---------- 5.4.1 : les 42 secrets ---------- */
+body.wizz { animation: wizz .6s linear; }
+@keyframes wizz { 10%, 50%, 90% { transform: translate(-7px, 3px); } 20%, 60% { transform: translate(6px, -4px); } 30%, 70% { transform: translate(-5px, -3px); } 40%, 80% { transform: translate(7px, 4px); } }
+.mascot.shine .mfr { animation: shine .9s var(--ease); }
+.mascot.shine .mgl { stroke-opacity: .9; }
+@keyframes shine { 40% { filter: brightness(1.6); transform: scale(1.03); transform-origin: 80px 80px; } }
+.mascot .mono { fill: none; stroke: var(--warn); stroke-width: 3.5; stroke-linecap: round; }
+/* Bandeau de découverte : en bas, au-dessus du message ordinaire (placé par secrets.js quand le clavier est ouvert ou la page grossie) */
+#secret { position: fixed; left: max(16px, var(--safe-l)); right: max(16px, var(--safe-r)); bottom: calc(var(--safe-b) + 84px); z-index: 62; max-width: 420px; margin: 0 auto; display: flex; align-items: center; gap: 12px; padding: 12px 16px 15px 12px; overflow: hidden; border-radius: 20px; border: 1px solid var(--line2); background: var(--pop); box-shadow: var(--lift); cursor: pointer; animation: secret .32s var(--ease); }
+#secret.out { opacity: 0; transition: opacity .16s; }
+@keyframes secret { from { opacity: 0; translate: 0 14px; } }
+.sc-ic { flex: none; width: 44px; height: 44px; border-radius: 14px; display: grid; place-items: center; background: var(--acc); color: var(--onacc); }
+.sc-ic svg { width: 24px; height: 24px; }
+.sc-tx { flex: 1; display: grid; gap: 1px; }
+.sc-n { font-size: 13px; line-height: 1.35; color: var(--ink2); }
+.sc-n b { color: var(--ink); font-weight: 600; white-space: nowrap; }
+.sc-t { font-size: 17px; line-height: 1.3; font-weight: 600; letter-spacing: -.01em; }
+.sc-d { font-size: 13px; line-height: 1.4; color: var(--ink2); }
+.sc-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: var(--s3); }
+.sc-bar i { display: block; height: 100%; background: var(--acc2); }
+#secret.last { align-items: flex-start; border-color: var(--acc2); }
+#secret.last .sc-ic { width: 60px; height: 72px; background: none; }
+#secret.last .sc-ic svg { width: 60px; height: auto; }
+#secret.last .sc-d { margin-top: 4px; font-size: 14px; }
+/* La carte des Réglages : le compte, les familles, puis chaque secret, nommé ou non */
+.hunt-top { display: grid; gap: 8px; margin-top: 10px; }
+.hunt-top b { font-size: 40px; line-height: 1; font-weight: 600; letter-spacing: -.03em; }
+.hunt-top b span { font-size: 20px; font-weight: 500; letter-spacing: 0; color: var(--ink3); }
+.hunt-top .bar-track { height: 10px; border-radius: 5px; margin: 0; }
+.hunt-top .bar-track i { border-radius: 5px; }
+.hunt > .faint { margin-top: 10px; }
+.hunt-cat + .hunt-cat { margin-top: 8px; }
+.hunt-cat summary .num { margin-left: auto; color: var(--ink); font-weight: 600; }
+.hunt-cat[data-hcat] > summary::after { margin-left: 4px; }
+.hunt-cat ul { list-style: none; margin: 0; padding: 0; }
+.hunt-cat li { display: grid; gap: 2px; justify-items: start; padding: 11px 0; border-top: 1px solid var(--line2); }
+.hunt-cat li b { font-size: 15px; font-weight: 600; }
+.hunt-cat li:not(.on) { grid-template-columns: 1fr auto; align-items: center; }
+.hunt-cat li:not(.on) b { color: var(--ink3); letter-spacing: .12em; }
+.hunt-cat li:not(.on) .faint { grid-column: 1 / -1; }
+.hunt-end { display: flex; align-items: center; gap: 14px; padding: 12px 16px; margin-top: 12px; border-radius: 18px; background: var(--accw); }
+.hunt-end .mascot { width: 76px; flex: none; }
+.hunt-end p { display: grid; gap: 4px; }
+.hunt-end b { font-size: 18px; }
+.hunt-end span { color: var(--ink2); font-size: 14px; line-height: 1.45; }
+
 /* Vieux terminal, dix secondes, quel que soit le thème */
 :root.retro, :root[data-theme="light"].retro {
   color-scheme: dark;

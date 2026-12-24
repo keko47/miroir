@@ -457,7 +457,7 @@ function tiktokUI(U, T) {
       ${S.installEvt ? '<button class="btn" data-guide-install>Installer Miroir</button>' : ''}` },
   ];
 
-  return { id: 'tiktok', label: 'TikTok', nav, sens, switchLabel: 'Filtre', load, hasData, summary, switchOpts, setFilter, view, click, openSearch, settingsHTML, resultHTML, guide, personSheet, convSheet, accountSheet, cardRows: year => (hasData() ? T.cardRows(st.agg, year) : []) };
+  return { id: 'tiktok', label: 'TikTok', nav, sens, me: () => [st.acc.user, st.acc.name], switchLabel: 'Filtre', load, hasData, summary, switchOpts, setFilter, view, click, openSearch, settingsHTML, resultHTML, guide, personSheet, convSheet, accountSheet, cardRows: year => (hasData() ? T.cardRows(st.agg, year) : []) };
 }
 tiktokUI.VERSION = '5.4.0';
 if (typeof self !== 'undefined') (self.MIROIR_UI = self.MIROIR_UI || {}).tiktok = tiktokUI;

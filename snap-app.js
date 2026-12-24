@@ -555,7 +555,7 @@ function snapchatUI(U, Sc) {
       ${S.installEvt ? '<button class="btn" data-guide-install>Installer Miroir</button>' : ''}` },
   ];
 
-  return { id: 'snapchat', label: 'Snapchat', nav, sens, switchLabel: 'Snaps ou messages', load, hasData, summary, switchOpts, setFilter, view, click, openSearch, settingsHTML, resultHTML, guide, personSheet, daySheet, convSheet, cardRows: year => (hasData() ? Sc.cardRows(st.agg, year) : []) };
+  return { id: 'snapchat', label: 'Snapchat', nav, sens, me: () => [st.acc.user, st.acc.name], switchLabel: 'Snaps ou messages', load, hasData, summary, switchOpts, setFilter, view, click, openSearch, settingsHTML, resultHTML, guide, personSheet, daySheet, convSheet, cardRows: year => (hasData() ? Sc.cardRows(st.agg, year) : []) };
 }
 snapchatUI.VERSION = '5.4.0';
 if (typeof self !== 'undefined') (self.MIROIR_UI = self.MIROIR_UI || {}).snapchat = snapchatUI;

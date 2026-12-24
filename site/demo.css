@@ -116,7 +116,7 @@
 .mi .plus { color: var(--keep); }
 .mi .minus { color: var(--drop); }
 .mi .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
-.mi .chart { position: relative; margin-top: 10px; touch-action: pan-y; }
+.mi .chart { position: relative; margin-top: 10px; touch-action: pan-y pinch-zoom; }
 .mi .chart svg { display: block; width: 100%; overflow: visible; }
 .mi .chart .tip { position: absolute; top: 0; z-index: 1; pointer-events: none; background: var(--pop); box-shadow: var(--lift); border: 1px solid var(--line2); border-radius: 10px; padding: 6px 10px; font-size: 13px; white-space: nowrap; transform: translateX(-50%); opacity: 0; transition: opacity .15s; }
 .mi .chart .tip.on { opacity: 1; }
@@ -413,5 +413,6 @@
 .mi .quip { color: var(--ink2); font-size: 14px; line-height: 1.45; margin-top: 8px; overflow-wrap: break-word; }
 .mi .quip.home { font-size: 15px; }
 .mi .kv + .quip { margin-top: 14px; }
-.mi [data-egg="version"], .mi .mascot { touch-action: manipulation; }
+.mi [data-egg="version"] { touch-action: manipulation; }
+.mi .mascot { touch-action: pan-y pinch-zoom; }
 .mi .d-main { transition: transform .5s var(--ease); }

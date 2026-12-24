@@ -269,7 +269,7 @@ function facebookUI(U, T) {
   main.addEventListener('input', e => { if (e.target.id === 'fbq') { st.q = e.target.value; drawFriends(); } });
 
   const guide = U.metaGuide('Facebook', '<li>Dans <b>Personnaliser les informations</b>, le plus simple est de tout laisser coché : Miroir n\'ouvre que ce qui lui sert, et Messenger est compris.</li>', '');
-  return { id: 'facebook', label: 'Facebook', nav, sens, switchLabel: 'Filtre', load, hasData, summary, switchOpts, setFilter, view, click, openSearch, settingsHTML, resultHTML, guide, personSheet, cardRows: () => (hasData() ? T.cardRows(st.agg) : []) };
+  return { id: 'facebook', label: 'Facebook', nav, sens, me: () => [st.acc.name], switchLabel: 'Filtre', load, hasData, summary, switchOpts, setFilter, view, click, openSearch, settingsHTML, resultHTML, guide, personSheet, cardRows: () => (hasData() ? T.cardRows(st.agg) : []) };
 }
 facebookUI.VERSION = '5.4.0';
 if (typeof self !== 'undefined') (self.MIROIR_UI = self.MIROIR_UI || {}).facebook = facebookUI;

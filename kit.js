@@ -141,6 +141,7 @@ function miroirKit(U) {
     const sec = $('#anec .anec');
     if (!A || !sec || !A.facts.length) return;
     A.pos = (A.pos + 1) % A.facts.length;
+    if (!A.pos && A.facts.length > 4 && U.tour) U.tour(); // toutes vues, la première revient
     sec.innerHTML = factHTML(A, o);
     const m = $('.mascot', sec), b = $('.bubble', sec);
     if (m) m.classList.add('pop');

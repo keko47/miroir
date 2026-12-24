@@ -1727,7 +1727,7 @@ function engineMain(platformModules) {
   function ownCode(z) {
     if (!z.single) { const L = new Set((z.entries || []).map(x => x.name)); return OWN_FILES.every(f => L.has((z.prefix || '') + f)); }
     const h = String(z.head || '');
-    if (/\.(?:m?js|css)$/i.test(z.name)) return /^\uFEFF?\s{0,20}\/[*/][^\n]{0,80}\bMiroir\b/.test(h) || /\b(?:engineMain|miroirEggs|MIROIR_UI|MIROIR_MODULES)\b/.test(h);
+    if (/\.(?:m?js|css)$/i.test(z.name)) return /^\uFEFF?\s{0,20}\/[*/][^\n]{0,80}\bMiroir\b/.test(h) || /\b(?:engineMain|miroirEggs|miroirSecrets|MIROIR_UI|MIROIR_MODULES)\b/.test(h);
     if (!HTML_FILE.test(z.name) && !htmlHead(h)) return false;
     return /<title>Miroir\b/.test(h) && (/<script src="[^"]{0,300}\bengine\.js"/.test(h) || h.includes('href="https://keko47.github.io/miroir/site/"'));
   }

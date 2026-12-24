@@ -2,7 +2,7 @@
  * 5.0 : plusieurs plateformes. Instagram vit ici ; chaque autre plateforme apporte son module moteur (yt-engine.js, snap-engine.js) et son interface
  * (yt-app.js, snap-app.js), branchés au lancement : sélecteur de plateforme en haut, 4 onglets en bas au vocabulaire de la plateforme active.
  * 5.1 : Snapchat. 5.2 : TikTok (tt-engine.js, tt-app.js), export JSON seulement. 5.2.2 : alerte de format, constats, partage et QR code (qr.js).
- * 5.2.3 : garde-fous contre les fichiers piégés, rapport de structure anonyme, parties manquantes, clins d'œil (eggs.js).
+ * 5.2.3 : garde-fous contre les fichiers piégés, rapport de structure anonyme, parties manquantes, clins d'œil (eggs.js, secrets.js).
  * 5.3 : Facebook (fb-engine.js, fb-app.js) et Messenger (ms-engine.js, ms-app.js), lus ensemble ou séparément dans le ZIP de Meta.
  * 5.3.1 : thème clair ou automatique (theme.js, jetons de style.css), dépôt de fichiers sur ordinateur, nouveaux clins d'œil.
  * 5.4.0 : cartes « Bento », teinte par plateforme, pièces communes (kit.js), changement rapide de plateforme au glisser-relâcher.) */
@@ -12,7 +12,6 @@
   // Modules de plateforme chargés par la page (moteur) : passés au moteur ici et au fil d'arrière-plan à chaque tâche
   const MODS = (typeof self !== 'undefined' && self.MIROIR_MODULES) || [];
   const E = engineMain(MODS);
-  const EGG = typeof miroirEggs === 'function' ? miroirEggs() : null; // clins d'œil : l'appli marche pareil sans eux
   const THEME = self.miroirTheme || null; // thème : sans ce fichier, l'appli reste sombre
   // Dictionnaires sans prototype pour tout ce qui est rangé par pseudo ou par clé venue des archives (« constructor » est un pseudo
   // possible). Définis ici, pas pris au moteur : la page doit démarrer même face à un moteur d'une autre version, pour se réparer.
@@ -108,6 +107,7 @@
     booting: true, // 5.3.1 : jusqu'au premier affichage
   };
   let K = null; // pièces communes (kit.js), créées avec les interfaces des modules
+  let SEC = null; // les 42 secrets (secrets.js, eggs.js) : l'appli marche pareil sans eux
   // Interfaces des modules de plateforme (yt-app.js…), créées au lancement avec la boîte à outils commune
   const UIS = {};
   const PLAT_ORDER = ['instagram', 'youtube', 'snapchat', 'tiktok', 'facebook', 'messenger'];
@@ -207,6 +207,8 @@
   const scope = () => (S.sel === 'all' ? S.accounts.map(a => S.A[a.u]) : S.sel ? [S.A[S.sel]] : []);
   const accLabel = acc => { const a = S.A[acc] && S.A[acc].a; return a ? (a.label || '@' + a.u) : '@' + acc; };
   const ownNames = () => new Set(S.accounts.map(a => a.u));
+  // Tes propres noms et pseudos, toutes plateformes (secret « Narcisse » : comparés à ce que tu tapes, jamais affichés)
+  const ownSelf = () => [...S.accounts.flatMap(a => [a.u, a.name, ...(a.selfNames || [])]), ...Object.values(UIS).flatMap(u => (u.me && u.hasData() ? u.me() : []))].filter(Boolean);
   const multi = () => S.accounts.length > 1 && S.sel === 'all';
 
   /* ================= Relations ================= */
@@ -394,6 +396,7 @@
       ready: () => !S.locked && !S.booting && !document.body.classList.contains('roll') && !$('.sheet.on, .modal-wrap, #sas, #guide'),
       items: () => { const av = platsWithData(); return PLAT_ORDER.filter(id => av.includes(id)).map(id => ({ id, name: esc(PLAT_NAME[id]), icon: PLAT_ICON[id], on: id === S.plat })); },
       show: id => { renderPlat(); if (id) pillFace(id); pill.classList.toggle('aim', !!id); },
+      out: (path, k) => { if (SEC) SEC.ride(path, k); },
       choose: (id, from) => { if (from === 'accueil') setPlat(id, 'accueil'); else if (id !== S.plat) setPlat(id, sameTab(id)); },
     });
   }
@@ -410,7 +413,7 @@
   }
   function render() {
     bigShown = null;
-    if (EGG) document.body.classList.toggle('avril', EGG.april(new Date()));
+    if (SEC) SEC.day();
     renderView();
     shellCheck();
   }
@@ -473,7 +476,7 @@
    * juste sous le chiffre qu'elles commentent. */
   const quipP = q => (q ? `<p class="quip" data-quip="${q.kind}">${esc(nbspFr(q.line))}</p>` : '');
   function homeQuip(list) {
-    const t = new Date(), m = EGG && EGG.moment(t, bigShown); // 5.3.1 : nuit blanche, vendredi 13 ou compte rond passent devant
+    const t = new Date(), m = SEC && SEC.moment(bigShown); // 5.3.1 : nuit blanche, vendredi 13 ou compte rond passent devant
     if (m) return `<p class="quip home" data-quip="${m.id}">${esc(nbspFr(m.line))}</p>`;
     const q = E.dayQuip(list, Math.floor(Date.UTC(t.getFullYear(), t.getMonth(), t.getDate()) / 864e5));
     return q ? `<p class="quip home" data-quip="${q.kind}">${esc(nbspFr(`${q.fact} ${q.line}`))}</p>` : '';
@@ -953,6 +956,7 @@
   let sw = null, swallowClick = 0;
   main.addEventListener('pointerdown', e => {
     const row = e.target.closest('.vrow');
+    if (!e.isPrimary) { dropSwipe(); return; } // un second doigt : c'est un zoom, pas un balayage
     if (!row || row._i < 0) return;
     sw = { row, x: e.clientX, y: e.clientY, id: e.pointerId, dx: 0, lock: null, inner: row.querySelector('.in'), buzzed: false };
   });
@@ -973,16 +977,21 @@
     if (a > 90 && !sw.buzzed) { sw.buzzed = true; vibrate(8); }
     if (a <= 90) sw.buzzed = false;
   });
-  const endSwipe = async e => {
-    if (!sw || e.pointerId !== sw.id) return;
+  // La ligne revient en place ; rend le balayage en cours s'il était engagé
+  function dropSwipe() {
     const s = sw; sw = null;
-    if (s.lock !== 'h') return;
+    if (!s || s.lock !== 'h') return null;
     swallowClick = Date.now();
     s.inner.classList.add('anim');
     s.inner.style.transform = '';
     s.row.querySelector('.bgk').style.opacity = 0;
     s.row.querySelector('.bgd').style.opacity = 0;
-    if (Math.abs(s.dx) > 90 && S.vl) {
+    return s;
+  }
+  const endSwipe = async e => {
+    if (!sw || e.pointerId !== sw.id) return;
+    const s = dropSwipe();
+    if (s && Math.abs(s.dx) > 90 && S.vl) {
       const it = S.vl.items[s.row._i];
       if (!it) return;
       const next = await setTag(it.accs, it.u, s.dx > 0 ? 'keep' : 'drop');
@@ -991,7 +1000,7 @@
     }
   };
   main.addEventListener('pointerup', endSwipe);
-  main.addEventListener('pointercancel', e => { if (sw && sw.lock === 'h') endSwipe(e); else sw = null; });
+  main.addEventListener('pointercancel', dropSwipe); // geste repris par le téléphone : rien n'est étiqueté
 
   /* ================= Historique entre exports ================= */
   // Tous les instantanés d'un compte (abonnés, abonnements, désabonnements notés par Instagram), lus à la demande
@@ -2568,7 +2577,7 @@
     }, true);
     // Balayage de la carte
     let g = null;
-    sh.body.addEventListener('pointerdown', e => { const card = e.target.closest('#tri-card'); if (!card || e.target.closest('button, summary, a, input')) return; g = { card, x: e.clientX, y: e.clientY, id: e.pointerId, dx: 0, lock: null, inner: card.querySelector('.in') }; });
+    sh.body.addEventListener('pointerdown', e => { const card = e.target.closest('#tri-card'); if (!e.isPrimary) return stop(); if (!card || e.target.closest('button, summary, a, input')) return; g = { card, x: e.clientX, y: e.clientY, id: e.pointerId, dx: 0, lock: null, inner: card.querySelector('.in') }; });
     sh.body.addEventListener('pointermove', e => {
       if (!g || e.pointerId !== g.id) return;
       const dx = e.clientX - g.x, dy = e.clientY - g.y;
@@ -2578,17 +2587,22 @@
       g.card.querySelector('.bgk').style.opacity = dx > 0 ? Math.min(1, dx / 100) : 0;
       g.card.querySelector('.bgd').style.opacity = dx < 0 ? Math.min(1, -dx / 100) : 0;
     });
-    const end = async e => {
-      if (!g || e.pointerId !== g.id) return;
+    const stop = () => {
       const s = g; g = null;
-      if (s.lock !== 'h') return;
+      if (!s || s.lock !== 'h') return null;
       s.inner.classList.add('anim'); s.inner.style.transform = '';
       s.card.querySelector('.bgk').style.opacity = 0; s.card.querySelector('.bgd').style.opacity = 0;
+      return s;
+    };
+    const end = async e => {
+      if (!g || e.pointerId !== g.id) return;
+      const s = stop();
+      if (!s) return;
       if (s.dx > 100) { vibrate(8); const top = (cur.c.sugg || []).find(x => !x.ev.includes('pris')); if (top) await act('pick', top.u); else { const { acc, c } = cur; pickUser(acc, c, draw); } }
       else if (s.dx < -100) { vibrate(8); await act('none'); }
     };
     sh.body.addEventListener('pointerup', end);
-    sh.body.addEventListener('pointercancel', end);
+    sh.body.addEventListener('pointercancel', stop);
     draw();
   }
 
@@ -2763,7 +2777,7 @@
       <div class="actions"><button class="btn sm" data-act="upd-check">Rechercher des mises à jour</button></div><div class="upd-res" id="upd-res" aria-live="polite"></div></div>`;
     if (S.installEvt) h += `<div class="card"><h2>Installer Miroir</h2><p class="faint">Ajoute l'appli à l'écran d'accueil : plein écran, hors ligne.</p><div class="actions"><button class="btn pri sm" data-act="install">Installer</button></div></div>`;
     h += `<div class="card" id="guide-card"><h2>Guide de démarrage</h2><p class="faint">Demander ton archive, les bons réglages et l'import, en 4 écrans.</p><div class="actions"><button class="btn sm" data-act="guide">Revoir le guide</button></div></div>`;
-    h += shareCard();
+    h += shareCard() + (SEC ? SEC.card() : '');
     h += grp('outils', 'Dépannage et outils') + structureCard() + dirCard() + advancedCard();
     if (S.ui.advanced) {
       for (const x of S.accounts.map(a => S.A[a.u])) h += await techHTML(x);
@@ -2771,7 +2785,7 @@
     }
     h += `<div class="card" id="wipe-card"><h2>Tout effacer</h2><p class="faint">Supprime toutes les données, étiquettes et liens de cet appareil.</p><div class="actions"><button class="btn sm danger" data-act="wipe">Tout effacer</button></div></div>
       <p class="hint" data-egg="version">Miroir ${APP_VERSION}</p>
-      ${EGG ? '<div class="no-touch"><button class="btn sm" data-egg="non">Ne pas cliquer</button><p class="quip" role="status"></p></div>' : ''}</div>`;
+      ${SEC ? '<div class="no-touch"><button class="btn sm" data-egg="non">Ne pas cliquer</button><p class="quip" role="status"></p></div>' : ''}</div>`;
     if (S.view !== 'reglages') return;
     // Un bloc déplié le reste quand la page se redessine (fin d'un import, plateforme effacée)
     const open = $$('#settings details[id][open]').map(d => d.id);
@@ -2791,8 +2805,7 @@
   function pickTheme(v) {
     const was = THEME.now();
     THEME.set(v);
-    const line = EGG ? EGG.theme(was, THEME.now(), v, new Date().getHours()) : '';
-    if (line) toast(line, 4500);
+    if (SEC) SEC.theme(was, v);
   }
 
   /* ---------- Rapport de structure anonyme (5.2.3) ----------
@@ -2944,7 +2957,7 @@
     if (r.odd) h += `<div class="res">${pl(r.odd, 'fichier au chemin anormal (« ../ ») a été ignoré', 'fichiers aux chemins anormaux (« ../ ») ont été ignorés')}.</div>`;
     // Un @pseudo dans un message d'erreur (archive d'un autre compte…) est flouté en mode discret, comme ailleurs
     let abyme = false; // plusieurs fichiers de Miroir d'un coup : la phrase une seule fois
-    const trapLine = g => { if (!g || !EGG || (g === 'miroir' && abyme)) return ''; if (g === 'miroir') abyme = true; return `<p class="quip">${esc(EGG.trap(g))}</p>`; };
+    const trapLine = g => { if (!g || !SEC || (g === 'miroir' && abyme)) return ''; if (g === 'miroir') abyme = true; return `<p class="quip">${esc(SEC.trap(g))}</p>`; };
     for (const e of r.errors || []) h += `<div class="res err"><b>${esc(e.name)}</b> : ${esc(e.err).replace(/@[\w.~-]+/g, m => `<span class="pii">${m}</span>`)}${trapLine(e.guard)}</div>`;
     if ((r.errors || []).some(e => e.guard !== 'miroir')) h += '<p class="faint"><button class="lnk" data-act="structure">Générer un rapport de structure (anonyme)</button> pour signaler le problème sans rien montrer de tes données.</p>';
     return h;
@@ -3186,7 +3199,7 @@
   }
   async function doRestore(file) {
     let head;
-    const refuse = (msg, guard) => dialog({ title: 'Restauration refusée', text: msg + (guard && EGG ? ' ' + EGG.trap(guard) : ''), buttons: [{ label: 'Fermer', value: true, cls: 'pri' }] });
+    const refuse = (msg, guard) => dialog({ title: 'Restauration refusée', text: msg + (guard && SEC ? ' ' + SEC.trap(guard) : ''), buttons: [{ label: 'Fermer', value: true, cls: 'pri' }] });
     try { head = (await E.readHeader(file)).head; } catch (e) { await refuse(e.message, e.guard); return; }
     const ok = await dialog({ title: 'Restaurer cette sauvegarde ?', text: `Sauvegarde du ${fdt(Date.parse(head.date) / 1000)}${head.appv ? ', Miroir ' + head.appv : ''}${head.records != null ? ` (${n(head.records)} éléments)` : ''}. Elle est vérifiée en entier avant de remplacer toutes les données actuelles de l'appli.`, buttons: [{ label: 'Remplacer et restaurer', value: true, cls: 'danger' }, { label: 'Annuler', value: false }] });
     if (!ok) return;
@@ -3225,6 +3238,7 @@
   };
   function mascot(mood) {
     const M = MOOD_SVG[mood] || MOOD_SVG.content;
+    const mono = SEC && SEC.done() ? '<g class="mono"><circle cx="96" cy="78" r="13.5"/><path d="M109 83Q119 104 110 130"/></g>' : ''; // récompense du 42e secret
     return `<svg class="mascot" data-mood="${esc(mood)}" viewBox="0 0 160 192" role="img" aria-label="Le petit miroir ${esc(MOOD_LABEL[mood] || MOOD_LABEL.content)}">
       <ellipse cx="80" cy="185" rx="28" ry="4" class="msh"/>
       <rect x="72" y="140" width="16" height="38" rx="8" class="mhd"/><ellipse cx="80" cy="139" rx="11" ry="5" class="mhd"/>
@@ -3232,7 +3246,7 @@
       <ellipse cx="80" cy="80" rx="48" ry="56" class="mfr"/>
       <path d="M46 64Q48 40 66 30" class="mgl"/><path d="M44 76v5" class="mgl"/>
       ${M.cheeks ? '<circle cx="55" cy="92" r="6" class="mck"/><circle cx="105" cy="92" r="6" class="mck"/>' : ''}
-      <g class="mfc">${M.face}</g>${M.extra || ''}</svg>`;
+      <g class="mfc">${M.face}</g>${M.extra || ''}${mono}</svg>`;
   }
   // Noms à flouter en mode discret : chaque nom de la liste est entouré, sans jamais imbriquer deux masques
   function markHide(text, hide) {
@@ -3375,7 +3389,7 @@
     mfr: { fill: '#0b0a0f', stroke: '#a77bff', lw: 6 }, mhd: { fill: '#15131b', stroke: '#36323f', lw: 2 }, msh: { fill: '#15131b' },
     mgl: { stroke: 'rgba(255,255,255,.22)', lw: 5 }, mfc: { stroke: '#f4f2f7', lw: 3.5 }, mf: { fill: '#f4f2f7', stroke: null },
     mm: { fill: '#a77bff', stroke: null }, marm: { stroke: '#a77bff', lw: 4 }, mh: { fill: '#a77bff', stroke: null },
-    mck: { fill: 'rgba(167,123,255,.22)' }, ma: { stroke: '#a77bff', lw: 3 }, mz: { fill: '#746e81', text: true }, mt: { fill: '#746e81' },
+    mck: { fill: 'rgba(167,123,255,.22)' }, ma: { stroke: '#a77bff', lw: 3 }, mono: { stroke: '#ffb74d', lw: 3.5 }, mz: { fill: '#746e81', text: true }, mt: { fill: '#746e81' },
   };
   function drawMascot(ctx, mood, x, y, scale) {
     const tpl = document.createElement('template');
@@ -3678,6 +3692,7 @@
     }, { once: true });
     el.scrollTop = 0;
     el.focus({ preventScroll: true });
+    if (!then && SEC) { el.dataset.again = ''; SEC.reading(el); } // rouvert depuis les Réglages
   }
 
   /* ================= Bilan annuel ================= */
@@ -4393,120 +4408,6 @@
     if (e.target.id === 'mq') { clearTimeout(searchT); const v = e.target.value; searchT = setTimeout(() => runSearch(v), 250); }
     if (e.target.id === 'cq') drawConvList(e.target.value);
   });
-  /* ---------- Clins d'œil (5.2.3, eggs.js) ----------
-   * Barres de recherche : la réplique s'affiche sous le champ, la recherche a lieu normalement. Seul ce que tu tapes compte
-   * (évènement « input » de l'utilisateur) : un mot cherché depuis un bouton, ou un message affiché, n'est jamais examiné. */
-  let eggT = 0;
-  document.addEventListener('input', e => {
-    const i = e.target;
-    if (!EGG || !i.matches || !i.matches('input[type="search"]') || !e.isTrusted) return;
-    const host = i.closest('label.search') || i;
-    clearTimeout(eggT);
-    eggT = setTimeout(() => {
-      if (!i.isConnected) return;
-      const old = host.nextElementSibling, r = EGG.reply(i.value), has = old && old.classList.contains('egg');
-      if (!r) { if (has) old.remove(); return; }
-      if (has && old.dataset.egg === r.id) return;
-      const p = has ? old : document.createElement('p');
-      p.className = 'quip egg'; p.dataset.egg = r.id; p.dataset.kind = r.kind; p.setAttribute('role', 'status');
-      p.textContent = r.fx === 'roll' && !roll() ? EGG.say('immobile') : r.line;
-      if (!has) host.after(p);
-      if (r.fx === 'flip') flip(true); else if (r.fx === 'retro') retro();
-    }, 450);
-  });
-  // Une rotation complète de la page ; false si l'appareil demande moins d'animations (la phrase le dit à la place)
-  let rollT = 0;
-  function roll() {
-    if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return false;
-    clearTimeout(rollT);
-    document.body.classList.add('roll');
-    rollT = setTimeout(() => document.body.classList.remove('roll'), 1200);
-    return true;
-  }
-  // Vieux terminal vert, dix secondes (jetons de style.css) : aucun écran n'est redessiné, rien de ce que tu faisais n'est perdu
-  let retroT = 0;
-  function retro() {
-    const set = on => { document.documentElement.classList.toggle('retro', on); if (THEME) THEME.paint(); };
-    clearTimeout(retroT);
-    set(true);
-    retroT = setTimeout(() => set(false), 10000);
-  }
-  // Code Konami au clavier, hors d'un champ de saisie
-  document.addEventListener('keydown', e => {
-    if (!EGG || S.locked || e.ctrlKey || e.metaKey || e.altKey || (e.target.closest && e.target.closest('input, textarea, select'))) return;
-    if (EGG.key(e.key)) { retro(); toast(EGG.reply('konami').line, 10000); }
-  });
-  /* Impatience : cinq appuis en une seconde environ, pendant un import, un calcul ou le chargement du début. Jamais pendant une
-   * sauvegarde ou une restauration, ni sur un vrai bouton, une question posée par l'import ou le code de verrouillage */
-  const hurry = EGG ? EGG.burst(5, 1200) : () => false;
-  document.addEventListener('pointerdown', e => {
-    if (!(S.busy || S.booting) || S.locked || (S.busy && /^(backup|restore)$/.test(S.busy.phase))) return;
-    if (!e.target.closest || e.target.closest('.pin, .modal-wrap, .sheet, .backdrop, #sas, #guide, button:not([disabled]), a, input, select, summary')) return;
-    if (hurry()) toast(EGG.say('impatience'), 4500);
-  }, true);
-  // Mode avion activé pendant l'utilisation : une fois par session, et jamais par-dessus le sas d'entrée, le guide ou le verrou
-  let cut = false;
-  window.addEventListener('offline', () => {
-    if (!EGG || cut || S.locked || S.booting || S.busy || $('#sas, #guide, .pin')) return;
-    cut = true;
-    toast(EGG.say('reseau'), 4500);
-  });
-  // « Ne pas cliquer » : 3, 2, 1, une seconde d'écran noir, et la vérité tout de suite après. Un appui n'importe où arrête tout
-  function boom(out) {
-    const el = document.createElement('div');
-    el.id = 'boom'; el.setAttribute('role', 'timer');
-    let k = 3, t = 0;
-    const end = () => {
-      clearTimeout(t); el.remove(); document.removeEventListener('visibilitychange', end);
-      const line = EGG.say('fausse');
-      if (out.isConnected) out.textContent = line;
-      toast(line, 6000);
-    };
-    const step = () => {
-      if (k > 0) { el.textContent = String(k--); vibrate(15); t = setTimeout(step, 1000); return; }
-      el.textContent = ''; el.classList.add('off'); t = setTimeout(end, 900);
-    };
-    el.addEventListener('click', end);
-    document.addEventListener('visibilitychange', end);
-    document.body.append(el);
-    step();
-  }
-  const tap7 = EGG ? EGG.taps(7, 1200) : () => false;
-  let flipT = 0;
-  // Sept fois sur le numéro de version : le reflet s'inverse, 15 s au plus, ou jusqu'à ce qu'on le remette à l'endroit
-  function flip(on) {
-    clearTimeout(flipT);
-    document.body.classList.toggle('flip', on);
-    const b = $('#flip');
-    if (!on) { if (b) b.remove(); return; }
-    if (!b) {
-      const d = document.createElement('div');
-      d.id = 'flip'; d.setAttribute('role', 'status');
-      d.innerHTML = '<span>Reflet inversé : voilà comment les autres te voient.</span><button class="btn sm pri" data-flip-off>Remettre à l\'endroit</button>';
-      document.body.append(d);
-    }
-    vibrate(20);
-    flipT = setTimeout(() => flip(false), 15000);
-  }
-  document.addEventListener('click', e => {
-    if (e.target.closest('[data-flip-off]')) return flip(false);
-    const no = e.target.closest('[data-egg="non"]');
-    if (no && EGG) {
-      if (S.busy) return toast('Une opération est déjà en cours.');
-      const r = EGG.push(), out = no.parentElement.querySelector('.quip');
-      out.textContent = r.line;
-      return r.boom ? boom(out) : undefined;
-    }
-    const m = e.target.closest('.mascot'), v = e.target.closest('[data-egg="version"]');
-    if (!(m || v) || !tap7(m ? 'mascotte' : 'version')) return;
-    if (v) return flip(true);
-    // Sept fois sur le petit miroir : il lâche un secret (l'anecdote affichée ne change pas)
-    const host = m.closest('.anec') || m.parentElement, old = $('.egg-secret', host), p = old || document.createElement('p');
-    p.className = 'quip egg-secret'; p.setAttribute('role', 'status'); p.textContent = EGG.secret();
-    if (!old) m.after(p);
-    vibrate(20);
-  });
-
   // Mode discret : floute noms, pseudos et messages ; chiffres et graphiques restent lisibles
   function applyDiscreet() {
     document.body.classList.toggle('discreet', !!S.ui.discreet);
@@ -4576,7 +4477,7 @@
   // le script hors ligne recharge ses fichiers puis la page se relance, une seule fois.
   function versionMismatch() {
     // Modules compris : chaque module moteur et son interface doivent porter la même version que l'appli
-    const modsOk = () => typeof miroirKit === 'function' && miroirKit.VERSION === APP_VERSION && typeof miroirGeste === 'function' && miroirGeste.VERSION === APP_VERSION && typeof E.platforms === 'function' && E.platforms().every(p => !p.ready || p.VERSION === APP_VERSION)
+    const modsOk = () => typeof miroirKit === 'function' && miroirKit.VERSION === APP_VERSION && typeof miroirGeste === 'function' && miroirGeste.VERSION === APP_VERSION && (typeof miroirSecrets !== 'function' || miroirSecrets.VERSION === APP_VERSION) && typeof E.platforms === 'function' && E.platforms().every(p => !p.ready || p.VERSION === APP_VERSION)
       && Object.values(self.MIROIR_UI || {}).every(f => f.VERSION === APP_VERSION) && MODS.length === Object.keys(self.MIROIR_UI || {}).length;
     if (E.VERSION === APP_VERSION && modsOk()) return false;
     let tried = false;
@@ -4598,9 +4499,10 @@
       avatar, hue, bigNum, sheet, dialog, toast, copyText, applyWidths, drawBars, heatHTML, placeHourLabels, bindTip, yearTicks,
       mascot, markHide, nbspFr, shareFactObj, PLAT_ICON, backupReminder, yearTile, homeQuip, quipP, moreList, runTask, loadAll, render, refreshBehind, go, pickFile, fmtDur, pct,
       monthLabel, dayLabel, emoShow, sheets: () => sheets,
-      metaGuide, uiOf: id => UIS[id] || null, // 5.3 : guide commun à Facebook et Messenger, et passage d'une fiche à l'autre
+      vibrate, me: ownSelf, metaGuide, uiOf: id => UIS[id] || null, // 5.3 : guide commun à Facebook et Messenger, et passage d'une fiche à l'autre
     };
     U.K = K = miroirKit(U);
+    if (typeof miroirSecrets === 'function' && typeof miroirEggs === 'function') { SEC = miroirSecrets(U); U.tour = SEC.tour; }
     for (const [id, make] of Object.entries(self.MIROIR_UI || {})) {
       if (!E.MODULES[id]) continue;
       try { UIS[id] = make(U, E.MODULES[id].api); } catch (e) { console.warn('Interface du module ignorée :', id, e); }
@@ -4608,12 +4510,12 @@
   }
 
   (async function init() {
-    if (EGG) EGG.hello(APP_VERSION);
     watchShell();
     shellCheck();
     if (versionMismatch()) { S.booting = false; return; }
     $$('#nav button').forEach(b => { const ic = b.querySelector('.ic'); if (ic) NAV_IG_IC[b.dataset.v] = ic.innerHTML; });
     buildUIs();
+    if (SEC) SEC.hello(APP_VERSION);
     quickPick();
     K.rows(main);
     try { S.db = await E.openDB(); } catch (e) {
