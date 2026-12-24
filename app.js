@@ -161,12 +161,11 @@
     const want = S.plat || S.ui.plat || (await E.kvGet(db, 'platform'));
     S.plat = avail.includes(want) ? want : avail[0] || 'instagram';
   }
-  async function setPlat(p) {
-    if (S.plat === p) return;
-    S.plat = p; S.ui.plat = p; S.an = null;
+  // v : l'onglet d'arrivée
+  async function setPlat(p, v) {
+    if (S.plat !== p) { S.plat = p; S.ui.plat = p; S.an = null; main.scrollTop = 0; }
+    go(v);
     try { await E.kvSet(S.db, 'ui', S.ui); } catch (_) { /* ignoré */ }
-    main.scrollTop = 0;
-    render();
   }
   async function loadDir() {
     const dir = await E.getAll(S.db, 'dir');
@@ -335,13 +334,19 @@
   const PLAT_NAME = { instagram: 'Instagram', youtube: 'YouTube', snapchat: 'Snapchat', tiktok: 'TikTok', facebook: 'Facebook', messenger: 'Messenger' };
   const NAV_IG = { accueil: 'Accueil', relations: 'Relations', activite: 'Activité', anecdotes: 'Anecdotes' };
   const NAV_IG_IC = {};
+  // Icône, nom et teinte de la pastille : la plateforme affichée ou, pendant le geste, celle que tu vises
+  function pillFace(id) {
+    const b = $('#btn-plat');
+    b.className = `plat-pill pl p-${id}${b.classList.contains('hidden') ? ' hidden' : ''}`;
+    b.innerHTML = `<span class="pi">${PLAT_ICON[id] || ''}</span><span>${esc(PLAT_NAME[id] || id)}</span><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m7 10 5 5 5-5"/></svg>`;
+  }
   function renderPlat() {
     const b = $('#btn-plat'), avail = platsWithData();
     if (!b) return;
     // Discret : visible dès que deux plateformes ont des données (sinon : Réglages › Plateformes)
     const show = avail.length > 1 && S.view !== 'reglages';
     b.classList.toggle('hidden', !show);
-    if (show) { b.innerHTML = `<span class="pi">${PLAT_ICON[S.plat] || ''}</span><span>${esc(PLAT_NAME[S.plat] || S.plat)}</span><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m7 10 5 5 5-5"/></svg>`; b.setAttribute('aria-label', `Plateforme affichée : ${PLAT_NAME[S.plat] || S.plat}. Changer de plateforme`); }
+    if (show) { pillFace(S.plat); b.setAttribute('aria-label', `Plateforme affichée : ${PLAT_NAME[S.plat] || S.plat}. Changer de plateforme`); }
     const sb = $('#btn-search');
     if (sb) sb.setAttribute('aria-label', curUI() ? 'Rechercher dans ton historique' : 'Chercher une personne');
     // Onglets du bas : mêmes 4 places, libellés et icônes de la plateforme active
@@ -357,7 +362,7 @@
   function platSheet() {
     const sh = sheet('Plateformes');
     const avail = platsWithData(), list = E.platforms();
-    sh.body.innerHTML = `<p class="faint">Chaque plateforme a ses propres onglets. Tes données restent séparées et sur ce téléphone.</p><div class="plist">${PLAT_ORDER.map(id => {
+    sh.body.innerHTML = `${avail.length > 1 ? '<p class="faint" id="tip-geste"><b>Plus rapide</b> : reste appuyé sur ce sélecteur ou sur l\'onglet Accueil, glisse jusqu\'à une plateforme, relâche.</p>' : '<p class="faint">Chaque plateforme a ses propres onglets. Tes données restent séparées et sur ce téléphone.</p>'}<div class="plist">${PLAT_ORDER.map(id => {
       const p = list.find(q => q.id === id);
       if (!p) return '';
       const has = avail.includes(id), on = S.plat === id;
@@ -369,7 +374,26 @@
       if (!r || r.disabled) return;
       const id = r.dataset.plat;
       sh.close();
-      if (avail.includes(id)) setPlat(id); else pickFile('#file');
+      if (!avail.includes(id)) pickFile('#file'); else if (id !== S.plat) setPlat(id, sameTab(id));
+    });
+  }
+  /* Changer de plateforme sans se perdre : les quatre places du bas ne portent pas la même chose partout (Activité est la 2e sur TikTok,
+   * la 3e sur Instagram). On arrive sur l'onglet de même sens s'il existe, sinon sur l'accueil. */
+  const SENS_IG = { gens: 'relations', activite: 'activite', anecdotes: 'anecdotes' };
+  const sensOf = id => (id === 'instagram' ? SENS_IG : (UIS[id] && UIS[id].sens) || {});
+  function sameTab(to) {
+    const f = sensOf(S.plat), k = Object.keys(f).find(q => f[q] === S.view);
+    return (k && sensOf(to)[k]) || 'accueil';
+  }
+  // Le raccourci (geste.js) : depuis la pastille vers le bas, depuis l'onglet Accueil vers le haut. Seulement les plateformes qui ont des données
+  function quickPick() {
+    const pill = $('#btn-plat'), home = $('#nav button[data-v="accueil"]');
+    miroirGeste({
+      origins: [[pill, 1, 'pastille'], [home, -1, 'accueil']], vibrate,
+      ready: () => !S.locked && !S.booting && !document.body.classList.contains('roll') && !$('.sheet.on, .modal-wrap, #sas, #guide'),
+      items: () => { const av = platsWithData(); return PLAT_ORDER.filter(id => av.includes(id)).map(id => ({ id, name: esc(PLAT_NAME[id]), icon: PLAT_ICON[id], on: id === S.plat })); },
+      show: id => { renderPlat(); if (id) pillFace(id); pill.classList.toggle('aim', !!id); },
+      choose: (id, from) => { if (from === 'accueil') setPlat(id, 'accueil'); else if (id !== S.plat) setPlat(id, sameTab(id)); },
     });
   }
   // Anciennes destinations : « Données » vit dans Activité (Ce qu'Instagram sait), « Imports » dans les Réglages
@@ -527,7 +551,7 @@
     const st = x.relSnap && x.relSnap.stats, L = [pl(x.G.size, 'abonnement', 'abonnements')];
     if (st) L.push(pl(st.mutual, 'mutuel', 'mutuels'), `${n(st.notBack)} sans retour`, `${n(st.fans)} que tu ne suis pas`);
     if (x.relSnap) L.push(`au ${fday(x.relSnap.date)}`);
-    return K.tile(`data-acc="${esc(x.a.u)}"`, `${esc(x.a.label || 'Compte')}<span class="pii">@${esc(x.a.u)}</span>`, `${n(x.F.size)} <span class="faint">${x.F.size > 1 ? 'abonnés' : 'abonné'}</span>`, L.map(t => `<span class="ln">${t}</span>`).join(''));
+    return K.tile(`data-acc="${esc(x.a.u)}"`, `${esc(x.a.label || 'Compte')}<span class="pii">@${esc(x.a.u)}</span>`, `${n(x.F.size)} <span class="faint">${x.F.size > 1 ? 'abonnés' : 'abonné'}</span>`, L.map(t => `<span class="one">${t}</span>`).join(''));
   }
   function circleCard() {
     const list = scores().slice(0, 8);
@@ -4143,7 +4167,7 @@
     if (t.closest('[data-back]')) return go(S.back && S.back !== 'reglages' ? S.back : 'accueil');
     if (t.closest('#btn-plat')) return platSheet();
     const pg = t.closest('[data-plat-go]');
-    if (pg) { await setPlat(pg.dataset.platGo); return go('accueil'); }
+    if (pg) return setPlat(pg.dataset.platGo, 'accueil');
     // « Voir les X autres › » / « Replier » : listes longues dépliées sur place (toutes plateformes)
     const mo = t.closest('[data-more]');
     if (mo) return moreClick(mo);
@@ -4551,7 +4575,7 @@
   // le script hors ligne recharge ses fichiers puis la page se relance, une seule fois.
   function versionMismatch() {
     // Modules compris : chaque module moteur et son interface doivent porter la même version que l'appli
-    const modsOk = () => typeof miroirKit === 'function' && miroirKit.VERSION === APP_VERSION && typeof E.platforms === 'function' && E.platforms().every(p => !p.ready || p.VERSION === APP_VERSION)
+    const modsOk = () => typeof miroirKit === 'function' && miroirKit.VERSION === APP_VERSION && typeof miroirGeste === 'function' && miroirGeste.VERSION === APP_VERSION && typeof E.platforms === 'function' && E.platforms().every(p => !p.ready || p.VERSION === APP_VERSION)
       && Object.values(self.MIROIR_UI || {}).every(f => f.VERSION === APP_VERSION) && MODS.length === Object.keys(self.MIROIR_UI || {}).length;
     if (E.VERSION === APP_VERSION && modsOk()) return false;
     let tried = false;
@@ -4589,6 +4613,7 @@
     if (versionMismatch()) { S.booting = false; return; }
     $$('#nav button').forEach(b => { const ic = b.querySelector('.ic'); if (ic) NAV_IG_IC[b.dataset.v] = ic.innerHTML; });
     buildUIs();
+    quickPick();
     try { S.db = await E.openDB(); } catch (e) {
       S.booting = false;
       main.innerHTML = `<div class="empty"><p>Stockage local indisponible : ${esc(e.message || e)}</p><p class="faint">La navigation privée bloque souvent ce stockage. Ouvre l'appli dans un onglet normal.</p></div>`;

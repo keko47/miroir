@@ -38,6 +38,7 @@ function facebookUI(U, T) {
   const switchOpts = () => [];
   async function setFilter() { /* Facebook : pas de filtre rapide */ }
   const nav = { accueil: ['Accueil'], relations: ['Activité', IC.act], activite: ['Amis', IC.ppl], anecdotes: ['Publicité', IC.ads] };
+  const sens = { gens: 'activite', activite: 'relations' }; // l'onglet des gens, celui de l'activité : pour garder le même en changeant de plateforme
   const SLOT = { activity: 'relations', friends: 'activite', ads: 'anecdotes' };
   function view(v) {
     if (!hasData()) { main.innerHTML = `<div class="view empty"><p>Pas encore de données Facebook.</p><p class="faint">Demande ton archive au format JSON (pas HTML) : le guide explique où.</p><p><button class="btn pri" data-act="pick">${ICON.upload}Importer mon archive Facebook</button></p><p><button class="btn" data-act="guide">Comment obtenir mon archive ?</button></p></div>`; return; }
@@ -268,7 +269,7 @@ function facebookUI(U, T) {
   main.addEventListener('input', e => { if (e.target.id === 'fbq') { st.q = e.target.value; drawFriends(); } });
 
   const guide = U.metaGuide('Facebook', '<li>Dans <b>Personnaliser les informations</b>, le plus simple est de tout laisser coché : Miroir n\'ouvre que ce qui lui sert, et Messenger est compris.</li>', '');
-  return { id: 'facebook', label: 'Facebook', nav, switchLabel: 'Filtre', load, hasData, summary, switchOpts, setFilter, view, click, openSearch, settingsHTML, resultHTML, guide, personSheet, cardRows: () => (hasData() ? T.cardRows(st.agg) : []) };
+  return { id: 'facebook', label: 'Facebook', nav, sens, switchLabel: 'Filtre', load, hasData, summary, switchOpts, setFilter, view, click, openSearch, settingsHTML, resultHTML, guide, personSheet, cardRows: () => (hasData() ? T.cardRows(st.agg) : []) };
 }
 facebookUI.VERSION = '5.4.0';
 if (typeof self !== 'undefined') (self.MIROIR_UI = self.MIROIR_UI || {}).facebook = facebookUI;

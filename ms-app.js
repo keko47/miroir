@@ -33,6 +33,7 @@ function messengerUI(U, T) {
   const switchOpts = () => [];
   async function setFilter() { /* Messenger : pas de filtre rapide */ }
   const nav = { accueil: ['Accueil'], relations: ['Proches', IC.ppl], activite: ['Rythmes', IC.clock], anecdotes: ['Échanges', IC.msg] };
+  const sens = { gens: 'relations', activite: 'activite' }; // l'onglet des gens, celui de l'activité : pour garder le même en changeant de plateforme
   const SLOT = { people: 'relations', rhythm: 'activite', talk: 'anecdotes' };
   function view(v) {
     if (!hasData()) { main.innerHTML = `<div class="view empty"><p>Pas encore de données Messenger.</p><p class="faint">Elles sont dans l'export Facebook de Meta, au format JSON (pas HTML) : le guide explique où le demander.</p><p><button class="btn pri" data-act="pick">${ICON.upload}Importer mon archive</button></p><p><button class="btn" data-act="guide">Comment obtenir mon archive ?</button></p></div>`; return; }
@@ -276,7 +277,7 @@ function messengerUI(U, T) {
   const guide = U.metaGuide('Messenger', `<li>Dans <b>Personnaliser les informations</b>, garde au moins <b>Messages</b>. Laisse le reste coché pour importer aussi Facebook : un seul fichier suffit aux deux.</li>`,
     `<p class="faint">Depuis le chiffrement de bout en bout, les messages les plus récents ne sont plus dans l'export de Facebook. Messenger les propose à part, sur ordinateur seulement et si le stockage sécurisé est activé : messenger.com › Confidentialité et sécurité › Discussions chiffrées de bout en bout › Stockage des messages. Ce ZIP-là s'importe aussi.</p>`);
 
-  return { id: 'messenger', label: 'Messenger', nav, switchLabel: 'Filtre', load, hasData, summary, switchOpts, setFilter, view, click, openSearch, settingsHTML, resultHTML, guide, personSheet, convSheet, cardRows: () => (hasData() ? T.cardRows(st.agg) : []) };
+  return { id: 'messenger', label: 'Messenger', nav, sens, switchLabel: 'Filtre', load, hasData, summary, switchOpts, setFilter, view, click, openSearch, settingsHTML, resultHTML, guide, personSheet, convSheet, cardRows: () => (hasData() ? T.cardRows(st.agg) : []) };
 }
 messengerUI.VERSION = '5.4.0';
 if (typeof self !== 'undefined') (self.MIROIR_UI = self.MIROIR_UI || {}).messenger = messengerUI;

@@ -59,7 +59,7 @@
 }
 /* Teinte de la plateforme affichée (attribut data-plat, posé par app.js sur la page et sur chaque ligne du sélecteur) ou de celle
    dont parle un bloc (classes p-…). --pa : texte, icônes et tracés ; --pr : la même en nombres ; --pt : fond teinté ;
-   --pf et --pw : remplissage des barres et leur contour ; --k1 à --k4 : les quatre degrés d'une carte de chaleur. */
+   --pf et --pw : remplissage des barres et leur contour ; --po : ce qui s'écrit sur --pf ; --k1 à --k4 : les quatre degrés d'une carte de chaleur. */
 :root { --pa: var(--acc2); --pr: var(--rv); --pt: var(--accw); }
 [data-plat="instagram"], .p-instagram { --pa: var(--p-instagram); --pr: var(--r-instagram); --pt: var(--t-instagram); }
 [data-plat="youtube"], .p-youtube { --pa: var(--p-youtube); --pr: var(--r-youtube); --pt: var(--t-youtube); }
@@ -69,9 +69,9 @@
 [data-plat="messenger"], .p-messenger { --pa: var(--p-messenger); --pr: var(--r-messenger); --pt: var(--t-messenger); }
 /* Réglages : ils appartiennent à Miroir, pas à une plateforme */
 body.reg { --pa: var(--acc2); --pr: var(--rv); --pt: var(--accw); }
-:root, [data-plat], .pl { --pf: var(--pa); --pw: 0px; --k1: rgba(var(--pr), .24); --k2: rgba(var(--pr), .46); --k3: rgba(var(--pr), .72); --k4: var(--pa); }
+:root, [data-plat], .pl { --pf: var(--pa); --po: var(--pt); --pw: 0px; --k1: rgba(var(--pr), .24); --k2: rgba(var(--pr), .46); --k3: rgba(var(--pr), .72); --k4: var(--pa); }
 /* Snapchat en clair : un jaune lisible sur blanc serait un kaki. Le trait et le texte sont foncés, les surfaces restent jaunes. */
-:root[data-theme="light"]:not(.retro) :is([data-plat="snapchat"]:not(.reg), .p-snapchat) { --pf: #f6df4e; --pw: 1px; --k1: #fdf2b4; --k2: #f3da4c; --k3: #b59a17; --k4: #574c00; }
+:root[data-theme="light"]:not(.retro) :is([data-plat="snapchat"]:not(.reg), .p-snapchat) { --pf: #f6df4e; --po: #574c00; --pw: 1px; --k1: #fdf2b4; --k2: #f3da4c; --k3: #b59a17; --k4: #574c00; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 * { box-sizing: border-box; min-width: 0; -webkit-tap-highlight-color: transparent; }
 html, body { height: 100%; }
@@ -152,7 +152,7 @@ body.discreet #btn-discreet .eye-off { display: block; }
 .tile .v { font-size: 28px; line-height: 1.2; font-weight: 600; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
 .tile .v .faint { font-size: 16px; font-weight: 400; letter-spacing: 0; }
 .tile .d { font-size: 13px; color: var(--ink3); line-height: 1.4; }
-.tile .ln, .tile .l > .pii { display: block; }
+.tile .one, .tile .l > .pii { display: block; }
 .tile .l > .pii { font-size: 13px; color: var(--ink3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tile .split { margin: 6px 0 5px; }
 .card.tile { border-radius: var(--r); padding: 18px; }
@@ -717,7 +717,7 @@ button.hb:active { opacity: .7; }
 .rk { min-height: 64px; }
 .rk .rkn { width: 30px; height: 30px; flex: none; display: grid; place-items: center; border-radius: 15px; color: var(--ink3); font-size: 14px; font-weight: 600; }
 /* Les trois premiers : le rang dans un rond teinté, plein pour le n° 1, dont le nom est plus grand */
-.rk.r1 .rkn { background: var(--pa); color: var(--s1); }
+.rk.r1 .rkn { background: var(--pf); color: var(--po); }
 .rk.r2 .rkn, .rk.r3 .rkn { background: var(--pt); color: var(--pa); }
 .rk.r1 .t { font-size: 19px; letter-spacing: -.01em; }
 .rk .bar-track { margin-top: 6px; }
@@ -734,6 +734,25 @@ button.hb:active { opacity: .7; }
 .frow.cmt .t { font-weight: 400; overflow-wrap: anywhere; }
 .foot { margin-top: 18px; }
 .chips.jump { position: sticky; top: -4px; z-index: 2; background: var(--bg); padding-bottom: 10px; }
+
+/* ---------- 5.4 : sélecteur par appui prolongé (geste.js) ---------- */
+/* Sur ces deux boutons seulement : pas de défilement, de sélection ni de menu du téléphone pendant l'appui */
+#btn-plat, #nav button[data-v="accueil"] { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.qm-veil { position: fixed; inset: 0; z-index: 47; background: var(--veil); touch-action: none; animation: fade .12s; }
+.qm { position: fixed; z-index: 49; pointer-events: none; padding: 6px; border-radius: 24px; background: var(--pop); border: 1px solid var(--line2); box-shadow: var(--lift); animation: qm .14s var(--ease); transform-origin: 30% 0; }
+.qm.up { transform-origin: 0 100%; }
+@keyframes qm { from { opacity: 0; transform: scale(.94); } }
+.qm-r { display: flex; align-items: center; gap: 12px; padding: 0 12px 0 8px; border-radius: 18px; color: var(--ink); }
+.qm-r b { font-size: 16px; font-weight: 500; }
+.qm-r .pav { width: 36px; height: 36px; border-radius: 12px; }
+.qm-r.on::after { content: ""; width: 8px; height: 8px; margin-left: auto; border-radius: 4px; background: var(--pa); }
+.qm-r.aim { background: var(--pt); }
+.qm-r.aim b { font-weight: 600; }
+.qm-r.aim .pav { background: var(--pf); color: var(--po); }
+/* Au-dessus du voile : la pastille dit toujours le nom visé, même quand la main cache la liste */
+#top:has(.plat-pill.aim) { z-index: 48; background: none; }
+#top:has(.plat-pill.aim) > *:not(.bar), #top:has(.plat-pill.aim) .bar > *:not(.plat-pill) { opacity: .35; }
+.plat-pill.aim { box-shadow: inset 0 0 0 1.5px var(--pa); }
 
 /* ---------- 5.0 : guide, choix de la plateforme ---------- */
 .g-q { color: var(--ink) !important; font-weight: 600; margin-top: 22px !important; }

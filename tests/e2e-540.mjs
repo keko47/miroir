@@ -29,7 +29,7 @@ const save = f => { const p = join(mkdtempSync(join(work, 'f-')), f.name); write
 const check = (name, fn) => { fn(); console.log('ok', name); };
 const errors = [], outside = [], NOON = new Date(2026, 11, 22, 12), LONG = 90000;
 async function open(o = {}) {
-  const ctx = await chromium.launchPersistentContext(mkdtempSync(join(work, 'p-')), { serviceWorkers: 'block', acceptDownloads: true, viewport: { width: o.w || 390, height: 844 }, deviceScaleFactor: 2, colorScheme: o.scheme || 'dark', reducedMotion: o.calm ? 'reduce' : 'no-preference', timezoneId: 'Europe/Paris', locale: 'fr-FR' });
+  const ctx = await chromium.launchPersistentContext(mkdtempSync(join(work, 'p-')), { serviceWorkers: 'block', acceptDownloads: true, viewport: { width: o.w || 390, height: 844 }, deviceScaleFactor: 2, hasTouch: !!o.touch, colorScheme: o.scheme || 'dark', reducedMotion: o.calm ? 'reduce' : 'no-preference', timezoneId: 'Europe/Paris', locale: 'fr-FR' });
   await ctx.addInitScript(() => {
     try { localStorage.setItem('miroir-sas', 'test'); } catch (_) { /* ignoré */ }
     // Fil d'arrière-plan retardé à la demande : le temps de cliquer pendant un import
@@ -179,5 +179,80 @@ for (const th of ['dark', 'light']) {
   if (low.length || out.length) console.log(low.length, low.slice(0, 40).join('\n'), out.join('\n'));
   check(`thème ${th === 'dark' ? 'sombre' : 'clair'}, ${k} écrans et fiches : chaque texte à 4,5 de contraste au moins (3 en grand), dégradés compris ; rien ne dépasse en largeur`, () => { assert.deepEqual(low, []); assert.deepEqual(out, []); });
 }
-await ctx.close(); server.close();
+await ctx.close();
+
+/* ---------- 3. Le geste du sélecteur, au doigt (événements tactiles du navigateur) puis à la souris ---------- */
+{
+  const { ctx, page } = await open({ w: 412, touch: true }), cdp = await ctx.newCDPSession(page);
+  await page.evaluate(() => { window.__vib = []; navigator.vibrate = v => { window.__vib.push(v); return true; }; window.__ctx = 0; });
+  const T = (type, ...pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y], id) => ({ x, y, id })) });
+  const mid = sel => page.locator(sel).evaluate(e => { const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }), wait = ms => page.waitForTimeout(ms);
+  const PILL = '#btn-plat', HOME = '#nav button[data-v="accueil"]', row = id => mid(`.qm [data-q="${id}"]`);
+  const st = () => page.evaluate(() => ({ plat: document.body.dataset.plat, view: document.querySelector('#nav button.on')?.dataset.v, qm: document.querySelectorAll('.qm').length, veil: document.querySelectorAll('.qm-veil').length, aim: document.querySelector('.qm-r.aim')?.dataset.q || null, pill: document.querySelector('#btn-plat').innerText.trim(), sheet: document.querySelectorAll('.sheet.on').length }));
+  const slideTo = async (a, b, n = 5) => { for (let i = 1; i <= n; i++) { await T("touchMove", [a[0] + ((b[0] - a[0]) * i) / n, a[1] + ((b[1] - a[1]) * i) / n]); await wait(20); } };
+  const tap = async sel => { const p = await mid(sel); await T('touchStart', p); await T('touchEnd'); await wait(120); };
+
+  // Une seule plateforme : aucun geste, l'onglet Accueil marche comme avant
+  await importFiles(page, six().slice(0, 1)); await page.click(HOME); await noToast(page);
+  { const p = await mid(HOME); await T('touchStart', p); await wait(480); const s = await st(); await T('touchEnd'); check('geste : rien avec une seule plateforme', () => assert.equal(s.qm, 0)); }
+  await importFiles(page, six()); await page.click(HOME); await noToast(page); await plat(page, 'instagram'); await noToast(page);
+
+  // Appui prolongé sur la pastille, vers le bas
+  let p = await mid(PILL); await page.evaluate(() => { window.__vib.length = 0; }); await T('touchStart', p); await wait(200); const early = await st(); await wait(300); const held = await st();
+  const rows = await page.$$eval('.qm-r', L => L.map(e => [e.dataset.q, Math.round(e.getBoundingClientRect().height), e.classList.contains('on')])), below = await page.evaluate(() => document.querySelector('.qm').getBoundingClientRect().top - document.querySelector('#btn-plat').getBoundingClientRect().bottom);
+  let q = await row('tiktok'); await slideTo(p, q); const over = await st(); await shotG('pastille'); await T('touchEnd'); await wait(250); const done = await st(), vib = await page.evaluate(() => window.__vib);
+  check('pastille : la liste s\'ouvre après un appui prolongé, sous elle, avec les six plateformes dans l\'ordre ; la visée s\'écrit dans la pastille ; relâcher y va', () => {
+    assert.equal(early.qm, 0); assert.equal(held.qm, 1); assert.equal(held.aim, null); assert.deepEqual(rows, ['instagram', 'youtube', 'snapchat', 'tiktok', 'facebook', 'messenger'].map(id => [id, 52, id === 'instagram'])); assert.ok(below >= 4);
+    assert.equal(over.aim, 'tiktok'); assert.equal(over.pill, 'TikTok'); assert.deepEqual([done.plat, done.view, done.qm, done.veil, done.sheet], ['tiktok', 'accueil', 0, 0, 0]); assert.equal(vib[0], 10); assert.equal(vib.length, 5); // ouverture, puis Instagram, YouTube, Snapchat, TikTok au passage
+  });
+  // Glissement franc : sans attendre
+  p = await mid(PILL); await T('touchStart', p); await slideTo(p, [p[0], p[1] + 30], 3); const fast = await st(); q = await row('messenger'); await slideTo([p[0], p[1] + 30], q); await T('touchEnd'); await wait(250); const f2 = await st();
+  check('pastille : un glissement franc vers le bas ouvre sans attendre', () => { assert.equal(fast.qm, 1); assert.equal(f2.plat, 'messenger'); });
+  // Onglet Accueil, vers le haut
+  await page.click('#nav button[data-v="relations"]'); p = await mid(HOME); await T('touchStart', p); await wait(450); const up = await page.evaluate(() => { const m = document.querySelector('.qm').getBoundingClientRect(), n = document.querySelector('#nav').getBoundingClientRect(); return [m.bottom <= n.top + 8, m.top > 0, m.left]; });
+  q = await row('snapchat'); await slideTo(p, [p[0], q[1]]); const upOver = await st(); await shotG('accueil'); await T('touchEnd'); await wait(250); const upDone = await st();
+  check('onglet Accueil : la liste monte, à côté du doigt ; le doigt peut rester à sa verticale ; on arrive sur l\'accueil de la plateforme', () => { assert.ok(up[0] && up[1] && up[2] > p[0] + 20, String(up)); assert.equal(upOver.aim, 'snapchat'); assert.equal(upOver.pill, 'Snapchat'); assert.deepEqual([upDone.plat, upDone.view, upDone.qm], ['snapchat', 'accueil', 0]); });
+
+  // Annulations : rien ne change, et l'appui suivant marche
+  await page.click('#nav button[data-v="activite"]'); const start = await st(), after = {};
+  const held2 = async sel => { const o = await mid(sel); await T('touchStart', o); await wait(430); assert.equal((await st()).qm, 1, sel); return o; };
+  let o = await held2(PILL); await slideTo(o, [o[0], 800]); after.dehors = [await st()]; await T('touchEnd'); await wait(150); after.dehors.push(await st());
+  o = await held2(PILL); await T('touchEnd'); await wait(150); after.origine = [null, await st()];
+  o = await held2(HOME); await T('touchEnd'); await wait(150); after.origineAccueil = [null, await st()];
+  o = await held2(HOME); q = await row('youtube'); await slideTo(o, q); await slideTo(q, o); await T('touchEnd'); await wait(150); after.retour = [null, await st()];
+  o = await held2(PILL); q = await row('youtube'); await slideTo(o, q); await T('touchStart', q, [200, 600]); await wait(80); after.secondDoigt = [await st()]; await T('touchEnd'); await wait(150); after.secondDoigt.push(await st());
+  o = await held2(PILL); q = await row('youtube'); await slideTo(o, q); await page.keyboard.press('Escape'); after.echap = [await st()]; await T('touchEnd'); await wait(150); after.echap.push(await st());
+  o = await held2(PILL); q = await row('youtube'); await slideTo(o, q); await T('touchCancel'); await wait(150); after.systeme = [null, await st()];
+  o = await held2(PILL); q = await row('youtube'); await slideTo(o, q); await page.evaluate(() => { Object.defineProperty(document, 'hidden', { value: true, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); delete document.hidden; }); after.quittee = [await st()]; await T('touchEnd'); await wait(150); after.quittee.push(await st());
+  o = await held2(PILL); q = await row('youtube'); await slideTo(o, q); await page.setViewportSize({ width: 844, height: 412 }); await wait(200); after.tournee = [await st()]; await T('touchEnd'); await wait(100); await page.setViewportSize({ width: 412, height: 844 }); await wait(200); after.tournee.push(await st());
+  check('annulation : relâcher dehors, revenir sur le bouton, second doigt, Échap, geste repris par le téléphone, appli quittée, écran tourné ; rien ne bouge', () => {
+    for (const [k, [a, b]] of Object.entries(after)) { if (a) { assert.equal(a.aim, null, k); if (k !== 'dehors') assert.equal(a.qm, 0, k); } assert.deepEqual({ ...b }, { ...start }, k); }
+  });
+
+  // Appui court : le clic ordinaire, sans attente
+  const tapTime = await page.evaluate(() => new Promise(r => { const nav = document.querySelector('#nav button[data-v="accueil"]'); let t0 = 0; nav.addEventListener('pointerup', () => { t0 = performance.now(); }, { once: true, capture: true }); new MutationObserver((_, ob) => { if (nav.classList.contains('on')) { ob.disconnect(); window.__tap(performance.now() - t0); } }).observe(nav, { attributes: true, attributeFilter: ['class'] }); window.__tap = v => { window.__dt = v; }; r(); })).then(async () => { await tap(HOME); return page.evaluate(() => window.__dt); });
+  const tapped = await st(); await tap(PILL); await wait(450); const listed = await st(), tip = await page.innerText('.sheet.on .body'); await closeSheets(page); await tap(HOME); const again = await st();
+  check(`appui court : Accueil répond en ${Math.round(tapTime)} ms (sous 100), la pastille ouvre la liste complète, qui dit le raccourci`, () => { assert.ok(tapTime < 100, String(tapTime)); assert.deepEqual([tapped.view, tapped.plat, tapped.qm], ['accueil', 'snapchat', 0]); assert.equal(listed.sheet, 1); assert.match(tip, /Plus rapide : reste appuyé/); assert.equal(again.sheet, 0); });
+
+  // Onglets de même sens
+  const S = []; for (const [from, v, to, want] of [['instagram', 'relations', 'tiktok', 'anecdotes'], ['tiktok', 'relations', 'instagram', 'activite'], ['instagram', 'relations', 'facebook', 'activite'], ['facebook', 'activite', 'messenger', 'relations'], ['messenger', 'anecdotes', 'youtube', 'accueil'], ['youtube', 'anecdotes', 'snapchat', 'anecdotes'], ['snapchat', 'activite', 'facebook', 'relations'], ['facebook', 'anecdotes', 'tiktok', 'accueil']]) {
+    await plat(page, from); await page.click(`#nav button[data-v="${v}"]`); await noToast(page); const a = await mid(PILL); await T('touchStart', a); await slideTo(a, [a[0], a[1] + 40], 2); await slideTo([a[0], a[1] + 40], await row(to)); await T('touchEnd'); await wait(200); const s = await st(); S.push([from, v, to, s.plat, s.view, want]);
+  }
+  check('arrivée : l\'onglet de même sens (les gens, l\'activité, les anecdotes), sinon l\'accueil', () => { for (const x of S) assert.deepEqual([x[3], x[4]], [x[2], x[5]], x.join(' ')); });
+
+  // Souris : le clic qui suit l'appui prolongé est avalé ; clin d'œil du tonneau en cours : pas de geste
+  await plat(page, 'instagram'); await page.click('#nav button[data-v="relations"]'); await noToast(page);
+  const hold = async sel => { const a = await mid(sel); await page.mouse.move(...a); await page.mouse.down(); await wait(430); const n = (await st()).qm; await page.mouse.up(); await wait(250); return [n, await st()]; };
+  const m1 = await hold(PILL), m2 = await hold(HOME); await page.click(HOME); const m3 = await st();
+  await page.evaluate(() => document.body.classList.add('roll')); const m4 = await hold(PILL); await page.evaluate(() => document.body.classList.remove('roll')); await closeSheets(page);
+  check('souris : un appui prolongé relâché sur place n\'ouvre ni la liste complète ni l\'onglet ; le clic suivant marche ; rien pendant le tonneau', () => { assert.deepEqual([m1[0], m1[1].sheet], [1, 0]); assert.deepEqual([m2[0], m2[1].view], [1, 'relations']); assert.equal(m3.view, 'accueil'); assert.equal(m4[0], 0); });
+
+  // Contraste et place, dans les deux thèmes ; écran couché
+  const low = []; for (const th of ['dark', 'light']) { await setTheme(page, th); await page.click(HOME); await noToast(page); for (const sel of [PILL, HOME]) { const a = await held2(sel); await slideTo(a, sel === PILL ? await row('snapchat') : [a[0], (await row('snapchat'))[1]]); await wait(200); low.push(...await lowText(page, th + ' ' + sel, '.qm')); await shotG(`${sel === PILL ? 'pastille' : 'accueil'}-${th}`); await T('touchCancel'); await wait(80); } }
+  await page.setViewportSize({ width: 740, height: 360 }); await wait(250); const low2 = []; for (const sel of [PILL, HOME]) { await held2(sel); low2.push(await page.evaluate(() => { const r = document.querySelector('.qm').getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight && r.right <= innerWidth && document.querySelector('.qm-r').offsetHeight >= 36; })); await T('touchCancel'); await wait(80); }
+  check('liste du geste : textes à 4,5 de contraste dans les deux thèmes ; tout tient sur un écran couché de 360 px', () => { assert.deepEqual(low, []); assert.deepEqual(low2, [true, true]); });
+  async function shotG(n) { if (process.argv[2]) await page.screenshot({ path: join(process.argv[2], `540-geste-${n}.png`) }); }
+  await ctx.close();
+}
+server.close();
 check('5.4.0 : aucune requête hors du site, aucune erreur JavaScript', () => { assert.deepEqual(outside, []); assert.deepEqual(errors.filter(e => !/favicon|Failed to load resource|ERR_INTERNET_DISCONNECTED/.test(e)), []); });

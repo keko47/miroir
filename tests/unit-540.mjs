@@ -26,6 +26,22 @@ export async function run({ E, vm, ok, eq, assert, readFileSync, here }) {
     eq(K.spark({ '2026-01': 1, '2026-02': 3, '2026-03': 2, '2026-04': 1 }).match(/<i /g).length, 12);
     assert.ok(K.spark({ '2026-01': 1 }, Array(24).fill(1)).includes('class="hours"')); eq(K.spark({ '2026-01': 1 }, null), ''); eq(K.spark(null, Array(24).fill(0)), '');
   });
+  /* ---------- Geste du sélecteur (geste.js) : place de la liste et ligne visée ---------- */
+  const { place, aim } = vm.runInNewContext(src('geste.js') + '\nmiroirGeste;', { Math }), pill = { left: 116, right: 233, top: 14, bottom: 48 }, home = { left: 8, right: 107, top: 790, bottom: 838 };
+  ok('geste : la liste tient toujours à l\'écran, sous la pastille ou au-dessus d\'Accueil, de 320 à 1280 px et de 2 à 12 plateformes ; sinon elle ne s\'ouvre pas', () => {
+    for (const [r0, dir] of [[pill, 1], [home, -1]]) for (const vw of [320, 360, 412, 740, 1280]) for (const vh of [300, 360, 640, 844, 1000]) for (let k = 2; k <= 12; k++) {
+      const r = dir > 0 ? r0 : { ...r0, top: vh - 54, bottom: vh - 6 }, b = place(r, dir, k, vw, vh); if (!b) { assert.ok((vh - 90) / k < 45, `${k} plateformes sur ${vh} px : la place suffisait`); continue; }
+      assert.ok(b.left >= 12 && b.left + b.width <= vw - 12 && b.top >= 12 && b.top + b.height <= vh - 12 && b.row >= 36 && b.row <= 52, JSON.stringify([vw, vh, k, b]));
+      assert.ok(dir > 0 ? b.top >= r.bottom + 8 : b.top + b.height <= r.top - 8);
+    }
+  });
+  ok('geste : chaque ligne se vise en son milieu ; le bouton, les côtés et le reste de l\'écran ne visent rien ; pas de clignotement entre deux lignes', () => {
+    for (const [r, dir] of [[pill, 1], [home, -1]]) { const b = place(r, dir, 6, 412, 844), cx = (r.left + r.right) / 2, y = i => b.top + b.pad + (i + .5) * b.row;
+      for (const x of [cx, b.left + b.width / 2]) eq([0, 1, 2, 3, 4, 5].map(i => aim(b, x, y(i), -1)), [0, 1, 2, 3, 4, 5]);
+      eq([aim(b, cx, (r.top + r.bottom) / 2, -1), aim(b, cx, (r.top + r.bottom) / 2, dir > 0 ? 0 : 5), aim(b, 411, y(2), -1), aim(b, cx, dir > 0 ? 800 : 20, -1)], [-1, -1, dir > 0 ? 2 : -1, -1].map((v, i) => (i === 2 ? (411 > Math.max(b.left + b.width, cx + 30) + 28 ? -1 : 2) : v)));
+      const edge = b.top + b.pad + 2 * b.row; eq([aim(b, cx, edge + 4, 1), aim(b, cx, edge - 4, 2), aim(b, cx, edge + 8, 1), aim(b, cx, edge - 8, 2)], [1, 2, 2, 1]);
+    }
+  });
   ok('barres : la plus longue en gras, deux séries en violet et vert, libellés échappés', () => {
     const h = K.hbars([['a', 1], ['<b>', 5], ['c', 2]]); eq(h.match(/class="hb mx"><span class="hl">&#60;b&#62;/g).length, 1); assert.ok(!h.includes('hbars duo')); assert.ok(K.hbars([['a', 1], ['b', 2, 'mu']]).includes('hbars duo'));
     // Une liste de paires peut porter un troisième élément : il ne doit jamais passer pour une classe

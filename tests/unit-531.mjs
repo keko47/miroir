@@ -133,7 +133,7 @@ export async function run({ E, vm, ok, eq, assert, readFileSync, here }) {
   /* ---------- Le code de Miroir pris pour une archive ---------- */
   const single = (name, head) => ({ single: true, name, head: head.slice(0, 65536), entries: [{ name }], prefix: '' });
   const zip = async (name, files) => { const z = { name, file: new File([makeZip(files)], name) }; z.entries = await E.readZipIndex(z.file); const f = z.entries[0].name.split('/')[0]; z.prefix = z.entries.every(e => e.name.startsWith(f + '/')) ? f + '/' : ''; return z; };
-  const ALL = ['index.html', 'style.css', 'theme.js', 'kit.js', 'engine.js', 'app.js', 'eggs.js', 'qr.js', 'sw.js', 'yt-engine.js', 'yt-app.js', 'snap-engine.js', 'snap-app.js', 'tt-engine.js', 'tt-app.js', 'fb-engine.js', 'fb-app.js', 'ms-engine.js', 'ms-app.js', 'site/index.html', 'site/demo.js'];
+  const ALL = ['index.html', 'style.css', 'theme.js', 'kit.js', 'geste.js', 'engine.js', 'app.js', 'eggs.js', 'qr.js', 'sw.js', 'yt-engine.js', 'yt-app.js', 'snap-engine.js', 'snap-app.js', 'tt-engine.js', 'tt-app.js', 'fb-engine.js', 'fb-app.js', 'ms-engine.js', 'ms-app.js', 'site/index.html', 'site/demo.js'];
   const repo = p => ['engine.js', 'app.js', 'sw.js', 'manifest.webmanifest', 'index.html', 'tests/unit.mjs'].map(f => [p + f, src(f)]);
   const Z1 = await zip('miroir-main.zip', repo('miroir-main/')), Z2 = await zip('miroir.zip', repo(''));
   const TK = ytTakeout().parts[0], Z3 = await zip('takeout.zip', [['Takeout/YouTube et YouTube Music/historique/watch-history.json', '[]'], ...repo('Takeout/Drive/miroir/')]), Z4 = await zip('ig.zip', [['connections/followers_and_following/followers_1.json', '[]'], ['a.js', 'x']]);

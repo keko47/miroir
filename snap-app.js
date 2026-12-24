@@ -50,6 +50,7 @@ function snapchatUI(U, Sc) {
     main.scrollTop = y;
   }
   const nav = { accueil: ['Accueil'], relations: ['Amis'], activite: ['Activité'], anecdotes: ['Anecdotes'] };
+  const sens = { gens: 'relations', activite: 'activite', anecdotes: 'anecdotes' }; // l'onglet des gens, celui de l'activité : pour garder le même en changeant de plateforme
   function view(v) {
     if (!hasData()) { main.innerHTML = `<div class="view empty"><p>Rien à refléter ici pour l'instant : pas encore de données Snapchat.</p><p><button class="btn pri" data-act="pick">${ICON.upload}Importer mon archive Snapchat</button></p></div>`; return; }
     ({ accueil: home, relations: friendsView, activite: activity, anecdotes: anecdotesView })[v]();
@@ -554,7 +555,7 @@ function snapchatUI(U, Sc) {
       ${S.installEvt ? '<button class="btn" data-guide-install>Installer Miroir</button>' : ''}` },
   ];
 
-  return { id: 'snapchat', label: 'Snapchat', nav, switchLabel: 'Snaps ou messages', load, hasData, summary, switchOpts, setFilter, view, click, openSearch, settingsHTML, resultHTML, guide, personSheet, daySheet, convSheet, cardRows: year => (hasData() ? Sc.cardRows(st.agg, year) : []) };
+  return { id: 'snapchat', label: 'Snapchat', nav, sens, switchLabel: 'Snaps ou messages', load, hasData, summary, switchOpts, setFilter, view, click, openSearch, settingsHTML, resultHTML, guide, personSheet, daySheet, convSheet, cardRows: year => (hasData() ? Sc.cardRows(st.agg, year) : []) };
 }
 snapchatUI.VERSION = '5.4.0';
 if (typeof self !== 'undefined') (self.MIROIR_UI = self.MIROIR_UI || {}).snapchat = snapchatUI;

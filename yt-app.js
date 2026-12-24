@@ -39,6 +39,7 @@ function youtubeUI(U, Y) {
     main.scrollTop = y;
   }
   const nav = { accueil: ['Accueil'], relations: ['Chaînes & Artistes', NOTE_IC], activite: ['Activité'], anecdotes: ['Anecdotes'] };
+  const sens = { gens: 'relations', activite: 'activite', anecdotes: 'anecdotes' }; // l'onglet des gens, celui de l'activité : pour garder le même en changeant de plateforme
 
   function emptyHTML() {
     return `<div class="view empty"><p>Rien à refléter ici pour l'instant : pas encore de données YouTube ni YouTube Music.</p><p><button class="btn pri" data-act="pick">${ICON.upload}Importer mon archive Google</button></p></div>`;
@@ -442,7 +443,7 @@ function youtubeUI(U, Y) {
       ${S.installEvt ? '<button class="btn" data-guide-install>Installer Miroir</button>' : ''}` },
   ];
 
-  return { id: 'youtube', label: 'YouTube & YouTube Music', nav, switchLabel: 'Vidéo ou musique', load, hasData, summary, switchOpts, setFilter, view, click, openSearch, settingsHTML, resultHTML, guide, entSheet, daySheet, cardRows: year => (hasData() ? Y.cardRows(st.agg, year) : []) };
+  return { id: 'youtube', label: 'YouTube & YouTube Music', nav, sens, switchLabel: 'Vidéo ou musique', load, hasData, summary, switchOpts, setFilter, view, click, openSearch, settingsHTML, resultHTML, guide, entSheet, daySheet, cardRows: year => (hasData() ? Y.cardRows(st.agg, year) : []) };
 }
 youtubeUI.VERSION = '5.4.0';
 if (typeof self !== 'undefined') (self.MIROIR_UI = self.MIROIR_UI || {}).youtube = youtubeUI;

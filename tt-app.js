@@ -42,6 +42,7 @@ function tiktokUI(U, T) {
   async function setFilter() { /* TikTok : pas de filtre rapide */ }
   // Places du bas (identifiants communs à toutes les plateformes) → vues de TikTok, dans l'ordre Accueil, Activité, Messages, Réseau
   const nav = { accueil: ['Accueil'], relations: ['Activité', IC.act], activite: ['Messages', IC.msg], anecdotes: ['Réseau', IC.net] };
+  const sens = { gens: 'anecdotes', activite: 'relations' }; // l'onglet des gens, celui de l'activité : pour garder le même en changeant de plateforme
   const SLOT = { activity: 'relations', messages: 'activite', network: 'anecdotes' };
   function view(v) {
     if (!hasData()) { main.innerHTML = `<div class="view empty"><p>Pas encore de données TikTok.</p><p class="faint">Demande ton archive au format JSON (pas TXT) : le guide explique où.</p><p><button class="btn pri" data-act="pick">${ICON.upload}Importer mon archive TikTok</button></p><p><button class="btn" data-act="guide">Comment obtenir mon archive ?</button></p></div>`; return; }
@@ -456,7 +457,7 @@ function tiktokUI(U, T) {
       ${S.installEvt ? '<button class="btn" data-guide-install>Installer Miroir</button>' : ''}` },
   ];
 
-  return { id: 'tiktok', label: 'TikTok', nav, switchLabel: 'Filtre', load, hasData, summary, switchOpts, setFilter, view, click, openSearch, settingsHTML, resultHTML, guide, personSheet, convSheet, accountSheet, cardRows: year => (hasData() ? T.cardRows(st.agg, year) : []) };
+  return { id: 'tiktok', label: 'TikTok', nav, sens, switchLabel: 'Filtre', load, hasData, summary, switchOpts, setFilter, view, click, openSearch, settingsHTML, resultHTML, guide, personSheet, convSheet, accountSheet, cardRows: year => (hasData() ? T.cardRows(st.agg, year) : []) };
 }
 tiktokUI.VERSION = '5.4.0';
 if (typeof self !== 'undefined') (self.MIROIR_UI = self.MIROIR_UI || {}).tiktok = tiktokUI;

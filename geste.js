@@ -1,0 +1,103 @@
+/* Miroir 5.4.0 — le geste du sélecteur : rester appuyé (ou glisser franchement), viser une plateforme, relâcher.
+ * Un appui court ne passe jamais par ici : le clic ordinaire du bouton reste seul, sans attente. Rien n'est retenu ni envoyé.
+ * o : ready() le geste est-il permis maintenant ; items() [{ id, name, icon, on }], dans un ordre qui ne change pas ;
+ *     show(id ou null) la plateforme visée ; choose(id, from) au relâché ; vibrate(ms) ; origins [[élément, sens, nom]], sens 1 : la
+ *     liste descend, -1 : elle monte. Le site de présentation se sert du même fichier pour sa démo. */
+function miroirGeste(o) {
+  'use strict';
+  const HOLD = 350, SLIDE = 14, STRAY = 12;
+  let a = null, eat = 0; // geste en cours ; heure du dernier geste terminé, dont le clic éventuel est avalé
+  const els = o.origins.map(x => x[0]);
+
+  function open() {
+    const vw = document.documentElement.clientWidth, box = o.ready() ? miroirGeste.place(a.el.getBoundingClientRect(), a.dir, a.items.length, vw, window.innerHeight) : null;
+    clearTimeout(a.timer);
+    if (!box) return stop();
+    a.box = box;
+    const veil = document.createElement('div'), list = document.createElement('div');
+    veil.className = 'qm-veil'; list.className = 'qm' + (a.dir < 0 ? ' up' : '');
+    veil.setAttribute('aria-hidden', 'true'); list.setAttribute('aria-hidden', 'true'); // le même choix s'ouvre d'un appui court, en liste ordinaire
+    list.innerHTML = a.items.map(p => `<div class="qm-r pl p-${p.id}${p.on ? ' on' : ''}" data-q="${p.id}"><span class="pav">${p.icon}</span><b>${p.name}</b></div>`).join('');
+    Object.assign(list.style, { top: box.top + 'px', left: box.left + 'px', width: box.width + 'px', height: box.height + 'px' });
+    for (const r of list.children) r.style.height = box.row + 'px';
+    document.body.append(veil, list); // enfants de la page : rien au-dessus ne peut les rogner ni les décaler
+    a.nodes = [veil, list]; a.rows = [...list.children];
+    o.vibrate(10);
+  }
+  function aim(x, y) {
+    const i = miroirGeste.aim(a.box, x, y, a.aim);
+    if (i === a.aim) return;
+    if (a.rows[a.aim]) a.rows[a.aim].classList.remove('aim');
+    a.aim = i;
+    if (a.rows[i]) { a.rows[i].classList.add('aim'); o.vibrate(6); }
+    o.show(i < 0 ? null : a.items[i].id);
+  }
+  function stop() {
+    if (!a) return;
+    clearTimeout(a.timer);
+    const g = a;
+    a = null;
+    try { g.el.releasePointerCapture(g.id); } catch (_) { /* déjà rendue */ }
+    if (g.nodes) { g.nodes.forEach(x => x.remove()); eat = Date.now(); o.show(null); }
+  }
+
+  for (const [el, dir, from] of o.origins) {
+    el.addEventListener('pointerdown', e => {
+      eat = 0;
+      if (a || !e.isPrimary || e.button || !o.ready()) return;
+      const items = o.items();
+      if (items.length < 2) return;
+      a = { id: e.pointerId, el, dir, from, items, x: e.clientX, y: e.clientY, aim: -1, box: null, timer: setTimeout(open, HOLD) };
+      try { el.setPointerCapture(e.pointerId); } catch (_) { /* doigt déjà levé */ }
+    });
+    el.addEventListener('pointermove', e => {
+      if (!a || e.pointerId !== a.id) return;
+      if (!a.box) {
+        const dx = Math.abs(e.clientX - a.x), dy = (e.clientY - a.y) * a.dir;
+        if (dy > SLIDE && dy > dx) open();
+        else if (Math.max(dx, Math.abs(dy)) > STRAY && dy <= SLIDE) clearTimeout(a.timer); // parti ailleurs : ce n'est plus un appui long
+      }
+      if (a && a.box) aim(e.clientX, e.clientY);
+    });
+    el.addEventListener('pointerup', e => {
+      if (!a || e.pointerId !== a.id) return;
+      if (a.box) aim(e.clientX, e.clientY);
+      const it = a.box && a.items[a.aim];
+      stop();
+      if (it) o.choose(it.id, from);
+    });
+    el.addEventListener('pointercancel', e => { if (a && e.pointerId === a.id) stop(); });
+    // Le menu du téléphone (copier, partager…) ne s'ouvre pas pendant l'appui
+    el.addEventListener('contextmenu', e => { if (a) e.preventDefault(); });
+  }
+  // Un second doigt, Échap, l'appli quittée, l'écran tourné : on annule, rien ne change
+  document.addEventListener('pointerdown', e => { if (a && e.pointerId !== a.id) stop(); }, true);
+  document.addEventListener('keydown', e => { if (a && a.box && e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); stop(); } }, true);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) stop(); });
+  for (const t of ['blur', 'resize', 'orientationchange', 'pagehide']) window.addEventListener(t, stop);
+  // Le clic qui suit un geste (souris, certains téléphones) ne doit pas ouvrir la liste ni changer d'onglet
+  document.addEventListener('click', e => {
+    const mine = eat && Date.now() - eat < 500 && els.some(el => el.contains(e.target));
+    eat = 0;
+    if (mine) { e.preventDefault(); e.stopImmediatePropagation(); }
+  }, true);
+  return { stop, active: () => !!(a && a.box) };
+}
+/* Place de la liste. Vers le bas, sous la pastille ; vers le haut, décalée à côté du doigt pour qu'il ne cache pas les noms.
+ * Lignes de 52 px, resserrées jusqu'à 36 si l'écran est trop bas ; null si même cela ne tient pas. */
+miroirGeste.place = (r, dir, n, vw, vh) => {
+  const PAD = 6, GAP = 8, M = 12, room = (dir > 0 ? vh - r.bottom : r.top) - GAP - M - 2 * PAD, row = Math.min(52, Math.floor(room / n));
+  if (row < 36) return null;
+  const height = row * n + 2 * PAD, width = Math.min(264, vw - 2 * M), cx = (r.left + r.right) / 2, want = dir > 0 ? r.left - 6 : cx + 34;
+  const left = Math.max(M, Math.min(vw - M - width, want)), top = dir > 0 ? r.bottom + GAP : r.top - GAP - height;
+  return { top, left, width, height, row, pad: PAD, dir, n, cx };
+};
+/* Ligne visée, par la seule géométrie : le doigt appartient au bouton d'origine, pas à ce qu'il survole. -1 : dehors, ou encore sur le bouton.
+ * cur : la ligne déjà visée, gardée 6 px au-delà de son bord pour ne pas clignoter entre deux. */
+miroirGeste.aim = (b, x, y, cur) => {
+  const OUT = 28, lo = Math.min(b.left, b.cx - 30) - OUT, hi = Math.max(b.left + b.width, b.cx + 30) + OUT, t = b.top + b.pad, bot = t + b.n * b.row;
+  if (x < lo || x > hi || y < t - (b.dir < 0 ? OUT : b.pad) || y > bot + (b.dir > 0 ? OUT : b.pad)) return -1;
+  if (cur >= 0 && y > t + cur * b.row - 6 && y < t + (cur + 1) * b.row + 6) return cur;
+  return Math.max(0, Math.min(b.n - 1, Math.floor((y - t) / b.row)));
+};
+miroirGeste.VERSION = '5.4.0';
