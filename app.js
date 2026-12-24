@@ -3623,7 +3623,7 @@
         <li>Ouvre Miroir une fois avec du réseau : il s'enregistre sur le téléphone.</li>
         <li>Active le mode avion.</li>
         <li>Relance Miroir, importe une archive et parcours tout : tout marche sans réseau.</li></ol>
-        <p class="faint">Les seuls liens vers l'extérieur (page d'export de Meta, carte d'un Souvenir, profil Snapchat, vidéo TikTok) s'ouvrent dans ton navigateur, et seulement si tu appuies dessus.</p></section>
+        <p class="faint">Les liens vers l'extérieur (page d'export d'une plateforme, carte d'un Souvenir, profil, chaîne ou vidéo) s'ouvrent dans ton navigateur, et seulement si tu appuies dessus.</p></section>
       <section class="sas-sec" data-sas="limites"><h2><span class="sas-n">3</span>Ce que les exports ne disent pas</h2><ul class="g-list">
         <li><b>Instagram</b> : tes abonnés sont une photo au jour de l'export ; arrivées et départs se voient d'un export complet à l'autre.</li>
         <li><b>Snapchat</b> : chaque export ne garde qu'une partie de l'historique, et presque aucun snap que tu envoies (seulement ceux enregistrés).</li>
