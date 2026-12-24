@@ -485,13 +485,10 @@ function snapchatUI(U, Sc) {
   }
 
   /* ---------- Réglages et import ---------- */
+  // Réglages : ce que déplie la ligne de cette plateforme
   function settingsHTML() {
     if (!st.acc) return '';
-    const imps = (st.acc.imports || []).slice().reverse();
-    return `<div class="card" id="sc-card"><h2><span class="h-ic">${GHOST}</span>Snapchat</h2><p class="faint">${st.acc.user ? `<span class="pii">@${esc(st.acc.user)}</span> · ` : ''}${pl(imps.length, 'import', 'imports')} · ${esc(summary())}</p>
-      <details class="fold"><summary>Imports Snapchat (${n(imps.length)})</summary>${imps.map(i => `<div class="snap"><div class="main"><div>${esc(fdk(i.date))}${i.older ? ' <span class="badge">Plus ancien</span>' : ''}</div>
-        <div class="faint">${pl(i.parts.length, 'fichier', 'fichiers')} · ${size(i.size)} · +${n(i.added.m)} messages, +${n(i.added.s)} snaps, +${n(i.added.mem)} Souvenirs${i.friends != null ? ` · liste de ${pl(i.friends, 'ami', 'amis')}` : ''}${i.media ? ` · ${pl(i.media, 'fichier ignoré', 'fichiers ignorés')} (${size(i.mediaSize)})` : ''}</div></div></div>`).join('')}
-        <div class="actions"><button class="btn sm" data-screcalc>Recalculer les statistiques</button><button class="btn sm danger" data-scwipe>Effacer Snapchat</button></div></details></div>`;
+    return U.K.imports({ acc: st.acc, a: 'sc', label: 'Snapchat', line: i => `+${n(i.added.m)} messages, +${n(i.added.s)} snaps, +${n(i.added.mem)} Souvenirs${i.friends != null ? ` · liste de ${pl(i.friends, 'ami', 'amis')}` : ''}${i.media ? ` · ${pl(i.media, 'fichier ignoré', 'fichiers ignorés')} (${size(i.mediaSize)})` : ''}` });
   }
   function resultHTML(r) {
     const L = [];

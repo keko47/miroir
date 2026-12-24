@@ -95,6 +95,14 @@ function miroirKit(U) {
     return clock(hours) + (tot ? `<p class="faint">Pic vers ${bi} h. ${night} % ${unit ? esc(unit) + ' ' : ''}entre minuit et 5 h${owl && night >= 15 ? ' : un vrai oiseau de nuit' : ''}.</p>` : '');
   }
 
+  /* ---------- Réglages ---------- */
+  // Ce que déplie la ligne d'une plateforme : ses imports, puis recalculer et effacer. a : préfixe de ses boutons ; line(i) : le détail d'un import
+  function imports(o) {
+    const L = (o.acc.imports || []).slice().reverse();
+    return `<p class="faint">${o.acc.user ? `<span class="pii">@${esc(o.acc.user)}</span> · ` : o.who ? P(o.acc.name) + ' · ' : ''}${pl(L.length, 'import', 'imports')}</p>${L.map(i => `<div class="snap"><div class="main"><div>${esc(fdk(i.date))}${i.older ? ' <span class="badge">Plus ancien</span>' : ''}</div><div class="faint">${pl((i.parts || []).length, 'fichier', 'fichiers')} · ${U.size(+i.size || 0)} · ${o.line(i)}</div></div></div>`).join('')}
+      <div class="actions"><button class="btn sm" data-${o.a}recalc>Recalculer les statistiques</button><button class="btn sm danger" data-${o.a}wipe>Effacer ${esc(o.label)}</button></div>`;
+  }
+
   /* ---------- « Ce jour-là » : la même date, les années précédentes ----------
    * o : off (décalage en jours), items, attr (attribut des flèches), intro, rows(lignes d'une année) */
   function otdHTML(o) {
@@ -181,6 +189,6 @@ function miroirKit(U) {
     if (!q0) setTimeout(() => inp.focus(), 250);
   }
 
-  return { P, fdm, fdtm, fdk, HM, DMF, MSF, cap, dayName, dayTitle, range, ext, kvn, shuffle, applyHeights, box, fill, podium, why, hero, tile, tiles, cover, coverRow, split, balrow, hbars, hoursHTML, spark, otdHTML, factOf, factHTML, nextFact, hlText, group, search, toast };
+  return { P, fdm, fdtm, fdk, HM, DMF, MSF, cap, dayName, dayTitle, range, ext, kvn, shuffle, applyHeights, box, fill, podium, why, hero, tile, tiles, cover, coverRow, split, balrow, hbars, hoursHTML, spark, imports, otdHTML, factOf, factHTML, nextFact, hlText, group, search, toast };
 }
 miroirKit.VERSION = '5.4.0';

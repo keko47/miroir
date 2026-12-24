@@ -2676,30 +2676,26 @@
   const ICON_BACK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>';
   // Réglages : tout ce qui sert à entretenir l'appli, rangé à part des quatre onglets
   // Plateformes : celles qui ont des données, celles qu'on peut ajouter, celles qui arrivent
+  // Une ligne par plateforme : ce qu'elle contient ; dépliée, ses imports, et de quoi recalculer ou effacer
+  const PLAT_CARD = { instagram: 'ig-card', youtube: 'yt-card', snapchat: 'sc-card', tiktok: 'tt-card', facebook: 'fb-card', messenger: 'ms-card' };
   function platCard() {
     const list = E.platforms(), avail = platsWithData();
-    return `<div class="card" id="plat-card"><h2>Plateformes</h2><p class="faint">Chaque plateforme a ses propres onglets ; le sélecteur en haut de l'écran apparaît dès que deux d'entre elles ont des données.</p><div class="plist">${PLAT_ORDER.map(id => {
+    return `<div class="card" id="plat-card"><h2>Plateformes</h2><p class="faint">Appuie sur une ligne pour voir ses imports, recalculer ou effacer.</p><div class="lns">${PLAT_ORDER.map(id => {
       const p = list.find(q => q.id === id);
       if (!p) return '';
       const has = avail.includes(id), sub = id === 'instagram' ? (has ? pl(S.accounts.length, 'compte importé', 'comptes importés') : 'Pas encore importé') : !p.ready ? `Arrive avec Miroir ${esc(p.soon || '')}` : UIS[id] ? UIS[id].summary() : 'Module absent';
-      return `<div class="prow"><span class="pav">${PLAT_ICON[id] || ''}</span><div class="main"><div class="t">${esc(p.label)}</div><div class="s">${sub}</div></div>${has ? (S.plat === id ? '<span class="badge acc">Affichée</span>' : `<button class="btn sm" data-plat-go="${id}">Afficher</button>`) : p.ready ? '<button class="btn sm" data-act="pick">Importer</button>' : '<span class="badge">Bientôt</span>'}</div>`;
+      const row = `<span class="pav">${PLAT_ICON[id] || ''}</span><span class="main"><span class="t">${esc(p.label)}</span><span class="s">${sub}</span></span>`;
+      if (!has) return `<div class="ln pl p-${id}"><div class="lnh">${row}${p.ready ? '<button class="btn sm" data-act="pick">Importer</button>' : '<span class="badge">Bientôt</span>'}</div></div>`;
+      let inner = '';
+      if (id === 'instagram') inner = S.accounts.map(igAccount).join(''); else try { inner = UIS[id].settingsHTML(); } catch (_) { /* module sans réglages */ }
+      return `<details class="ln pl p-${id}" id="${PLAT_CARD[id]}"><summary class="lnh">${row}</summary><div class="lnb">${inner}${S.plat === id ? '' : `<div class="actions"><button class="btn sm" data-plat-go="${id}">Afficher ${esc(p.label)}</button></div>`}</div></details>`;
     }).join('')}</div></div>`;
   }
-  async function viewSettings() {
-    const busy = S.busy, lb = S.lastBackup;
-    let h = `<div class="view" id="settings"><button class="top-back" data-back>${ICON_BACK}Retour</button><h1 class="ttl">Réglages</h1>
-      <p class="lede">Tes archives, leur sauvegarde, le code de verrouillage et les outils.</p>
-      <div class="card" id="import-card"><h2>Importer des archives</h2><p class="faint">Instagram : les archives ZIP de l'export, au format JSON. YouTube et YouTube Music : le ZIP brut de Google Takeout, tel quel (même 2 Go, photos et vidéos comprises : seuls les fichiers de données sont lus), historique en JSON ou en HTML. Snapchat : le ZIP « mydata » au format JSON, toutes ses parties. TikTok : le ZIP « TikTok_Data » au format JSON (pas TXT), ou user_data_tiktok.json seul ; le lien de TikTok expire au bout de 4 jours. Facebook et Messenger : le ZIP de Meta au format JSON (pas HTML), un seul fichier pour les deux ; photos, vidéos et dossiers sensibles ne sont jamais ouverts. La plateforme est reconnue toute seule ; réimporter n'ajoute que les nouveautés, sans doublon ni effacement.</p>
-      <div class="drop-zone"><button class="btn pri" data-act="pick"${busy ? ' disabled' : ''}>${ICON.upload}Choisir les fichiers</button>
-      <p>Sélectionne toutes les parties d'un même export d'un coup (ou plus tard : elles se complètent).</p><p class="pc">Sur ordinateur, tu peux aussi les déposer n'importe où dans la page.</p></div>
-      <div id="progress">${busy ? progressHTML(busy) : ''}</div>${!busy && S.lastImport ? resultsHTML(S.lastImport) : ''}</div>`;
-    h += structureCard();
-    h += platCard();
-    for (const a of S.accounts) {
-      const x = S.A[a.u];
-      h += `<div class="card"><h2>${PLAT_ICON.instagram ? `<span class="h-ic">${PLAT_ICON.instagram}</span>` : ''}<span class="pii">@${esc(a.u)}</span></h2><p class="faint"><span class="pii">${a.name ? esc(a.name) : ''}</span>${a.name ? ' · ' : ''}${pl(x.imports.length, 'import', 'imports')} · ${pl(x.snaps.length, 'instantané', 'instantanés')} d'abonnés</p>
-        <div class="seg">${['Public', 'Privé'].map(l => `<button class="chip${a.label === l ? ' on' : ''}" data-label="${l}" data-acc="${esc(a.u)}">${l}</button>`).join('')}</div>
-        <details class="fold"><summary>Imports de ce compte (${n(x.imports.length)})</summary>${x.imports.map(i => {
+  function igAccount(a) {
+    const x = S.A[a.u];
+    return `<div class="acc-b"><div class="t"><span class="pii">@${esc(a.u)}</span></div><p class="faint"><span class="pii">${a.name ? esc(a.name) : ''}</span>${a.name ? ' · ' : ''}${pl(x.imports.length, 'import', 'imports')} · ${pl(x.snaps.length, 'instantané', 'instantanés')} d'abonnés</p>
+      <div class="seg">${['Public', 'Privé'].map(l => `<button class="chip${a.label === l ? ' on' : ''}" data-label="${l}" data-acc="${esc(a.u)}">${l}</button>`).join('')}</div>
+      ${x.imports.map(i => {
           const [kb, kc] = KIND_BADGE[i.kind] || ['', ''];
           // Un import 3.0.0 a pu retirer des entrées d'historique (rangées depuis dans l'activité ou les relations) : signe réel, jamais « +- »
           const sg = (v, what, gone) => (!v ? '' : v > 0 ? `+${n(v)} ${what}` : `−${n(-v)} ${what}${gone ? ' ' + gone : ''}`);
@@ -2708,34 +2704,54 @@
             <div class="faint">${pl(i.parts.length, 'partie', 'parties')} · ${size(i.size)}${i.snap ? ' · instantané d\'abonnés' : ''}${ad ? ' · ' + ad : i.added ? ' · rien de nouveau' : i.migrated ? ' · repris de la V1' : ''}</div></div>
             <button class="icon-btn" data-delimp="${esc(i.id)}" aria-label="Supprimer cet import">${ICON.trash}</button></div>`;
         }).join('')}
-        <div class="actions"><button class="btn sm danger" data-act="clearact" data-acc="${esc(a.u)}">Effacer l'activité</button><button class="btn sm danger" data-act="delacc" data-acc="${esc(a.u)}">Supprimer ce compte</button></div></details>
-      </div>`;
-    }
-    for (const ui of Object.values(UIS)) { try { h += ui.settingsHTML(); } catch (_) { /* module sans réglages */ } }
-    h += themeCard();
-    h += `<div class="set-group">Protection</div>` + settingsCard();
+      <div class="actions"><button class="btn sm danger" data-act="clearact" data-acc="${esc(a.u)}">Effacer l'activité</button><button class="btn sm danger" data-act="delacc" data-acc="${esc(a.u)}">Supprimer ce compte</button></div></div>`;
+  }
+  // Le fichier attendu, plateforme par plateforme : en une ligne, puis le détail
+  const HOW = [
+    ['instagram', 'Instagram', 'ZIP de l\'export, format JSON', 'Toutes ses parties, avec la période « Depuis toujours ». Les pages web (HTML) ne se lisent pas.'],
+    ['youtube', 'YouTube et YouTube Music', 'ZIP de Google Takeout, tel quel', 'Même 2 Go, photos et vidéos comprises : seuls les fichiers de données sont lus. Historique en JSON ou en HTML, les deux passent.'],
+    ['snapchat', 'Snapchat', 'ZIP « mydata », format JSON', 'Toutes ses parties. Coche l\'historique des discussions en le demandant.'],
+    ['tiktok', 'TikTok', 'ZIP « TikTok_Data », format JSON', 'JSON, pas TXT ; ou le fichier user_data_tiktok.json seul. Le lien de TikTok expire au bout de 4 jours.'],
+    ['facebook', 'Facebook', 'ZIP de Meta, format JSON', 'JSON, pas HTML. Le même fichier contient Messenger. Photos, vidéos et dossiers sensibles ne sont jamais ouverts.'],
+    ['messenger', 'Messenger', 'Le même ZIP que Facebook', 'Un seul fichier à importer pour les deux : Miroir les sépare tout seul.'],
+  ];
+  async function viewSettings() {
+    const busy = S.busy, lb = S.lastBackup;
+    const grp = (id, t) => `<h2 class="set-group" id="g-${id}">${t}</h2>`;
+    let h = `<div class="view" id="settings"><button class="top-back" data-back>${ICON_BACK}Retour</button><h1 class="ttl">Réglages</h1>
+      <div class="chips jump">${[['donnees', 'Tes données'], ['protection', 'Protection'], ['appli', 'Appli'], ['outils', 'Outils']].map(([k, l]) => `<button class="chip" data-setgo="${k}">${l}</button>`).join('')}</div>`;
+    h += grp('donnees', 'Tes données') + `<div class="card" id="import-card"><h2>Importer des archives</h2><p class="faint">Choisis le ZIP reçu, sans l'ouvrir : la plateforme est reconnue toute seule, et seules les nouveautés s'ajoutent.</p>
+      <div class="drop-zone"><button class="btn pri" data-act="pick"${busy ? ' disabled' : ''}>${ICON.upload}Choisir les fichiers</button>
+      <p>Plusieurs parties ? Sélectionne-les toutes d'un coup, ou plus tard : elles se complètent.</p><p class="pc">Sur ordinateur, tu peux aussi les déposer n'importe où dans la page.</p></div>
+      <div id="progress">${busy ? progressHTML(busy) : ''}</div>${!busy && S.lastImport ? resultsHTML(S.lastImport) : ''}
+      <h3 class="sec">Quel fichier, pour quelle plateforme ?</h3><div class="lns">${HOW.map(([id, l, s, d]) => `<details class="ln pl p-${id}"><summary class="lnh"><span class="pav">${PLAT_ICON[id]}</span><span class="main"><span class="t">${l}</span><span class="s">${s}</span></span></summary><div class="lnb"><p class="faint">${d}</p><div class="actions"><button class="btn sm" data-how="${id}">Comment l'obtenir</button></div></div></details>`).join('')}</div></div>`;
+    h += platCard();
+    h += grp('protection', 'Sauvegarde et protection');
     h += `<div class="card" id="backup-card"><h2>Sauvegarde</h2><p class="faint">${lb ? `Dernière sauvegarde : ${fdt(lb.at / 1000)} (${size(lb.size)}${lb.enc ? ', protégée par mot de passe' : ''}).` : 'Aucune sauvegarde pour l\'instant.'} Un fichier enregistré dans tes téléchargements : toute ta base (historique fusionné, étiquettes, liens), compressée et, si tu veux, chiffrée.</p>
       ${S.bkNote ? `<div class="bk-note" id="bk-note" role="status"><b>Range ce fichier dans un endroit sûr.</b> ${S.bkNote === 'enc' ? 'Il est chiffré : sans ton mot de passe, personne ne peut le lire, toi non plus.' : 'Il n\'est pas chiffré : quiconque l\'ouvre peut tout lire.'} Le dossier Téléchargements est souvent synchronisé avec Google Drive ou iCloud : déplace-le si tu ne veux pas qu\'une copie parte en ligne.</div>` : ''}
       ${inPreview ? '<p class="faint">Indisponible dans l\'aperçu : fonctionne dans l\'appli installée.</p>' : `<div class="actions"><button class="btn sm pri" data-act="backup"${busy ? ' disabled' : ''}>${ICON.save}Sauvegarder</button><button class="btn sm" data-act="restore"${busy ? ' disabled' : ''}>Restaurer une sauvegarde</button></div>`}</div>`;
-    h += dirCard();
-    h += `<div class="set-group">Application</div><div class="card" id="update-card"><h2>Mises à jour</h2><p class="faint"><span data-egg="version">Miroir ${APP_VERSION}</span>. Une nouvelle version s'installe d'elle-même au lancement suivant ; ici, tu peux la chercher tout de suite.</p>
-      <div class="actions"><button class="btn sm" data-act="upd-check">Rechercher des mises à jour</button></div><div class="upd-res" id="upd-res" aria-live="polite"></div></div>`;
-    h += shareCard();
-    h += `<div class="card" id="sas-card"><h2>Vie privée et limites</h2><p class="faint">Comment Miroir garde tout sur ce téléphone, le test du mode avion pour le vérifier, et ce que les exports ne contiennent pas.</p><div class="actions"><button class="btn sm" data-act="sas">Revoir</button></div></div>`;
-    h += `<div class="card" id="guide-card"><h2>Guide de démarrage</h2><p class="faint">Comment demander ton archive à Instagram, à Google (YouTube et YouTube Music), à Snapchat, à TikTok ou à Facebook (Messenger compris), les bons réglages et l'import, en 4 écrans.</p><div class="actions"><button class="btn sm" data-act="guide">Revoir le guide</button></div></div>`;
+    h += lockCard();
     h += `<div class="card"><h2>Stockage sur le téléphone</h2><p class="faint" id="store">Calcul…</p><div class="actions" id="store-act"></div></div>`;
+    h += `<div class="card" id="sas-card"><h2>Rien ne sort du téléphone</h2><p class="faint">Tes archives sont lues directement par le navigateur de ce téléphone. L'appli n'a le droit de contacter aucun serveur (règle de sécurité <span class="mono">connect-src 'none'</span>) : rien n'est envoyé nulle part. Pour le vérifier, active le mode avion : tout continue de fonctionner.</p><div class="actions"><button class="btn sm" data-act="sas">Vie privée et limites</button></div></div>`;
+    h += grp('appli', 'Affichage et appli') + themeCard();
+    h += `<div class="card" id="update-card"><h2>Mises à jour</h2><p class="faint"><span data-egg="version">Miroir ${APP_VERSION}</span>. Une nouvelle version s'installe d'elle-même au lancement suivant ; ici, tu peux la chercher tout de suite.</p>
+      <div class="actions"><button class="btn sm" data-act="upd-check">Rechercher des mises à jour</button></div><div class="upd-res" id="upd-res" aria-live="polite"></div></div>`;
     if (S.installEvt) h += `<div class="card"><h2>Installer Miroir</h2><p class="faint">Ajoute l'appli à l'écran d'accueil : plein écran, hors ligne.</p><div class="actions"><button class="btn pri sm" data-act="install">Installer</button></div></div>`;
+    h += `<div class="card" id="guide-card"><h2>Guide de démarrage</h2><p class="faint">Demander ton archive, les bons réglages et l'import, en 4 écrans.</p><div class="actions"><button class="btn sm" data-act="guide">Revoir le guide</button></div></div>`;
+    h += shareCard();
+    h += grp('outils', 'Dépannage et outils') + structureCard() + dirCard() + advancedCard();
     if (S.ui.advanced) {
-      h += `<div class="set-group">Mode avancé</div>`;
       for (const x of S.accounts.map(a => S.A[a.u])) h += await techHTML(x);
       h += toolsCard();
     }
-    h += `<div class="set-group">Confidentialité</div><div class="card"><h2>Rien ne sort du téléphone</h2><p class="faint">Tes archives sont lues directement par le navigateur de ce téléphone. L'appli n'a le droit de contacter aucun serveur (règle de sécurité <span class="mono">connect-src 'none'</span>) : rien n'est envoyé nulle part. Pour le vérifier, active le mode avion : tout continue de fonctionner.</p></div>
-      <div class="card"><h2>Tout effacer</h2><p class="faint">Supprime toutes les données, étiquettes et liens de cet appareil.</p><div class="actions"><button class="btn sm danger" data-act="wipe">Tout effacer</button></div></div>
+    h += `<div class="card" id="wipe-card"><h2>Tout effacer</h2><p class="faint">Supprime toutes les données, étiquettes et liens de cet appareil.</p><div class="actions"><button class="btn sm danger" data-act="wipe">Tout effacer</button></div></div>
       <p class="hint" data-egg="version">Miroir ${APP_VERSION}</p>
       ${EGG ? '<div class="no-touch"><button class="btn sm" data-egg="non">Ne pas cliquer</button><p class="quip" role="status"></p></div>' : ''}</div>`;
     if (S.view !== 'reglages') return;
+    // Un bloc déplié le reste quand la page se redessine (fin d'un import, plateforme effacée)
+    const open = $$('#settings details[id][open]').map(d => d.id);
     main.innerHTML = h;
+    for (const id of open) { const d = document.getElementById(id); if (d) d.open = true; }
     applyWidths(main);
     storageInfo();
     if (S.ui.advanced) fillTools();
@@ -2743,7 +2759,7 @@
   /* ---------- Thème (5.3.1) ----------
    * Posé par theme.js avant le premier affichage ; ici, seulement le choix. Les boutons changent sur place : la page ne bouge pas. */
   const THEMES = [['dark', 'Sombre'], ['light', 'Clair'], ['auto', 'Automatique']];
-  const themeCard = () => (THEME ? `<div class="set-group">Affichage</div><div class="card" id="theme-card"><h2>Thème</h2><p class="faint">Automatique suit le réglage clair ou sombre de ton appareil. Ce choix reste sur cet appareil : il ne part pas dans les sauvegardes.</p>
+  const themeCard = () => (THEME ? `<div class="card" id="theme-card"><h2>Thème</h2><p class="faint">Automatique suit le réglage clair ou sombre de ton appareil. Ce choix reste sur cet appareil : il ne part pas dans les sauvegardes.</p>
       <div class="seg theme-seg" role="group" aria-label="Thème">${THEMES.map(([k, l]) => `<button class="chip${THEME.get() === k ? ' on' : ''}" data-theme-set="${k}" aria-pressed="${THEME.get() === k}">${l}</button>`).join('')}</div></div>` : '');
   function markTheme() { $$('[data-theme-set]').forEach(b => { const on = b.dataset.themeSet === THEME.get(); b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); }); }
   if (THEME) THEME.onChange(markTheme);
@@ -2847,18 +2863,18 @@
   }
 
   const LOCK_DELAYS = [[0, 'Dès que tu quittes l\'appli'], [60, 'Après 1 min hors de l\'appli'], [300, 'Après 5 min'], [900, 'Après 15 min']];
-  function settingsCard() {
+  function lockCard() {
     const L = S.lock;
-    return `<div class="card" id="settings-card"><h2>Réglages</h2>
-      <h3 class="sec">Code de verrouillage</h3>
-      <p class="faint">${L ? `Activé · ${esc((LOCK_DELAYS.find(d => d[0] === L.delay) || LOCK_DELAYS[1])[1].toLowerCase())}.` : 'Désactivé.'} Le code empêche d'ouvrir l'appli et de voir tes données à l'écran. Il ne chiffre pas la base : quelqu'un qui aurait accès aux outils de développement du navigateur de ton téléphone pourrait encore la lire. Tes sauvegardes, elles, peuvent être chiffrées par mot de passe. Le code ne part jamais dans une sauvegarde.</p>
+    return `<div class="card" id="settings-card"><h2>Code de verrouillage</h2>
+      <p class="faint">${L ? `Activé · ${esc((LOCK_DELAYS.find(d => d[0] === L.delay) || LOCK_DELAYS[1])[1].toLowerCase())}.` : 'Désactivé.'} Il empêche d'ouvrir l'appli et de voir tes données à l'écran.</p>
       ${L ? `<label class="field">Verrouiller<select data-lockdelay>${LOCK_DELAYS.map(([v, t]) => `<option value="${v}"${v === L.delay ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select></label>
         <div class="actions"><button class="btn sm" data-act="pin-change">Changer le code</button><button class="btn sm" data-act="pin-off">Retirer le code</button><button class="btn sm" data-act="lock-now">Verrouiller maintenant</button></div>`
         : '<div class="actions"><button class="btn sm pri" data-act="pin-on">Choisir un code</button></div>'}
-      <h3 class="sec">Mode avancé</h3>
-      <label class="switch"><input type="checkbox" data-advanced${S.ui.advanced ? ' checked' : ''}><span>Afficher les journaux bruts et les outils techniques</span></label>${S.ui.advanced ? '' : '<div class="actions"><button class="btn sm" data-act="advanced-on">Activer le mode avancé</button></div>'}
-      <p class="faint">Rapports de lecture, fichiers bruts de l'archive, journaux horodatés, contenu de la base, recalcul et diagnostic : en bas de ces Réglages. Désactivé, l'appli ne montre que l'essentiel.</p></div>`;
+      ${K.why('Ce que le code ne protège pas', 'Il ne chiffre pas la base : quelqu\'un qui aurait accès aux outils de développement du navigateur de ton téléphone pourrait encore la lire. Tes sauvegardes, elles, peuvent être chiffrées par mot de passe. Le code ne part jamais dans une sauvegarde.')}</div>`;
   }
+  const advancedCard = () => `<div class="card" id="advanced-card"><h2>Mode avancé</h2>
+      <label class="switch"><input type="checkbox" data-advanced${S.ui.advanced ? ' checked' : ''}><span>Afficher les journaux bruts et les outils techniques</span></label>${S.ui.advanced ? '' : '<div class="actions"><button class="btn sm" data-act="advanced-on">Activer le mode avancé</button></div>'}
+      <p class="faint">Rapports de lecture, fichiers bruts de l'archive, journaux horodatés, contenu de la base, recalcul et diagnostic, juste en dessous. Désactivé, l'appli ne montre que l'essentiel.</p></div>`;
   // Pendant un import : une ligne qui change toutes les 7 s, toujours vraie. Rien pendant une sauvegarde ou une restauration
   function waitLine(p, sec) {
     if (p.phase === 'final') return 'Tout est lu. Il ne reste plus qu\'à compter.';
@@ -3558,7 +3574,8 @@
   let guideAt = -1, guidePlat = 'instagram';
   // Écrans du guide : l'accueil (choix de la plateforme), puis ceux de la plateforme choisie
   const guideSteps = () => [GUIDE[0], ...(guidePlat !== 'instagram' && UIS[guidePlat] && UIS[guidePlat].guide ? UIS[guidePlat].guide : GUIDE.slice(1))];
-  function openGuide() {
+  // plat : ouvre directement la marche à suivre de cette plateforme (Réglages › Importer)
+  function openGuide(plat) {
     let el = $('#guide');
     if (!el) {
       el = document.createElement('div');
@@ -3566,8 +3583,9 @@
       el.tabIndex = -1;
       document.body.append(el);
     }
-    guideAt = 0;
-    if (S.plat && S.plat !== 'instagram' && UIS[S.plat]) guidePlat = S.plat;
+    guideAt = plat ? 1 : 0;
+    if (plat) guidePlat = plat;
+    else if (S.plat && S.plat !== 'instagram' && UIS[S.plat]) guidePlat = S.plat;
     drawGuide();
     el.focus({ preventScroll: true });
   }
@@ -4173,6 +4191,9 @@
     if (sw2) { S.act.swho = sw2.dataset.swho; $$('[data-swho]').forEach(z => z.classList.toggle('on', z === sw2)); return runSearch(S.act.q); }
     const dy = t.closest('[data-day]:not(section)');
     if (dy) { const [a1, d1, c1] = dy.dataset.day.split('|'); return daySheet(a1, d1, c1 || null); }
+    const how = t.closest('[data-how]'), sg = t.closest('[data-setgo]');
+    if (how) return openGuide(how.dataset.how);
+    if (sg) { const g = $('#g-' + sg.dataset.setgo); if (g) g.scrollIntoView({ block: 'start' }); return; }
     const fs = t.closest('[data-fsrc]');
     if (fs) return factSource();
     const od = t.closest('[data-otd]');

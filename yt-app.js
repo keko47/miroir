@@ -361,13 +361,10 @@ function youtubeUI(U, Y) {
   }
 
   /* ---------- Réglages et import ---------- */
+  // Réglages : ce que déplie la ligne de cette plateforme
   function settingsHTML() {
     if (!st.acc) return '';
-    const imps = (st.acc.imports || []).slice().reverse();
-    return `<div class="card" id="yt-card"><h2><span class="h-ic">${ytIcon}</span>YouTube et YouTube Music</h2><p class="faint">${st.acc.name ? P(st.acc.name) + ' · ' : ''}${pl(imps.length, 'import', 'imports')} · ${esc(summary())}</p>
-      <details class="fold"><summary>Imports YouTube (${n(imps.length)})</summary>${imps.map(i => `<div class="snap"><div class="main"><div>${i.date ? esc(new Date(i.date + 'T12:00:00').toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' })) : ''}${i.older ? ' <span class="badge">Plus ancien</span>' : ''}</div>
-        <div class="faint">${pl(i.parts.length, 'fichier', 'fichiers')} · ${size(i.size)} · +${n(i.added.w)} visionnages, +${n(i.added.s)} recherches, +${n(i.added.c)} commentaires${i.html ? ' · historique lu en HTML' : ''}${i.media ? ` · ${pl(i.media, 'fichier ignoré', 'fichiers ignorés')} (${size(i.mediaSize)})` : ''}</div></div></div>`).join('')}
-        <div class="actions"><button class="btn sm" data-yrecalc>Recalculer les statistiques</button><button class="btn sm danger" data-ywipe>Effacer YouTube</button></div></details></div>`;
+    return U.K.imports({ acc: st.acc, a: 'y', label: 'YouTube', who: !!st.acc.name, line: i => `+${n(i.added.w)} visionnages, +${n(i.added.s)} recherches, +${n(i.added.c)} commentaires${i.html ? ' · historique lu en HTML' : ''}${i.media ? ` · ${pl(i.media, 'fichier ignoré', 'fichiers ignorés')} (${size(i.mediaSize)})` : ''}` });
   }
   function resultHTML(r) {
     const L = [];

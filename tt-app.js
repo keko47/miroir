@@ -389,13 +389,10 @@ function tiktokUI(U, T) {
   }
 
   /* ---------- Réglages et import ---------- */
+  // Réglages : ce que déplie la ligne de cette plateforme
   function settingsHTML() {
     if (!st.acc) return '';
-    const imps = (st.acc.imports || []).slice().reverse();
-    return `<div class="card" id="tt-card"><h2><span class="h-ic">${NOTE}</span>TikTok</h2><p class="faint">${st.acc.user ? `<span class="pii">@${esc(st.acc.user)}</span> · ` : ''}${pl(imps.length, 'import', 'imports')} · ${esc(summary())}</p>
-      <details class="fold"><summary>Imports TikTok (${n(imps.length)})</summary>${imps.map(i => `<div class="snap"><div class="main"><div>${esc(fdk(i.date))}${i.older ? ' <span class="badge">Plus ancien</span>' : ''}</div>
-        <div class="faint">${pl(i.parts.length, 'fichier', 'fichiers')} · ${size(i.size)} · +${n(i.added.W)} vidéos, +${n(i.added.L)} j'aime, +${n(i.added.m)} messages, +${n(i.added.O)} événements hors TikTok${i.net && i.net.F != null ? ` · liste de ${pl(i.net.F, 'abonné', 'abonnés')}` : ''}</div></div></div>`).join('')}
-        <div class="actions"><button class="btn sm" data-ttrecalc>Recalculer les statistiques</button><button class="btn sm danger" data-ttwipe>Effacer TikTok</button></div></details></div>`;
+    return U.K.imports({ acc: st.acc, a: 'tt', label: 'TikTok', line: i => `+${n(i.added.W)} vidéos, +${n(i.added.L)} j'aime, +${n(i.added.m)} messages, +${n(i.added.O)} événements hors TikTok${i.net && i.net.F != null ? ` · liste de ${pl(i.net.F, 'abonné', 'abonnés')}` : ''}` });
   }
   function resultHTML(r) {
     const L = [], ad = r.added, kn = r.known;

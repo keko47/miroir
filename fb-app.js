@@ -13,7 +13,6 @@ function facebookUI(U, T) {
   const st = (S.P.facebook = { acc: null, agg: null, tab: 'close', q: '', corpus: null, vocab: null, kind: 'all' });
   const dayTitle = U.K.dayName; // sans majuscule : toujours au milieu d'une phrase
   const span = o => range(o.first, o.last);
-  const LOGO = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M12.2 20.4v-9.2c0-1.9 1-2.9 3-2.9M9.5 13h5"/></svg>';
   const IC = {
     act: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg>',
     ppl: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.6 3.3-5.5 6.5-5.5s5.9 1.9 6.5 5.5"/><path d="M16 4.8a3.5 3.5 0 0 1 0 6.4M18.5 14.8c1.7.8 2.8 2.5 3 5.2"/></svg>',
@@ -221,13 +220,11 @@ function facebookUI(U, T) {
   }
 
   /* ---------- Réglages et import ---------- */
+  // Réglages : ce que déplie la ligne de cette plateforme
   function settingsHTML() {
     if (!st.acc) return '';
-    const imps = (st.acc.imports || []).slice().reverse(), ad = (i, k) => +((i.added || {})[k]) || 0;
-    return `<div class="card" id="fb-card"><h2><span class="h-ic">${LOGO}</span>Facebook</h2><p class="faint">${pl(imps.length, 'import', 'imports')} · ${esc(summary())}</p>
-      <details class="fold"><summary>Imports Facebook (${n(imps.length)})</summary>${imps.map(i => `<div class="snap"><div class="main"><div>${esc(fdk(i.date))}${i.older ? ' <span class="badge">Plus ancien</span>' : ''}</div>
-        <div class="faint">${pl((i.parts || []).length, 'fichier', 'fichiers')} · ${size(+i.size || 0)} · +${n(ad(i, 'R'))} réactions, +${n(ad(i, 'C'))} commentaires, +${n(ad(i, 'P'))} publications, +${n(ad(i, 'O'))} évènements hors Facebook${i.net && i.net.F != null ? ` · liste de ${pl(+i.net.F || 0, 'ami', 'amis')}` : ''}</div></div></div>`).join('')}
-        <div class="actions"><button class="btn sm" data-fbrecalc>Recalculer les statistiques</button><button class="btn sm danger" data-fbwipe>Effacer Facebook</button></div></details></div>`;
+    const ad = (i, k) => +((i.added || {})[k]) || 0;
+    return U.K.imports({ acc: st.acc, a: 'fb', label: 'Facebook', line: i => `+${n(ad(i, 'R'))} réactions, +${n(ad(i, 'C'))} commentaires, +${n(ad(i, 'P'))} publications, +${n(ad(i, 'O'))} évènements hors Facebook${i.net && i.net.F != null ? ` · liste de ${pl(+i.net.F || 0, 'ami', 'amis')}` : ''}` });
   }
   function resultHTML(r) {
     const L = [], ad = r.added, kn = r.known;

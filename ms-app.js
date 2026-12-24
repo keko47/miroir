@@ -12,7 +12,6 @@ function messengerUI(U, T) {
   const st = (S.P.messenger = { acc: null, agg: null, tab: 'people', q: '', corpus: null, vocab: null, kind: 'all' });
   const dayTitle = U.K.dayName; // sans majuscule : toujours au milieu d'une phrase
   const ago = d => (d < 60 ? pl(d, 'jour', 'jours') : d < 730 ? Math.round(d / 30.44) + ' mois' : (Math.round(d / 36.525) / 10).toLocaleString('fr-FR') + ' ans');
-  const LOGO = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5c5 0 8.7 3.5 8.7 8s-3.7 8-8.7 8c-.9 0-1.8-.1-2.6-.4L6 20.8v-3.3c-1.7-1.5-2.7-3.6-2.7-6 0-4.5 3.7-8 8.7-8z"/><path d="m7.8 13.2 2.7-2.8 3 2 2.7-2.7"/></svg>';
   const IC = {
     ppl: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.6 3.3-5.5 6.5-5.5s5.9 1.9 6.5 5.5"/><path d="M16 4.8a3.5 3.5 0 0 1 0 6.4M18.5 14.8c1.7.8 2.8 2.5 3 5.2"/></svg>',
     clock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>',
@@ -230,13 +229,10 @@ function messengerUI(U, T) {
   }
 
   /* ---------- Réglages et import ---------- */
+  // Réglages : ce que déplie la ligne de cette plateforme
   function settingsHTML() {
     if (!st.acc) return '';
-    const imps = (st.acc.imports || []).slice().reverse();
-    return `<div class="card" id="ms-card"><h2><span class="h-ic">${LOGO}</span>Messenger</h2><p class="faint">${pl(imps.length, 'import', 'imports')} · ${esc(summary())}</p>
-      <details class="fold"><summary>Imports Messenger (${n(imps.length)})</summary>${imps.map(i => `<div class="snap"><div class="main"><div>${esc(fdk(i.date))}${i.older ? ' <span class="badge">Plus ancien</span>' : ''}</div>
-        <div class="faint">${pl((i.parts || []).length, 'fichier', 'fichiers')} · ${size(+i.size || 0)} · +${n(+i.added || 0)} messages · ${pl(+i.convs || 0, 'discussion', 'discussions')}</div></div></div>`).join('')}
-        <div class="actions"><button class="btn sm" data-msrecalc>Recalculer les statistiques</button><button class="btn sm danger" data-mswipe>Effacer Messenger</button></div></details></div>`;
+    return U.K.imports({ acc: st.acc, a: 'ms', label: 'Messenger', line: i => `+${n(+i.added || 0)} messages · ${pl(+i.convs || 0, 'discussion', 'discussions')}` });
   }
   function resultHTML(r) {
     const L = [`Messages : ${pl(r.added, 'message ajouté', 'messages ajoutés')}${r.known ? `, ${n(r.known)} déjà connu${r.known > 1 ? 's' : ''}` : ''}, dans ${pl(r.convs, 'discussion', 'discussions')}`];
