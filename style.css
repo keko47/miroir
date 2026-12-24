@@ -252,6 +252,13 @@ body.discreet #btn-discreet .eye-off { display: block; }
 /* Une seule série : la teinte de la plateforme */
 .bar-track i { display: block; height: 100%; width: 0; border-radius: 3px; background: var(--pf); box-shadow: inset 0 0 0 var(--pw) var(--pa); }
 
+/* Une remarque sous un graphique, une liste ou des étiquettes respire ; en tête d'une fiche, elle se détache de la carte qui suit */
+.chart + .faint, .hbars + .faint, .words + .faint, .fold + .faint, .plist + .faint, .hours-ax + .faint, .heat-legend + .faint, .actions + .faint, .kv + .faint { margin-top: 10px; }
+.card > .kv:first-child { margin-top: 0; }
+.sheet .body > .faint:not(:last-child), .view > .faint { margin-bottom: 10px; }
+.lede.tight { margin-bottom: 0; }
+.view > details.fold { background: var(--s1); box-shadow: var(--elev); border-radius: 18px; margin: 0 0 var(--gap); }
+
 /* ---------- Relations ---------- */
 .tools { position: sticky; top: -4px; z-index: 3; background: var(--bg); padding: 8px var(--pad) 6px; margin: 0 calc(-1 * var(--pad)); }
 .search { display: flex; align-items: center; gap: 10px; background: var(--s1); box-shadow: var(--elev); border: 1px solid transparent; border-radius: 16px; height: 48px; padding: 0 14px; margin-top: 10px; }
@@ -318,6 +325,7 @@ body.discreet #btn-discreet .eye-off { display: block; }
 .msg { font-size: 15px; padding: 8px 13px; border-radius: 18px; background: var(--s2); margin-top: 6px; max-width: 86%; overflow-wrap: anywhere; }
 .thread .msg:not(.me) { background: var(--s1); }
 .msg.me { background: var(--me); margin-left: auto; }
+:root[data-theme="light"]:not(.retro) .reader .msg:not(.me) { background: var(--s1); box-shadow: var(--elev); }
 .msg small { display: block; font-size: 11px; color: var(--ink3); }
 .msg.sys { background: none !important; color: var(--ink3); font-size: 12px; text-align: center; margin: 6px auto; }
 .msg .react { display: inline-block; margin-left: 6px; font-size: 13px; }
@@ -332,11 +340,15 @@ body.discreet #btn-discreet .eye-off { display: block; }
 .frow:first-of-type { border-top: 0; }
 .frow .main { flex: 1; }
 .frow .t { font-weight: 600; }
+/* Libellé au-dessus de sa valeur (records) */
+.frow.cap { flex-direction: column-reverse; gap: 1px; }
+.frow.cap .end { text-align: left; color: var(--ink3); }
+.frow.cap .t { font-size: 17px; }
 .frow .end { text-align: right; font-size: 13px; color: var(--ink2); white-space: nowrap; font-variant-numeric: tabular-nums; }
 /* Bloc dépliable : un relief dans la carte, le détail à la demande */
 details.fold { margin-top: 12px; background: var(--s2); border-radius: var(--r2); padding: 0 14px; }
 details.fold[open] { padding-bottom: 14px; }
-details.fold > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 8px; min-height: 46px; color: var(--ink2); font-size: 14px; }
+details.fold > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 8px; min-height: 46px; padding: 8px 0; color: var(--ink2); font-size: 14px; }
 details.fold .kv > div, details.fold .word, details.fold .btn, details.fold .hb .ht, details.fold .bar-track { background-color: var(--s1); }
 details.fold .btn.pri { background: var(--acc); }
 details.fold .btn.danger { background: none; }
@@ -659,6 +671,11 @@ a.btn { color: var(--ink); text-decoration: none; }
 .yrow .end { font-size: 14px; color: var(--ink2); }
 .hbars { margin-top: 8px; }
 .hb { display: grid; grid-template-columns: minmax(52px, 32%) minmax(0, 1fr) auto; gap: 12px; align-items: center; width: 100%; text-align: left; padding: 6px 0; font-size: 14px; }
+/* Une seule largeur de libellé pour tout le graphique, juste ce qu'il faut : plus de noms coupés à côté d'une place vide */
+@supports (grid-template-columns: subgrid) {
+  .hbars { display: grid; grid-template-columns: fit-content(52%) minmax(64px, 1fr) auto; column-gap: 12px; }
+  .hbars > .hb { grid-column: 1 / -1; grid-template-columns: subgrid; }
+}
 .hb .hl { color: var(--ink2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hb .ht { display: flex; height: 10px; border-radius: 5px; background: var(--s3); overflow: hidden; }
 .hb .ht i { display: block; height: 100%; background: var(--pf); box-shadow: inset 0 0 0 var(--pw) var(--pa); border-radius: 5px; }
@@ -680,7 +697,11 @@ button.hb:active { opacity: .7; }
 .hours .hc.pk:last-child::before, .hours .hc.pk:nth-last-child(2)::before { left: auto; right: 0; transform: none; }
 .hours-ax { display: flex; justify-content: space-between; font-size: 11px; color: var(--ink3); margin: 6px 0 8px; font-variant-numeric: tabular-nums; }
 .rk { min-height: 64px; }
-.rk .rkn { width: 26px; flex: none; text-align: right; color: var(--ink3); font-size: 14px; font-weight: 600; }
+.rk .rkn { width: 30px; height: 30px; flex: none; display: grid; place-items: center; border-radius: 15px; color: var(--ink3); font-size: 14px; font-weight: 600; }
+/* Les trois premiers : le rang dans un rond teinté, plein pour le n° 1, dont le nom est plus grand */
+.rk.r1 .rkn { background: var(--pa); color: var(--s1); }
+.rk.r2 .rkn, .rk.r3 .rkn { background: var(--pt); color: var(--pa); }
+.rk.r1 .t { font-size: 19px; letter-spacing: -.01em; }
 .rk .bar-track { margin-top: 6px; }
 .ranks { margin-top: 4px; }
 .ent-head { display: flex; gap: 14px; align-items: center; padding: 6px 0 4px; }

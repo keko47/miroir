@@ -234,6 +234,7 @@ function youtubeUI(U, Y) {
       <h3 class="sec">Mois par mois</h3><div class="chart" id="yy-m"></div>
       <h3 class="sec">Tes n° 1 de ${esc(y)}</h3><div class="plist">${moreList(te.map(([k, [c, v]], i) => `<button class="prow rk" data-yent="${esc(k)}"><span class="rkn num">${i + 1}</span><div class="main"><div class="t">${P(c)}</div></div><span class="end num">${n(v)}</span></button>`), 10)}</div>
       <h3 class="sec">Titres de ${esc(y)}</h3><div class="plist">${moreList(ti.map((it, i) => `<button class="prow rk" data-yitem="${esc(itemRef(it))}"><span class="rkn num">${i + 1}</span><div class="main"><div class="t">${P(it[0] || 'Sans titre')}</div><div class="s">${it[1] ? P(it[1]) : ''}</div></div><span class="end num">${n(it[5])}</span></button>`), 10)}</div>`;
+    fill(sh.body);
     drawBars($('#yy-m', sh.body), months, unitW(st.mode));
   }
 

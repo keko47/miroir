@@ -646,7 +646,7 @@
       const X = i => i * slot + (slot - bw) / 2;
       const Y = v => pt + (1 - v / top) * (H - pt - pb);
       let g = '';
-      for (const v of [0, top / 2, top]) g += `<line x1="0" x2="${W - pr}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--grid)" stroke-width="1"/><text x="${W - pr + 8}" y="${Y(v) + 4}">${n(v)}</text>`;
+      for (const v of [0, top / 2, top]) if (Number.isInteger(v)) g += `<line x1="0" x2="${W - pr}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--grid)" stroke-width="1"/><text x="${W - pr + 8}" y="${Y(v) + 4}">${n(v)}</text>`;
       g += yearTicks(pts[0].t, pts[pts.length - 1].t, t => X(pts.findIndex(p => p.t >= t)) + bw / 2, W - pr, H);
       let bars = '';
       pts.forEach((p, i) => {
@@ -1839,10 +1839,10 @@
   function recordsCard(T) {
     if (!T.streak && !T.bestDay && !T.silence) return '';
     const sc_ = T.streak && convOf(T.streak.a, T.streak.c), bc = T.bestDay && T.bestDay.c && convOf(T.bestDay.a, T.bestDay.c), si = T.silence && convOf(T.silence.a, T.silence.c);
-    return `<div class="card"><h2>Records</h2><div class="plist">
-      ${T.streak ? `<button class="frow" data-oc="${esc(T.streak.a)}" data-c="${esc(T.streak.c)}"><div class="main"><div class="t">${pl(T.streak.n, 'jour de suite', 'jours de suite')}</div><div class="faint"><span class="pii">${esc(sc_ ? convName(sc_) : '')}</span> · du ${fday(T.streak.from)} au ${fday(T.streak.to)}</div>${quipP(E.quip('serie', { n: T.streak.n }))}</div><div class="end">Plus longue série</div></button>` : ''}
-      ${T.bestDay ? `<div class="frow"><div class="main"><div class="t">${pl(T.bestDay.n, 'message', 'messages')} en une journée</div><div class="faint">${esc(DAYF.format(new Date(T.bestDay.date + 'T12:00:00')))}${bc ? ` · surtout avec <span class="pii">${esc(convName(bc))}</span>` : ''}</div>${quipP(E.quip('rafale', { n: T.bestDay.n, quoi: 'messages' }))}</div><div class="end">Journée la plus bavarde</div></div>` : ''}
-      ${T.silence ? `<button class="frow" data-ctx="${esc(T.silence.a)}|${esc(T.silence.c)}|${num(T.silence.to)}|0"><div class="main"><div class="t">${fmtDur(T.silence.s)} de silence</div><div class="faint"><span class="pii">${esc(si ? convName(si) : '')}</span> · du ${fd(T.silence.from)} au ${fd(T.silence.to)}, brisé par ${T.silence.me ? 'toi' : "l'autre"}</div></div><div class="end">Plus long silence brisé</div></button>` : ''}
+    return `<div class="card" id="records"><h2>Records</h2><div class="plist">
+      ${T.streak ? `<button class="frow cap" data-oc="${esc(T.streak.a)}" data-c="${esc(T.streak.c)}"><div class="main"><div class="t">${pl(T.streak.n, 'jour de suite', 'jours de suite')}</div><div class="faint"><span class="pii">${esc(sc_ ? convName(sc_) : '')}</span> · du ${fday(T.streak.from)} au ${fday(T.streak.to)}</div>${quipP(E.quip('serie', { n: T.streak.n }))}</div><div class="end">Plus longue série</div></button>` : ''}
+      ${T.bestDay ? `<div class="frow cap"><div class="main"><div class="t">${pl(T.bestDay.n, 'message', 'messages')} en une journée</div><div class="faint">${esc(DAYF.format(new Date(T.bestDay.date + 'T12:00:00')))}${bc ? ` · surtout avec <span class="pii">${esc(convName(bc))}</span>` : ''}</div>${quipP(E.quip('rafale', { n: T.bestDay.n, quoi: 'messages' }))}</div><div class="end">Journée la plus bavarde</div></div>` : ''}
+      ${T.silence ? `<button class="frow cap" data-ctx="${esc(T.silence.a)}|${esc(T.silence.c)}|${num(T.silence.to)}|0"><div class="main"><div class="t">${fmtDur(T.silence.s)} de silence</div><div class="faint"><span class="pii">${esc(si ? convName(si) : '')}</span> · du ${fd(T.silence.from)} au ${fd(T.silence.to)}, brisé par ${T.silence.me ? 'toi' : "l'autre"}</div></div><div class="end">Plus long silence brisé</div></button>` : ''}
     </div></div>`;
   }
   // Mes époques : les trois conversations les plus actives de chaque année
@@ -2236,9 +2236,9 @@
   function convLinkCard(x) {
     if (!x.convs.length) return '';
     const s0 = convStats(x);
-    return `<div class="card"><h2>Conversations et pseudos${multi() ? ` <span class="faint">${esc(accLabel(x.a.u))}</span>` : ''}</h2><p class="faint">Instagram enregistre les conversations par nom affiché, pas par pseudo. Un lien n'est posé tout seul que sur une preuve qui ne désigne qu'une personne ; le reste t'est proposé.</p>
+    return `<div class="card"><h2>Conversations et pseudos${multi() ? ` <span class="faint">${esc(accLabel(x.a.u))}</span>` : ''}</h2><p class="faint">Instagram enregistre les conversations par nom affiché, pas par pseudo.</p>
       <div class="kv"><div><b>${n(s0.linked)}</b><span>reliées</span></div><div><b>${n(s0.probable)}</b><span>liens probables</span></div><div><b>${n(s0.todo)}</b><span>à traiter</span></div></div>
-      <details class="fold"><summary>Détail</summary><div class="kv"><div><b>${n(s0.ambigu)}</b><span>plusieurs pistes</span></div><div><b>${n(s0.none)}</b><span>sans piste</span></div><div><b>${n(s0.supprime)}</b><span>comptes supprimés</span></div><div><b>${n(s0.moi)}</b><span>entre tes comptes</span></div><div><b>${n(s0.small)}</b><span>petits échanges</span></div><div><b>${n(s0.groups)}</b><span>groupes</span></div></div></details>
+      <details class="fold"><summary>Détail</summary><p class="faint">Un lien n'est posé tout seul que sur une preuve qui ne désigne qu'une personne ; le reste t'est proposé.</p><div class="kv"><div><b>${n(s0.ambigu)}</b><span>plusieurs pistes</span></div><div><b>${n(s0.none)}</b><span>sans piste</span></div><div><b>${n(s0.supprime)}</b><span>comptes supprimés</span></div><div><b>${n(s0.moi)}</b><span>entre tes comptes</span></div><div><b>${n(s0.small)}</b><span>petits échanges</span></div><div><b>${n(s0.groups)}</b><span>groupes</span></div></div></details>
       <div class="actions">${s0.probable ? `<button class="btn sm pri" data-act="batch" data-acc="${esc(x.a.u)}">Valider en lot (${n(s0.probable)})</button>` : ''}${s0.todo + s0.small ? `<button class="btn sm${s0.probable ? '' : ' pri'}" data-act="triage" data-acc="${esc(x.a.u)}">Relier en série</button>` : ''}<button class="btn sm" data-act="threads" data-acc="${esc(x.a.u)}">Toutes les conversations</button></div></div>`;
   }
   // Mode avancé (Réglages) : dernière archive, rapport de lecture, fichiers bruts et journaux horodatés d'un compte

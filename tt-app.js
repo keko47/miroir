@@ -116,8 +116,8 @@ function tiktokUI(U, T) {
       const gap = W.gap == null ? null : Math.round(W.gap / 1000);
       h += `<div class="card" id="tt-visionnage"><h2>Visionnage</h2><p class="tt-bounds">Historique de visionnage du ${fdm(W.first)} au ${fdm(W.last)}</p>
         <div class="kv">${kvn(W.n, 'vidéo ouverte', 'vidéos ouvertes')}${kvn(W.sessions, 'session', 'sessions')}${kvn(W.perSession, 'vidéo par session (médiane)', 'vidéos par session (médiane)')}</div>
-        <p class="faint">Une session : des vidéos ouvertes à moins de ${Math.round(A.session / 60000)} min d'écart.${gap != null ? ` Dans une session, une nouvelle vidéo toutes les ${esc(gap < 60 ? gap + ' s' : Math.round(gap / 6) / 10 + ' min')} en médiane.` : ''} TikTok ne dit pas combien de temps chaque vidéo est restée à l'écran : aucune durée de visionnage n'est calculée.</p>
         <div class="kv">${kvn(W.distinct, 'vidéo différente', 'vidéos différentes')}${kvn(W.days, 'jour avec au moins une vidéo', 'jours avec au moins une vidéo')}${kvn(W.perDay, 'session par jour (médiane)', 'sessions par jour (médiane)')}</div>
+        ${U.K.why('Une session, et pourquoi aucune durée', `Une session : des vidéos ouvertes à moins de ${Math.round(A.session / 60000)} min d'écart.${gap != null ? ` Dans une session, une nouvelle vidéo toutes les ${esc(gap < 60 ? gap + ' s' : Math.round(gap / 6) / 10 + ' min')} en médiane.` : ''} TikTok ne dit pas combien de temps chaque vidéo est restée à l'écran : aucune durée de visionnage n'est calculée.`)}
         <h3 class="sec">Taille des sessions</h3>${hbars(W.sizes.map(([l, v]) => [l, v]))}
         <h3 class="sec">Tes plus longues sessions</h3><div class="plist">${moreList(W.top.map(s => `<div class="frow"><div class="main"><div class="t">${esc(dayTitle(T.dkOf(s[0])))}</div><div class="faint">de ${HM.format(new Date(s[0]))} à ${HM.format(new Date(s[1]))} · entre la première et la dernière vidéo</div></div><div class="end num">${pl(s[2], 'vidéo', 'vidéos')}</div></div>`), 5)}</div>
         ${W.top[0] ? U.quipP(E.quip('session', { n: W.top[0][2] })) : ''}
@@ -183,9 +183,9 @@ function tiktokUI(U, T) {
   // Activité hors TikTok : ce que des applis, sites et annonceurs partenaires transmettent à TikTok
   function offHTML(O) {
     return `<div class="card" id="tt-hors"><h2>Activité hors TikTok</h2>
-      <p class="faint">Des applis, sites et annonceurs partenaires envoient à TikTok ce que tu fais chez eux (ouvrir une appli, consulter un produit, acheter, t'inscrire…), pour mesurer et cibler la publicité. TikTok les rattache à ton compte, même quand tu n'es pas sur TikTok.</p>
+      <p class="faint">Ce que des applis, sites et annonceurs partenaires envoient à TikTok, même quand tu n'es pas sur TikTok.</p>
       <div class="kv">${kvn(O.n, 'événement reçu par TikTok', 'événements reçus par TikTok')}${kvn(O.nSources, 'source extérieure', 'sources extérieures')}${kvn(O.events.length, "type d'événement", "types d'événement")}</div>
-      <p class="faint">${range([O.first, O.last]).replace(/^./, c => c.toUpperCase())}. TikTok exporte cette liste deux fois : chaque événement (date, source, type) n'est compté qu'une fois.</p>${U.quipP(E.quip('pistage', { n: O.n, src: O.nSources }))}
+      <p class="faint">${range([O.first, O.last]).replace(/^./, c => c.toUpperCase())}. TikTok exporte cette liste deux fois : chaque événement (date, source, type) n'est compté qu'une fois.</p>${U.quipP(E.quip('pistage', { n: O.n, src: O.nSources }))}${U.K.why('Ce qu\'ils envoient, et pourquoi', 'Ce que tu fais chez eux (ouvrir une appli, consulter un produit, acheter, t\'inscrire…), pour mesurer et cibler la publicité. TikTok le rattache à ton compte.')}
       <h3 class="sec">Qui envoie le plus</h3><div class="plist">${moreList(O.sources.map(s0 => `<div class="frow"><div class="main"><div class="t">${esc(s0[0])}</div><div class="faint">${esc(s0[4].map(e => `${e[0]} (${n(e[1])})`).join(', '))} · ${s0[2] === s0[3] ? 'le ' + fdm(s0[2]) : `du ${fdm(s0[2])} au ${fdm(s0[3])}`}</div></div><div class="end num">${n(s0[1])}</div></div>`), 8)}</div>
       <h3 class="sec">Types d'événement</h3>${hbars(O.events.slice(0, 12))}
       <h3 class="sec">Mois par mois</h3><div class="chart" id="tto-m"></div></div>`;
@@ -200,9 +200,9 @@ function tiktokUI(U, T) {
     if (!cnt[st.mtab] && st.mtab !== 'people') st.mtab = 'people';
     const lede = { people: 'Tes discussions à deux, de la plus fournie à la plus calme. En violet ce qui vient de toi, en vert ce qui vient de l\'autre.', groups: 'Tes discussions de groupe.', back: 'Les personnes dont les vidéos envoyées en message ont fini dans tes j\'aime ou tes favoris.' }[st.mtab];
     const written = t.k.T[0] + t.k.T[1], vids = t.k.V[0] + t.k.V[1], links = t.k.L[0] + t.k.L[1];
-    let h = `<div class="view tt"><h1 class="ttl">Messages</h1><p class="faint">${pl(Mg.n, 'message', 'messages')} ${range([Mg.first, Mg.last])}.</p>
-      <div class="kv"><div><b>${n(written)}</b><span>messages écrits</span></div><div><b>${n(vids)}</b><span>vidéos TikTok partagées</span></div><div><b>${n(links + t.k.K[0] + t.k.K[1] + t.k.O[0] + t.k.O[1])}</b><span>liens, autocollants et autres</span></div></div>
-      ${Mg.meKnown ? `<div class="bal">${balrow('Écrits', t.k.T[0], t.k.T[1])}${balrow('Vidéos', t.k.V[0], t.k.V[1])}</div>` : '<p class="faint">Ton pseudo n\'apparaît pas dans l\'export : qui écrit quoi ne peut pas être séparé.</p>'}
+    let h = `<div class="view tt"><h1 class="ttl">Messages</h1><p class="lede">${pl(Mg.n, 'message', 'messages')} ${range([Mg.first, Mg.last])}.</p>
+      <div class="card"><div class="kv"><div><b>${n(written)}</b><span>messages écrits</span></div><div><b>${n(vids)}</b><span>vidéos TikTok partagées</span></div><div><b>${n(links + t.k.K[0] + t.k.K[1] + t.k.O[0] + t.k.O[1])}</b><span>liens, autocollants et autres</span></div></div>
+      ${Mg.meKnown ? `<div class="bal">${balrow('Écrits', t.k.T[0], t.k.T[1])}${balrow('Vidéos', t.k.V[0], t.k.V[1])}</div>` : '<p class="faint">Ton pseudo n\'apparaît pas dans l\'export : qui écrit quoi ne peut pas être séparé.</p>'}</div>
       ${t.vin ? `<button class="change" data-ttmtab="back"><span>Vidéos reçues en message qui ont fini dans tes j'aime ou favoris : <b>${n(t.either)}</b> sur ${n(t.vin)} (dont ${n(t.after)} après réception).</span></button>` : ''}
       <p class="lede">${esc(lede)}</p>
       <div class="chips" role="tablist">${MTABS.map(([k, l]) => `<button class="chip${st.mtab === k ? ' on' : ''}" data-ttmtab="${k}" role="tab" aria-selected="${st.mtab === k}">${l} <b>${n(cnt[k])}</b></button>`).join('')}</div>
@@ -311,7 +311,7 @@ function tiktokUI(U, T) {
     if (!ok.some(([k]) => k === st.ntab)) st.ntab = ok.length ? ok[0][0] : 'views';
     const lede = { mutual: 'Vous vous suivez l\'un l\'autre.', notBack: 'Tu les suis, ils ne te suivent pas.', fansOnly: 'Ils te suivent, tu ne les suis pas.', blocked: 'Les comptes que tu as bloqués.',
       evolution: 'Quand tes abonnés et tes abonnements sont arrivés, et ce qui a changé d\'un export à l\'autre.', views: 'Qui a regardé ton profil, d\'après TikTok (il n\'en garde que les dernières semaines, et seulement si la fonction est activée).' }[st.ntab];
-    let h = `<div class="view tt"><h1 class="ttl">Réseau</h1>${N ? `<p class="faint">${N.nF != null ? pl(N.nF, 'abonné', 'abonnés') + ` dans la liste du ${fdk(N.dateF)}` : 'Pas de liste d\'abonnés'} · ${N.nG != null ? pl(N.nG, 'abonnement', 'abonnements') : 'pas de liste d\'abonnements'}${N.nB != null ? ' · ' + pl(N.nB, 'bloqué', 'bloqués') : ''}.</p>` : ''}
+    let h = `<div class="view tt"><h1 class="ttl">Réseau</h1>${N ? `<p class="lede tight">${N.nF != null ? pl(N.nF, 'abonné', 'abonnés') + ` dans la liste du ${fdk(N.dateF)}` : 'Pas de liste d\'abonnés'} · ${N.nG != null ? pl(N.nG, 'abonnement', 'abonnements') : 'pas de liste d\'abonnements'}${N.nB != null ? ' · ' + pl(N.nB, 'bloqué', 'bloqués') : ''}.</p>` : ''}
       <p class="lede">${esc(lede)}</p>
       <div class="chips" role="tablist">${ok.map(([k, l]) => `<button class="chip${st.ntab === k ? ' on' : ''}" data-ttntab="${k}" role="tab" aria-selected="${st.ntab === k}">${l} <b>${n(cnt[k])}</b></button>`).join('')}</div>
       ${['mutual', 'notBack', 'fansOnly', 'blocked'].includes(st.ntab) ? `<label class="search">${ICON.search}<input type="search" id="ttnq" placeholder="Filtrer par pseudo" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(st.q || '')}"></label>` : ''}<div class="lbox" id="ttnet"></div></div>`;

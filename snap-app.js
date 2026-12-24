@@ -123,14 +123,14 @@ function snapchatUI(U, Sc) {
     const cnt = { top: b ? b.nPeople : 0, series: (A.series || []).length, equilibre: A.balance.noBack.length + A.balance.noReply.length, tous: A.friends ? A.friends.n : 0, groupes: (A.groups || []).length, historique: A.friends ? A.friends.snaps.length : 0 };
     const ok = TABS.filter(([k]) => k === 'top' || k === 'tous' || cnt[k] || (k === 'historique' && A.friends));
     if (!ok.some(([k]) => k === st.tab2)) st.tab2 = ok[0][0];
-    const lede = { top: `${unitW(st.mode).replace(/^./, c => c.toUpperCase())} échangés dans tes conversations à deux, du plus au moins.`, series: 'Séries : jours de suite avec au moins un échange, snap ou message, envoyé ou reçu. La journée bascule à 4 h (heure du téléphone) : un échange après minuit compte pour la veille. « En cours » : dernier échange le dernier jour couvert par tes exports, ou la veille.',
+    const lede = { top: `${unitW(st.mode).replace(/^./, c => c.toUpperCase())} échangés dans tes conversations à deux, du plus au moins.`, series: 'Séries : jours de suite avec au moins un échange, snap ou message, envoyé ou reçu.',
       equilibre: 'Sur la période de tes exports, au moins 5 snaps d\'un seul côté. Seuls les snaps reçus sont exportés en entier : tes envois ne le sont presque jamais, Miroir n\'en invente aucun.', tous: 'Ta liste d\'amis au dernier export, avec la date de l\'ajout et la façon dont vous vous êtes ajoutés.',
       groupes: 'Tes discussions de groupe, de la plus bavarde à la plus calme.', historique: 'Ce qui a changé dans ta liste d\'amis d\'un export à l\'autre, et les listes que Snapchat garde (supprimés, bloqués, demandes).' }[st.tab2];
     main.innerHTML = `<div class="view sc"><h1 class="ttl">Amis</h1><p class="lede">${esc(lede)}</p>
       <div class="chips" role="tablist">${ok.map(([k, l]) => `<button class="chip${st.tab2 === k ? ' on' : ''}" data-sctab="${k}" role="tab" aria-selected="${st.tab2 === k}">${l} <b>${n(cnt[k])}</b></button>`).join('')}</div>
       ${st.tab2 === 'top' || st.tab2 === 'tous' ? `<label class="search">${ICON.search}<input type="search" id="scq" placeholder="Filtrer par nom ou pseudo" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(st.q || '')}"></label>` : ''}
       ${st.tab2 === 'tous' ? `<div class="chips small">${[['az', 'A → Z'], ['old', 'Amis depuis longtemps'], ['new', 'Ajouts récents']].map(([k, l]) => `<button class="chip${st.sort === k ? ' on' : ''}" data-scsort="${k}">${l}</button>`).join('')}</div>` : ''}
-      <div class="lbox" id="sclist"></div></div>`;
+      <div class="lbox" id="sclist"></div>${st.tab2 === 'series' ? U.K.why('Comment les jours sont comptés', 'La journée bascule à 4 h (heure du téléphone) : un échange après minuit compte pour la veille. « En cours » : dernier échange le dernier jour couvert par tes exports, ou la veille.') : ''}</div>`;
     drawList();
   }
   // Séries (5.1.2) : en cours d'abord (depuis quand, et le record seulement s'il est plus long), puis les terminées.
@@ -367,7 +367,7 @@ function snapchatUI(U, Sc) {
       const s = A.snaps, sent = s.sentI + s.sentV, recv = s.recvI + s.recvV;
       h += `<div class="card" id="sc-snaps"><h2>Tes snaps</h2><p class="faint">${pl(s.n, 'snap', 'snaps')} du ${fdm(s.first)} au ${fdm(s.last)}. Snapchat n'en livre que la date, l'ami et le genre : jamais l'image.</p>
         <div class="kv"><div><b>${n(recv)}</b><span>reçus</span></div><div><b>${n(sent)}</b><span>envoyés retrouvés</span></div><div><b>${sent + recv ? Math.round((100 * (s.sentV + s.recvV)) / (sent + recv)) : 0} %</b><span>de vidéos</span></div></div>
-        <p class="faint">Snapchat exporte tous les snaps reçus, mais presque aucun de ceux que tu envoies (seulement ceux enregistrés) : « envoyés retrouvés » n'est qu'un minimum.</p>
+        ${U.K.why('Pourquoi « envoyés retrouvés »', 'Snapchat exporte tous les snaps reçus, mais presque aucun de ceux que tu envoies (seulement ceux enregistrés) : « envoyés retrouvés » n\'est qu\'un minimum.')}
         <h3 class="sec">Photos et vidéos</h3>${hbars([['Photos envoyées', s.sentI], ['Vidéos envoyées', s.sentV], ['Photos reçues', s.recvI, 'mu'], ['Vidéos reçues', s.recvV, 'mu']])}
         <div class="actions"><button class="btn sm" data-sctab="series">Séries</button><button class="btn sm" data-sctab="equilibre">Sans retour</button></div></div>`;
     }

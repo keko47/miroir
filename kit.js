@@ -34,7 +34,9 @@ function miroirKit(U) {
       else if (cur) cur.append(e);
     }
   }
-  const fill = root => { applyWidths(root); applyHeights(root); if (root.classList.contains('body')) box(root); };
+  // Classements : les trois premiers se détachent, d'après leur rang et non leur place (une recherche peut n'en montrer qu'un)
+  const podium = root => { $$('.rk .rkn', root).forEach(e => { const r = +e.textContent; if (r >= 1 && r <= 3) e.closest('.rk').classList.add('r' + r); }); };
+  const fill = root => { applyWidths(root); applyHeights(root); podium(root); if (root.classList.contains('body')) box(root); };
 
   /* ---------- Accueils ---------- */
   // Mini-graphique de la carte d'ouverture : les 24 derniers mois de l'archive, ou les heures quand elle couvre moins de quatre mois
@@ -72,6 +74,8 @@ function miroirKit(U) {
   const coverRow = (t, d) => `<div class="frow"><div class="main"><div class="t">${t}</div><div class="faint">${d}</div></div></div>`;
 
   /* ---------- Barres et horloge ---------- */
+  // Une explication de méthode : repliée sous ce qu'elle explique, le chiffre passe d'abord
+  const why = (title, html) => `<details class="fold why"><summary>${title}</summary><p class="faint">${html}</p></details>`;
   // Barre partagée : violet ce qui vient de toi, vert ce qui vient de l'autre
   const split = (a, b, lab) => { const t = Math.max(1, a + b); return `<span class="split" role="img" aria-label="${lab || `${n(a)} de toi, ${n(b)} de l'autre`}"><i class="me" data-w="${(100 * a) / t}"></i><i class="th" data-w="${(100 * b) / t}"></i></span>`; };
   const balrow = (l, a, b) => `<div class="balrow"><span class="l">${l}</span>${split(a, b)}<span class="v num">${n(a)} / ${n(b)}</span></div>`;
@@ -177,6 +181,6 @@ function miroirKit(U) {
     if (!q0) setTimeout(() => inp.focus(), 250);
   }
 
-  return { P, fdm, fdtm, fdk, HM, DMF, MSF, cap, dayName, dayTitle, range, ext, kvn, shuffle, applyHeights, box, fill, hero, tile, tiles, cover, coverRow, split, balrow, hbars, hoursHTML, spark, otdHTML, factOf, factHTML, nextFact, hlText, group, search, toast };
+  return { P, fdm, fdtm, fdk, HM, DMF, MSF, cap, dayName, dayTitle, range, ext, kvn, shuffle, applyHeights, box, fill, podium, why, hero, tile, tiles, cover, coverRow, split, balrow, hbars, hoursHTML, spark, otdHTML, factOf, factHTML, nextFact, hlText, group, search, toast };
 }
 miroirKit.VERSION = '5.4.0';

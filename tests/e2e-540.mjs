@@ -158,11 +158,12 @@ if (REF) {
 // Ce que la refonte a retiré ou déplacé exprès, écran par écran
 const VOULU = [
   [/-anecdotes$/, 'links', 'yfsrc='], [/-anecdotes$/, 'links', 'scfsrc='], // le bouton porte maintenant le genre du lien (yfsrc=day), comme sur Instagram
-  [/^tiktok-accueil$/, 'links', 'ttsec=inscription'], [/^tiktok-accueil$/, 'links', 'ttsec=reseau'] // deux tuiles menaient à la carte du dessous, qui répétait leurs chiffres : elles ont fusionné
+  [/^tiktok-accueil$/, 'links', 'ttsec=inscription'], [/^tiktok-accueil$/, 'links', 'ttsec=reseau'], // deux tuiles menaient à la carte du dessous, qui répétait leurs chiffres : elles ont fusionné
+  [/^(tiktok-(relations|anecdotes-4)|facebook-|fiche-(youtube-datayyear|facebook-datafbp))/, 'nums', /^\d,5$/] // graduations « 0,5 vidéo » des graphiques : on ne compte pas des demi-vidéos
 ];
 {
   const ref = JSON.parse(readFileSync(REF_FILE, 'utf8')), lost = [], seenK = [];
-  const at = async (k, sel) => { const r = ref[k]; assert.ok(r, k); seenK.push(k); const s = await survey(page, sel); for (const t of ['nums', 'links']) { const L = r[t].filter(x => !s[t].includes(x) && !VOULU.some(([re, y, v]) => y === t && re.test(k) && v === x)); if (L.length) lost.push(`${k} ${t} : ${L.join(' | ')}`); } if (process.env.MIROIR_TXT) (self.txt540 = self.txt540 || {})[k] = s.frags; };
+  const at = async (k, sel) => { const r = ref[k]; assert.ok(r, k); seenK.push(k); const s = await survey(page, sel); for (const t of ['nums', 'links']) { const L = r[t].filter(x => !s[t].includes(x) && !VOULU.some(([re, y, v]) => y === t && re.test(k) && (v instanceof RegExp ? v.test(x) : v === x))); if (L.length) lost.push(`${k} ${t} : ${L.join(' | ')}`); } if (process.env.MIROIR_TXT) (self.txt540 = self.txt540 || {})[k] = s.frags; };
   await screens(page, at); await sheetsTour(page, at); await settings(page); await page.click('[data-act="advanced-on"]'); await toastIs(page, /Mode avancé/); await page.waitForTimeout(400); await at('reglages', '#main');
   await page.evaluate(() => { document.querySelector('[data-advanced]').click(); }); await page.waitForTimeout(400);
   if (process.env.MIROIR_TXT) writeFileSync(process.env.MIROIR_TXT, JSON.stringify(self.txt540, null, 1));
