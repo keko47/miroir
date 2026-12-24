@@ -634,7 +634,9 @@ function engineMain(platformModules) {
    * et retours à la ligne dans un champ, marque BOM, fins de ligne de Windows ; séparateur deviné sur la ligne de titres. Un fichier abîmé
    * rend tout ce qui est lisible : une ligne qui n'a pas le bon nombre de champs est écartée et comptée, et un guillemet jamais refermé ne
    * coûte que sa propre ligne, pas la suite du fichier. o.head(titres) dit si les colonnes conviennent ; onBatch reçoit chaque paquet de
-   * lignes et les titres. Comme les lecteurs JSON : tout ce qui était lisible est remis, puis ce qui manque est dit (streamEnd). */
+   * lignes et les titres. Comme les lecteurs JSON : tout ce qui était lisible est remis, puis ce qui manque est dit (streamEnd).
+   * o.end(ligne, fini) : si le texte ne finit pas par un retour à la ligne, sa dernière ligne a peut-être été coupée au milieu de sa dernière
+   * case. Elle est remise à part, et c'est au module de juger ; fini : le texte se termine bien par un retour à la ligne. */
   const CSV_LINES = 20, CSV_MAX = 5e6; // retours à la ligne admis dans un champ ; longueur au-delà de laquelle une ligne sans fin est lâchée
   /* Lettres d'un tableau : UTF-8, ou le jeu de Windows quand un tableur a réenregistré le fichier (il n'a alors aucune lettre accentuée
      valable en UTF-8). Une lettre coupée en deux par le découpage du fichier attend le morceau suivant. */
@@ -656,15 +658,16 @@ function engineMain(platformModules) {
   async function csvRows(stream, onBatch, o) {
     const batch = (o && o.batch) || 2000, reader = stream.getReader(), text = csvDecoder(), NONE = new Uint8Array(0);
     const R = { first: null, root: false, closed: true, bad: 0, n: 0 };
-    let buf = '', head = null, twin = '', sep = 44, rows = [], F = [], stray = false, lines = 0, skip = false;
+    let buf = '', head = null, twin = '', sep = 44, rows = [], F = [], stray = false, lines = 0, skip = false, open = false, loose = null, nl = false, wait = 0;
     const flush = async () => { if (rows.length) { const b = rows; rows = []; R.n += b.length; await onBatch(b, head); } };
     // Une ligne du tableau à partir de i, champs rangés dans F. Rend l'indice de la suivante ; -1 : il manque la fin ; -2 : guillemet jamais refermé
     const record = (s, i, eof) => {
       const L = s.length;
-      F = []; stray = false; lines = 0;
+      F = []; stray = false; lines = 0; open = false;
       for (;;) {
+        const bare = s.charCodeAt(i) !== 34;
         let v = '';
-        if (s.charCodeAt(i) === 34) {
+        if (!bare) {
           let from = i + 1, nl = s.indexOf('\n', from);
           for (;;) {
             const q = s.indexOf('"', from), to = q < 0 ? L : q;
@@ -684,9 +687,9 @@ function engineMain(platformModules) {
           v = s.slice(i, j); i = j;
         }
         F.push(v);
-        if (i >= L) return eof ? L : -1;
+        if (i >= L) { open = bare; return eof ? L : -1; }
         const c = s.charCodeAt(i);
-        if (c === sep) { if (++i >= L) { if (!eof) return -1; F.push(''); return L; } continue; }
+        if (c === sep) { if (++i >= L) { if (!eof) return -1; F.push(''); open = true; return L; } continue; }
         if (c === 13) { if (i + 1 >= L && !eof) return -1; if (s.charCodeAt(i + 1) === 10) i++; }
         return i + 1;
       }
@@ -696,7 +699,11 @@ function engineMain(platformModules) {
       for (let eof = false; !eof;) {
         const { value, done } = await chunk(reader);
         eof = done;
-        let s = buf + text(done ? NONE : value, done), i = 0;
+        const more = text(done ? NONE : value, done);
+        if (more) nl = /[\r\n]$/.test(more);
+        if (!eof && buf.length + more.length < wait) { buf += more; continue; }
+        let s = buf + more, i = 0;
+        wait = 0;
         if (R.first == null) {
           s = s.replace(/^\uFEFF/, '');
           const t = s.trimStart(); if (t) R.first = t[0];
@@ -717,10 +724,14 @@ function engineMain(platformModules) {
             if (o && o.head && !o.head(head)) { head = null; eof = true; break; }
             R.root = true; continue;
           }
-          if (j === -1 && !eof) { if (s.length - i > CSV_MAX) { R.bad++; skip = true; continue; } break; }
+          if (j === -1 && !eof) {
+            if (s.length - i > CSV_MAX) { R.bad++; skip = true; continue; }
+            wait = Math.min(2 * (s.length - i), CSV_MAX + 1); break; // ligne interminable : relue quand elle a doublé, pas à chaque morceau
+          }
           if (j >= 0 && F.length === head.length && !(stray && lines)) {
             i = j;
             if (F[0].trim() === head[0] && title().join('\u0001') === twin) continue; // titres répétés : deux copies collées bout à bout
+            if (open && o && o.end) { loose = F; continue; }
             rows.push(F); if (rows.length >= batch) await flush();
             continue;
           }
@@ -734,6 +745,7 @@ function engineMain(platformModules) {
       }
     } finally { reader.cancel().catch(() => { /* déjà fini */ }); }
     await flush();
+    if (o && o.end) o.end(loose, nl);
     streamEnd(R, ['une ligne abîmée ignorée', 'lignes abîmées ignorées']);
     return R;
   }
@@ -2909,9 +2921,10 @@ function engineMain(platformModules) {
     return { head: { v: head.v, appv: typeof head.appv === 'string' ? head.appv.slice(0, 20) : null, schema: Number.isInteger(head.schema) ? head.schema : null, date: t > 0 && t < MAX_TS * 1000 ? new Date(t).toISOString() : null,
       records: Number.isInteger(head.records) && head.records >= 0 ? head.records : null, enc: !!head.enc, salt: head.salt, iv: head.iv }, offset: nl + 1 };
   }
-  /* Types attendus dans la base (5.2.3). s : texte, n : nombre, a : liste, o : objet, d : date plausible.
+  /* Types attendus dans la base (5.2.3). s : texte, n : nombre, a : liste, o : objet, d : date plausible ; un module peut aussi donner sa propre vérification.
      Les clés (keyPath) doivent être exactes, sinon la sauvegarde entière est refusée : l'appli n'en écrit jamais d'autres.
-     Un autre champ au mauvais type est retiré (l'élément reste) : rien d'inattendu n'arrive à l'affichage. */
+     Un autre champ au mauvais type est retiré (l'élément reste) : rien d'inattendu n'arrive à l'affichage. Un champ que les statistiques lisent
+     toujours reprend alors la valeur prévue par son module (def). */
   const NUM_KEYS = new Set(['ts', 'tm', 'o']);
   const TYPES = {
     accounts: { label: 's', name: 's', selfNames: 'a' }, imports: { acc: 's', date: 's', at: 'n', mode: 's', kind: 's', parts: 'a', errors: 'a', size: 'n', jsonSize: 'n', jsonCount: 'n', mediaSize: 'n', mediaCount: 'n', snap: 's', added: 'o', seen: 'o', media: 'o', anon: 'o' },
@@ -2921,7 +2934,7 @@ function engineMain(platformModules) {
     ev: { ts: 'd' }, inv: { size: 'n', csize: 'n', count: 'n', kind: 's', f: 's', tmin: 'n', tmax: 'n', rd: 'o', labs: 'o' }, rawx: { date: 's' },
     links: { u: 's', not: 'a' }, tags: { tag: 's' }, dir: { n: 's' }, kv: {},
   };
-  const okType = (t, v) => (t === 's' ? typeof v === 'string' : t === 'a' ? Array.isArray(v) : t === 'o' ? typeof v === 'object' && !Array.isArray(v) : typeof v === 'number' && Number.isFinite(v) && (t === 'n' || (v >= 0 && v < MAX_TS)));
+  const okType = (t, v) => (typeof t === 'function' ? t(v) : t === 's' ? typeof v === 'string' : t === 'a' ? Array.isArray(v) : t === 'o' ? typeof v === 'object' && !Array.isArray(v) : typeof v === 'number' && Number.isFinite(v) && (t === 'n' || (v >= 0 && v < MAX_TS)));
   // Élément de sauvegarde → 0 : clé invalide (fichier abîmé ou fabriqué), 1 : date impossible (élément écarté), sinon l'élément nettoyé
   function cleanRecord(s, v, fix) {
     if (!v || typeof v !== 'object' || Array.isArray(v)) return 0;
@@ -2931,8 +2944,15 @@ function engineMain(platformModules) {
       else if (typeof x !== 'string') return 0;
       else if (x.length > 20000) return 1; // identifiant démesuré, venu d'un export abîmé : cet élément seul est écarté, pas toute la sauvegarde (5.4.1)
     }
-    const T = TYPES[s] || (STORES[s].types || {});
+    const T = TYPES[s] || (STORES[s].types || {}), D = STORES[s].def || {};
     for (const k in T) if (v[k] != null && !okType(T[k], v[k])) { delete v[k]; fix.n++; }
+    for (const k in D) if (v[k] == null || v[k] === '') v[k] = D[k];
+    // Historique des imports d'un compte : des fiches datées, dont l'écran lit le nombre d'ajouts
+    if (T.imports && v.imports) {
+      const L = v.imports.filter(i => i && typeof i === 'object' && typeof i.date === 'string');
+      for (const i of L) if (!i.added || typeof i.added === 'string') i.added = {};
+      fix.n += v.imports.length - L.length; v.imports = L;
+    }
     if (s === 'tags' && v.tag !== 'drop' && v.tag !== 'keep') return 1;
     if (s === 'convs') for (const k of ['parts', 'folders']) if (v[k]) v[k] = v[k].filter(x => typeof x === 'string');
     if (s === 'accounts' && v.selfNames) v.selfNames = v.selfNames.filter(x => typeof x === 'string');

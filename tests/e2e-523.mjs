@@ -33,6 +33,7 @@ const work = mkdtempSync(join(tmpdir(), 'miroir-523-'));
 const save = f => { const d = mkdtempSync(join(work, 'f-')), p = join(d, f.name); writeFileSync(p, f.buf); return p; };
 const check = (name, fn) => { fn(); console.log('ok', name); };
 const errors = [], outside = [];
+const part = k => !process.env.MIROIR_PARTIES || process.env.MIROIR_PARTIES.includes(k); // MIROIR_PARTIES=12 : seulement ces parties
 async function open(o = {}) {
   const ctx = await chromium.launchPersistentContext(mkdtempSync(join(work, 'p-')), { serviceWorkers: o.old ? 'block' : 'allow', acceptDownloads: true, viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, colorScheme: 'dark' });
   await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: URL0.slice(0, -1) });
@@ -132,7 +133,7 @@ async function crawl(page, max = 60) {
 const evilP = save({ name: 'piege.miroir', buf: evilBackup() }), xssFiles = [igXss(), ytXss(), snXss(), ttXss(), metaXss(XSS), nfXss(XSS)].map(save);
 
 /* ---------- 0. L'ancienne version tombe dans le panneau (sinon le test ne prouverait rien) ---------- */
-if (V522 && existsSync(join(V522, 'engine.js'))) {
+if (part('0') && V522 && existsSync(join(V522, 'engine.js'))) {
   ROOT = resolve(V522);
   const { ctx, page } = await open({ old: true });
   await page.click('#btn-settings'); await page.setInputFiles('#restore-file', evilP); await page.waitForSelector('.modal'); await page.click('.modal [data-i="0"]');
@@ -147,7 +148,7 @@ if (V522 && existsSync(join(V522, 'engine.js'))) {
 }
 
 /* ---------- 0 bis. Base remplie par la 5.2.2, ouverte avec la 5.2.3 : sans réimport ni recalcul ---------- */
-if (V522 && existsSync(join(V522, 'engine.js'))) {
+if (part('b') && V522 && existsSync(join(V522, 'engine.js'))) {
   ROOT = resolve(V522);
   const o = { old: true }, { ctx, page } = await open(o);
   await page.click('#btn-settings'); await page.setInputFiles('#file', [exportA(), exportB(), ...ytTakeout().parts, snapExports().exp1, tiktokExport1()].map(save));
@@ -164,7 +165,7 @@ if (V522 && existsSync(join(V522, 'engine.js'))) {
 }
 
 /* ---------- 1. Archives piégées des six plateformes : tout s'affiche en texte ---------- */
-{
+if (part('1')) {
   const { ctx, page, logs } = await open();
   const card = await importFiles(page, xssFiles);
   const pol = await page.evaluate(() => [({}).n, ({}).size, ({}).like, ({}).last, ({}).pollue]);
@@ -217,7 +218,7 @@ if (V522 && existsSync(join(V522, 'engine.js'))) {
 }
 
 /* ---------- 2. Bombes, pollution, chemins : rien d'écrit ---------- */
-{
+if (part('2')) {
   const { ctx, page } = await open(), A = save(exportA());
   await importFiles(page, [A]);
   const b0 = await raw(page), T = {};
@@ -257,11 +258,11 @@ if (V522 && existsSync(join(V522, 'engine.js'))) {
   const ev = await restore(page, evilP), dE = JSON.parse(await raw(page)); await page.reload(); await page.waitForSelector('#switch button');
   const cr = await crawl(page, 40);
   check(`sauvegarde aux valeurs piégées : code de verrouillage écarté, valeurs anormales retirées, ${cr.clicks} boutons parcourus sans aucun élément injecté`, () => {
-    assert.match(ev, /Restauration terminée.*écartée/); assert.ok(!dE.kv.some(r => r.k === 'lock')); assert.deepEqual(dE.tags.map(t => t.tag), ['keep']); assert.deepEqual(cr.bad, []); assert.equal(dE.msg.length, 5);
+    assert.match(ev, /Restauration terminée.*écartée/); assert.ok(!dE.kv.some(r => r.k === 'lock')); assert.deepEqual(dE.tags.map(t => t.tag), ['keep']); assert.deepEqual(cr.bad, []); assert.equal(dE.msg.length, 5); assert.deepEqual(cr.visited, ['instagram', 'netflix']);
   });
   await ctx.close();
 }
-for (const f of readdirSync(join(HERE, 'sauvegardes')).filter(x => /\.miroir$/.test(x)).sort()) {
+if (part('3')) for (const f of readdirSync(join(HERE, 'sauvegardes')).filter(x => /\.miroir$/.test(x)).sort()) {
   const buf = readFileSync(join(HERE, 'sauvegardes', f)), nl = buf.indexOf(10, 18), head = JSON.parse(buf.subarray(18, nl)), L = gunzipSync(buf.subarray(nl + 1)).toString().split('\n').filter(Boolean).map(l => JSON.parse(l));
   const { ctx, page } = await open();
   const t = await restore(page, join(HERE, 'sauvegardes', f)), d = JSON.parse(await raw(page)), cnt = {};
@@ -294,7 +295,7 @@ for (const f of readdirSync(join(HERE, 'sauvegardes')).filter(x => /\.miroir$/.t
 }
 
 /* ---------- 4. Archives en plusieurs parties ---------- */
-{
+if (part('4')) {
   const st = 'instagram-test_public-2026-12-01-zz', R = 'instagram-test_public-2026-12-01/', P = (n, m) => save({ name: `${st}-part-${n}.zip`, buf: makeZip(m) });
   const fol = (n, a, b) => [R + `connections/followers_and_following/followers_${n}.json`, Array.from({ length: b - a }, (_, i) => ({ string_list_data: [{ value: 'suiveur_' + (a + i), timestamp: 1700000000 + i }] }))];
   const p1 = P(1, [[R + 'personal_information/personal_information/personal_information.json', { profile_user: [{ string_map_data: { Username: { value: 'test_public' } } }] }], fol(1, 0, 20), [R + 'connections/followers_and_following/following.json', { relationships_following: [{ title: 'suiveur_1', string_list_data: [{ timestamp: 1700000000 }] }] }]]);
@@ -320,7 +321,7 @@ for (const f of readdirSync(join(HERE, 'sauvegardes')).filter(x => /\.miroir$/.t
 }
 
 /* ---------- 5. Rapport de structure anonyme ---------- */
-{
+if (part('5')) {
   const { ctx, page } = await open(), files = secretFiles().map(save);
   await importFiles(page, [save(exportA())]); const b0 = await raw(page);
   await settings(page); await page.click('#structure-card [data-act="structure"]'); await page.waitForSelector('.sheet.on [data-st-pick]'); await page.waitForTimeout(350);
@@ -348,7 +349,7 @@ for (const f of readdirSync(join(HERE, 'sauvegardes')).filter(x => /\.miroir$/.t
 }
 
 /* ---------- 6. Les en-têtes prévus pour Cloudflare Pages : l'appli s'installe et marche hors ligne, le site aussi ---------- */
-{
+if (part('6')) {
   CF = true;
   const h = cfHeaders('/'), hs = cfHeaders('/site/'), hw = cfHeaders('/sw.js'), { ctx, page } = await open();
   const cached = await page.evaluate(async () => (await (await caches.open((await caches.keys())[0])).keys()).length);

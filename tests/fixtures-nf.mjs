@@ -142,6 +142,13 @@ export function household(o = {}) {
   search.sort((x, y) => y.tm - x.tm); rate.sort((x, y) => y.tm - x.tm);
   return { view, search, rate, list };
 }
+// Dix ans d'un compte partagé à quatre, au volume d'une vraie archive : exactement n lignes de visionnage, les plus récentes
+export function massive(n = 40000) {
+  const A = household({ from: U(2016, 12, 20), scale: 5 }), B = household({ from: U(2018, 3, 1), scale: 1.2, seed: 21 }), papi = Object.fromEntries(Object.entries(B).map(([k, L]) => [k, L.filter(r => r.p === 'Sacha').map(r => ({ ...r, p: 'Papi' }))]));
+  const keep = new Set(A.view.concat(papi.view).sort((x, y) => y.tm - x.tm).slice(0, n)), all = k => A[k].concat(papi[k]);
+  if (keep.size !== n) throw new Error(`${keep.size} lignes au lieu de ${n}`);
+  return { view: all('view').filter(r => keep.has(r)), search: all('search'), rate: all('rate'), list: all('list') };
+}
 // Le même foyer, vu à une date donnée : de quoi fabriquer une archive plus ancienne et une plus récente
 export const until = (W, t) => ({ view: W.view.filter(r => r.tm + r.s * 1000 <= t), search: W.search.filter(r => r.tm <= t), rate: W.rate.filter(r => r.tm <= t), list: W.list.filter(r => Date.parse(r.at) <= t) });
 export const onlyProfile = (W, p) => Object.fromEntries(Object.entries(W).map(([k, L]) => [k, L.filter(r => r.p === p)]));

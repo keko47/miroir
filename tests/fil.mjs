@@ -1,4 +1,4 @@
-// Le vrai fil d'arrière-plan de Miroir (engineMain et ses six modules), lancé dans Node sur une base en mémoire : mêmes messages,
+// Le vrai fil d'arrière-plan de Miroir (engineMain et ses modules), lancé dans Node sur une base en mémoire : mêmes messages,
 // mêmes questions, mêmes erreurs que dans l'appli, sans navigateur. Sert aux milliers d'imports des tests de résistance.
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';

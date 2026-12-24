@@ -36,7 +36,7 @@ export async function bench(tag, dir) {
     page.on('pageerror', e => errors.push(String(e.stack || e)));
     page.on('console', m => { if (m.type() === 'error' || /Interface du module ignorée/.test(m.text())) errors.push(m.text()); }); // une plateforme qui ne démarre pas ne fait qu'un avertissement dans l'appli
     page.on('request', q => { if (!q.url().startsWith(URL0) && !/^(blob|data):/.test(q.url())) outside.push(q.url()); });
-    await page.clock.setFixedTime(o.at || NOON);
+    if (o.at !== 0) await page.clock.setFixedTime(o.at || NOON); // 0 : la vraie horloge, pour les mesures
     if (o.init) await ctx.addInitScript(o.init);
     await page.goto(URL0); if (o.first) return { ctx, page };
     await page.waitForSelector('#guide'); if (!o.guide) await page.click('[data-guide-skip]');

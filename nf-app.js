@@ -94,7 +94,7 @@ function netflixUI(U, Y) {
     const o = { plat: 'netflix', badge: 'Netflix', who: st.u === ALL ? `${n(st.profs.length)} profils` : profHTML(profOf(st.u)), per: g.n ? period(g) : '', months: monthly(g, t ? 1 : 0), hours: day24(g) };
     if (!g.n) return U.K.hero(Object.assign(o, { n: 0, sub: 'visionnage dans les fichiers importés' }));
     o.quips = quips(g);
-    if (!t) return U.K.hero(Object.assign(o, { n: g.n, sub: g.n > 1 ? 'visionnages' : 'visionnage', note: QUICK }));
+    if (!t) return U.K.hero(Object.assign(o, { n: g.n, sub: g.n > 1 ? 'visionnages' : 'visionnage', note: g.quick ? QUICK : 'Aucune durée lisible dans ces fichiers : Miroir compte les visionnages, pas les heures.' }));
     return U.K.hero(Object.assign(o, { n: h, sub: `${h > 1 ? 'heures' : 'heure'} de visionnage, soit ${Y.daysOf(g.sec).replace(/ /g, '\u00a0')} sans interruption`,
       note: less ? `${pl(less, 'visionnage n\'a', 'visionnages n\'ont')} pas de durée dans tes fichiers : ${less > 1 ? 'comptés, sans être ajoutés' : 'compté, sans être ajouté'} aux heures.` : '' }));
   }
@@ -309,7 +309,7 @@ function netflixUI(U, Y) {
     const L = g.list;
     if (!L || !L.n) return '';
     const cnt = [L.never, L.brief, L.seen, L.n - L.told], k = cnt[st.wait] ? st.wait : cnt.findIndex(Boolean);
-    return `<div class="card" id="nf-liste"><h2>Ma liste</h2><p class="faint">${pl(L.n, 'titre', 'titres')}${L.at ? ` au ${esc(U.fday(L.at))}` : ''}${L.told ? `, comparé${L.n > 1 ? 's' : ''} aux visionnages du même profil` : '. Sans visionnages importés, impossible de dire lesquels ont été lancés'}.</p>
+    return `<div class="card" id="nf-liste"><h2>Ma liste</h2><p class="faint">${pl(L.n, 'titre', 'titres')}${L.at ? ` au ${esc(U.fday(L.at))}` : ''}${L.told ? `, comparé${L.n > 1 ? 's' : ''} aux visionnages du même profil` : '. Sans visionnages à comparer, impossible de dire lesquels ont été lancés'}.</p>
       ${L.told ? `<div class="kv">${kvn(L.never, 'jamais lancé', 'jamais lancés')}${kvn(L.brief, 'à peine lancé', 'à peine lancés')}${kvn(L.seen, 'vu', 'vus')}</div>` : ''}
       ${cnt.filter(Boolean).length > 1 ? `<div class="chips small nf-wait">${WAIT.map((l, i) => (cnt[i] ? `<button class="chip${i === k ? ' on' : ''}" data-nfwait="${i}">${l}</button>` : '')).join('')}</div>` : ''}
       <div class="plist">${moreList(L.rows.filter(r => r[2] === k).map(r => { const b = `<div class="main"><div class="t">${P(r[0])}</div><div class="faint">${r[1] ? `ajouté le ${esc(U.fday(r[1]))}` : 'date d\'ajout inconnue'}${who(r[4])}</div></div>`; return r[3] ? `<button class="frow" data-nfent="${esc(r[3])}">${b}<div class="end">Fiche ›</div></button>` : `<div class="frow">${b}</div>`; }), 8)}</div>
@@ -395,7 +395,7 @@ function netflixUI(U, Y) {
     }).join('') + more + U.K.upkeep('nf', 'Netflix');
   }
   function resultHTML(r) {
-    const L = [], say = t => L.push(esc(t)), who = p => (p.name ? P(p.name) : 'Liste rapide'), tab = (k, one, new1, newN, f) => { const a = r.added[k], o = r.known[k]; if (a || o) say(`${one} : ${pl(a, new1, newN)}${o ? `, ${pl(o, 'déjà connu' + f, `déjà connu${f}s`)}` : ''}`); };
+    const L = [], say = t => L.push(esc(t)), who = p => (p.name ? P(p.name) : p.apart ? 'Liste rapide' : 'Profil sans nom'), tab = (k, one, new1, newN, f) => { const a = r.added[k], o = r.known[k]; if (a || o) say(`${one} : ${pl(a, new1, newN)}${o ? `, ${pl(o, 'déjà connu' + f, `déjà connu${f}s`)}` : ''}`); };
     tab('w', 'Lignes de visionnage', 'ajoutée', 'ajoutées', 'e'); tab('s', 'Recherches', 'ajoutée', 'ajoutées', 'e'); tab('r', 'Notes', 'ajoutée', 'ajoutées', 'e'); tab('l', 'Ma liste', 'titre ajouté', 'titres ajoutés', '');
     if (r.aside) say(`Aperçus, bandes-annonces et lancements de moins d'une minute : ${n(r.aside)}, comptés à part, jamais dans tes heures`);
     // Profils : leur nom est à flouter
@@ -404,7 +404,7 @@ function netflixUI(U, Y) {
     if (r.left) say(`${pl(r.left, 'profil laissé de côté : rien de lui n\'a été enregistré', 'profils laissés de côté : rien d\'eux n\'a été enregistré')}`);
     for (const q of r.quick) {
       const p = r.profiles.find(x => x.u === q.u);
-      L.push(`Liste rapide (${pl(q.n, 'titre', 'titres')}, sans heure ni durée) : ${p && p.name ? `rattachée au profil ${P(p.name)}, dont elle partage les titres et les dates` : several() ? 'gardée à part, aucun profil ne lui ressemble' : 'l\'archive complète pourra la préciser, sans doublon'}`);
+      L.push(`Liste rapide (${pl(q.n, 'titre', 'titres')}, sans heure ni durée) : ${p && !p.apart ? `rattachée au profil ${p.name ? P(p.name) : 'sans nom'}, dont elle partage les titres et les dates` : several() ? 'gardée à part, aucun profil ne lui ressemble' : 'l\'archive complète pourra la préciser, sans doublon'}`);
       if (!q.sure) say(`Dates de cette liste lues ${q.order === 'md' ? 'mois puis jour' : 'jour puis mois'} : rien dans le fichier ne permettait d'en être certain`);
     }
     if (r.upgraded) say(`${pl(r.upgraded, 'ligne de la liste rapide remplacée', 'lignes de la liste rapide remplacées')} par ${r.upgraded > 1 ? 'celles' : 'celle'} de l'archive complète, avec l'heure et la durée`);

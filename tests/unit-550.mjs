@@ -4,6 +4,7 @@ import { thread, file, E as FE } from './fil.mjs';
 import { readZip, makeZip } from './zip.mjs';
 import { readdirSync } from 'node:fs';
 import { tiktokExport1 } from './fixtures-tt.mjs';
+import { backupFile } from './fixtures-523.mjs';
 
 export async function run({ E, Nf, ok, eq, assert, chunked, readFileSync, here }) {
   const src = f => readFileSync(new URL(f, here), 'utf8');
@@ -317,7 +318,35 @@ export async function run({ E, Nf, ok, eq, assert, chunked, readFileSync, here }
   ok('Ma liste d\'un profil sans le moindre visionnage importé : aucun titre dit « jamais lancé », on ne peut pas le savoir', () => {
     const c = agg(blind, by(blind, 'Camille').u).list, z = agg(blind, by(blind, 'Sacha').u).list, all = agg(blind, '*').list, k = l => [l.n, l.told, l.never, l.brief, l.seen];
     eq([k(c), k(z), k(all)], [[2, 0, 0, 0, 0], [1, 1, 1, 0, 0], [3, 1, 1, 0, 0]]); eq(all.rows.map(r => r[2]), [0, 3, 3]); assert.ok(!Nf.anecdotes(agg(blind, '*')).some(a => a.id === 'cimetiere'));
+    const nameless = Nf.buildAgg([{ a: 'x', tm: F.U(2025, 6, 1, 20), h: 'h', s: 3000, t: 'Sans titre' }], { list: [{ a: 'x', id: 'l', t: 'Roma', d: '2024-02-01' }] }).list; eq(k(nameless), [1, 0, 0, 0, 0]); // rien que des visionnages sans titre : on ne sait pas non plus
   });
+  /* ---------- Défauts trouvés par les tests de résistance (tests/resistance-nf.mjs) ---------- */
+  {
+    const row = (p, tm, t, s = 3000) => ({ p, tm, s, t }), rows = t => t.db.dump('nfw').map(r => r.t).sort(), V3 = [row('Camille', F.U(2026, 6, 1, 20), 'Roma'), row('Camille', F.U(2026, 6, 2, 20), 'Okja'), row('Camille', F.U(2026, 6, 3, 20), 'Heat')], S1 = [{ p: 'Camille', q: 'heat', tm: F.U(2026, 6, 3, 19) }];
+    const cut = (n, L = V3) => { const t = F.table('view', L); return F.archive({ search: S1 }, { closed: false, raw: { view: t.slice(0, t.length - n) } }); }, ends = async (n, L) => { const { t, r } = await go([cut(n, L)]); return [rows(t), r.mods ? r.mods[0].errors : r]; };
+    const c0 = await ends(0), c1 = await ends(1), c9 = await ends(9), nude = F.archive({}, { closed: false, raw: { view: F.table('view', V3).trimEnd(), search: F.table('search', S1).trimEnd() } }), c2 = await go([nude]);
+    ok('dernière ligne coupée dans sa dernière case : écartée et dite ; un tableur qui n\'écrit jamais le dernier retour à la ligne ne perd rien', () => {
+      const said = ['ViewingActivity.csv : lu en partie (fichier incomplet, la fin manque)'];
+      eq(c0, [['Heat', 'Okja', 'Roma'], []]); eq(c1, [['Okja', 'Roma'], said]); eq(c9, [['Okja', 'Roma'], said]); eq([rows(c2.t), c2.r.mods[0].errors], [['Heat', 'Okja', 'Roma'], []]);
+    });
+    const qCut = async (d, end) => { const { t } = await go([{ name: 'NetflixViewingHistory.csv', buf: Buffer.from('Title,Date\nRoma,24/12/2026\nOkja,23/12/2026\nHeat,' + d + end) }]); return t.db.dump('nfw').map(r => r.t + ' ' + new Date(r.tm).toISOString().slice(0, 10)).sort(); }, q0 = await qCut('22/12/2026', ''), q1 = await qCut('22/12/20', '');
+    ok('liste rapide coupée dans sa dernière date : « 22/12/20 » n\'est pas lu comme 2020', () => { eq(q0, ['Heat 2026-12-22', 'Okja 2026-12-23', 'Roma 2026-12-24']); eq(q1, ['Okja 2026-12-23', 'Roma 2026-12-24']); });
+    const un = await go([F.archive({ view: [row('Camille', F.U(2026, 6, 1, 20), 'Roma'), row('Camille', F.U(2026, 6, 2, 20), '', 1800), row('Camille', F.U(2026, 6, 4, 20), '', 1200)] })]), unA = agg(un.t, un.t.db.dump('nfacc')[0].u); await un.t.import([F.archive({ view: [row('Camille', F.U(2026, 6, 1, 20), ''), row('Camille', F.U(2026, 6, 2, 20), 'Okja', 1800), row('Camille', F.U(2026, 6, 5, 20), 'Heat')] })]); const unB = rows(un.t);
+    ok('visionnage sans titre : son temps compte, sous « Sans titre », sans passer pour un film revu ; un titre connu n\'est jamais effacé', () => { eq([unA.n, unA.sec, unA.films.map(f => [f[1], f[2], f[3]]), unA.again.n], [3, 6000, [['Sans titre', 2, 3000], ['Roma', 1, 3000]], 0]); eq(unB, ['Heat', 'Okja', 'Roma', 'Sans titre']); });
+    const TZ = process.env.TZ; process.env.TZ = 'Europe/Paris'; const wn = Nf.buildAgg([[24, 22], [25, 3], [25, 4]].map(([d, h], i) => ({ a: 'x', tm: F.U(2026, 10, d, h, 30), h: 'h' + i, s: 1800, t: 'Roma' })), {}).night; if (TZ == null) delete process.env.TZ; else process.env.TZ = TZ;
+    ok('nuit du passage à l\'heure d\'hiver : de 22 h à 6 h, une seule et même nuit', () => eq([wn.dk, wn.n, wn.sec], ['2026-10-24', 3, 5400]));
+    const NON = F.archive({ search: [{ p: '', q: 'heat', tm: F.U(2026, 6, 3, 19) }], view: V3 }, { closed: false }), an = await go([NON]); await an.t.import([NON]);
+    ok('profil sans nom et sans visionnage : retrouvé au réimport, jamais compté deux fois', () => eq([an.t.db.dump('nfacc').map(p => p.name).sort(), an.t.db.dump('nfs').length], [['', 'Camille'], 1]));
+    const LIST3 = ['Roma', 'Okja', 'Heat'].map((t, i) => ({ p: 'Camille', t, at: `2026-05-0${i + 1}` })), bare = t => t.split('\n').map(l => l.split(',').slice(1).join(',')).join('\n'), keep = await go([F.archive({ view: V3, list: LIST3 }, { closed: false })]), k1 = await keep.t.import([F.archive({ view: V3 }, { closed: false, raw: { list: bare(F.table('list', LIST3)) } })]), k1n = [keep.t.db.dump('nfl').length, keep.t.db.dump('nfacc').length], k2 = await keep.t.import([F.archive({ view: V3 }, { closed: false, raw: { list: F.table('list', LIST3.map(r => ({ ...r, t: '' }))) } })]);
+    ok('Ma liste sans nom de profil, ou aux titres illisibles : elle ne vide pas celle qui est connue, et c\'est dit', () => { eq([k1n, k1.res.mods[0].errors], [[3, 1], ['MyList.csv : laissé de côté, aucun nom de profil dans ce tableau']]); eq([keep.t.db.dump('nfl').length, k2.res.mods[0].odd], [3, 3]); });
+    const trap = thread(), tr = await back(trap, new File([backupFile([
+      { s: 'nfacc', v: { u: 'x', name: 'Camille' } }, { s: 'nfw', v: { a: 'x', tm: F.U(2026, 6, 1, 20), h: 'a', t: { x: 1 }, s: 1800 } }, { s: 'nfw', v: { a: 'x', tm: F.U(2026, 6, 1, 21), h: 'b', t: 'Roma', s: 1e20, b: -5 } },
+      { s: 'nfr', v: { a: 'x', tm: F.U(2026, 6, 1, 22), h: 'c', t: 'Roma', k: 'star', v: 4102444800 } }, { s: 'nfr', v: { a: 'x', tm: F.U(2026, 6, 1, 22), h: 'd', t: 'Okja', k: '__proto__', v: 1 } }, { s: 'nfr', v: { a: 'x', tm: F.U(2026, 6, 1, 23), h: 'e', t: 'Heat', k: 'thumb', v: 5 } }, { s: 'nfl', v: { a: 'x', id: 'l', t: 3, d: [] } },
+      { s: 'kv', v: { k: 'schema', v: 5 } }])], 'x.miroir')), trA = agg(trap, 'x');
+    ok('sauvegarde piégée : titre qui n\'en est pas un, durée sans fin, note à dix chiffres ; restaurée sans erreur, statistiques possibles', () => {
+      eq([trap.db.dump('nfw').map(r => [r.t, r.s, r.b]), trA.n, trA.sec], [[['Sans titre', 1800, undefined], ['Roma', undefined, undefined]], 2, 1800]); eq([trA.rate.star.n, trA.rate.star.dist.length, trA.rate.thumb.n, trA.list.rows.map(r => r.slice(0, 2))], [0, 5, 0, [['Sans titre', '']]]); assert.ok(tr.restored || tr); const odd = []; for (const k in {}) odd.push(k); eq(odd, []);
+    });
+  }
   ok('module Netflix : cinq magasins à lui, aucun nom d\'archive, de colonne ni de dossier pris au hasard, version commune', () => {
     const P = E.MODULES.netflix; eq([P.id, P.label, P.short, P.accStore], ['netflix', 'Netflix', 'Netflix', 'nfacc']); eq(Object.keys(P.stores), ['nfw', 'nfs', 'nfr', 'nfl', 'nfacc']); for (const s of Object.keys(P.stores)) assert.ok(E.STORES[s], s); eq([P.VERSION, P.api.VERSION], [E.VERSION, E.VERSION]);
     assert.ok(P.rebuiltKv.test('nfagg|x') && P.rebuiltKv.test('nfcorpus|*') && P.aggvKv.test('nfaggv|nf') && !P.rebuiltKv.test('nfaggv|nf')); assert.ok(!/fetch\(|XMLHttpRequest|https?:\/\//.test(src('nf-engine.js')));

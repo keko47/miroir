@@ -6,12 +6,13 @@
 //  3. Activité, fiches et recherche
 //  4. Anecdotes et leurs sources ; mode discret sur tous les écrans
 //  5. Ce que toute l'appli partage : images, bilan annuel, secrets liés au nom affiché et au grand nombre, recalcul, guide, effacement
+//  6. Archives abîmées ou incomplètes : chacune importée pour de vrai, tous les écrans parcourus
 //     (la chasse aux 42 secrets sur Netflix : partie 6 de e2e-541 ; le geste et les onglets de même sens : e2e-540)
 //     (MIROIR_PARTIES=12 : seulement ces parties)
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { bench } from './page.mjs';
-import { U as T, archive, quick, quickOf, household, onlyProfile, until, SECRETS } from './fixtures-nf.mjs';
+import { U as T, archive, quick, quickOf, household, onlyProfile, until, table, SECRETS } from './fixtures-nf.mjs';
 import { exportA } from './fixtures.mjs';
 
 const B = await bench('550'), { check, open, save, importFiles, settings, go, noToast, toastIs, toastOf, closeSheets, idle, raw, shot, lowText } = B;
@@ -23,7 +24,7 @@ const other = d => JSON.stringify(Object.fromEntries(Object.entries(d).filter(([
 const H = household({ from: T(2019, 1, 1), scale: 0.5 });
 // Statistiques gardées dans la base pour une vue (« * » : tous les profils)
 const aggs = d => Object.fromEntries(d.kv.filter(r => /^nfagg\|/.test(r.k)).map(r => [r.k.slice(6), r.v])), int = t => +t.replace(/\D/g, '');
-const VIDE = /\b(?:NaN|undefined|null|Infinity)\b|\[object/;
+const S6 = '.sheet.on ', VIDE = /\b(?:NaN|undefined|null|Infinity)\b|\[object/;
 
 /* ================= 1. Le choix des profils ================= */
 if (part('1')) {
@@ -221,6 +222,39 @@ if (part('5')) {
     const t = steps.join('\n'); assert.match(card, /Demander une archive plus récente/); assert.match(t, /L'archive complète, un ZIP[\s\S]*jusqu'à 30 jours/); assert.match(t, /La liste rapide, un petit CSV[\s\S]*Ni heure, ni durée, ni recherche/); assert.match(t, /Seul le titulaire du compte/); assert.match(t, /Tout télécharger/); assert.match(t, /des autres, rien n'est enregistré/);
     assert.deepEqual([...new Set(links)], ['https://www.netflix.com/account/getmyinfo', 'https://www.netflix.com/settings/viewed']); assert.ok(!VIDE.test(t + card));
   });
+  await ctx.close();
+}
+
+/* ================= 6. Archives abîmées ou incomplètes ================= */
+if (part('6')) {
+  const { ctx, page } = await open({ w: 360, h: 740 }), few = { view: H.view.filter((_, i) => i % 9 === 0), search: H.search.slice(0, 60), rate: H.rate.slice(0, 60), list: H.list }, ok = { closed: false }, V = table('view', few.view), strip = (t, k) => { const R = t.split('\n').map(l => l.split(',')), x = R[0].indexOf(k); return R.map(r => r.filter((_, i) => i !== x).join(',')).join('\n'); };
+  const crowd = Array.from({ length: 60 }, (_, i) => ({ p: 'Profil ' + (i + 1), tm: T(2025, 3, 1 + (i % 28), 20) + i * 1000, s: 1800 + i, t: 'Roma' }));
+  const CASES = {
+    'visionnages coupés au milieu d\'une ligne': [archive(few, { raw: { view: V.slice(0, V.length * 0.6 | 0) } }), /ViewingActivity\.csv : lu en partie \(fichier incomplet, la fin manque\)/],
+    'Ma liste sans nom de profil': [archive(few, { raw: { list: strip(table('list', few.list), 'Profile Name') } }), /MyList\.csv : laissé de côté, aucun nom de profil dans ce tableau/],
+    'aucun titre nulle part': [archive({ ...few, view: few.view.map(r => ({ ...r, t: '' })) }), /Import terminé|visionnages/],
+    'aucune durée lisible': [archive(few, { raw: { view: V.replace(/,\d\d:\d\d:\d\d/g, ',n/a') } }), /durées ou notes illisibles, laissées vides/],
+    'visionnages réduits aux titres des colonnes': [archive({ ...few, view: [] }), /Recherches/], 'sans le tableau des visionnages': [archive({ search: few.search, rate: few.rate, list: few.list }), /le tableau ViewingActivity\.csv manque/],
+    'seulement Ma liste': [archive({ list: few.list }), /Ma liste/], 'seulement des notes': [archive({ rate: few.rate }), /Notes/], 'seulement des recherches': [archive({ search: few.search }), /Recherches/],
+    'profil sans nom': [archive(Object.fromEntries(Object.entries(onlyProfile(few, 'Camille')).map(([k, L]) => [k, L.map(r => ({ ...r, p: '' }))]))), /visionnage/],
+    'guillemet jamais refermé': [archive(few, { raw: { view: V.replace(/\n([^\n]*)\n/, '\n"$1\n') } }), /une ligne abîmée ignorée/],
+    'réenregistré par un tableur': [archive(few, { raw: { view: Buffer.from('\ufeff' + V.replace(/\n/g, '\r\n'), 'utf8') } }), /visionnages/],
+    'soixante profils': [archive({ view: crowd }), /60 profils|Profils/],
+  };
+  const bad = [], seen = []; let k = 0, views = 0;
+  for (const [name, [f, re]] of Object.entries(CASES)) {
+    k++; const path = save(f); let card;
+    if (name === 'soixante profils') { await settings(page); await page.setInputFiles('#file', path); await page.waitForSelector(S6 + '.picks'); await wait(page, 400); await shot(page, 'soixante-profils'); const go6 = await page.evaluate(() => { const b = document.querySelector('.sheet.on [data-go]').getBoundingClientRect(); return b.top > 0 && b.bottom <= innerHeight; }); if (!go6) bad.push('soixante profils : le bouton d\'import est hors de l\'écran'); await page.click(S6 + '[data-cancel]'); await toastIs(page, /Import annulé/); await idle(page); }
+    card = sp(await importFiles(page, [path])); if (!re.test(card)) bad.push(`${name} : ${card.slice(0, 300)}`); if (VIDE.test(card)) bad.push(`${name}, bilan d'import : ${card.match(VIDE)[0]}`);
+    for (const v of ['accueil', 'relations', 'activite', 'anecdotes']) {
+      await go(page, v); const tabs = v === 'relations' ? await page.$$eval('[data-nftab2]', L => L.map(b => b.dataset.nftab2)) : [''];
+      for (const t of tabs) { if (t) { await page.click(`[data-nftab2="${t}"]`); await wait(page, 80); } const txt = sp(await page.innerText('#main')), w = await B.wide(page, name); views++; if (txt.length < 40 || VIDE.test(txt)) bad.push(`${name}, ${v} ${t} : ${txt.length < 40 ? 'écran vide' : txt.match(VIDE)[0]}`); if (w.length) bad.push(`${name}, ${v} ${t} : déborde ${w[0]}`); }
+      if (['sans le tableau des visionnages', 'seulement des recherches', 'aucun titre nulle part', 'soixante profils', 'aucune durée lisible'].includes(name) && v !== 'anecdotes') await shot(page, `abime-${k}-${v}`);
+    }
+    const n0 = B.errors.length; if (n0) { bad.push(`${name} : ${B.errors.splice(0).join(' | ').slice(0, 300)}`); }
+    seen.push(name); await settings(page); await page.evaluate(() => { document.querySelector('#nf-card').open = true; }); await page.click('[data-nfwipe]'); await page.waitForSelector('.modal'); await page.click('.modal .danger'); await toastIs(page, /Netflix effacé/); await idle(page);
+  }
+  check(`archives abîmées ou incomplètes : ${seen.length} importées pour de vrai, ${views} écrans parcourus ; ce qui manque est dit, aucun écran vide ni cassé, rien qui déborde`, () => assert.deepEqual(bad, []));
   await ctx.close();
 }
 

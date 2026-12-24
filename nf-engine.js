@@ -18,12 +18,15 @@ function netflixEngine(core) {
   const VERSION = '5.5.0';
   const AGG_V = 1; // version des statistiques Netflix : plus ancienne → recalcul local au lancement
   const ALL = '*'; // la vue « Tous les profils »
+  const UNTITLED = 'Sans titre'; // case vide : la durée est vraie, elle compte ; le titre manquant est dit tel quel
+  // Ce qu'une sauvegarde peut rapporter : une durée d'un jour au plus, une note de 0 à 5. Le reste est retiré à la restauration
+  const oneDay = v => typeof v === 'number' && v >= 0 && v <= 86400, mark = v => Number.isInteger(v) && v >= 0 && v <= 5;
   // Le champ « a » est le profil Netflix (une empreinte de son nom) : chaque ligne appartient à un seul profil
   const STORES = {
-    nfw: { keyPath: ['a', 'tm', 'h'], idx: [['at', ['a', 't']]], types: { t: 's', s: 'n', b: 'n', nl: 'n', k: 's', d: 's', c: 's', x: 'n', q: 'n' } }, // visionnages, bandes-annonces et aperçus compris
+    nfw: { keyPath: ['a', 'tm', 'h'], idx: [['at', ['a', 't']]], types: { t: 's', s: oneDay, b: oneDay, nl: 'n', k: 's', d: 's', c: 's', x: 'n', q: 'n' }, def: { t: UNTITLED } }, // visionnages, bandes-annonces et aperçus compris
     nfs: { keyPath: ['a', 'tm', 'h'], types: { q: 's', d: 's', k: 's' } },   // recherches
-    nfr: { keyPath: ['a', 'tm', 'h'], types: { t: 's', k: 's', v: 'n' } },   // notes : pouces et étoiles
-    nfl: { keyPath: ['a', 'id'], types: { t: 's', d: 's' } },                // Ma liste (le dernier état connu)
+    nfr: { keyPath: ['a', 'tm', 'h'], types: { t: 's', k: 's', v: mark }, def: { t: UNTITLED } }, // notes : pouces et étoiles
+    nfl: { keyPath: ['a', 'id'], types: { t: 's', d: 's' }, def: { t: UNTITLED, d: '' } },       // Ma liste (le dernier état connu)
     nfacc: { keyPath: 'u', types: { name: 's', list: 's', whole: 'n', imports: 'a' } },  // profils et historique de leurs imports
   };
   const { normText, h53, pathKey, norm, txt } = core;
@@ -113,7 +116,7 @@ function netflixEngine(core) {
     view(r, c) {
       const tm = utc(r[c.start]);
       if (!tm) return null;
-      const o = { p: clean(r[c.prof], 100), tm, t: clean(r[c.title]) }, s = dur(r[c.dur]), b = dur(r[c.mark]), last = txt(r[c.last]).trim(), k = secret(r[c.sup]), at = txt(r[c.attr]), cc = /^\s*([A-Z]{2})\b/.exec(txt(r[c.country]));
+      const o = { p: clean(r[c.prof], 100), tm, t: clean(r[c.title]) || UNTITLED }, s = dur(r[c.dur]), b = dur(r[c.mark]), last = txt(r[c.last]).trim(), k = secret(r[c.sup]), at = txt(r[c.attr]), cc = /^\s*([A-Z]{2})\b/.exec(txt(r[c.country]));
       if (s >= 0) o.s = s; else if (txt(r[c.dur]).trim()) o.odd = 1;
       if (b >= 0) o.b = b;
       if (last && dur(last) < 0) o.nl = 1; // « Not latest view » : ce titre a été relancé plus tard
@@ -313,32 +316,54 @@ function netflixEngine(core) {
   /* ---------- Lecture d'une archive ---------- */
   const langOf = () => { try { return (typeof navigator !== 'undefined' && navigator.language) || Intl.DateTimeFormat().resolvedOptions().locale; } catch (_) { return ''; } };
   /* Rend { profs: nom → { name, view, search, rate, list }, quick, files, errors, seen, dup, undated, odd, part, date }. Rien n'est écrit ici.
-     Un tableau dont la somme de contrôle est fausse est ignoré en entier ; un tableau coupé ou aux lignes abîmées rend ce qui est lisible. */
+     Un tableau dont la somme de contrôle est fausse est ignoré en entier ; un tableau coupé ou aux lignes abîmées rend ce qui est lisible.
+     Une dernière ligne sans retour à la ligne est peut-être coupée au milieu de sa dernière case (« 24/12/20 » pour « 24/12/2026 », un titre
+     sans sa fin) : elle est écartée si un autre tableau de l'archive finit, lui, par un retour à la ligne, ou si sa date ou sa durée n'a pas
+     l'allure de celle d'avant. Sans indice, elle est gardée : certains tableurs enregistrent sans ce dernier retour. */
+  const TIMED = new Set(['start', 'at', 'dur', 'mark', 'last']);
+  const nums = v => txt(v).match(/\d+/g) || [];
+  function whole(row, before, c) {
+    const k = Object.keys(c).find(x => c[x] === row.length - 1);
+    if (!TIMED.has(k) || !before) return true;
+    const v = row[row.length - 1], a = nums(v), b = nums(before[before.length - 1]);
+    return a.length && b.length ? a.length === b.length && a[a.length - 1].length === b[b.length - 1].length : k !== 'at' && k !== 'start' && (!txt(v).trim() || /^not latest view$/i.test(txt(v).trim()));
+  }
   async function readArchive(z, post) {
-    const A = { z, profs: new Map(), quick: null, files: {}, errors: [], undated: 0, odd: 0, part: {}, media: 0, mediaSize: 0, last: 0 }, all = new Map();
+    const A = { z, profs: new Map(), quick: null, files: {}, errors: [], undated: 0, odd: 0, part: {}, media: 0, mediaSize: 0, last: 0 }, all = new Map(), T = [];
     const one = s => { const t = all.get(s); if (t !== undefined) return t; all.set(s, s); return s; }; // un même titre, un même appareil : une seule fois en mémoire
     const prof = p => { let P = A.profs.get(p); if (!P) A.profs.set(p, (P = { name: p, view: [], search: [], rate: [], list: [] })); return P; };
     for (const e of z.entries) {
       const kind = z.single ? headKind(z.head) : kindOf(e.name);
       if (!kind) { A.media++; A.mediaSize += e.usize || 0; continue; }
       const label = z.single ? z.name : NAMES[kind], L = [];
-      let c = null, n = 0, undated = 0, odd = 0;
+      const t = { kind, label, L, c: null, n: 0, undated: 0, odd: 0, loose: null, before: null, nl: false };
       const take = rows => {
-        if ((n += rows.length) > ROWS_MAX) throw Object.assign(new Error('plus d\'un million de lignes : ce n\'est pas une archive Netflix'), { said: true });
-        for (const r of rows) { const o = MAKE[kind](r, c); if (!o) { undated++; continue; } if (o.odd) { odd++; delete o.odd; } if (!o.no) { for (const k of ['t', 'd', 'q']) if (typeof o[k] === 'string') o[k] = one(o[k]); L.push(o); } }
+        if ((t.n += rows.length) > ROWS_MAX) throw Object.assign(new Error('plus d\'un million de lignes : ce n\'est pas une archive Netflix'), { said: true });
+        for (const r of rows) { const o = MAKE[kind](r, t.c); if (!o) { t.undated++; continue; } if (o.odd) { t.odd++; delete o.odd; } if (!o.no) { for (const k of ['t', 'd', 'q']) if (typeof o[k] === 'string') o[k] = one(o[k]); L.push(o); } }
+        t.before = rows[rows.length - 1];
         post(label, rows.length, 0);
       };
+      t.take = take;
       try {
         const s = core.checked(await core.entryStream(z.file, e, nb => post(label, 0, nb)), e);
-        await core.csvRows(s, take, { head: h => { c = columns(h); return !!c && c.kind === kind; } });
+        await core.csvRows(s, take, { head: h => { t.c = columns(h); return !!t.c && t.c.kind === kind; }, end: (row, nl) => { t.loose = row; t.nl = nl; } });
       } catch (err) {
         A.errors.push(label + ' : ' + core.why(err)); A.part[kind] = 1;
         if (!err.part) continue; // illisible, ou contenu faux : aucune de ses lignes n'est gardée
       }
-      A.files[kind] = (A.files[kind] || 0) + 1; A.undated += undated; A.odd += odd;
+      T.push(t);
+    }
+    const ended = T.some(t => t.nl), noName = t => !!t.c && t.kind !== 'quick' && t.c.prof < 0, named = T.some(t => t.c && t.kind !== 'quick' && !noName(t));
+    for (const t of T) {
+      const { kind, label, L, c } = t;
+      // Sans nom de profil, impossible de dire à qui sont ces lignes : elles n'entrent pas, et ne remplacent rien
+      if (noName(t)) { A.errors.push(label + (named ? ' : laissé de côté, aucun nom de profil dans ce tableau' : ' : aucun nom de profil dans ce tableau')); if (named) continue; }
+      if (t.loose && !ended && whole(t.loose, t.before, c)) t.take([t.loose]);
+      else if (t.loose || (ended && !t.nl && !t.n && !A.part[kind])) { A.errors.push(label + ' : lu en partie (fichier incomplet, la fin manque)'); A.part[kind] = 1; } // coupé dans sa dernière ligne, ou dès ses titres
+      if ((t.n - L.length) * 2 > t.n) A.part[kind] = 1; // plus de la moitié de ses lignes illisibles : ce tableau complète, il ne remplace rien
+      A.files[kind] = (A.files[kind] || 0) + 1; A.undated += t.undated; A.odd += t.odd;
       if (c && kind === 'view' && c.dur < 0) A.errors.push(label + ' : aucune durée dans ce tableau');
-      if (c && kind !== 'quick' && c.prof < 0) A.errors.push(label + ' : aucun nom de profil dans ce tableau');
-      if (kind === 'quick') { const Q = quickDates(L, langOf()); A.undated += Q.undated; if (Q.rows.length || n) A.quick = Object.assign(Q, { n, file: z.name }); for (const r of Q.rows) if (r.tm > A.last) A.last = r.tm; continue; }
+      if (kind === 'quick') { const Q = quickDates(L, langOf()); A.undated += Q.undated; if (Q.rows.length || t.n) A.quick = Object.assign(Q, { n: t.n, file: z.name }); for (const r of Q.rows) if (r.tm > A.last) A.last = r.tm; continue; }
       for (const o of L) { prof(o.p)[kind].push(o); delete o.p; if (o.tm > A.last) A.last = o.tm; }
     }
     // Archive datée de sa dernière activité : Netflix n'écrit sa date nulle part
@@ -377,7 +402,7 @@ function netflixEngine(core) {
       if ((r.s == null ? -1 : r.s) > (o.s == null ? -1 : o.s)) { set('s', r.s); set('b', r.b); }
       if (r.x) set('x', (o.x || 0) | r.x);
     }
-    if (newer) for (const k of LATEST[kind]) if (r[k] || k === 'nl') set(k, r[k]);
+    if (newer || o.t === UNTITLED) for (const k of LATEST[kind]) if ((r[k] && r[k] !== UNTITLED) || (k === 'nl' && newer)) set(k, r[k]);
     return ch ? m : null;
   }
   // Ajoute rows à M (clé → ligne connue). Rend { put: lignes à écrire, n: nouvelles }
@@ -433,6 +458,8 @@ function netflixEngine(core) {
    * Un profil peut changer de nom d'un export à l'autre : ce sont ses heures de départ, à la seconde, qui le trahissent. L'archive ne donne rien
    * d'autre. Le nom départage le reste ; un profil neuf qui reprend l'ancien nom d'un autre n'est pas confondu avec lui. */
   function overlap(a, b) { const [s, l] = a.size < b.size ? [a, b] : [b, a]; let n = 0; for (const x of s) if (l.has(x)) n++; return s.size ? n / s.size : 0; }
+  // Liste rapide rangée à part : ni nom ni heure. Un profil sans nom de l'archive complète, lui, a autre chose que des lignes de liste rapide
+  const apart = k => !k.name && k.quick.length > 0 && !k.tms.size;
   // profs : profils lus ; known : [{ u, name, tms (départs précis), quick (lignes de liste rapide) }]. Rend un Map : nom lu → u, ou '' (nouveau)
   function linkProfiles(profs, known) {
     const out = new Map(), free = new Set(known), pairs = [];
@@ -443,7 +470,7 @@ function netflixEngine(core) {
     const span = S => { let lo = Infinity, hi = -Infinity; for (const x of S) { if (x < lo) lo = x; if (x > hi) hi = x; } return [lo, hi]; };
     for (const P of profs) {
       if (out.has(P.name)) continue;
-      const K = [...free].find(k => k.name === P.name && k.name), t = tms.get(P.name);
+      const K = [...free].find(k => k.name === P.name && !apart(k)), t = tms.get(P.name);
       // Même nom, mêmes années, mais pas une seule heure en commun : ce n'est pas la même personne
       if (K && !(t.size > 9 && K.tms.size > 9 && !overlap(t, K.tms) && span(t)[0] < span(K.tms)[1] && span(K.tms)[0] < span(t)[1])) { out.set(P.name, K.u); free.delete(K); }
     }
@@ -476,7 +503,7 @@ function netflixEngine(core) {
     if (!full.length && !quick.length) throw new Error(errors.length ? `Aucune ligne lisible dans cette archive Netflix (${errors[0]}). Rien n'a été importé.` : A.some(x => x.undated) ? 'Aucune date lisible dans ce fichier Netflix. Rien n\'a été importé.' : 'Cette archive Netflix est vide : aucun visionnage, aucune recherche, aucune note, aucun titre dans Ma liste. Rien n\'a été importé.');
     // Profils déjà là, puis ceux de chaque archive, reliés entre eux
     const K = new Map();
-    for (const acc of await core.getAll(db, 'nfacc')) { const rows = await core.getAll(db, 'nfw', core.prefix(acc.u)); K.set(acc.u, { u: acc.u, acc, name: acc.name || '', rows, tms: new Set(rows.filter(r => !r.q).map(r => r.tm)), quick: rows.filter(r => r.q), known: true }); }
+    for (const acc of await core.getAll(db, 'nfacc')) { const rows = await core.getAll(db, 'nfw', core.prefix(acc.u)); const k = { u: acc.u, acc, name: acc.name || '', rows, tms: new Set(rows.filter(r => !r.q).map(r => r.tm)), quick: rows.filter(r => r.q), known: true }; k.apart = apart(k); K.set(acc.u, k); }
     let dup = 0;
     for (const x of full) {
       x.by = new Map();
@@ -498,7 +525,7 @@ function netflixEngine(core) {
       const uniq = f => new Set(Ps.flatMap(P => P[f].map(r => r.tm + '|' + r.h))).size, seen = new Set(), last = Ps[Ps.length - 1];
       let n = 0, lo = Infinity, hi = 0;
       for (const P of Ps) for (const r of P.view) { const id = r.tm + '|' + r.h; if (seen.has(id)) continue; seen.add(id); if (!isMain(r)) continue; n++; if (r.tm < lo) lo = r.tm; if (r.tm > hi) hi = r.tm; }
-      list.push({ u: k.u, name: last.name, n, first: n ? lo : 0, last: hi, aside: seen.size - n, s: uniq('search'), r: uniq('rate'), l: last.list.length, known: k.known, quick: k.known && !k.acc.name });
+      list.push({ u: k.u, name: last.name, n, first: n ? lo : 0, last: hi, aside: seen.size - n, s: uniq('search'), r: uniq('rate'), l: last.list.length, known: k.known, quick: !!k.apart });
     }
     list.sort((x, y) => y.n - x.n || cmpS(x.name, y.name));
     let picked = list.map(p => p.u);
@@ -610,9 +637,9 @@ function netflixEngine(core) {
       ops.nfacc.put.push(S.acc);
       for (const k of 'wsrl') { seen[k] += S.seen[k]; added[k] += S.added[k]; }
       for (const f of Object.keys(S.files)) files[f] = 1;
-      let main = 0;
-      for (const r of S.view.values()) if (isMain(r)) main++; else aside++;
-      profiles.push({ u: S.u, name: S.acc.name, fresh: S.fresh, was: S.was, added: S.added, seen: S.seen, older, n: main });
+      let main = 0, quickN = 0;
+      for (const r of S.view.values()) { if (isMain(r)) main++; else aside++; if (r.q) quickN++; }
+      profiles.push({ u: S.u, name: S.acc.name, apart: !S.acc.name && quickN > 0 && quickN === S.view.size, fresh: S.fresh, was: S.was, added: S.added, seen: S.seen, older, n: main });
     }
     let lastPost = 0;
     await commit(db, ops, (w, n) => { const now = Date.now(); if (now - lastPost > 120) { lastPost = now; io.progress({ phase: 'mod', label: 'Netflix', text: 'Écriture…', done: w, total: n, bytes: w, totalBytes: n || 1 }); } });
@@ -688,12 +715,12 @@ function netflixEngine(core) {
   function ratingStats(L, link) {
     if (!L.length) return null;
     const last = new Map(), out = { rows: L.length, thumb: { n: 0, up: 0, down: 0, love: 0, off: 0, first: 0, last: 0 }, star: { n: 0, dist: [0, 0, 0, 0, 0], sum: 0, off: 0, first: 0, last: 0 }, list: [] };
-    for (const r of L.slice().sort(bySec)) { const o = out[r.k]; if (!o) continue; if (!o.first) o.first = r.tm; o.last = r.tm; last.set(r.a + '|' + r.k + '|' + keyOf(r.t), r); }
+    for (const r of L.slice().sort(bySec)) { if (r.k !== 'star' && r.k !== 'thumb') continue; const o = out[r.k]; if (!o.first) o.first = r.tm; o.last = r.tm; last.set(r.a + '|' + r.k + '|' + keyOf(r.t), r); }
     for (const r of last.values()) {
-      const o = out[r.k];
-      if (!r.v) { o.off++; continue; }
+      const o = out[r.k], way = ['', 'down', 'up', 'love'][r.v];
+      if (!r.v || (r.k === 'thumb' && !way)) { o.off++; continue; }
       o.n++;
-      if (r.k === 'star') { o.dist[r.v - 1]++; o.sum += r.v; } else o[['', 'down', 'up', 'love'][r.v]]++;
+      if (r.k === 'star') { o.dist[r.v - 1]++; o.sum += r.v; } else o[way]++;
       out.list.push([r.t, r.k, r.v, r.tm, link(r.t)]);
     }
     out.list.sort((x, y) => y[3] - x[3] || cmpS(x[0], y[0]));
@@ -727,7 +754,7 @@ function netflixEngine(core) {
       if (r.x & BRANCH) add(inter, r.t, r, s);
       if (r.d) add(dev, r.d, r, s);
       if (r.c) add(land, r.c, r, s);
-      if (w.h >= 22 || (w.h >= 0 && w.h < 6)) { const nk = dkOf(r.tm - 6 * 60 * MIN), e = nights.get(nk) || { n: 0, sec: 0, t: new Map() }; e.n++; e.sec += s; if (c.key) add(e.t, tag, r, s); nights.set(nk, e); }
+      if (w.h >= 22 || (w.h >= 0 && w.h < 6)) { const nk = w.h >= 22 ? dk : new Date(Date.UTC(w.y, w.m - 1, w.d - 1)).toISOString().slice(0, 10), e = nights.get(nk) || { n: 0, sec: 0, t: new Map() }; e.n++; e.sec += s; if (c.key) add(e.t, tag, r, s); nights.set(nk, e); }
       if (!c.key) continue; // titre vide : compté partout, sauf dans les classements
       const M = c.s ? S : F, id = c.s ? tag + '|' + c.id : tag;
       let e = M.get(c.key);
@@ -747,6 +774,7 @@ function netflixEngine(core) {
     const again = [];
     let stopped = 0;
     for (const [id, o] of cont) {
+      if (o.t === UNTITLED) continue; // plusieurs titres sans nom, pas un film revu
       let p = 1; for (const L of o.by.values()) p = Math.max(p, passesOf(L));
       if (id[0] === 'f') { const f = F.get(o.tag.slice(2)); f.passes = p; f.far = o.far; if (o.far > 0 && o.far < STOP) stopped++; }
       if (p > 1) again.push([o.t, o.tag, p]);
@@ -786,7 +814,7 @@ function netflixEngine(core) {
     out.streak = core.longestStreak(Object.keys(out.days));
     // Ma liste : un titre est « vu » si le profil qui l'a ajouté l'a regardé au moins une minute, sous ce nom ou sous celui de sa série.
     // Un profil sans un seul visionnage importé (tableau absent de l'archive) : rien ne permet de dire que ses titres n'ont jamais été lancés
-    const seen = new Map(), touch = new Map(), told = new Set(rows.map(r => r.a));
+    const seen = new Map(), touch = new Map(), told = new Set(rows.filter(r => r.t !== UNTITLED).map(r => r.a));
     for (const r of rows) if (isMain(r)) set(seen, r.a, r.t);
     // Débuts d'un titre, segment par segment : « Law & Order », « Law & Order : Special Victims Unit »
     const heads = t => { const P = splitTitle(t); return P.end.map(e => keyOf(t.slice(0, e))); };
