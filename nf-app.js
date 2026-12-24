@@ -154,7 +154,7 @@ function netflixUI(U, Y) {
   const sorts = g => ({ series: [['temps', timed(g) ? 'Temps' : 'Visionnages'], ['eps', 'Épisodes'], ['ans', 'Fidélité']], films: timed(g) ? [['temps', 'Temps'], ['revus', 'Revus'], ['laisses', 'Lâchés avant 20 min']] : [['temps', 'Visionnages']] })[st.tab2];
   function ranks() {
     const g = A(); // les nombres sont dans la phrase d'en-tête : les quatre onglets tiennent sur une ligne de 360 px
-    const lede = { series: `${g.series.length ? pl(g.series.length, 'série', 'séries') : 'Tes séries'}, ${timed(g) ? 'au temps passé devant' : 'au nombre de visionnages'}.`, films: `${g.films.length ? pl(g.films.length, 'film', 'films') + ', documentaires et spectacles compris' : 'Films, documentaires et spectacles'} : tout ce qui n'est pas une série.`, notes: 'Ce que tu as pensé de ce que tu regardais, quand Netflix t\'a demandé ton avis.', appareils: 'Sur quoi, et d\'où, tu regardes.' }[st.tab2];
+    const lede = { series: `${g.series.length ? pl(g.series.length, 'série', 'séries') : 'Tes séries'}, ${timed(g) ? 'au temps passé devant' : 'au nombre de visionnages'}.`, films: `${g.films.length ? pl(g.films.length, 'film', 'films') + ', documentaires et spectacles compris' : 'Films, documentaires et spectacles'}\u00a0: tout ce qui n'est pas une série.`, notes: 'Ce que tu as pensé de ce que tu regardais, quand Netflix t\'a demandé ton avis.', appareils: 'Sur quoi, et d\'où, tu regardes.' }[st.tab2];
     main.innerHTML = `<div class="view nf"><h1 class="ttl">Classements</h1><p class="lede">${lede}</p>
       <div class="chips" role="tablist">${TABS.map(([k, l]) => `<button class="chip${st.tab2 === k ? ' on' : ''}" data-nftab2="${k}" role="tab" aria-selected="${st.tab2 === k}">${l}</button>`).join('')}</div>${st.tab2 === 'notes' ? notesHTML(g) : st.tab2 === 'appareils' ? devicesHTML(g) : rankHTML(g)}</div>`;
     if ($('#nfranks')) drawRanks('');
@@ -485,5 +485,5 @@ function netflixUI(U, Y) {
   return { id: 'netflix', label: 'Netflix', nav, sens, resume, me, switchLabel: 'Profil affiché', load, hasData, summary, switchOpts, setFilter, view, click, openSearch, settingsHTML, resultHTML, guide, entSheet, daySheet,
     cardRows: () => (hasData() ? Y.cardRows(A()) : []) };
 }
-netflixUI.VERSION = '5.4.1';
+netflixUI.VERSION = '5.5.0';
 if (typeof self !== 'undefined') (self.MIROIR_UI = self.MIROIR_UI || {}).netflix = netflixUI;

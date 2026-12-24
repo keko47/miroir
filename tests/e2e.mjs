@@ -1945,11 +1945,13 @@ await page.click('#btn-settings');
 const [bkYT] = await Promise.all([page.waitForEvent('download'), (async () => { await page.click('[data-act="backup"]'); await page.waitForSelector('.modal'); await page.click('.modal .btn.pri'); })()]);
 const bkPath = join(work, 'yt.miroir');
 writeFileSync(bkPath, readFileSync(await bkYT.path()));
-await page.click('[data-ywipe]').catch(async () => { await page.click('#yt-card summary'); await page.click('[data-ywipe]'); });
+if (!(await page.isVisible('[data-ywipe]'))) await page.click('#yt-card summary'); // la ligne de Réglages est repliée depuis la 5.4.0
+await page.click('[data-ywipe]');
 await page.click('.modal .btn.danger');
 await toastWait(page, /YouTube effacé|impossible/);
 const wipedYT = await dump(page);
-await page.click('[data-scwipe]').catch(async () => { await page.click('#sc-card summary'); await page.click('[data-scwipe]'); });
+if (!(await page.isVisible('[data-scwipe]'))) await page.click('#sc-card summary'); // la ligne de Réglages est repliée depuis la 5.4.0
+await page.click('[data-scwipe]');
 await page.click('.modal .btn.danger');
 await toastWait(page, /Snapchat effacé|impossible/);
 const wipedSC = await dump(page);
@@ -2516,7 +2518,8 @@ await ctx.close();
   const [bkTT] = await Promise.all([page.waitForEvent('download'), (async () => { await page.click('[data-act="backup"]'); await page.waitForSelector('.modal'); await page.click('.modal .btn.pri'); })()]);
   const bkTTPath = join(d18, 'tt.miroir');
   writeFileSync(bkTTPath, readFileSync(await bkTT.path()));
-  await page.click('[data-ttwipe]').catch(async () => { await page.click('#tt-card summary'); await page.click('[data-ttwipe]'); });
+  if (!(await page.isVisible('[data-ttwipe]'))) await page.click('#tt-card summary'); // la ligne de Réglages est repliée depuis la 5.4.0
+  await page.click('[data-ttwipe]');
   await page.click('.modal .btn.danger');
   await toastWait(page, /TikTok effacé|impossible/);
   const wipedTT = await dump(page);

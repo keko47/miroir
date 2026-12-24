@@ -10,7 +10,7 @@
  * 5.5 : Netflix (nf-engine.js, nf-app.js), profils choisis avant l'import.) */
 (() => {
   'use strict';
-  const APP_VERSION = '5.4.1';
+  const APP_VERSION = '5.5.0';
   // Modules de plateforme chargés par la page (moteur) : passés au moteur ici et au fil d'arrière-plan à chaque tâche
   const MODS = (typeof self !== 'undefined' && self.MIROIR_MODULES) || [];
   const E = engineMain(MODS);

@@ -7,7 +7,7 @@ Rien, dans ce dossier, ne modifie ni ne lit l'appli ou ses données.
 |---|---|
 | `index.html`, `style.css` | La page |
 | `site.js` | Démo, installation, copie de l'adresse, événements GoatCounter |
-| `demo.js` | Démo interactive : profil inventé, écrans de l'appli 5.4.0 |
+| `demo.js` | Démo interactive : profil inventé, écrans de l'appli 5.5.0 |
 | `kit.js`, `geste.js`, `demo.css` | Repris de l'appli par `maj-demo.mjs` : à ne pas modifier ici |
 | `maj-demo.mjs` | Remet ces trois fichiers à jour : `node site/maj-demo.mjs`, à relancer quand `kit.js`, `geste.js` ou `style.css` changent dans l'appli (les tests le vérifient) |
 | `count.js` | Copie figée du script officiel de GoatCounter, sans aucune modification |

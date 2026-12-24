@@ -83,7 +83,7 @@ for (const [w, h] of [[320, 568], [360, 740], [430, 932], [768, 1024], [1280, 72
   });
   assert.ok(r.sw <= 0, `défilement horizontal à ${w} px : ${r.sw}`);
   for (const k of ['hero', 'out', 'small', 'cut', 'low']) assert.deepEqual(r[k], [], `${k} à ${w} px`);
-  assert.equal(r.teints, 6);
+  assert.equal(r.teints, 7);
   r.ext.forEach(([c, over]) => { assert.ok(c > 1); assert.ok(over <= 0, 'extrait trop large'); });
   clean(s); await s.ctx.close();
 }
@@ -173,7 +173,7 @@ ok('mise en page de 320 à 1920 px : aucun débordement, zones tactiles de 44 px
     assert.deepEqual(r.bad, [], where + ' : chiffre coupé');
     assert.ok(r.nav.every(x => x <= 0), where + ' : barre du bas');
   };
-  for (const p of ['instagram', 'youtube', 'snapchat', 'tiktok', 'facebook', 'messenger']) {
+  for (const p of ['instagram', 'youtube', 'snapchat', 'tiktok', 'facebook', 'messenger', 'netflix']) {
     await s.page.evaluate(x => window.MiroirDemo.setPlat(x), p);
     for (let v = 0; v < 4; v++) {
       await s.page.click(`#phone .d-nav button:nth-child(${v + 1})`);
@@ -186,7 +186,7 @@ ok('mise en page de 320 à 1920 px : aucun débordement, zones tactiles de 44 px
       }
       if (F) await s.page.click('#phone .d-switch button:nth-child(1)');
       // Toutes les fiches de l'écran s'ouvrent, sans rien casser, et se ferment
-      const L = await s.page.evaluate(() => [...new Set([...document.querySelectorAll('#phone .d-main [data-d^="p:"], #phone .d-main [data-d^="ent:"], #phone .d-main [data-d^="acc:"], #phone .d-main [data-d^="search:"]')].map(b => b.dataset.d))]);
+      const L = await s.page.evaluate(() => [...new Set([...document.querySelectorAll('#phone .d-main [data-d^="p:"], #phone .d-main [data-d^="ent:"], #phone .d-main [data-d^="acc:"], #phone .d-main [data-d^="nf:"], #phone .d-main [data-d^="search:"]')].map(b => b.dataset.d))]);
       for (const d of L) {
         const r = await s.page.evaluate(x => { [...document.querySelectorAll('#phone .d-main [data-d]')].find(b => b.dataset.d === x).click(); const b = document.querySelector('#phone .sheet.on .body'); const o = { t: b.innerText, over: b.scrollWidth - b.clientWidth, open: window.MiroirDemo.open }; document.querySelector('#phone .sheet.on [data-d=close]').click(); return { ...o, after: window.MiroirDemo.open }; }, d);
         sheets++;
@@ -197,6 +197,23 @@ ok('mise en page de 320 à 1920 px : aucun débordement, zones tactiles de 44 px
   // Cohérence des chiffres affichés
   const c = await s.page.evaluate(() => { const { IG, SC, TT, YT, FB, MS, fbOff } = window.MiroirDemo.data, S = a => a.reduce((x, y) => x + y, 0), V = (o, i) => S(Object.values(o).map(x => x[i])); return [S(FB.codes.map(x => x[1])) === FB.react, S(FB.months.map(m => m[1])) === FB.react, S(FB.hours) === FB.react + FB.comments, V(FB.p, 0) < FB.react, V(FB.p, 1) < FB.comments, S(FB.types.map(x => x[1])) === fbOff, S(MS.H) === MS.me, S(MS.months.map(m => m[1])) === MS.n, S(MS.formats.map(x => x[1])) === MS.n, V(MS.p, 2) === MS.calls, V(MS.p, 3) === MS.min, MS.me + MS.th === MS.n, S(IG.heat) === IG.mine, S(IG.months.map(m => m[1])) === IG.mine + IG.recv, S(TT.sizes.map(x => x[1])) === TT.sessions, S(TT.hours) === TT.nW, S(TT.heat) === TT.nW, S(YT.hV) === YT.nV, S(YT.hM) === YT.nM, S(SC.hours.snaps) === SC.sS + SC.sR, IG.curve.at(-1)[1] === IG.F, IG.curve.at(-1)[1] - IG.curve.at(-2)[1] === IG.plus - IG.minus, S(YT.artists.map(a => a[1])) < YT.nM, S(YT.chans.map(a => a[1])) < YT.nV]; });
   assert.ok(c.every(Boolean), 'chiffres incohérents ' + c);
+  // Netflix : pour « Tous » comme pour chaque profil, tout ce qui est réparti retombe sur le total, et « Tous » est la somme des deux profils
+  const x = await s.page.evaluate(() => {
+    const X = window.MiroirDemo.data.NX, S = a => a.reduce((p, q) => p + q, 0), bad = [], see = (ok, what) => { if (!ok) bad.push(what); };
+    for (const k of ['all', 'c', 'l']) {
+      const g = X[k];
+      see(S(g.H) === g.n, k + ' horloge'); see(S(g.S) + S(g.F) === g.min && g.ser + g.film === g.min, k + ' années');
+      see(S(g.months.map(m => m[1])) === g.min, k + ' mois'); see(S(g.dev) === g.min, k + ' appareils'); see(S(g.land.map(m => m[1])) === g.min, k + ' pays');
+      see(S(g.ends) === g.nSearch, k + ' recherches'); see(S(g.films.map(f => f.min)) <= g.film && g.films.length <= g.nF && g.series.length <= g.nS, k + ' classements');
+      X.Y.forEach((y, j) => see(S(g.series.map(e => e.years[j])) <= g.S[j], `${k} séries de ${y}`));
+      for (const e of g.series) see(S(e.years) === e.min, `${k} ${e.t}`);
+      for (const r of g.run) see(r[2] <= g.series.find(e => e.i === r[7]).years[X.Y.indexOf(r[3].slice(-4))], `${k} marathon ${r[0]}`);
+      for (const w of g.wait) see(g.list[w[2]] >= g.wait.filter(z => z[2] === w[2]).length && (w[2] !== 0 || !g.series.concat(g.films).some(e => e.t === w[0])), `${k} Ma liste ${w[0]}`);
+    }
+    for (const q of ['n', 'min', 'ser', 'film', 'auto', 'runs', 'nSearch']) see(X.all[q] === X.c[q] + X.l[q], 'somme des profils : ' + q);
+    return bad;
+  });
+  assert.deepEqual(x, [], 'démo Netflix');
   // Recherche sans accents, surlignée ; mode discret ; case de l'horloge ; info-bulle
   await s.page.evaluate(() => window.MiroirDemo.setPlat('instagram'));
   await s.page.click('#phone [data-d="search:"]');
@@ -213,6 +230,17 @@ ok('mise en page de 320 à 1920 px : aucun débordement, zones tactiles de 44 px
   await s.page.click('#phone [data-d="t:act:msg"]');
   await s.page.click('#phone .heat i:nth-child(100)');
   assert.match(await s.page.textContent('#phone .heat-cap'), /^Le \w+ de \d+ h à \d+ h : .+ messages\.$/);
+  // Netflix : recherche dans les titres, profils nommés en haut de l'écran et floutés avec le reste
+  await s.page.evaluate(() => window.MiroirDemo.setPlat('netflix'));
+  await s.page.click('#phone [data-d="search:"]');
+  await s.page.fill('#phone [data-s]', 'potager');
+  assert.equal(await s.page.textContent('#phone mark'), 'Potager');
+  await s.page.keyboard.press('Escape');
+  await s.page.click('#phone .d-disc');
+  await s.page.waitForTimeout(300);
+  assert.deepEqual(await s.page.evaluate(() => [...document.querySelectorAll('#phone .d-switch button')].map(b => [b.textContent, [b, ...b.querySelectorAll('*')].some(e => getComputedStyle(e).filter.includes('blur'))])), [['Tous', false], ['Camille', true], ['Lou', true]]);
+  assert.ok(await s.page.evaluate(() => { const L = [...document.querySelectorAll('#phone .d-main .pii')]; return L.length > 10 && L.every(e => getComputedStyle(e).filter.includes('blur')); }), 'titres et profils floutés');
+  await s.page.click('#phone .d-disc');
   // La démo n'ouvre aucune base et ne garde rien
   assert.deepEqual(await s.page.evaluate(async () => [(await indexedDB.databases()).length, localStorage.length, document.cookie]), [0, 0, '']);
   clean(s); await s.ctx.close();
@@ -255,6 +283,10 @@ ok('mise en page de 320 à 1920 px : aucun débordement, zones tactiles de 44 px
   assert.ok(held.open && held.in && !held.aim); assert.deepEqual([over.aim, over.pill], ['tiktok', 'TikTok']); assert.deepEqual([done.plat, done.v, done.open, done.sheets], ['tiktok', 'reseau', false, 0]);
   [held, over, done] = await drag('.d-nav button:first-child', 'youtube');
   assert.ok(held.in); assert.deepEqual([done.plat, done.v], ['youtube', 'accueil']);
+  await s.page.click('#phone .d-nav button:nth-child(2)');
+  [held, over, done] = await drag('.plat-pill', 'netflix'); // sept lignes, toutes dans le téléphone, et l'onglet de même sens
+  assert.ok(held.in); assert.deepEqual([over.aim, over.pill], ['netflix', 'Netflix']); assert.deepEqual([done.plat, done.v, done.open, done.sheets], ['netflix', 'rangs', false, 0]);
+  [held, over, done] = await drag('.d-nav button:first-child', 'youtube'); assert.deepEqual([done.plat, done.v], ['youtube', 'accueil']);
   [held, over, done] = await drag('.plat-pill', null); assert.deepEqual([held.open, done.open, done.sheets, done.plat], [true, false, 0, 'youtube']);
   await s.page.click('#phone .plat-pill'); assert.equal((await st()).sheets, 1); assert.match(await s.page.textContent('#phone .sheet.on'), /Plus rapide/); await s.page.keyboard.press('Escape');
   clean(s); await s.ctx.close();

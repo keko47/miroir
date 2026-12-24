@@ -1,4 +1,4 @@
-/* Site vitrine de Miroir : les surfaces, les teintes et le noir de l'appli 5.4.1. Des cartes sur un fond éteint ; une teinte par
+/* Site vitrine de Miroir : les surfaces, les teintes et le noir de l'appli 5.5.0. Des cartes sur un fond éteint ; une teinte par
    plateforme, le violet pour agir. */
 :root {
   color-scheme: dark;
@@ -77,6 +77,7 @@ html.full { overflow: hidden; }
 /* ---------- Plateformes : une carte par réseau, dans sa teinte ---------- */
 .p-instagram { --pa: #ee6fa0; --pt: #331e2c; } .p-youtube { --pa: #ff8f73; --pt: #332224; } .p-snapchat { --pa: #f4df66; --pt: #2b2720; }
 .p-tiktok { --pa: #45eddf; --pt: #182b2f; } .p-facebook { --pa: #8ab8ff; --pt: #24293a; } .p-messenger { --pa: #c47fe6; --pt: #2e2238; }
+.p-netflix { --pa: #ff3b47; --pt: #2e1116; }
 .plats { display: grid; gap: var(--gap); margin-top: 36px; }
 .plat { display: grid; gap: 26px; align-content: space-between; padding: var(--in); border-radius: var(--r); background: linear-gradient(155deg, var(--pt), var(--s1) 58%) var(--s1); box-shadow: var(--elev); }
 .plat h3 { display: flex; align-items: center; gap: 14px; }
@@ -122,6 +123,7 @@ html.full { overflow: hidden; }
 .trois summary::-webkit-details-marker { display: none; }
 .trois summary::after { content: ""; flex: none; width: 8px; height: 8px; margin: -4px 4px 0 10px; border-right: 2px solid var(--ink3); border-bottom: 2px solid var(--ink3); transform: rotate(45deg); transition: transform .2s var(--ease); }
 .trois details[open] summary::after { transform: rotate(225deg); margin-top: 4px; }
+.trois details[open] { padding-bottom: 2px; } /* sans quoi la marge du dernier paragraphe sort de la case */
 .trois details p { font-size: 16px; margin: 0 0 14px; }
 .trois details b { color: var(--ink); }
 

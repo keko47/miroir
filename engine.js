@@ -25,7 +25,7 @@ function engineMain(platformModules) {
   // Base v5 (5.1) : idem pour Snapchat. Base v6 (5.2) : idem pour TikTok. Base v7 (5.3) : idem pour Facebook et Messenger.
   // Base v8 (5.5) : idem pour Netflix.
   // Le schéma des données reste le 5 : aucune migration, aucun recalcul, rien à réimporter.
-  const DB_NAME = 'miroir', DB_VERSION = 8, SCHEMA = 5, VERSION = '5.4.1';
+  const DB_NAME = 'miroir', DB_VERSION = 8, SCHEMA = 5, VERSION = '5.5.0';
   const STORES = {
     accounts: { keyPath: 'u' },
     imports: { keyPath: 'id', idx: [['acc', 'acc']] },

@@ -278,5 +278,5 @@ function facebookUI(U, T) {
 
   return { id: 'facebook', label: 'Facebook', nav, sens, resume, me: () => [st.acc.name], switchLabel: 'Filtre', load, hasData, summary, switchOpts, setFilter, view, click, openSearch, settingsHTML, resultHTML, guide, personSheet, cardRows: () => (hasData() ? T.cardRows(st.agg) : []) };
 }
-facebookUI.VERSION = '5.4.1';
+facebookUI.VERSION = '5.5.0';
 if (typeof self !== 'undefined') (self.MIROIR_UI = self.MIROIR_UI || {}).facebook = facebookUI;

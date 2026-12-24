@@ -15,7 +15,7 @@
  */
 function netflixEngine(core) {
   'use strict';
-  const VERSION = '5.4.1';
+  const VERSION = '5.5.0';
   const AGG_V = 1; // version des statistiques Netflix : plus ancienne → recalcul local au lancement
   const ALL = '*'; // la vue « Tous les profils »
   // Le champ « a » est le profil Netflix (une empreinte de son nom) : chaque ligne appartient à un seul profil
