@@ -67,7 +67,7 @@ function messengerUI(U, T) {
       K('data-mstab="people"', 'Personnes', n(A.people.length), 'discussions à deux'), K('data-mstab="groups"', 'Groupes', n(A.groups.length), `${n(t.grp[0])} messages`),
       A.calls.n + A.calls.missed > 0 && K('data-msgo="appels"', 'Appels', n(A.calls.n), A.calls.dur ? esc(callDur(A.calls.dur)) + ' au total' : pl(A.calls.missed, 'manqué', 'manqués')),
       A.react.given + A.react.got > 0 && K('data-msgo="reactions"', 'Réactions', n(A.react.given), pl(A.react.got, 'reçue', 'reçues')),
-      A.streak && A.streak.n > 1 && K(`data-msp="${esc(A.streak.id)}"`, 'Plus longue série', pl(A.streak.n, 'jour', 'jours'), `avec ${P(nm(A.streak.id))}`),
+      A.streak && A.streak.n > 1 && K(`data-msp="${esc(A.streak.id)}"`, 'Plus longue série', `${n(A.streak.n)} <span class="faint">jours</span>`, `avec ${P(nm(A.streak.id))}`),
     ]);
     h += `<div class="card" id="ms-prive"><h2>À deux ou en groupe</h2><p class="faint">${Math.round((100 * t.priv[0]) / A.n)} % de tes messages s'échangent à deux.</p><div class="kv">${kvn(t.priv[0], 'message à deux', 'messages à deux')}${kvn(t.grp[0], 'message en groupe', 'messages en groupe')}</div>
       ${A.meKnown ? `<div class="bal">${balrow('À deux', t.priv[1], t.priv[0] - t.priv[1])}${balrow('En groupe', t.grp[1], t.grp[0] - t.grp[1])}</div><p class="faint">Violet : toi ; vert : les autres.</p>` : '<p class="faint">Ton nom n\'a pas pu être distingué dans cette archive : qui écrit quoi ne peut pas être séparé.</p>'}</div>`;

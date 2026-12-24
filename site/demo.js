@@ -302,7 +302,7 @@
   const PLAT = { instagram: 'Instagram', youtube: 'YouTube', snapchat: 'Snapchat', tiktok: 'TikTok', facebook: 'Facebook', messenger: 'Messenger' };
   const NAV = {
     instagram: [['accueil', 'Accueil', IC.home], ['relations', 'Relations', IC.ppl], ['activite', 'Activité', IC.act], ['anecdotes', 'Anecdotes', IC.fun]],
-    youtube: [['accueil', 'Accueil', IC.home], ['rangs', 'Chaînes & Artistes', IC.note], ['activite', 'Activité', IC.act], ['anecdotes', 'Anecdotes', IC.fun]],
+    youtube: [['accueil', 'Accueil', IC.home], ['rangs', 'Classements', IC.note], ['activite', 'Activité', IC.act], ['anecdotes', 'Anecdotes', IC.fun]],
     snapchat: [['accueil', 'Accueil', IC.home], ['amis', 'Amis', IC.ppl], ['activite', 'Activité', IC.act], ['anecdotes', 'Anecdotes', IC.fun]],
     tiktok: [['accueil', 'Accueil', IC.home], ['activite', 'Activité', IC.act], ['messages', 'Messages', IC.msg], ['reseau', 'Réseau', IC.ppl]],
     facebook: [['accueil', 'Accueil', IC.home], ['activite', 'Activité', IC.act], ['amis', 'Amis', IC.ppl], ['pub', 'Publicité', IC.ads]],
@@ -468,6 +468,7 @@
     root = el;
     root.innerHTML = `<div class="d-top"><div class="bar"><div class="brand">${LOGO}<span>Miroir</span></div><button class="plat-pill" data-d="plats"></button><button class="icon-btn d-disc" data-d="disc" aria-pressed="false" aria-label="Mode discret : flouter noms, pseudos et messages">${IC.eye}</button><button class="icon-btn" data-d="search:" aria-label="Rechercher">${IC.search}</button></div><div class="d-switch"></div></div><div class="d-main" tabindex="-1"></div><div class="d-nav">${NAV.instagram.map(() => '<button><span class="ic"></span><span class="lab"></span></button>').join('')}</div><div class="d-sheets"></div><div class="d-toast" aria-live="polite"></div>`;
     main = $('.d-main', root);
+    K.rows(main);
     root.addEventListener('click', onClick);
     root.addEventListener('input', e => { if (!e.target.matches('[data-q]')) return; st.q = e.target.value; const p = e.target.selectionStart; render(true); const i = $('[data-q]', main); i.focus(); try { i.setSelectionRange(p, p); } catch (_) { /* sans importance */ } });
     root.addEventListener('keydown', e => { if (e.key === 'Escape' && sheets.length) { e.stopPropagation(); back(); } });
@@ -508,8 +509,6 @@
     main.innerHTML = `<div class="view">${(VIEWS[st.plat][st.v] || anecdotes)()}</div>`;
     fill(main);
     if (!keep) main.scrollTop = 0;
-    const on = $('.chips .chip.on', main);
-    if (on) { const box = on.parentElement; box.scrollLeft = on.offsetLeft - box.offsetLeft - box.clientWidth / 2 + on.offsetWidth / 2; }
   }
   /* Feuilles : en plein écran, le bouton Retour du téléphone ferme la feuille puis la démo, comme dans l'appli */
   const sheets = [];

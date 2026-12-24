@@ -23,6 +23,7 @@ function miroirGeste(o) {
     for (const r of list.children) r.style.height = box.row + 'px';
     host.append(veil, list); // enfants directs de la page : rien au-dessus ne peut les rogner ni les décaler
     a.nodes = [veil, list]; a.rows = [...list.children];
+    a.el.classList.add('qm-src'); // le bouton d'origine reste allumé : on voit d'où part la liste
     o.vibrate(10);
   }
   function aim(x, y) {
@@ -39,7 +40,7 @@ function miroirGeste(o) {
     const g = a;
     a = null;
     try { g.el.releasePointerCapture(g.id); } catch (_) { /* déjà rendue */ }
-    if (g.nodes) { g.nodes.forEach(x => x.remove()); eat = Date.now(); o.show(null); }
+    if (g.nodes) { g.nodes.forEach(x => x.remove()); g.el.classList.remove('qm-src'); eat = Date.now(); o.show(null); }
   }
 
   for (const [el, dir, from] of o.origins) {

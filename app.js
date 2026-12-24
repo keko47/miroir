@@ -24,7 +24,8 @@
   const $$ = (s, r = document) => [...r.querySelectorAll(s)];
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const NF = new Intl.NumberFormat('fr-FR');
-  const n = x => NF.format(x || 0);
+  // Milliers : espace insécable ordinaire. L'espace fine d'Intl (U+202F) se referme presque dans les grands chiffres resserrés (1290)
+  const n = x => NF.format(x || 0).replace(/\u202f/g, '\u00a0');
   const DF = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' });
   const DTF = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
   const DAYF = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
@@ -470,12 +471,12 @@
   /* ---------- Constats (5.2.2) ----------
    * Phrases et seuils dans engine.js (QUIPS). Ici, seulement leur place : une par accueil et par jour, et quelques remarques
    * juste sous le chiffre qu'elles commentent. */
-  const quipP = q => (q ? `<p class="quip" data-quip="${q.kind}">${esc(q.line)}</p>` : '');
+  const quipP = q => (q ? `<p class="quip" data-quip="${q.kind}">${esc(nbspFr(q.line))}</p>` : '');
   function homeQuip(list) {
     const t = new Date(), m = EGG && EGG.moment(t, bigShown); // 5.3.1 : nuit blanche, vendredi 13 ou compte rond passent devant
-    if (m) return `<p class="quip home" data-quip="${m.id}">${esc(m.line)}</p>`;
+    if (m) return `<p class="quip home" data-quip="${m.id}">${esc(nbspFr(m.line))}</p>`;
     const q = E.dayQuip(list, Math.floor(Date.UTC(t.getFullYear(), t.getMonth(), t.getDate()) / 864e5));
-    return q ? `<p class="quip home" data-quip="${q.kind}">${esc(q.fact)} ${esc(q.line)}</p>` : '';
+    return q ? `<p class="quip home" data-quip="${q.kind}">${esc(nbspFr(`${q.fact} ${q.line}`))}</p>` : '';
   }
   // Première conversation face à la suivante, tous comptes affichés
   function topConvData(sc) {
@@ -875,7 +876,7 @@
       <div class="chips small">${TAGS.map(([t, l]) => `<button class="chip${R.tag === t ? ' on' : ''}" data-rtag="${t}">${esc(l)}</button>`).join('')}${S.labels.defs.map(d => `<button class="chip lab${R.tag === 'lab:' + d.id ? ' on' : ''}" data-rtag="lab:${esc(d.id)}"><i class="ld lc${num(d.c)}" aria-hidden="true"></i>${esc(d.name)}</button>`).join('')}<button class="chip" data-act="labels">Étiquettes…</button></div>
       <div class="listbar"><span id="rcount"></span><span><button class="btn sm" data-act="hist">Historique</button> <button class="btn sm" data-act="sort">${ICON.sort}<span id="rsort">${SORTS[R.sort]}</span></button> <button class="btn sm" data-act="copy" aria-label="Copier la liste">${ICON.copy}</button></span></div>
       <div class="vlist" id="vl"></div>
-      <p class="hint">Balaye une ligne vers la droite : « à garder », vers la gauche : « à désabonner ». Appuie pour ouvrir la fiche.</p>
+      <p class="hint">Balaye une ligne vers la droite : « à garder », vers la gauche : « à désabonner ». Appuie pour ouvrir la fiche.</p>
     </div>`;
     const onChip = $('#rcats .chip.on');
     if (onChip) onChip.scrollIntoView({ inline: 'center', block: 'nearest' });
@@ -1848,7 +1849,7 @@
     const htags = sc.reduce((m, x) => { for (const [t, v] of ((x.agg && x.agg.htags && x.agg.htags.top) || [])) m.set(t, (m.get(t) || 0) + v); return m; }, new Map());
     const tagged = sc.reduce((t, x) => t + ((x.agg && x.agg.htags && x.agg.htags.tagged) || 0), 0), liked = sc.reduce((t, x) => t + ((x.agg && x.agg.htags && x.agg.htags.likes) || 0), 0);
     return `<div class="card"><h2>Style et habitudes</h2>
-      <div class="kv"><div><b>${n(T.avgMe)}</b><span>caractères par message (toi), ${n(T.avgThem)} pour les autres</span></div><div><b>${n(T.wordsMe)}</b><span>mots écrits par toi ≈ ${n(pages)} pages${novels >= 0.1 ? `, ${(Math.round(novels * 10) / 10).toLocaleString('fr-FR')} roman${novels >= 2 ? 's' : ''}` : ''}</span></div><div><b>${pct(T.nightMe, T.sent)} %</b><span>de tes messages entre minuit et 5 h</span></div></div>
+      <div class="kv two"><div><b>${n(T.avgMe)}</b><span>caractères par message (toi), ${n(T.avgThem)} pour les autres</span></div><div><b>${n(T.wordsMe)}</b><span>mots écrits par toi ≈ ${n(pages)} pages${novels >= 0.1 ? `, ${(Math.round(novels * 10) / 10).toLocaleString('fr-FR')} roman${novels >= 2 ? 's' : ''}` : ''}</span></div><div><b>${pct(T.nightMe, T.sent)} %</b><span>de tes messages entre minuit et 5 h</span></div></div>
       <div class="kv"><div><b>${n(T.laughMe)}</b><span>rires de ta part (mdr, ptdr, haha, 😂…)</span></div><div><b>${n(T.laughThem)}</b><span>rires des autres</span></div><div><b>${n(T.wordsThem)}</b><span>mots reçus</span></div></div>
       ${quipP(E.quip('nuit', { n: T.nightMe, tot: T.sent, quoi: 'messages' }))}
       <details class="fold"><summary class="faint">Formats, plus long message, complices de nuit${htags.size ? ', mots-dièse' : ''}</summary>
@@ -2933,7 +2934,7 @@
       if (x.renamed) lines.push(`${pl(x.renamed, 'conversation retrouvée', 'conversations retrouvées')} malgré un changement de dossier`);
       if (x.moved) lines.push(`${pl(x.moved, 'entrée déplacée', 'entrées déplacées')} des historiques vers l'activité ou les relations (rien de perdu)`);
       const an = Object.values(x.anon || {}).reduce((t2, v) => t2 + v, 0);
-      if (an) lines.push(`${pl(an, 'élément gardé', 'éléments gardés')} sans pseudo (auteur inconnu) : détail dans le rapport de lecture (onglet Données)`);
+      if (an) lines.push(`${pl(an, 'élément gardé', 'éléments gardés')} sans pseudo (auteur inconnu) : détail dans le rapport de lecture (Réglages, mode avancé)`);
       if (x.errors) lines.push(pl(x.errors, 'fichier illisible', 'fichiers illisibles'));
       h += `<div class="res"><b><span class="pii">@${esc(x.acc)}</span></b> · export du ${fday(x.date)} · ${pl(x.parts, 'partie', 'parties')} · ${esc(MODE_TXT[x.mode] || '')}<br><span class="faint">${lines.map(esc).join('<br>')}</span></div>`;
     }
@@ -3405,7 +3406,7 @@
     ctx.restore();
   }
   // Typographie française : espace insécable avant « : ; ! ? » et à l'intérieur des guillemets (pas de ligne qui commence par « : »)
-  const nbspFr = t => String(t).replace(/ ([:;!?»])/g, '\u202f$1').replace(/« /g, '«\u202f');
+  const nbspFr = t => String(t).replace(/ ([:;!?»])/g, '\u202f$1').replace(/« /g, '«\u202f').replace(/(\d)\u202f(?=\d{3})/g, '$1\u00a0');
   // Morceaux de texte : visibles, ou à masquer (noms) en mode discret
   function textRuns(text, hide) {
     let runs = [{ t: text, h: false }];
@@ -4614,6 +4615,7 @@
     $$('#nav button').forEach(b => { const ic = b.querySelector('.ic'); if (ic) NAV_IG_IC[b.dataset.v] = ic.innerHTML; });
     buildUIs();
     quickPick();
+    K.rows(main);
     try { S.db = await E.openDB(); } catch (e) {
       S.booting = false;
       main.innerHTML = `<div class="empty"><p>Stockage local indisponible : ${esc(e.message || e)}</p><p class="faint">La navigation privée bloque souvent ce stockage. Ouvre l'appli dans un onglet normal.</p></div>`;

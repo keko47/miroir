@@ -34,6 +34,13 @@ function miroirKit(U) {
       else if (cur) cur.append(e);
     }
   }
+  /* Rangées de boutons d'une page. Collée en haut (raccourcis, recherche) : un filet et un fondu, seulement quand du texte passe dessous.
+   * Qui défile de côté (onglets internes) : l'onglet choisi est toujours ramené à l'écran quand la page se redessine */
+  function rows(scroller) {
+    new MutationObserver(() => { for (const on of $$('.chips .on, .seg2 .on', scroller)) { const b = on.parentElement; if (b.scrollWidth > b.clientWidth + 1) { const r = on.getBoundingClientRect(), q = b.getBoundingClientRect(); if (r.right > q.right - 14 || r.left < q.left + 14) b.scrollLeft += r.left - q.left - (q.width - r.width) / 2; } } }).observe(scroller, { childList: true });
+    const mark = () => { const b = $('.chips.jump, .tools', scroller); if (b) b.classList.toggle('stuck', scroller.scrollTop > 4 && b.getBoundingClientRect().top <= scroller.getBoundingClientRect().top + 1); };
+    scroller.addEventListener('scroll', mark, { passive: true });
+  }
   // Classements : les trois premiers se détachent, d'après leur rang et non leur place (une recherche peut n'en montrer qu'un)
   const podium = root => { $$('.rk .rkn', root).forEach(e => { const r = +e.textContent; if (r >= 1 && r <= 3) e.closest('.rk').classList.add('r' + r); }); };
   const fill = root => { applyWidths(root); applyHeights(root); podium(root); if (root.classList.contains('body')) box(root); };
@@ -189,6 +196,6 @@ function miroirKit(U) {
     if (!q0) setTimeout(() => inp.focus(), 250);
   }
 
-  return { P, fdm, fdtm, fdk, HM, DMF, MSF, cap, dayName, dayTitle, range, ext, kvn, shuffle, applyHeights, box, fill, podium, why, hero, tile, tiles, cover, coverRow, split, balrow, hbars, hoursHTML, spark, imports, otdHTML, factOf, factHTML, nextFact, hlText, group, search, toast };
+  return { P, fdm, fdtm, fdk, HM, DMF, MSF, cap, dayName, dayTitle, range, ext, kvn, shuffle, applyHeights, box, rows, fill, podium, why, hero, tile, tiles, cover, coverRow, split, balrow, hbars, hoursHTML, spark, imports, otdHTML, factOf, factHTML, nextFact, hlText, group, search, toast };
 }
 miroirKit.VERSION = '5.4.0';

@@ -260,5 +260,36 @@ await ctx.close();
   async function shotG(n) { if (process.argv[2]) await page.screenshot({ path: join(process.argv[2], `540-geste-${n}.png`) }); }
   await ctx.close();
 }
+
+/* ---------- 4. Détails tenus d'un écran à l'autre ---------- */
+{
+  const { ctx, page } = await open({ w: 412 }); await importFiles(page, six()); await noToast(page);
+  const R = {}, grand = [], jours = [], menus = [], onglets = [];
+  for (const w of [360, 412, 1280]) {
+    await page.setViewportSize({ width: w, height: w === 1280 ? 800 : 780 }); const bars = [];
+    for (const p of PLATS) for (const v of VIEWS) {
+      await plat(page, p); await go(page, v); await noToast(page);
+      bars.push(await page.evaluate(() => { const n = document.querySelector('#nav').getBoundingClientRect(), on = document.querySelector('#nav button.on'), i = on.querySelector('.ic').getBoundingClientRect(), L = [...document.querySelectorAll('#nav .lab')]; return JSON.stringify([Math.round(n.height), Math.round(i.top - n.top), Math.round(i.height), Math.round(i.width), Math.round(on.querySelector('.lab').getBoundingClientRect().top - i.bottom), L.every(l => l.scrollWidth <= l.clientWidth && l.getClientRects().length === 1 && l.offsetHeight === 20)]); }));
+      if (w === 412) { grand.push(...await page.$$eval('.hero .big, .tile .v, .kv b, .prow .end, .hv', L => L.map(e => e.textContent).filter(t => /\d\u202f\d/.test(t) || /^\d{4,}$/.test(t.trim()) && +t > 2100)));
+        // Onglets internes : celui qu'on choisit reste à l'écran après que la page s'est redessinée
+        const T = v === 'accueil' ? 0 : await page.locator('#main [role="tab"]').count(); for (let i = 0; i < T; i++) { await page.locator('#main [role="tab"]').nth(i).click(); await page.waitForTimeout(120); if (!await page.evaluate(() => [...document.querySelectorAll('#main [role="tab"].on, #main [role="tab"][aria-selected="true"]')].every(e => { const r = e.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; }))) onglets.push(`${p} ${v} ${i}`); } }
+    }
+    R[w] = [...new Set(bars)];
+  }
+  await page.setViewportSize({ width: 412, height: 844 });
+  for (const p of ['snapchat', 'messenger']) { await plat(page, p); await go(page, 'accueil'); jours.push(await page.evaluate(() => { const t = [...document.querySelectorAll('.tile')].find(e => /Plus longue série/.test(e.textContent)), v = t.querySelector('.v'), f = v.querySelector('.faint'); return [v.firstChild.data.trim().replace(/\d+/, 'n'), f.textContent, getComputedStyle(v).fontSize, getComputedStyle(f).fontSize, getComputedStyle(f).fontWeight]; })); }
+  // Liste ouverte depuis Accueil : même distance au bouton partout, et le bouton reste allumé
+  for (const th of ['dark', 'light']) { await setTheme(page, th); await go(page, 'accueil'); for (const [w, h] of [[320, 568], [360, 640], [412, 915], [844, 412], [1280, 800]]) { await page.setViewportSize({ width: w, height: h }); await page.waitForTimeout(120); const b = await page.locator('#nav button[data-v="accueil"]').boundingBox(); await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await page.mouse.down(); await page.waitForTimeout(430); menus.push(await page.evaluate(() => { const q = document.querySelector('.qm').getBoundingClientRect(), e = document.querySelector('#nav button[data-v="accueil"]'), n = document.querySelector('#nav'); return [Math.round(e.getBoundingClientRect().top - q.bottom), +getComputedStyle(e).opacity, +getComputedStyle(n).zIndex > +getComputedStyle(document.querySelector('.qm-veil')).zIndex]; })); await page.keyboard.press('Escape'); await page.mouse.up(); } }
+  await page.setViewportSize({ width: 412, height: 844 });
+  // Barre collée : rien au repos, un filet et un fondu dès que du texte passe dessous, dans les Réglages comme dans Activité
+  const stuck = async sel => { await page.waitForTimeout(100); return page.evaluate(s => { const e = document.querySelector(s); return [e.classList.contains('stuck'), getComputedStyle(e).boxShadow !== 'none']; }, sel); }, bars2 = [];
+  await settings(page); bars2.push(await stuck('#main .chips.jump')); await page.click('[data-setgo="protection"]'); await page.waitForTimeout(250); bars2.push(await stuck('#main .chips.jump')); await page.evaluate(() => { document.querySelector('#main').scrollTop = 0; }); await page.waitForTimeout(250); bars2.push(await stuck('#main .chips.jump'));
+  await plat(page, 'youtube'); await go(page, 'activite'); await page.evaluate(() => { document.querySelector('#main').scrollTop = 500; }); await page.waitForTimeout(250); bars2.push(await stuck('#main .chips.jump'));
+  check('barre du bas : même hauteur, mêmes pastilles et libellés d\'une ligne sur les 24 onglets, à 360, 412 et 1280 px', () => { for (const w in R) { assert.equal(R[w].length, 1, w + ' ' + R[w]); assert.ok(R[w][0].endsWith('true]'), w + ' ' + R[w]); } });
+  check('nombres : milliers séparés par une espace qui se voit ; « Plus longue série » écrite pareil sur Snapchat et Messenger', () => { assert.deepEqual(grand, []); assert.deepEqual(jours[0], jours[1]); assert.deepEqual(jours[0].slice(0, 2), ['n', 'jours']); });
+  check('liste du geste : à 8 px du bouton Accueil sur cinq tailles d\'écran et dans les deux thèmes, bouton resté allumé', () => assert.deepEqual(menus, menus.map(() => [8, 1, true])));
+  check('barres collées : filet et fondu seulement quand du texte passe dessous ; onglet interne choisi toujours à l\'écran', () => { assert.deepEqual(bars2, [[false, false], [true, true], [false, false], [true, true]]); assert.deepEqual(onglets, []); });
+  await ctx.close();
+}
 server.close();
 check('5.4.0 : aucune requête hors du site, aucune erreur JavaScript', () => { assert.deepEqual(outside, []); assert.deepEqual(errors.filter(e => !/favicon|Failed to load resource|ERR_INTERNET_DISCONNECTED/.test(e)), []); });

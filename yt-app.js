@@ -1,6 +1,6 @@
 /* Miroir 5.1 — module YouTube & YouTube Music (interface).
  * Créé au lancement par app.js avec la boîte à outils commune (U) et les fonctions du moteur YouTube (Y).
- * 4 onglets : Accueil, Chaînes & Artistes, Activité, Anecdotes ; filtre rapide en haut : Les deux / Vidéo / Musique.
+ * 4 onglets : Accueil, Classements (chaînes et artistes), Activité, Anecdotes ; filtre rapide en haut : Les deux / Vidéo / Musique.
  * Tout ce qui nomme une chaîne, un artiste, un titre, une recherche ou un commentaire porte la classe pii :
  * le mode discret le floute, les chiffres et graphiques restent lisibles. */
 function youtubeUI(U, Y) {
@@ -38,7 +38,7 @@ function youtubeUI(U, Y) {
     U.render();
     main.scrollTop = y;
   }
-  const nav = { accueil: ['Accueil'], relations: ['Chaînes & Artistes', NOTE_IC], activite: ['Activité'], anecdotes: ['Anecdotes'] };
+  const nav = { accueil: ['Accueil'], relations: ['Classements', NOTE_IC], activite: ['Activité'], anecdotes: ['Anecdotes'] };
   const sens = { gens: 'relations', activite: 'activite', anecdotes: 'anecdotes' }; // l'onglet des gens, celui de l'activité : pour garder le même en changeant de plateforme
 
   function emptyHTML() {

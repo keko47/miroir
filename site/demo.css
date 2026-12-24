@@ -35,7 +35,7 @@
 .mi .d-nav button svg { width: 23px; height: 23px; }
 .mi .d-nav button.on { color: var(--ink); font-weight: 600; }
 .mi .d-nav button.on span.ic { color: var(--pa); background: var(--pt); }
-.mi .d-nav .lab { display: grid; align-content: center; height: 26px; text-align: center; line-height: 1.05; max-width: 100%; padding: 0 2px; }
+.mi .d-nav .lab { height: 20px; line-height: 20px; max-width: 100%; padding: 0 2px; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mi .view { animation: mi-fade .2s var(--ease); max-width: 760px; margin: 0 auto; }
 @keyframes mi-fade { from { opacity: 0; } }
 .mi .card { display: block; width: 100%; text-align: left; background: var(--s1); box-shadow: var(--elev); border-radius: var(--r); padding: 18px; margin: 0 0 var(--gap); }
@@ -71,8 +71,9 @@
 .mi .kv { display: grid; grid-template-columns: repeat(auto-fit, minmax(92px, 1fr)); gap: 8px; margin-top: 12px; }
 .mi .kv:has(> :nth-child(4):last-child) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .mi .kv > div, .mi .kv > button { background: var(--s2); border-radius: var(--r2); padding: 11px 12px 12px; text-align: left; }
+.mi .hero .big, .mi .tile .v:not(.vt), .mi .kv b { word-spacing: .07em; }
 .mi .kv b { display: block; font-size: 21px; font-weight: 600; letter-spacing: -.02em; font-variant-numeric: tabular-nums; line-height: 1.2; overflow-wrap: anywhere; }
-.mi .kv span { display: block; font-size: 13px; color: var(--ink2); line-height: 1.3; margin-top: 2px; }
+.mi .kv span { display: block; font-size: 13px; color: var(--ink2); line-height: 1.3; margin-top: 2px; hyphens: auto; hyphenate-limit-chars: 11 5 4; }
 .mi .kv > button:active { opacity: .7; }
 .mi .kv.big3 b { font-size: 26px; }
 .mi .view > .kv > div { background: var(--s1); box-shadow: var(--elev); }
@@ -158,7 +159,7 @@
 .mi .tools .search { margin-top: 0; }
 .mi .search:focus-within { border-color: var(--pa); }
 .mi .search svg { width: 20px; height: 20px; color: var(--ink3); flex: none; }
-.mi .search input { flex: 1; background: none; border: 0; outline: 0; font-size: 16px; height: 100%; }
+.mi .search input { text-overflow: ellipsis; flex: 1; background: none; border: 0; outline: 0; font-size: 16px; height: 100%; }
 .mi .chips { display: flex; gap: 8px; overflow-x: auto; padding: 10px var(--pad) 4px; scrollbar-width: none; margin: 0 calc(-1 * var(--pad)); }
 .mi .chips::-webkit-scrollbar { display: none; }
 .mi .chip { flex: none; height: 36px; padding: 0 14px; border-radius: 18px; border: 1px solid transparent; background: var(--s1); box-shadow: var(--elev); color: var(--ink2); font-size: 14px; white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; }
@@ -172,6 +173,7 @@
 .mi .listbar { flex-wrap: wrap; row-gap: 8px; }
 .mi .listbar > span:first-child { white-space: nowrap; }
 .mi .listbar > span:last-child { display: flex; gap: 6px; margin-left: auto; }
+.mi .listbar .btn.sm { padding: 0 13px; white-space: nowrap; }
 .mi .listbar .btn.sm[data-act="copy"] { width: 40px; padding: 0; }
 .mi .lbox > .plist, .mi .plist.lbox, .mi .lbox > .prow:first-child:last-child { background: var(--s1); box-shadow: var(--elev); border-radius: var(--r); padding: 6px 16px; margin: 10px 0 var(--gap); }
 .mi .lbox > .plist:empty { display: none; }
@@ -226,6 +228,7 @@
 .mi .d-toast { position: absolute; left: 16px; right: 16px; bottom: calc(var(--safe-b) + 84px); z-index: 50; display: flex; justify-content: center; pointer-events: none; }
 .mi .d-toast div { background: var(--pop); box-shadow: var(--lift); border: 1px solid var(--line2); color: var(--ink); padding: 12px 16px; border-radius: 14px; font-size: 14px; animation: mi-fade .2s var(--ease); max-width: 480px; }
 .mi .seg2 { overflow-x: auto; scrollbar-width: none; margin-right: 0; }
+.mi .seg2 button { flex: 1 0 auto; }
 .mi .seg2::-webkit-scrollbar { display: none; }
 .mi .sheet .seg2 + p { margin-top: 12px; }
 .mi .heat { display: grid; grid-template-columns: 16px repeat(24, minmax(0, 1fr)); gap: 2px; margin-top: 12px; }
@@ -293,6 +296,10 @@
 .mi .plat-pill:active { background: var(--s2); }
 .mi .bar:has(.plat-pill:not(.hidden)) .brand { flex: none; }
 @container (max-width: 400px) {
+  .mi .kv > div, .mi .kv > button { padding-left: 9px; padding-right: 9px; }
+  .mi .seg2 button { padding: 0 6px; font-size: 13.5px; }
+}
+@container (max-width: 400px) {
   .mi .bar:has(.plat-pill:not(.hidden)) .brand span { display: none; }
   .mi .plat-pill { margin-left: 8px; }
 }
@@ -350,6 +357,9 @@
 .mi .ext { color: var(--acc2); font-weight: 600; font-size: 14px; text-decoration: none; white-space: nowrap; }
 .mi .actions .ext { display: inline-flex; align-items: center; height: 36px; }
 .mi .foot { margin-top: 18px; }
+.mi .chips.jump { position: sticky; top: -4px; z-index: 2; background: var(--bg); padding-bottom: 10px; }
+.mi .chips.jump, .mi .tools { transition: box-shadow .15s; }
+.mi .chips.jump.stuck, .mi .tools.stuck { box-shadow: 0 1px 0 var(--line), 0 12px 14px -4px var(--bg); }
 .mi .plat-pill, .mi .d-nav button[data-v="accueil"] { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .mi .qm-veil { position: absolute; inset: 0; z-index: 47; background: var(--veil); touch-action: none; animation: mi-fade .12s; }
 .mi .qm { position: absolute; z-index: 49; pointer-events: none; padding: 6px; border-radius: 24px; background: var(--pop); border: 1px solid var(--line2); box-shadow: var(--lift); animation: mi-qm .14s var(--ease); transform-origin: 30% 0; }
@@ -362,11 +372,18 @@
 .mi .qm-r.aim { background: var(--pt); }
 .mi .qm-r.aim b { font-weight: 600; }
 .mi .qm-r.aim .pav { background: var(--pf); color: var(--po); }
-.mi .d-top:has(.plat-pill.aim) { z-index: 48; background: none; }
-.mi .d-top:has(.plat-pill.aim) > *:not(.bar), .mi .d-top:has(.plat-pill.aim) .bar > *:not(.plat-pill) { opacity: .35; }
+.mi .d-top:has(.plat-pill.aim), .mi .d-top:has(.qm-src), .mi .d-nav:has(.qm-src) { z-index: 48; background: none; }
+.mi .d-top:has(.plat-pill.aim) > *:not(.bar), .mi .d-top:has(.plat-pill.aim) .bar > *:not(.plat-pill), .mi .d-top:has(.qm-src) > *:not(.bar), .mi .d-top:has(.qm-src) .bar > *:not(.plat-pill), .mi .d-nav:has(.qm-src) button:not(.qm-src) { opacity: .35; }
+.mi .d-nav:has(.qm-src) { position: relative; border-top-color: transparent; }
+.mi .d-nav button.qm-src { color: var(--ink); }
+.mi .d-nav button.qm-src span.ic { color: var(--pa); background: var(--pt); }
 .mi .plat-pill.aim { box-shadow: inset 0 0 0 1.5px var(--pa); }
 .mi .d-top { padding-left: max(var(--pad), var(--safe-l)); padding-right: max(12px, var(--safe-r)); }
 .mi .d-main { padding-left: max(var(--pad), var(--safe-l)); padding-right: max(var(--pad), var(--safe-r)); }
+@container (min-width: 800px) {
+  .mi .d-top, .mi .d-nav { padding-left: calc((100% - 760px) / 2) !important; padding-right: calc((100% - 760px) / 2) !important; }
+  .mi .d-switch { margin-left: 0; margin-right: 0; }
+}
 .mi .d-nav { padding-left: max(8px, var(--safe-l)); padding-right: max(8px, var(--safe-r)); padding-bottom: max(calc(var(--safe-b) + 6px), 10px); }
 .mi .sheet { max-height: calc(100dvh - var(--safe-t) - 8px); padding-left: var(--safe-l); padding-right: var(--safe-r); }
 .mi .sheet .body { padding-bottom: calc(var(--safe-b) + 28px); scroll-padding-bottom: calc(var(--safe-b) + 28px); }
