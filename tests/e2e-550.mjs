@@ -37,7 +37,7 @@ if (part('1')) {
   // Instagram dans la même sélection : son choix de compte est déjà fait, une seule question reste
   await ask([zip]); const txt = sp(await page.innerText(S + '.body')), s0 = await state(), d1 = await base(page); await shot(page, 'profils'); const low = await lowText(page, 'profils', '.sheet.on');
   check('plusieurs profils : la fiche s\'ouvre avant toute écriture, avec les volumes et la période de chacun ; rien n\'est coché d\'avance', () => {
-    assert.match(txt, /Cette archive Netflix réunit 3 profils/); for (const k of ['Camille', 'Sacha', 'Les enfants']) assert.match(txt, new RegExp(k + '\\n[\\d ]+ visionnages · 2019 à 2026')); assert.match(txt, /\d+ recherches · \d+ notes · \d+ titres dans Ma liste/);
+    assert.match(txt, /Cette archive Netflix réunit 3 profils/); for (const k of ['Camille', 'Sacha', 'Les enfants']) assert.match(txt, new RegExp(k + '\\n[\\d ]+ visionnages · 2019 à 2026')); assert.match(txt, /\d+ recherches · \d+ notes\n\d+ titres dans Ma liste/);
     assert.deepEqual(s0, { on: [false, false, false], all: false, mid: false, go: ['Importer', true] }); assert.deepEqual(rows(d1), [0, 0, 0, 0, 0]); assert.equal(JSON.stringify(d1), JSON.stringify(d0)); assert.deepEqual(low, []);
   });
   await page.click(S + '[data-all]'); const s1 = await state(); await tick(1); const s2 = await state(); await tick(0); await tick(2); const s3 = await state();

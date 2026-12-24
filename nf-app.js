@@ -381,7 +381,7 @@ function netflixUI(U, Y) {
   }
 
   /* ---------- Réglages et import ---------- */
-  const added = a => [a.w && `+${pl(a.w, 'ligne', 'lignes')} de visionnage`, a.s && `+${pl(a.s, 'recherche', 'recherches')}`, a.r && `+${pl(a.r, 'note', 'notes')}`, a.l && `+${pl(a.l, 'titre', 'titres')} dans Ma liste`].filter(Boolean).join(', ') || 'rien de nouveau';
+  const added = a => [a.w && `+${pl(a.w, 'ligne', 'lignes')} de visionnage`, a.s && `+${pl(a.s, 'recherche', 'recherches')}`, a.r && `+${pl(a.r, 'note', 'notes')}`, a.l && `+${pl(a.l, 'titre', 'titres')} dans Ma liste`].filter(Boolean).map(t => t.replace(' ', '\u00a0')).join(', ') || 'rien de nouveau';
   const impLine = i => added(i.added) + (i.files && i.files.quick && !i.files.view ? ' · liste rapide' : '');
   // Un bloc par profil quand il y en a plusieurs ; sinon la même ligne que les autres plateformes
   function settingsHTML() {
