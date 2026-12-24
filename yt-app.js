@@ -5,26 +5,16 @@
  * le mode discret le floute, les chiffres et graphiques restent lisibles. */
 function youtubeUI(U, Y) {
   'use strict';
-  const { S, E, $, $$, esc, n, pl, fd, fdt, size, DAYF, MF, ICON, main, sheet, toast, applyWidths, drawBars, heatHTML, placeHourLabels, moreList } = U;
+  const { S, E, $, $$, esc, n, pl, fd, size, DAYF, MF, ICON, main, sheet, toast, applyWidths, drawBars, heatHTML, placeHourLabels, moreList } = U;
+  const { P, fdm, fdtm, HM, dayTitle, ext, fill, hbars, hoursHTML, shuffle, hlText, group } = U.K; // pièces communes (kit.js)
   const st = (S.P.youtube = { acc: null, agg: null, mode: 'all', tab2: '', off: 0, an: null, corpus: null, vocab: null, kind: 'all' });
   const MODES = [['all', 'Les deux'], ['video', 'Vidéo'], ['music', 'Musique']];
   const NOTE_IC = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg>';
   const B = () => (st.agg && st.agg.B && st.agg.B[st.mode]) || null;
-  const nfx = x => n(Math.round(x || 0));
-  const fdm = tm => (tm ? fd(tm / 1000) : 'date inconnue');
-  const fdtm = tm => (tm ? fdt(tm / 1000) : 'date inconnue');
-  const HM = new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: '2-digit' });
-  const DMF = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'long' });
-  const dayTitle = dk => { const t = DAYF.format(new Date(dk + 'T12:00:00')); return t.charAt(0).toUpperCase() + t.slice(1); };
-  const P = s => `<span class="pii">${esc(s)}</span>`;
   const unit = (m, k) => (m === 'music' ? pl(k, 'écoute', 'écoutes') : m === 'video' ? pl(k, 'vidéo', 'vidéos') : pl(k, 'lecture', 'lectures'));
   const unitW = m => (m === 'music' ? 'écoutes' : m === 'video' ? 'vidéos' : 'vidéos et morceaux');
   const ytUrl = (v, m) => (v ? (m ? 'https://music.youtube.com/watch?v=' : 'https://www.youtube.com/watch?v=') + encodeURIComponent(v) : '');
   const chUrl = (cu, name) => (cu ? 'https://www.youtube.com/channel/' + encodeURIComponent(cu) : 'https://www.youtube.com/results?search_query=' + encodeURIComponent(name || ''));
-  const ext = (href, label) => `<a class="ext" href="${esc(href)}" target="_blank" rel="noopener noreferrer">${esc(label || 'Ouvrir sur YouTube')} ↗</a>`;
-  // Hauteurs des colonnes posées en JavaScript (la politique de sécurité interdit les attributs style dans le HTML)
-  const applyHeights = root => { $$('[data-hh]', root).forEach(e => { e.style.height = Math.max(0, Math.min(100, +e.dataset.hh)) + '%'; }); };
-  const fill = root => { applyWidths(root); applyHeights(root); };
 
   /* ---------- Données ---------- */
   async function load() {
@@ -112,24 +102,14 @@ function youtubeUI(U, Y) {
   const parseRef = s => { const [k, v, t, m] = String(s).split('\u0001'); return { k, v, t, m: +m }; };
 
   /* ---------- Ce jour-là ---------- */
-  function otdDay() { const t = new Date(); return new Date(t.getFullYear(), t.getMonth(), t.getDate() + st.off, 12); }
-  function otdHTML() {
-    const day = otdDay(), items = Y.otdItems(st.agg, st.mode), G = E.onThisDay(items, day), lab = DMF.format(day);
-    let nk = 0;
-    if (!G.length) {
-      const md = new Set(items.map(it => { const d = new Date(it.ts * 1000); return d.getMonth() + '-' + d.getDate() + '-' + d.getFullYear(); }));
-      for (let k = 1; k <= 366 && !nk; k++) { const d = new Date(day.getFullYear(), day.getMonth(), day.getDate() + k, 12); for (let y = d.getFullYear() - 1; y >= d.getFullYear() - 30; y--) if (md.has(d.getMonth() + '-' + d.getDate() + '-' + y)) { nk = k; break; } }
+  const otdHTML = () => U.K.otdHTML({ off: st.off, items: Y.otdItems(st.agg, st.mode), attr: 'data-yotd', intro: 'Ce que tu regardais ou écoutais à cette date exacte, les années précédentes (heure du téléphone).', rows: otdRows });
+  function otdRows(list) {
+    const rows = [];
+    for (const it of list.filter(i => i.k === 'day')) {
+      rows.push(`<button class="frow" data-yday="${esc(it.dk)}"><div class="main"><div class="t">${unit(st.mode, it.n)}${st.mode === 'all' && it.nm ? ` <span class="faint">dont ${pl(it.nm, 'morceau', 'morceaux')}</span>` : ''}</div><div class="faint">${it.t ? `surtout ${P('« ' + it.t + ' »')}${it.c ? ' · ' + P(it.c) : ''}${it.tn > 1 ? ` (${n(it.tn)} fois)` : ''}` : ''}</div></div><div class="end">Voir la journée ›</div></button>`);
     }
-    const nav2 = `<div class="daynav"><button class="icon-btn" data-yotd="-1" aria-label="Jour précédent">‹</button><b>Le ${esc(lab)}</b><button class="icon-btn" data-yotd="1" aria-label="Jour suivant">›</button></div>`;
-    const body = G.length ? G.map(g => {
-      const rows = [];
-      for (const it of g.list.filter(i => i.k === 'day')) {
-        rows.push(`<button class="frow" data-yday="${esc(it.dk)}"><div class="main"><div class="t">${unit(st.mode, it.n)}${st.mode === 'all' && it.nm ? ` <span class="faint">dont ${pl(it.nm, 'morceau', 'morceaux')}</span>` : ''}</div><div class="faint">${it.t ? `surtout ${P('« ' + it.t + ' »')}${it.c ? ' · ' + P(it.c) : ''}${it.tn > 1 ? ` (${n(it.tn)} fois)` : ''}` : ''}</div></div><div class="end">Voir la journée ›</div></button>`);
-      }
-      for (const it of g.list.filter(i => i.k === 'decouverte')) rows.push(`<button class="frow" data-yent="${esc(it.key)}"><div class="main"><div class="t">Première lecture de ${P(it.name)}</div><div class="faint">${unit(st.mode, it.n)} depuis</div></div><div class="end">Fiche ›</div></button>`);
-      return `<div class="otd-y"><div class="oy">${g.year}<span>il y a ${g.ago > 1 ? n(g.ago) + ' ans' : 'un an'}</span></div><div class="plist">${rows.join('')}</div></div>`;
-    }).join('') : `<p class="faint otd-empty">Rien un ${esc(lab)}, les années précédentes. Journée calme, ou absente de l'archive.</p>${nk ? `<button class="btn sm" data-yotd="${nk}">Aller au ${esc(DMF.format(new Date(day.getFullYear(), day.getMonth(), day.getDate() + nk, 12)))}</button>` : ''}`;
-    return `<h2>Ce jour-là</h2><p class="faint">Ce que tu regardais ou écoutais à cette date exacte, les années précédentes (heure du téléphone).</p>${nav2}${st.off ? '<button class="btn sm" data-yotd="0">Revenir à aujourd\'hui</button>' : ''}${body}`;
+    for (const it of list.filter(i => i.k === 'decouverte')) rows.push(`<button class="frow" data-yent="${esc(it.key)}"><div class="main"><div class="t">Première lecture de ${P(it.name)}</div><div class="faint">${unit(st.mode, it.n)} depuis</div></div><div class="end">Fiche ›</div></button>`);
+    return rows.join('');
   }
 
   /* ---------- Chaînes & Artistes ---------- */
@@ -143,7 +123,7 @@ function youtubeUI(U, Y) {
     main.innerHTML = `<div class="view yt"><h1 class="ttl">Chaînes & Artistes</h1><p class="lede">${st.mode === 'music' ? 'Tes artistes et tes morceaux, d\'après YouTube Music et les clips écoutés.' : st.mode === 'video' ? 'Les chaînes que tu regardes le plus, et les vidéos que tu as revues.' : 'Tes artistes et morceaux (musique), et tes chaînes (vidéo).'} Vidéos supprimées et publicités écartées.</p>
       <div class="chips" role="tablist">${ok.map(k => `<button class="chip${st.tab2 === k ? ' on' : ''}" data-ytab2="${k}" role="tab" aria-selected="${st.tab2 === k}">${LISTS[k][0]} <b>${n(LISTS[k][2] === 'ents' ? st.agg.B[LISTS[k][1]].nEnts : st.agg.B[LISTS[k][1]].nItems)}</b></button>`).join('')}</div>
       <label class="search">${ICON.search}<input type="search" id="yrq" placeholder="Filtrer ${esc(title.toLowerCase())}" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
-      <div class="plist ranks" id="yranks"></div>${rows.length >= 300 ? '<p class="faint foot">Les 300 premiers ; la recherche (loupe en haut) trouve tous les autres.</p>' : ''}</div>`;
+      <div class="plist ranks lbox" id="yranks"></div>${rows.length >= 300 ? '<p class="faint foot">Les 300 premiers ; la recherche (loupe en haut) trouve tous les autres.</p>' : ''}</div>`;
     drawRanks('');
   }
   function drawRanks(q) {
@@ -168,19 +148,6 @@ function youtubeUI(U, Y) {
   }
 
   /* ---------- Fiches : chaîne ou artiste, titre ---------- */
-  function hbars(entries, unitTxt, attr) {
-    const max = Math.max(1, ...entries.map(e => e[1]));
-    return `<div class="hbars">${entries.map(([l, v, extra]) => `<${attr ? 'button' : 'div'} class="hb"${attr && extra ? ` ${attr}="${esc(extra)}"` : ''}><span class="hl">${esc(l)}</span><span class="ht"><i data-w="${(100 * v) / max}"></i></span><span class="hv num">${n(v)}</span></${attr ? 'button' : 'div'}>`).join('')}</div>`;
-  }
-  function hoursHTML(hours, label) {
-    const max = Math.max(1, ...hours), tot = hours.reduce((a, b) => a + b, 0);
-    let bi = 0;
-    hours.forEach((v, i) => { if (v > hours[bi]) bi = i; });
-    const night = hours.slice(0, 5).reduce((a, b) => a + b, 0);
-    return `<div class="hours" role="img" aria-label="${esc(label || 'Répartition sur 24 heures')}">${hours.map((v, h) => `<span class="hc${h < 6 || h >= 22 ? ' nt' : ''}${h === bi ? ' pk' : ''}" title="${h} h : ${v}"><i data-hh="${(100 * v) / max}"></i></span>`).join('')}</div>
-      <div class="hours-ax"><span>0 h</span><span>6 h</span><span>12 h</span><span>18 h</span><span>23 h</span></div>
-      ${tot ? `<p class="faint">Pic vers ${bi} h. ${Math.round((100 * night) / tot)} % entre minuit et 5 h${Math.round((100 * night) / tot) >= 15 ? ' : un vrai oiseau de nuit' : ''}.</p>` : ''}`;
-  }
   async function entSheet(k) {
     const e = st.agg.E[k];
     const sh = sheet(e ? e[0] : 'Chaîne');
@@ -203,7 +170,7 @@ function youtubeUI(U, Y) {
       </div>
       <h3 class="sec">Année par année</h3>${hbars(ys.map(([y, v]) => [y, v]))}
       <h3 class="sec">Mois par mois</h3><div class="chart" id="ent-m"></div>
-      <h3 class="sec">À quelle heure</h3>${hoursHTML(D.hours)}
+      <h3 class="sec">À quelle heure</h3>${hoursHTML(D.hours, '', true)}
       <h3 class="sec">${D.nm >= D.nv ? 'Ses titres que tu écoutes le plus' : 'Ses vidéos que tu as le plus regardées'}</h3><div class="plist">${moreList(top, 10)}</div>
       <div class="actions">${ext(chUrl(cu, name), 'Ouvrir la chaîne sur YouTube')}</div>`;
     fill(sh.body);
@@ -281,13 +248,13 @@ function youtubeUI(U, Y) {
       const ys = Object.keys(b.years).sort();
       const V = A.B.video.years, M = A.B.music.years, max = Math.max(1, ...ys.map(y => b.years[y]));
       h += `<div class="card" id="y-annees"><h2>Année par année</h2><p class="faint">${m === 'all' ? 'Vidéos (violet) et musique (vert) chaque année.' : unitW(m).replace(/^./, c => c.toUpperCase()) + ' chaque année.'}</p>
-        <div class="hbars">${ys.map(y => `<button class="hb" data-yyear="${y}"><span class="hl">${y}</span><span class="ht">${m === 'all' ? `<i data-w="${(100 * (V[y] || 0)) / max}"></i><i class="mu" data-w="${(100 * (M[y] || 0)) / max}"></i>` : `<i data-w="${(100 * b.years[y]) / max}"></i>`}</span><span class="hv num">${n(b.years[y])}</span></button>`).join('')}</div>
+        <div class="hbars${m === 'all' ? ' duo' : ''}">${ys.map(y => `<button class="hb" data-yyear="${y}"><span class="hl">${y}</span><span class="ht">${m === 'all' ? `<i data-w="${(100 * (V[y] || 0)) / max}"></i><i class="mu" data-w="${(100 * (M[y] || 0)) / max}"></i>` : `<i data-w="${(100 * b.years[y]) / max}"></i>`}</span><span class="hv num">${n(b.years[y])}</span></button>`).join('')}</div>
         ${m === 'all' ? '<div class="legend"><span class="lv">Vidéo</span><span class="lm">Musique</span></div>' : ''}
         <h3 class="sec">Mois par mois</h3><div class="chart" id="ya-m"></div>
         ${b.bestMonth ? `<p class="faint">Mois le plus chargé : ${esc(MF.format(new Date(b.bestMonth.ym + '-15T12:00:00')))} (${n(b.bestMonth.n)}). ${b.bestDay ? `Journée record : <button class="lnk" data-yday="${esc(b.bestDay.dk)}">${esc(dayTitle(b.bestDay.dk).toLowerCase())} (${n(b.bestDay.n)})</button>.` : ''}</p>` : ''}</div>`;
       // Horloge
       const wd = b.wdays, maxW = Math.max(1, ...wd);
-      h += `<div class="card" id="y-horloge"><h2>Ton horloge</h2><p class="faint">Sur 24 heures (heure du téléphone) : tes habitudes de jour et de nuit.</p>${hoursHTML(b.hours)}
+      h += `<div class="card" id="y-horloge"><h2>Ton horloge</h2><p class="faint">Sur 24 heures (heure du téléphone) : tes habitudes de jour et de nuit.</p>${hoursHTML(b.hours, '', true)}
         <h3 class="sec">Jours de la semaine</h3>${hbars(U.DAYS.map((d, i) => [d, wd[i]]))}
         ${wd.some(Boolean) ? `<p class="faint">Ton jour : le ${esc(U.DAYS[wd.indexOf(maxW)].toLowerCase())}.</p>` : ''}
         <h3 class="sec">Jour × heure</h3>${heatHTML(b.heat, 'yheat', unitW(m))}</div>`;
@@ -352,21 +319,13 @@ function youtubeUI(U, Y) {
   }
 
   /* ---------- Anecdotes ---------- */
-  function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
   function anecdotesView() {
     const key = st.mode + '|' + (st.agg.at || 0);
     if (!st.an || st.an.key !== key) { const facts = Y.anecdotes(st.agg, st.mode); st.an = { key, facts, order: shuffle(facts.map((_, i) => i)), pos: 0 }; }
-    main.innerHTML = `<div class="view" id="anec"><h1 class="ttl">Anecdotes</h1><p class="lede">Des faits tirés de ton historique YouTube${st.mode === 'music' ? ' Music' : ''}. Rien n'est estimé ni inventé.</p><section class="anec" aria-live="polite">${factInner()}</section></div>`;
+    main.innerHTML = `<div class="view" id="anec"><h1 class="ttl">Anecdotes</h1><p class="lede">Des faits tirés de ton historique YouTube${st.mode === 'music' ? ' Music' : ''}. Rien n'est estimé ni inventé.</p><section class="anec" aria-live="polite">${U.K.factHTML(st.an, FACT)}</section></div>`;
   }
-  const curFact = () => st.an && st.an.facts[st.an.order[st.an.pos]];
-  const SRC_TXT = { day: 'Voir la journée', ent: 'Voir la fiche', track: 'Voir le morceau', obs: 'Voir les obsessions', ghosts: 'Voir la liste', search: 'Chercher', tab: 'Voir le détail', pl: 'Voir la playlist' };
-  function factInner() {
-    const f = curFact(), A = st.an;
-    if (!f) return `${U.mascot('pensif')}<div class="bubble"><p class="fact">Pas encore assez d'historique pour une anecdote avec ce filtre.</p></div>`;
-    const sk = f.src && Object.keys(f.src)[0];
-    return `${U.mascot(f.mood)}<div class="bubble" data-fact="${esc(f.id)}"><p class="fact">${U.markHide(U.nbspFr(f.text), f.hide)}</p>${sk ? `<button class="fact-src" data-yfsrc>${SRC_TXT[sk] || 'Voir'} ›</button>` : ''}</div>
-      <div class="anec-nav"><span class="faint num">${n(A.pos + 1)} sur ${n(A.facts.length)}</span><span class="anec-btns"><button class="btn" data-yanec="share">${ICON.share}Partager</button>${A.facts.length > 1 ? '<button class="btn pri" data-yanec="next">Une autre</button>' : ''}</span></div>`;
-  }
+  const curFact = () => U.K.factOf(st.an);
+  const FACT = { none: 'Pas encore assez d\'historique pour une anecdote avec ce filtre.', src: 'data-yfsrc', share: 'data-yanec="share"', next: 'data-yanec="next"', txt: { day: 'Voir la journée', ent: 'Voir la fiche', track: 'Voir le morceau', obs: 'Voir les obsessions', ghosts: 'Voir la liste', search: 'Chercher', tab: 'Voir le détail', pl: 'Voir la playlist' } };
   function factSource() {
     const f = curFact(), s0 = f && f.src;
     if (!s0) return;
@@ -385,65 +344,19 @@ function youtubeUI(U, Y) {
     if (S.view !== 'activite') { U.go('activite'); setTimeout(go2, 60); } else go2();
   }
 
-  /* ---------- Recherche globale ----------
-   * Même moteur que les messages d'Instagram : mot entier, sans accents ni majuscules ni ligatures ; « Contient » et
-   * « Orthographe approchante » en option. Dans les titres regardés ou écoutés, les chaînes et artistes, tes recherches et tes commentaires. */
-  const KINDS = [['all', 'Tout'], ['0', 'Titres'], ['1', 'Chaînes et artistes'], ['2', 'Recherches'], ['3', 'Commentaires']];
-  const KIND_H = ['Titres regardés ou écoutés', 'Chaînes et artistes', 'Tes recherches', 'Tes commentaires'];
-  async function openSearch(q0) {
+  /* ---------- Recherche globale : titres regardés ou écoutés, chaînes et artistes, tes recherches, tes commentaires ---------- */
+  function openSearch(q0) {
     if (!hasData()) return toast("Importe d'abord une archive YouTube.");
-    const sh = sheet('Rechercher dans YouTube');
-    sh.body.innerHTML = `<label class="search">${ICON.search}<input type="search" id="ysq" placeholder="Titre, artiste, chaîne, recherche, commentaire" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
-      <div class="chips small sopts"><button class="chip${S.ui.smode === 'contains' ? '' : ' on'}" data-ysmode="word">Mot entier</button><button class="chip${S.ui.smode === 'contains' ? ' on' : ''}" data-ysmode="contains">Contient</button><button class="chip${S.ui.fuzzy ? ' on' : ''}" data-ysfuzzy aria-pressed="${!!S.ui.fuzzy}">Orthographe approchante</button></div>
-      <div class="chips small">${KINDS.map(([k, l]) => `<button class="chip${st.kind === k ? ' on' : ''}" data-yskind="${k}">${l}</button>`).join('')}</div><div id="ysres"><p class="hint">Lecture du texte…</p></div>`;
-    if (!st.corpus) st.corpus = await Y.loadCorpus(S.db);
-    const inp = $('#ysq', sh.body);
-    const run = () => drawSearch(sh, inp.value);
-    let tm = 0;
-    inp.addEventListener('input', () => { clearTimeout(tm); tm = setTimeout(run, 200); });
-    sh.body.addEventListener('click', async e => {
-      const md = e.target.closest('[data-ysmode]'), fz = e.target.closest('[data-ysfuzzy]'), kd = e.target.closest('[data-yskind]');
-      if (md) { S.ui.smode = md.dataset.ysmode === 'contains' ? 'contains' : 'word'; $$('[data-ysmode]', sh.body).forEach(z => z.classList.toggle('on', z === md)); }
-      else if (fz) { S.ui.fuzzy = !S.ui.fuzzy; fz.classList.toggle('on', S.ui.fuzzy); fz.setAttribute('aria-pressed', String(S.ui.fuzzy)); }
-      else if (kd) { st.kind = kd.dataset.yskind; $$('[data-yskind]', sh.body).forEach(z => z.classList.toggle('on', z === kd)); }
-      else return;
-      try { await E.kvSet(S.db, 'ui', S.ui); } catch (_) { /* ignoré */ }
-      run();
-    });
-    if (q0) inp.value = q0;
-    run();
-    if (!q0) setTimeout(() => inp.focus(), 250);
+    return U.K.search({ p: 'ys', st, title: 'Rechercher dans YouTube', ph: 'Titre, artiste, chaîne, recherche, commentaire', kinds: [['all', 'Tout'], ['0', 'Titres'], ['1', 'Chaînes et artistes'], ['2', 'Recherches'], ['3', 'Commentaires']],
+      load: () => Y.loadCorpus(S.db), idle: C => `${n(C.items.length)} titres, ${n(C.ents.length)} chaînes et artistes, ${n(C.queries.length)} recherches, ${n(C.comments.length)} commentaires.`, draw: found }, q0);
   }
-  function hlText(x, plan) {
-    const ranges = plan ? E.hlRanges(x, plan).sort((a, b) => a[0] - b[0]) : [];
-    let out = '', p = 0;
-    for (const [a, b] of ranges) { if (a < p) continue; out += esc(x.slice(p, a)) + '<mark>' + esc(x.slice(a, b)) + '</mark>'; p = b; }
-    return out + esc(x.slice(p));
-  }
-  function drawSearch(sh, q) {
-    const box = $('#ysres', sh.body), C = st.corpus;
-    if (!box) return;
-    if (!C || !C.off) { box.innerHTML = '<p class="empty">Rien à chercher pour l\'instant.</p>'; return; }
-    if (!q.trim()) { box.innerHTML = `<p class="hint">${n(C.items.length)} titres, ${n(C.ents.length)} chaînes et artistes, ${n(C.queries.length)} recherches, ${n(C.comments.length)} commentaires.</p>`; return; }
-    const t0 = performance.now();
-    if (S.ui.fuzzy && !st.vocab) st.vocab = E.buildVocab(C.text);
-    const plan = E.searchPlan(q, { mode: S.ui.smode === 'contains' ? 'contains' : 'word', fuzzy: !!S.ui.fuzzy }, S.ui.fuzzy ? st.vocab : null);
-    const f = st.kind === 'all' ? {} : { ci: +st.kind };
-    const R = E.searchIn(C, plan, f);
-    const groups = [[], [], [], []];
-    for (const h of R.hits) groups[C.ci[h.i]].push(C.ref[h.i]);
-    const ms = Math.round(performance.now() - t0);
-    let html = `<p class="faint search-count">${pl(R.total, 'résultat', 'résultats')} · ${ms} ms</p>`;
-    groups.forEach((refs, kind) => {
-      if (!refs.length) return;
-      let rows;
-      if (kind === 0) rows = refs.map(i => C.items[i]).sort((a, b) => b[4] - a[4]).map(it => `<button class="frow" data-yitem="${esc([it[2], it[3], it[0], it[6] ? 1 : 0].join('\u0001'))}"><div class="main"><div class="t pii">${hlText(it[0], plan)}</div><div class="faint">${it[1] ? P(it[1]) + ' · ' : ''}${it[6] ? pl(it[4], 'écoute', 'écoutes') : pl(it[4], 'fois', 'fois')} · dernière le ${fdm(it[5])}</div></div></button>`);
-      else if (kind === 1) rows = refs.map(i => C.ents[i]).filter(k => st.agg.E[k]).sort((a, b) => st.agg.E[b][1] - st.agg.E[a][1]).map(k => { const e = st.agg.E[k]; return `<button class="frow" data-yent="${esc(k)}"><div class="main"><div class="t pii">${hlText(e[0], plan)}</div><div class="faint">${pl(e[1], 'lecture', 'lectures')} · depuis le ${fdm(e[4])}</div></div><div class="end">Fiche ›</div></button>`; });
-      else if (kind === 2) rows = refs.map(i => C.queries[i]).sort((a, b) => b[1] - a[1]).map(qq => `<div class="frow"><div class="main"><div class="t pii">${hlText(qq[0], plan)}</div><div class="faint">${pl(qq[1], 'fois', 'fois')} · dernière le ${fdm(qq[2])}${qq[3] ? ' · YouTube Music' : ''}</div></div></div>`);
-      else rows = refs.map(i => C.comments[i]).sort((a, b) => b[1] - a[1]).map(c => `<div class="frow cmt"><div class="main"><div class="t pii">${hlText(c[0], plan)}</div><div class="faint">${c[1] ? 'le ' + fdm(c[1]) : ''}${c[3] ? ` · sur ${P('« ' + c[3] + ' »')}` : ''}${c[2] ? ' · ' + ext(ytUrl(c[2]), 'vidéo') : ''}</div></div></div>`);
-      html += `<h3 class="sec">${KIND_H[kind]} <span class="faint">${n(refs.length)}</span></h3><div class="plist">${moreList(rows, 10)}</div>`;
-    });
-    box.innerHTML = R.total ? html : html + '<p class="empty">Aucun résultat. Essaie un mot plus court.</p>';
+  function found(G, C, plan) {
+    let h = '';
+    if (G(0).length) h += group('Titres regardés ou écoutés', G(0).length, G(0).map(i => C.items[i]).sort((a, b) => b[4] - a[4]).map(it => `<button class="frow" data-yitem="${esc([it[2], it[3], it[0], it[6] ? 1 : 0].join('\u0001'))}"><div class="main"><div class="t pii">${hlText(it[0], plan)}</div><div class="faint">${it[1] ? P(it[1]) + ' · ' : ''}${it[6] ? pl(it[4], 'écoute', 'écoutes') : pl(it[4], 'fois', 'fois')} · dernière le ${fdm(it[5])}</div></div></button>`));
+    if (G(1).length) h += group('Chaînes et artistes', G(1).length, G(1).map(i => C.ents[i]).filter(k => st.agg.E[k]).sort((a, b) => st.agg.E[b][1] - st.agg.E[a][1]).map(k => { const e = st.agg.E[k]; return `<button class="frow" data-yent="${esc(k)}"><div class="main"><div class="t pii">${hlText(e[0], plan)}</div><div class="faint">${pl(e[1], 'lecture', 'lectures')} · depuis le ${fdm(e[4])}</div></div><div class="end">Fiche ›</div></button>`; }));
+    if (G(2).length) h += group('Tes recherches', G(2).length, G(2).map(i => C.queries[i]).sort((a, b) => b[1] - a[1]).map(q => `<div class="frow"><div class="main"><div class="t pii">${hlText(q[0], plan)}</div><div class="faint">${pl(q[1], 'fois', 'fois')} · dernière le ${fdm(q[2])}${q[3] ? ' · YouTube Music' : ''}</div></div></div>`));
+    if (G(3).length) h += group('Tes commentaires', G(3).length, G(3).map(i => C.comments[i]).sort((a, b) => b[1] - a[1]).map(c => `<div class="frow cmt"><div class="main"><div class="t pii">${hlText(c[0], plan)}</div><div class="faint">${c[1] ? 'le ' + fdm(c[1]) : ''}${c[3] ? ` · sur ${P('« ' + c[3] + ' »')}` : ''}${c[2] ? ' · ' + ext(ytUrl(c[2]), 'vidéo') : ''}</div></div></div>`));
+    return h;
   }
 
   /* ---------- Réglages et import ---------- */
@@ -499,8 +412,7 @@ function youtubeUI(U, Y) {
     if (g('[data-yfsrc]')) { factSource(); return true; }
     if ((x = g('[data-yanec]'))) {
       if (x.dataset.yanec === 'share') { const f = curFact(); if (f) U.shareFactObj(Object.assign({}, f, { id: 'yt-' + f.id })); return true; }
-      const A = st.an, sec = $('#anec .anec');
-      if (A && sec && A.facts.length) { A.pos = (A.pos + 1) % A.facts.length; sec.innerHTML = factInner(); const m = $('.mascot', sec), bb = $('.bubble', sec); if (m) m.classList.add('pop'); if (bb) bb.classList.add('in'); }
+      U.K.nextFact(st.an, FACT);
       return true;
     }
     if (g('[data-yrecalc]')) { const r = await U.runTask('aggregate', { accs: [], mods: ['youtube'] }, { phase: 'final' }); toast(r && r.error ? 'Recalcul impossible : ' + r.error : 'Statistiques YouTube recalculées'); U.render(); return true; }
@@ -534,5 +446,5 @@ function youtubeUI(U, Y) {
 
   return { id: 'youtube', label: 'YouTube & YouTube Music', nav, switchLabel: 'Vidéo ou musique', load, hasData, summary, switchOpts, setFilter, view, click, openSearch, settingsHTML, resultHTML, guide, entSheet, daySheet, cardRows: year => (hasData() ? Y.cardRows(st.agg, year) : []) };
 }
-youtubeUI.VERSION = '5.3.1';
+youtubeUI.VERSION = '5.4.0';
 if (typeof self !== 'undefined') (self.MIROIR_UI = self.MIROIR_UI || {}).youtube = youtubeUI;

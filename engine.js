@@ -24,7 +24,7 @@ function engineMain(platformModules) {
   // Base v4 (5.0) : seuls des magasins s'ajoutent (YouTube), ceux d'Instagram ne bougent pas : rien à réimporter.
   // Base v5 (5.1) : idem pour Snapchat. Base v6 (5.2) : idem pour TikTok. Base v7 (5.3) : idem pour Facebook et Messenger.
   // Le schéma des données reste le 5 : aucune migration, aucun recalcul, rien à réimporter.
-  const DB_NAME = 'miroir', DB_VERSION = 7, SCHEMA = 5, VERSION = '5.3.1';
+  const DB_NAME = 'miroir', DB_VERSION = 7, SCHEMA = 5, VERSION = '5.4.0';
   const STORES = {
     accounts: { keyPath: 'u' },
     imports: { keyPath: 'id', idx: [['acc', 'acc']] },

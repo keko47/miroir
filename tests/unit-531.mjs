@@ -19,7 +19,7 @@ export async function run({ E, vm, ok, eq, assert, readFileSync, here }) {
   };
   ok('thème : sombre par défaut même si l\'appareil est en clair ; clair et automatique relus au démarrage ; valeur inconnue ignorée', () => {
     for (const [o, choix, vu] of [[{}, 'dark', 'dark'], [{ light: true }, 'dark', 'dark'], [{ stored: 'light' }, 'light', 'light'], [{ stored: 'auto' }, 'auto', 'dark'], [{ stored: 'auto', light: true }, 'auto', 'light'], [{ stored: '"><b>', light: true }, 'dark', 'dark'], [{ store: false, light: true }, 'dark', 'dark'], [{ stored: 'auto', mm: false }, 'auto', 'dark']]) {
-      const { T, root, metas } = themeIn(o); eq([o, T.get(), root.dataset.theme, metas['theme-color'], metas['color-scheme']], [o, choix, vu, vu === 'light' ? '#ffffff' : '#000000', vu]);
+      const { T, root, metas } = themeIn(o); eq([o, T.get(), root.dataset.theme, metas['theme-color'], metas['color-scheme']], [o, choix, vu, vu === 'light' ? '#f3f0f8' : '#000000', vu]);
     }
   });
   ok('thème : choix gardé, appliqué sur place, suivi de l\'appareil seulement en automatique, d\'un onglet à l\'autre, et sans stockage', () => {
@@ -38,8 +38,8 @@ export async function run({ E, vm, ok, eq, assert, readFileSync, here }) {
   ok('jetons : chaque couleur du thème sombre a sa version claire et sa version terminal ; chaque jeton utilisé existe', () => {
     const cols = Object.keys(D).filter(k => isCol(D[k])); assert.ok(cols.length >= 40, String(cols.length));
     eq(cols.filter(k => !Li[k]), []); eq(cols.filter(k => !Re[k]), []); eq(Object.keys({ ...Li, ...Re }).filter(k => !D[k]), []);
-    const all = css + src('app.js') + src('index.html') + ['yt', 'snap', 'tt', 'fb', 'ms'].map(p => src(p + '-app.js')).join('');
-    const dyn = new Set(['--app-h']); eq([...new Set([...all.matchAll(/var\((--[\w-]+)/g)].map(m => m[1]))].filter(k => !D[k] && !dyn.has(k)), []);
+    const all = css + src('app.js') + src('kit.js') + src('index.html') + ['yt', 'snap', 'tt', 'fb', 'ms'].map(p => src(p + '-app.js')).join('');
+    const dyn = new Set(['--app-h']), def = new Set([...css.slice(0, css.indexOf('@media (prefers-reduced-motion')).matchAll(/(--[\w-]+):/g)].map(m => m[1])); eq([...new Set([...all.matchAll(/var\((--[\w-]+)/g)].map(m => m[1]))].filter(k => !def.has(k) && !dyn.has(k)), []);
   });
   ok('aucune couleur en dur ne reste hors des jetons, sauf l\'image partagée, le QR code, les avatars et les étiquettes (qui ont leur version claire)', () => {
     const rules = css.slice(css.indexOf('@media (prefers-reduced-motion'), css.indexOf('5.3.1 : thème clair, ce')).split('\n').filter(l => /[:\s(,]#[0-9a-f]{3,8}\b|rgba?\(\d/i.test(l.replace(/#[a-z][\w-]*(?=[^{]*\{)/gi, '')));
@@ -49,17 +49,30 @@ export async function run({ E, vm, ok, eq, assert, readFileSync, here }) {
   });
   const lum = h => { h = h.slice(1); if (h.length === 3) h = [...h].map(c => c + c).join(''); const [r, g, b] = [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16) / 255).map(v => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
   const cr = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
-  ok('contrastes du thème clair et du terminal, calculés : textes ≥ 4,5 sur chaque fond, séries, étiquettes et cases ≥ 3 ou graduées', () => {
+  const PL = ['instagram', 'youtube', 'snapchat', 'tiktok', 'facebook', 'messenger'];
+  ok('contrastes des trois habillages, calculés : textes ≥ 4,5 sur le fond, les cartes, leur relief et les six fonds teintés ; tracés et séries ≥ 3', () => {
     const low = []; const need = (T, name, a, b, min) => { const v = cr(a, b); if (v < min) low.push([T, name, +v.toFixed(2)]); };
-    for (const [n, T] of [['clair', Li], ['terminal', Re]]) {
-      for (const k of ['--ink', '--ink2', '--ink3', '--acc2', '--acc3', '--keep', '--drop', '--warn', '--tn']) for (const b of ['--bg', '--s2', '--pop']) need(n, k + ' sur ' + b, T[k], T[b], 4.5);
+    for (const [n, T] of [['sombre', D], ['clair', Li], ['terminal', Re]]) {
+      for (const k of ['--ink', '--ink2', '--ink3', '--acc2', '--acc3', '--keep', '--drop', '--warn', '--tn', ...PL.map(p => '--p-' + p)]) for (const b of ['--bg', '--s1', '--s2', '--pop']) need(n, k + ' sur ' + b, T[k], T[b], 4.5);
+      for (const p of PL) for (const k of ['--ink', '--ink2', '--ink3', '--p-' + p, '--warn', '--keep', '--drop']) need(n, k + ' sur la teinte de ' + p, T[k], T['--t-' + p], 4.5);
       for (const k of ['--ink', '--ink3']) need(n, k + ' sur --me', T[k], T['--me'], 4.5);
-      need(n, 'bouton', T['--onacc'], T['--acc'], 4.5); for (const k of ['--sa', '--sb', '--sc', '--mu', '--pk', '--cross']) need(n, k, T[k], T['--bg'], 3);
-      const q = ['--q0', '--q1', '--q2', '--q3', '--q4'].map(k => lum(T[k])), up = q[4] > q[0]; for (let i = 1; i < 5; i++) if (up ? q[i] <= q[i - 1] : q[i] >= q[i - 1]) low.push([n, 'carte de chaleur', i]);
+      need(n, 'bouton', T['--onacc'], T['--acc'], 4.5); for (const k of ['--sa', '--sb', '--sc', '--mu', '--cross', ...PL.map(p => '--p-' + p)]) for (const b of ['--bg', '--s1']) need(n, k + ' sur ' + b, T[k], T[b], 3);
+      // La teinte écrite en trois nombres est bien la même couleur
+      for (const p of PL) eq(T['--r-' + p], [1, 3, 5].map(i => parseInt(T['--p-' + p].slice(i, i + 2), 16)).join(', '));
+      // Les surfaces se détachent l'une de l'autre, dans l'ordre
+      const S = ['--bg', '--s1', '--s2', '--s3'].map(k => lum(T[k])); if (n === 'clair') { if (!(S[1] > S[0] && S[2] < S[0] && S[3] < S[2])) low.push([n, 'ordre des surfaces', S]); need(n, 'relief sur carte', T['--s2'], T['--s1'], 1.2); } else if (!S.every((v, i) => !i || v > S[i - 1])) low.push([n, 'ordre des surfaces', S]);
     }
     for (const m of css.matchAll(/:root\[data-theme="light"\] \.h\d+ \{ background: (#\w+); color: (#\w+); \}/g)) need('clair', 'avatar ' + m[1], m[2], m[1], 4.5);
     for (const m of css.matchAll(/:root\[data-theme="light"\] \.lc\d \{ background: (#\w+); \}/g)) need('clair', 'étiquette ' + m[1], m[1], '#ffffff', 3);
     eq(low, []);
+  });
+  ok('chaque plateforme a sa teinte, reprise par tout ce qui la désigne ; carte de chaleur graduée ; Snapchat en clair : surfaces jaunes, traits foncés', () => {
+    for (const p of PL) assert.ok(css.includes(`[data-plat="${p}"], .p-${p} { --pa: var(--p-${p}); --pr: var(--r-${p}); --pt: var(--t-${p}); }`), p);
+    const k = [...css.match(/--pf: var\(--pa\);[^}]+/)[0].matchAll(/rgba\(var\(--pr\), (\.\d+)\)/g)].map(m => +m[1]); assert.ok(k.length === 3 && k.every((v, i) => !i || v > k[i - 1]));
+    const sc = Object.fromEntries([...css.match(/:not\(\.retro\) :is\(\[data-plat="snapchat"\][^{]+\{([^}]+)\}/)[1].matchAll(/(--\w+): ([^;]+);/g)].map(m => [m[1], m[2]]));
+    assert.ok(cr(Li['--p-snapchat'], sc['--pf']) >= 4.5 && sc['--pw'] === '1px'); const q = ['--k1', '--k2', '--k3', '--k4'].map(x => lum(sc[x])); assert.ok(q.every((v, i) => !i || v < q[i - 1]));
+    // Le fond pastel est un jaune clair, pas un kaki
+    const [r, g, b] = [1, 3, 5].map(i => parseInt(Li['--t-snapchat'].slice(i, i + 2), 16)); assert.ok(r > 245 && g > 235 && b < 215);
   });
   ok('thème posé avant la feuille de style, gardé hors ligne, absent des sauvegardes (jamais dans la base)', () => {
     const html = src('index.html'); assert.ok(html.indexOf('<script src="theme.js">') > html.indexOf('name="color-scheme"') && html.indexOf('<script src="theme.js">') < html.indexOf('rel="stylesheet"'));
@@ -120,7 +133,7 @@ export async function run({ E, vm, ok, eq, assert, readFileSync, here }) {
   /* ---------- Le code de Miroir pris pour une archive ---------- */
   const single = (name, head) => ({ single: true, name, head: head.slice(0, 65536), entries: [{ name }], prefix: '' });
   const zip = async (name, files) => { const z = { name, file: new File([makeZip(files)], name) }; z.entries = await E.readZipIndex(z.file); const f = z.entries[0].name.split('/')[0]; z.prefix = z.entries.every(e => e.name.startsWith(f + '/')) ? f + '/' : ''; return z; };
-  const ALL = ['index.html', 'style.css', 'theme.js', 'engine.js', 'app.js', 'eggs.js', 'qr.js', 'sw.js', 'yt-engine.js', 'yt-app.js', 'snap-engine.js', 'snap-app.js', 'tt-engine.js', 'tt-app.js', 'fb-engine.js', 'fb-app.js', 'ms-engine.js', 'ms-app.js', 'site/index.html', 'site/demo.js'];
+  const ALL = ['index.html', 'style.css', 'theme.js', 'kit.js', 'engine.js', 'app.js', 'eggs.js', 'qr.js', 'sw.js', 'yt-engine.js', 'yt-app.js', 'snap-engine.js', 'snap-app.js', 'tt-engine.js', 'tt-app.js', 'fb-engine.js', 'fb-app.js', 'ms-engine.js', 'ms-app.js', 'site/index.html', 'site/demo.js'];
   const repo = p => ['engine.js', 'app.js', 'sw.js', 'manifest.webmanifest', 'index.html', 'tests/unit.mjs'].map(f => [p + f, src(f)]);
   const Z1 = await zip('miroir-main.zip', repo('miroir-main/')), Z2 = await zip('miroir.zip', repo(''));
   const TK = ytTakeout().parts[0], Z3 = await zip('takeout.zip', [['Takeout/YouTube et YouTube Music/historique/watch-history.json', '[]'], ...repo('Takeout/Drive/miroir/')]), Z4 = await zip('ig.zip', [['connections/followers_and_following/followers_1.json', '[]'], ['a.js', 'x']]);

@@ -4,10 +4,11 @@
  * 5.1 : Snapchat. 5.2 : TikTok (tt-engine.js, tt-app.js), export JSON seulement. 5.2.2 : alerte de format, constats, partage et QR code (qr.js).
  * 5.2.3 : garde-fous contre les fichiers piégés, rapport de structure anonyme, parties manquantes, clins d'œil (eggs.js).
  * 5.3 : Facebook (fb-engine.js, fb-app.js) et Messenger (ms-engine.js, ms-app.js), lus ensemble ou séparément dans le ZIP de Meta.
- * 5.3.1 : thème clair ou automatique (theme.js, jetons de style.css), dépôt de fichiers sur ordinateur, nouveaux clins d'œil.) */
+ * 5.3.1 : thème clair ou automatique (theme.js, jetons de style.css), dépôt de fichiers sur ordinateur, nouveaux clins d'œil.
+ * 5.4.0 : cartes « Bento », teinte par plateforme, pièces communes (kit.js), changement rapide de plateforme au glisser-relâcher.) */
 (() => {
   'use strict';
-  const APP_VERSION = '5.3.1';
+  const APP_VERSION = '5.4.0';
   // Modules de plateforme chargés par la page (moteur) : passés au moteur ici et au fil d'arrière-plan à chaque tâche
   const MODS = (typeof self !== 'undefined' && self.MIROIR_MODULES) || [];
   const E = engineMain(MODS);
@@ -107,6 +108,7 @@
     plat: null, P: {},
     booting: true, // 5.3.1 : jusqu'au premier affichage
   };
+  let K = null; // pièces communes (kit.js), créées avec les interfaces des modules
   // Interfaces des modules de plateforme (yt-app.js…), créées au lancement avec la boîte à outils commune
   const UIS = {};
   const PLAT_ORDER = ['instagram', 'youtube', 'snapchat', 'tiktok', 'facebook', 'messenger'];
@@ -421,6 +423,7 @@
     else if (S.view === 'reglages') $('#switch').classList.add('hidden');
     renderPlat();
     document.body.dataset.plat = S.plat || 'instagram';
+    document.body.classList.toggle('reg', S.view === 'reglages'); // les Réglages gardent le violet de Miroir
     if (S.view !== 'relations') S.vl = null;
     if (S.view === 'reglages') return viewSettings();
     if (ui) return ui.view(S.view);
@@ -583,9 +586,9 @@
       const last = pts[pts.length - 1];
       svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
       svg.setAttribute('height', H);
-      svg.innerHTML = `${grid}<path d="${area}" fill="var(--acc2)" fill-opacity=".1"/><path d="${d}" fill="none" stroke="var(--acc2)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
-        <circle cx="${X(last.t)}" cy="${Y(last.v)}" r="6" fill="var(--pop)"/><circle cx="${X(last.t)}" cy="${Y(last.v)}" r="4" fill="var(--acc2)"/>
-        <g class="cross" visibility="hidden"><line y1="${pt}" y2="${H - pb}" stroke="var(--cross)" stroke-width="1"/><circle r="6" fill="var(--pop)"/><circle r="4" fill="var(--acc2)"/></g>`;
+      svg.innerHTML = `${grid}<path d="${area}" fill="var(--pa)" fill-opacity=".1"/><path d="${d}" fill="none" stroke="var(--pa)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+        <circle cx="${X(last.t)}" cy="${Y(last.v)}" r="6" fill="var(--pop)"/><circle cx="${X(last.t)}" cy="${Y(last.v)}" r="4" fill="var(--pa)"/>
+        <g class="cross" visibility="hidden"><line y1="${pt}" y2="${H - pb}" stroke="var(--cross)" stroke-width="1"/><circle r="6" fill="var(--pop)"/><circle r="4" fill="var(--pa)"/></g>`;
       geo = { X, Y };
     };
     const show = e => {
@@ -638,7 +641,7 @@
     const svg = box.firstChild, tip = box.lastChild;
     let geo = null;
     const draw = () => {
-      const W = box.clientWidth || 320, H = 170, pr = 46, pt = 12, pb = 24;
+      const W = box.clientWidth || 320, H = 178, pr = 40, pt = 20, pb = 24;
       const vmax = Math.max(1, ...pts.map(p => p.v));
       const step = Math.pow(10, Math.floor(Math.log10(vmax)));
       const top = Math.ceil(vmax / step) * step;
@@ -652,11 +655,14 @@
       pts.forEach((p, i) => {
         if (!p.v) return;
         const y = Y(p.v), h = Y(0) - y, r = Math.min(4, bw / 2, h);
-        bars += `<path d="M${X(i)} ${Y(0)}V${y + r}q0 -${r} ${r} -${r}h${bw - 2 * r}q${r} 0 ${r} ${r}V${Y(0)}Z" fill="var(--acc2)"/>`;
+        bars += `<path d="M${X(i)} ${Y(0)}V${y + r}q0 -${r} ${r} -${r}h${bw - 2 * r}q${r} 0 ${r} ${r}V${Y(0)}Z" fill="var(--pf)" stroke="var(--pa)" stroke-width="var(--pw)"/>`;
       });
       svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
       svg.setAttribute('height', H);
-      svg.innerHTML = g + bars + `<rect class="hl" y="${pt}" height="${H - pt - pb}" fill="var(--hl)" fill-opacity=".06" visibility="hidden"/>`;
+      // La colonne la plus haute porte son chiffre : l'essentiel se lit sans toucher
+      const pi = pts.reduce((b, p, i) => (p.v > pts[b].v ? i : b), 0), px = X(pi) + bw / 2, end = px > W - pr - 24 ? 'end' : px < 24 ? 'start' : 'middle';
+      const peak = pts[pi].v ? `<text class="pk" x="${end === 'end' ? W - pr : end === 'start' ? 0 : px}" y="${Y(pts[pi].v) - 5}" text-anchor="${end}">${n(pts[pi].v)}</text>` : '';
+      svg.innerHTML = g + bars + peak + `<rect class="hl" y="${pt}" height="${H - pt - pb}" fill="var(--hl)" fill-opacity=".06" visibility="hidden"/>`;
       geo = { slot, X, bw };
     };
     const show = e => {
@@ -699,15 +705,15 @@
       const known = pts.slice(Math.max(0, iFirst)), early = iFirst > 0 ? pts.slice(0, iFirst + 1) : [];
       let band = '';
       if (known.length > 1 && known.some(p => p.hi > p.lo)) {
-        band = `<path d="${path(known, 'hi')}${known.slice().reverse().map(p => 'L' + X(p.t).toFixed(1) + ' ' + Y(p.lo).toFixed(1)).join('')}Z" fill="${COL.a}" fill-opacity=".16"/>`
-          + `<path d="${path(known, 'hi')}" fill="none" stroke="${COL.a}" stroke-opacity=".55" stroke-width="1"/>`;
+        band = `<path d="${path(known, 'hi')}${known.slice().reverse().map(p => 'L' + X(p.t).toFixed(1) + ' ' + Y(p.lo).toFixed(1)).join('')}Z" fill="var(--pa)" fill-opacity=".16"/>`
+          + `<path d="${path(known, 'hi')}" fill="none" stroke="var(--pa)" stroke-opacity=".55" stroke-width="1"/>`;
       }
       let grid = '';
       for (const v of [0, top / 2, top]) grid += `<line x1="${pl_}" x2="${W - pr}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--grid)" stroke-width="1"/><text x="${W - pr + 8}" y="${Y(v) + 4}">${n(v)}</text>`;
       grid += yearTicks(t0 * 1000, t1 * 1000, t => X(t / 1000), W - pr, H);
-      const lines = (early.length > 1 ? `<path d="${path(early, 'lo')}" fill="none" stroke="${COL.a}" stroke-opacity=".5" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>` : '')
-        + (known.length > 1 ? `<path d="${path(known, 'lo')}" fill="none" stroke="${COL.a}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>` : '');
-      const dots = pts.filter(p => p.snap >= 0).map(p => `<circle cx="${X(p.t)}" cy="${Y(p.lo)}" r="6" fill="var(--pop)"/><circle cx="${X(p.t)}" cy="${Y(p.lo)}" r="4" fill="${COL.a}"/>`).join('');
+      const lines = (early.length > 1 ? `<path d="${path(early, 'lo')}" fill="none" stroke="var(--pa)" stroke-opacity=".5" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>` : '')
+        + (known.length > 1 ? `<path d="${path(known, 'lo')}" fill="none" stroke="var(--pa)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>` : '');
+      const dots = pts.filter(p => p.snap >= 0).map(p => `<circle cx="${X(p.t)}" cy="${Y(p.lo)}" r="6" fill="var(--pop)"/><circle cx="${X(p.t)}" cy="${Y(p.lo)}" r="4" fill="var(--pa)"/>`).join('');
       svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
       svg.setAttribute('height', H);
       svg.innerHTML = grid + band + lines + dots + `<g class="cross" visibility="hidden"><line y1="${pt}" y2="${H - pb}" stroke="var(--cross)" stroke-width="1"/></g>`;
@@ -3302,9 +3308,6 @@
     }
     return items;
   }
-  const DMF = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'long' });
-  const mdKey = d => d.getMonth() + '-' + d.getDate();
-  function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
   async function viewAnecdotes() {
     const sc = scope();
     if (!sc.length) {
@@ -3316,24 +3319,16 @@
       main.innerHTML = `<div class="view" id="anec"><h1 class="ttl">Anecdotes</h1><p class="hint">Lecture de tes données…</p></div>`;
       const inp = anecInput(sc), facts = E.anecdotes(inp), items = await dayItems(sc);
       for (const f of facts) { f.src = inp.src[f.id] || null; f.hide = f.hide.filter(h => h !== 'un compte supprimé'); }
-      const md = new Map();
-      for (const it of items) { const d = new Date(it.ts * 1000), k = mdKey(d); if (!md.has(k) || d.getFullYear() < md.get(k)) md.set(k, d.getFullYear()); }
-      S.an = { key, facts, order: shuffle(facts.map((_, i) => i)), pos: 0, items, md, off: S.an ? S.an.off : 0 };
+      S.an = { key, facts, order: K.shuffle(facts.map((_, i) => i)), pos: 0, items, off: S.an ? S.an.off : 0 };
       if (S.view !== 'anecdotes') return;
     }
     main.innerHTML = `<div class="view" id="anec"><h1 class="ttl">Anecdotes</h1>
       <p class="lede">Des faits tirés de tes propres archives. Rien n'est estimé ni inventé.</p>
-      <section class="anec" aria-live="polite">${factInner()}</section>
+      <section class="anec" aria-live="polite">${K.factHTML(S.an, FACT)}</section>
       <div class="card" id="otd">${otdHTML()}</div></div>`;
   }
-  function factInner() {
-    const A = S.an, f = A.facts[A.order[A.pos]];
-    if (!f) return `${mascot('pensif')}<div class="bubble"><p class="fact">Pas encore assez de données pour une anecdote sur ce compte. Il en faut un peu plus : des messages, des likes ou des abonnés importés.</p></div>`;
-    const SRC_TXT = { ctx: 'Lire le message', day: 'Lire ces messages', person: 'Voir sa fiche', conv: 'Ouvrir la conversation', search: 'Chercher dans tes messages', ghosts: 'Voir la liste', rel: 'Voir la liste', tab: 'Voir le détail' };
-    const sk = f.src && Object.keys(f.src)[0];
-    return `${mascot(f.mood)}<div class="bubble" data-fact="${esc(f.id)}"><p class="fact">${markHide(nbspFr(f.text), f.hide)}</p>${sk ? `<button class="fact-src" data-fsrc="${sk}">${SRC_TXT[sk]} ›</button>` : ''}</div>
-      <div class="anec-nav"><span class="faint num">${n(A.pos + 1)} sur ${n(A.facts.length)}</span><span class="anec-btns"><button class="btn" data-act="anec-share">${ICON.share}Partager</button>${A.facts.length > 1 ? '<button class="btn pri" data-act="anec-next">Une autre</button>' : ''}</span></div>`;
-  }
+  const FACT = { none: 'Pas encore assez de données pour une anecdote sur ce compte. Il en faut un peu plus : des messages, des likes ou des abonnés importés.', src: 'data-fsrc', share: 'data-act="anec-share"', next: 'data-act="anec-next"',
+    txt: { ctx: 'Lire le message', day: 'Lire ces messages', person: 'Voir sa fiche', conv: 'Ouvrir la conversation', search: 'Chercher dans tes messages', ghosts: 'Voir la liste', rel: 'Voir la liste', tab: 'Voir le détail' } };
   /* ---------- Partager une anecdote en image (4.1) ----------
    * Dessinée dans la page (zone de dessin du navigateur), sans serveur ni image extérieure :
    * fond noir, petit miroir avec son humeur, texte de l'anecdote, signature Miroir.
@@ -3497,33 +3492,9 @@
     mq.scrollIntoView({ block: 'start' });
     runSearch(q);
   }
-  function nextFact() {
-    const A = S.an, sec = $('#anec .anec');
-    if (!A || !sec || !A.facts.length) return;
-    A.pos = (A.pos + 1) % A.facts.length;
-    sec.innerHTML = factInner();
-    const m = $('.mascot', sec), b = $('.bubble', sec);
-    if (m) m.classList.add('pop');
-    if (b) b.classList.add('in');
-  }
+  const nextFact = () => K.nextFact(S.an, FACT);
   // Ce jour-là : le même jour, les années précédentes ; ‹ › pour changer de jour
-  function otdDay() { const t = new Date(); return new Date(t.getFullYear(), t.getMonth(), t.getDate() + S.an.off, 12); }
-  function nextDayWith(day) {
-    for (let k = 1; k <= 366; k++) {
-      const d = new Date(day.getFullYear(), day.getMonth(), day.getDate() + k, 12), y = S.an.md.get(mdKey(d));
-      if (y !== undefined && y < d.getFullYear()) return k;
-    }
-    return 0;
-  }
-  function otdHTML() {
-    const A = S.an, day = otdDay(), G = E.onThisDay(A.items, day), lab = DMF.format(day);
-    const nk = G.length ? 0 : nextDayWith(day);
-    const nav = `<div class="daynav"><button class="icon-btn" data-otd="-1" aria-label="Jour précédent">‹</button><b>Le ${esc(lab)}</b><button class="icon-btn" data-otd="1" aria-label="Jour suivant">›</button></div>`;
-    const body = G.length ? G.map(g => `<div class="otd-y"><div class="oy">${g.year}<span>il y a ${g.ago > 1 ? n(g.ago) + ' ans' : 'un an'}</span></div><div class="plist">${otdRows(g.list)}</div></div>`).join('')
-      : `<p class="faint otd-empty">Rien de daté un ${esc(lab)}, les années précédentes. Journée calme, ou absente de l'archive.</p>${nk ? `<button class="btn sm" data-otd="${nk}">Aller au ${esc(DMF.format(new Date(day.getFullYear(), day.getMonth(), day.getDate() + nk, 12)))}</button>` : ''}`;
-    return `<h2>Ce jour-là</h2><p class="faint">Ce qui s'est passé à cette date les années précédentes : nouveaux abonnés, tes publications, ton profil, tes records et tes conversations.</p>${nav}
-      ${A.off ? '<button class="btn sm" data-otd="0">Revenir à aujourd\'hui</button>' : ''}${body}`;
-  }
+  const otdHTML = () => K.otdHTML({ off: S.an.off, items: S.an.items, dated: true, attr: 'data-otd', intro: 'Ce qui s\'est passé à cette date les années précédentes : nouveaux abonnés, tes publications, ton profil, tes records et tes conversations.', rows: otdRows });
   function otdRows(list) {
     const rows = [], tagOf = acc => (multi() ? ` · ${esc(accLabel(acc))}` : '');
     const who = u => `<span class="pii">${esc(displayName(u) || '@' + u)}</span>`;
@@ -4562,7 +4533,7 @@
   // le script hors ligne recharge ses fichiers puis la page se relance, une seule fois.
   function versionMismatch() {
     // Modules compris : chaque module moteur et son interface doivent porter la même version que l'appli
-    const modsOk = () => typeof E.platforms === 'function' && E.platforms().every(p => !p.ready || p.VERSION === APP_VERSION)
+    const modsOk = () => typeof miroirKit === 'function' && miroirKit.VERSION === APP_VERSION && typeof E.platforms === 'function' && E.platforms().every(p => !p.ready || p.VERSION === APP_VERSION)
       && Object.values(self.MIROIR_UI || {}).every(f => f.VERSION === APP_VERSION) && MODS.length === Object.keys(self.MIROIR_UI || {}).length;
     if (E.VERSION === APP_VERSION && modsOk()) return false;
     let tried = false;
@@ -4586,6 +4557,7 @@
       monthLabel, dayLabel, emoShow, sheets: () => sheets,
       metaGuide, uiOf: id => UIS[id] || null, // 5.3 : guide commun à Facebook et Messenger, et passage d'une fiche à l'autre
     };
+    U.K = K = miroirKit(U);
     for (const [id, make] of Object.entries(self.MIROIR_UI || {})) {
       if (!E.MODULES[id]) continue;
       try { UIS[id] = make(U, E.MODULES[id].api); } catch (e) { console.warn('Interface du module ignorée :', id, e); }

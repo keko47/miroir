@@ -10,20 +10,12 @@
  * le mode discret le floute, les chiffres et graphiques restent lisibles. */
 function tiktokUI(U, T) {
   'use strict';
-  const { S, E, $, $$, esc, n, pl, fd, fdt, size, DAYF, MF, ICON, main, sheet, toast, applyWidths, drawBars, heatHTML, placeHourLabels, moreList, avatar } = U;
+  const { S, E, $, esc, n, pl, size, DAYF, ICON, main, sheet, toast, drawBars, heatHTML, placeHourLabels, moreList, avatar } = U;
+  const { P, fdm, fdtm, fdk, HM, dayTitle, ext, kvn, fill, split, balrow, hbars, hoursHTML, hlText, group } = U.K; // pièces communes (kit.js)
   const st = (S.P.tiktok = { acc: null, agg: null, mtab: 'people', ntab: 'mutual', q: '', corpus: null, vocab: null, kind: 'all' });
-  const fdm = tm => (tm ? fd(tm / 1000) : 'date inconnue');
-  const fdtm = tm => (tm ? fdt(tm / 1000) : 'date inconnue');
-  const fdk = k => (k ? fd(new Date(k + 'T12:00:00').getTime() / 1000) : '—');
-  const HM = new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: '2-digit' });
-  const dayTitle = dk => { const t = DAYF.format(new Date(dk + 'T12:00:00')); return t.charAt(0).toUpperCase() + t.slice(1); };
-  const P = s => `<span class="pii">${esc(s)}</span>`;
-  const range = p => (p && p[0] ? (p[0] === p[1] || fdm(p[0]) === fdm(p[1]) ? `le ${fdm(p[0])}` : `du ${fdm(p[0])} au ${fdm(p[1])}`) : '');
-  const ext = (href, label) => `<a class="ext" href="${esc(href)}" target="_blank" rel="noopener noreferrer">${esc(label)} ↗</a>`;
+  const range = p => U.K.range(p && p[0], p && p[1]);
   const vidUrl = id => 'https://www.tiktokv.com/share/video/' + encodeURIComponent(id) + '/';
   const userUrl = u => 'https://www.tiktok.com/@' + encodeURIComponent(u);
-  const applyHeights = root => { $$('[data-hh]', root).forEach(e => { e.style.height = Math.max(0, Math.min(100, +e.dataset.hh)) + '%'; }); };
-  const fill = root => { applyWidths(root); applyHeights(root); };
   const NOTE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3v11.5a3.5 3.5 0 1 1-3.5-3.5"/><path d="M14 3c.4 2.7 2.3 4.6 5 5"/></svg>';
   const IC = {
     act: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg>',
@@ -59,23 +51,7 @@ function tiktokUI(U, T) {
   function jump(sec) { goSlot('activity', () => { const el = document.getElementById('tt-' + sec); if (el) el.scrollIntoView({ block: 'start' }); }); }
 
   /* ---------- Morceaux communs ---------- */
-  // Nombre et son libellé accordé (5.2.1)
-  const kvn = (v, one, many) => `<div><b>${n(v)}</b><span>${v > 1 ? many : one}</span></div>`;
   const visFr = v => { const l = T.valueFr(v); return l === v ? v : 'visible par ' + l.charAt(0).toLowerCase() + l.slice(1); };
-  const split = (a, b) => { const t = Math.max(1, a + b); return `<span class="split" role="img" aria-label="${n(a)} de toi, ${n(b)} de l'autre"><i class="me" data-w="${(100 * a) / t}"></i><i class="th" data-w="${(100 * b) / t}"></i></span>`; };
-  function hbars(entries) {
-    const max = Math.max(1, ...entries.map(e => e[1]));
-    return `<div class="hbars">${entries.map(([l, v, cls, pii]) => `<div class="hb"><span class="hl${pii ? ' pii' : ''}">${esc(l)}</span><span class="ht"><i${cls ? ` class="${cls}"` : ''} data-w="${(100 * v) / max}"></i></span><span class="hv num">${n(v)}</span></div>`).join('')}</div>`;
-  }
-  function hoursHTML(hours, unit) {
-    const max = Math.max(1, ...hours), tot = hours.reduce((a, b) => a + b, 0);
-    let bi = 0;
-    hours.forEach((v, i) => { if (v > hours[bi]) bi = i; });
-    const night = hours.slice(0, 5).reduce((a, b) => a + b, 0);
-    return `<div class="hours" role="img" aria-label="Répartition sur 24 heures">${hours.map((v, h) => `<span class="hc${h < 6 || h >= 22 ? ' nt' : ''}${h === bi ? ' pk' : ''}" title="${h} h : ${v}"><i data-hh="${(100 * v) / max}"></i></span>`).join('')}</div>
-      <div class="hours-ax"><span>0 h</span><span>6 h</span><span>12 h</span><span>18 h</span><span>23 h</span></div>
-      ${tot ? `<p class="faint">Pic vers ${bi} h. ${Math.round((100 * night) / tot)} % ${esc(unit || '')} entre minuit et 5 h.</p>` : ''}`;
-  }
   const nm = c => { const p = st.agg.P[c]; return p ? p.name : String(c).slice(2); };
   const who = (u, sub) => `<div class="t">${P(u)}</div>${sub ? `<div class="s">${sub}</div>` : ''}`;
   const periodLine = (label, p, k, unitOne, unitMany) => (k ? `<div class="frow"><div class="main"><div class="t">${label}</div><div class="faint">${pl(k, unitOne, unitMany)}, ${range(p)}</div></div></div>` : '');
@@ -236,11 +212,11 @@ function tiktokUI(U, T) {
     const written = t.k.T[0] + t.k.T[1], vids = t.k.V[0] + t.k.V[1], links = t.k.L[0] + t.k.L[1];
     let h = `<div class="view tt"><h1 class="ttl">Messages</h1><p class="faint">${pl(Mg.n, 'message', 'messages')} ${range([Mg.first, Mg.last])}.</p>
       <div class="kv"><div><b>${n(written)}</b><span>messages écrits</span></div><div><b>${n(vids)}</b><span>vidéos TikTok partagées</span></div><div><b>${n(links + t.k.K[0] + t.k.K[1] + t.k.O[0] + t.k.O[1])}</b><span>liens, autocollants et autres</span></div></div>
-      ${Mg.meKnown ? `<div class="bal"><div class="balrow"><span class="l">Écrits</span>${split(t.k.T[0], t.k.T[1])}<span class="v num">${n(t.k.T[0])} / ${n(t.k.T[1])}</span></div><div class="balrow"><span class="l">Vidéos</span>${split(t.k.V[0], t.k.V[1])}<span class="v num">${n(t.k.V[0])} / ${n(t.k.V[1])}</span></div></div>` : '<p class="faint">Ton pseudo n\'apparaît pas dans l\'export : qui écrit quoi ne peut pas être séparé.</p>'}
+      ${Mg.meKnown ? `<div class="bal">${balrow('Écrits', t.k.T[0], t.k.T[1])}${balrow('Vidéos', t.k.V[0], t.k.V[1])}</div>` : '<p class="faint">Ton pseudo n\'apparaît pas dans l\'export : qui écrit quoi ne peut pas être séparé.</p>'}
       ${t.vin ? `<button class="change" data-ttmtab="back"><span>Vidéos reçues en message qui ont fini dans tes j'aime ou favoris : <b>${n(t.either)}</b> sur ${n(t.vin)} (dont ${n(t.after)} après réception).</span></button>` : ''}
       <p class="lede">${esc(lede)}</p>
       <div class="chips" role="tablist">${MTABS.map(([k, l]) => `<button class="chip${st.mtab === k ? ' on' : ''}" data-ttmtab="${k}" role="tab" aria-selected="${st.mtab === k}">${l} <b>${n(cnt[k])}</b></button>`).join('')}</div>
-      ${st.mtab === 'people' ? `<label class="search">${ICON.search}<input type="search" id="ttq" placeholder="Filtrer par pseudo" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(st.q || '')}"></label>` : ''}<div id="ttlist"></div></div>`;
+      ${st.mtab === 'people' ? `<label class="search">${ICON.search}<input type="search" id="ttq" placeholder="Filtrer par pseudo" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(st.q || '')}"></label>` : ''}<div class="lbox" id="ttlist"></div></div>`;
     main.innerHTML = h;
     drawMsgList();
     fill(main);
@@ -270,7 +246,7 @@ function tiktokUI(U, T) {
     const k = p.k, meK = st.agg.msgs.meKnown;
     let h = `<div class="ent-head">${avatar(p.name, true)}<div><div class="n pii">@${esc(p.name)}</div><div class="u">${relOf(p.name)}</div></div></div>
       <div class="kv"><div><b>${n(p.n)}</b><span>messages</span></div><div><b>${n(p.days)}</b><span>jours d'échange</span></div><div><b>${n(p.vin)}</b><span>vidéos reçues de sa part</span></div></div>`;
-    if (meK) h += `<h3 class="sec">Qui envoie quoi</h3><div class="bal">${k.T[0] + k.T[1] ? `<div class="balrow"><span class="l">Écrits</span>${split(k.T[0], k.T[1])}<span class="v num">${n(k.T[0])} / ${n(k.T[1])}</span></div>` : ''}${k.V[0] + k.V[1] ? `<div class="balrow"><span class="l">Vidéos</span>${split(k.V[0], k.V[1])}<span class="v num">${n(k.V[0])} / ${n(k.V[1])}</span></div>` : ''}${k.L[0] + k.L[1] ? `<div class="balrow"><span class="l">Liens</span>${split(k.L[0], k.L[1])}<span class="v num">${n(k.L[0])} / ${n(k.L[1])}</span></div>` : ''}</div><p class="faint">Violet : toi ; vert : ${P('@' + p.name)}.</p>`;
+    if (meK) h += `<h3 class="sec">Qui envoie quoi</h3><div class="bal">${k.T[0] + k.T[1] ? `${balrow('Écrits', k.T[0], k.T[1])}` : ''}${k.V[0] + k.V[1] ? `${balrow('Vidéos', k.V[0], k.V[1])}` : ''}${k.L[0] + k.L[1] ? `${balrow('Liens', k.L[0], k.L[1])}` : ''}</div><p class="faint">Violet : toi ; vert : ${P('@' + p.name)}.</p>`;
     if (p.vin) {
       h += `<h3 class="sec">Ses vidéos qui ont fini dans tes j'aime ou favoris</h3><p class="faint">${n(p.either)} sur ${pl(p.vin, 'vidéo reçue', 'vidéos reçues')} : ${pl(p.liked, "j'aime", "j'aime")}, ${pl(p.faved, 'favori', 'favoris')}, dont ${n(p.after)} après réception.</p>`;
       if (p.hits.length) h += `<div class="plist">${moreList(p.hits.map(x => `<div class="frow"><div class="main"><div class="t">Reçue le ${fdm(x[1])}</div><div class="faint">${[x[2] ? "j'aime le " + fdm(x[2]) : '', x[3] ? 'favori le ' + fdm(x[3]) : ''].filter(Boolean).join(' · ')}</div></div><div class="end">${ext(vidUrl(x[0]), 'Vidéo')}</div></div>`), 5)}</div>`;
@@ -348,7 +324,7 @@ function tiktokUI(U, T) {
     let h = `<div class="view tt"><h1 class="ttl">Réseau</h1>${N ? `<p class="faint">${N.nF != null ? pl(N.nF, 'abonné', 'abonnés') + ` dans la liste du ${fdk(N.dateF)}` : 'Pas de liste d\'abonnés'} · ${N.nG != null ? pl(N.nG, 'abonnement', 'abonnements') : 'pas de liste d\'abonnements'}${N.nB != null ? ' · ' + pl(N.nB, 'bloqué', 'bloqués') : ''}.</p>` : ''}
       <p class="lede">${esc(lede)}</p>
       <div class="chips" role="tablist">${ok.map(([k, l]) => `<button class="chip${st.ntab === k ? ' on' : ''}" data-ttntab="${k}" role="tab" aria-selected="${st.ntab === k}">${l} <b>${n(cnt[k])}</b></button>`).join('')}</div>
-      ${['mutual', 'notBack', 'fansOnly', 'blocked'].includes(st.ntab) ? `<label class="search">${ICON.search}<input type="search" id="ttnq" placeholder="Filtrer par pseudo" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(st.q || '')}"></label>` : ''}<div id="ttnet"></div></div>`;
+      ${['mutual', 'notBack', 'fansOnly', 'blocked'].includes(st.ntab) ? `<label class="search">${ICON.search}<input type="search" id="ttnq" placeholder="Filtrer par pseudo" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(st.q || '')}"></label>` : ''}<div class="lbox" id="ttnet"></div></div>`;
     main.innerHTML = h;
     drawNet();
   }
@@ -405,62 +381,21 @@ function tiktokUI(U, T) {
       <div class="actions">${c ? `<button class="btn sm pri" data-ttc="${esc(c)}">Fiche des messages</button>` : ''}${ext(userUrl(u), 'Ouvrir dans TikTok')}</div>`;
   }
 
-  /* ---------- Recherche globale : messages écrits, comptes, commentaires, recherches (même moteur que les messages d'Instagram) ---------- */
-  const KINDS = [['all', 'Tout'], ['0', 'Messages'], ['1', 'Comptes'], ['2', 'Commentaires'], ['3', 'Recherches']];
-  async function openSearch(q0) {
+  /* ---------- Recherche globale : messages écrits, comptes, commentaires, recherches ---------- */
+  function openSearch(q0) {
     if (!hasData()) return toast("Importe d'abord une archive TikTok.");
-    const sh = sheet('Rechercher dans TikTok');
-    sh.body.innerHTML = `<label class="search">${ICON.search}<input type="search" id="ttsq" placeholder="Mot d'un message, compte, commentaire, recherche" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
-      <div class="chips small sopts"><button class="chip${S.ui.smode === 'contains' ? '' : ' on'}" data-ttsmode="word">Mot entier</button><button class="chip${S.ui.smode === 'contains' ? ' on' : ''}" data-ttsmode="contains">Contient</button><button class="chip${S.ui.fuzzy ? ' on' : ''}" data-ttsfuzzy aria-pressed="${!!S.ui.fuzzy}">Orthographe approchante</button></div>
-      <div class="chips small">${KINDS.map(([k, l]) => `<button class="chip${st.kind === k ? ' on' : ''}" data-ttskind="${k}">${l}</button>`).join('')}</div><div id="ttsres"><p class="hint">Lecture du texte…</p></div>`;
-    if (!st.corpus) st.corpus = await T.loadCorpus(S.db);
-    const inp = $('#ttsq', sh.body);
-    let seq = 0, tm = 0;
-    const run = () => drawSearch(sh, inp.value, ++seq, () => seq);
-    inp.addEventListener('input', () => { clearTimeout(tm); tm = setTimeout(run, 200); });
-    sh.body.addEventListener('click', async e => {
-      const md = e.target.closest('[data-ttsmode]'), fz = e.target.closest('[data-ttsfuzzy]'), kd = e.target.closest('[data-ttskind]');
-      if (md) { S.ui.smode = md.dataset.ttsmode === 'contains' ? 'contains' : 'word'; $$('[data-ttsmode]', sh.body).forEach(z => z.classList.toggle('on', z === md)); }
-      else if (fz) { S.ui.fuzzy = !S.ui.fuzzy; fz.classList.toggle('on', S.ui.fuzzy); fz.setAttribute('aria-pressed', String(S.ui.fuzzy)); }
-      else if (kd) { st.kind = kd.dataset.ttskind; $$('[data-ttskind]', sh.body).forEach(z => z.classList.toggle('on', z === kd)); }
-      else return;
-      try { await E.kvSet(S.db, 'ui', S.ui); } catch (_) { /* ignoré */ }
-      run();
-    });
-    if (q0) inp.value = q0;
-    run();
-    if (!q0) setTimeout(() => inp.focus(), 250);
+    return U.K.search({ p: 'tts', st, title: 'Rechercher dans TikTok', ph: 'Mot d\'un message, compte, commentaire, recherche', kinds: [['all', 'Tout'], ['0', 'Messages'], ['1', 'Comptes'], ['2', 'Commentaires'], ['3', 'Recherches']],
+      load: () => T.loadCorpus(S.db), idle: C => `${n(C.msgs.length)} messages écrits, ${n(C.people.length)} comptes, ${n(C.cmts.length)} commentaires, ${n(C.srch.length)} recherches.`, draw: found }, q0);
   }
-  function hlText(x, plan) {
-    const ranges = plan ? E.hlRanges(x, plan).sort((a, b) => a[0] - b[0]) : [];
-    let out = '', p = 0;
-    for (const [a, b] of ranges) { if (a < p) continue; out += esc(x.slice(p, a)) + '<mark>' + esc(x.slice(a, b)) + '</mark>'; p = b; }
-    return out + esc(x.slice(p));
-  }
-  async function drawSearch(sh, q, my, cur) {
-    const box = $('#ttsres', sh.body), C = st.corpus;
-    if (!box) return;
-    if (!C || !C.off) { box.innerHTML = '<p class="empty">Rien à chercher pour l\'instant.</p>'; return; }
-    if (!q.trim()) { box.innerHTML = `<p class="hint">${n(C.msgs.length)} messages écrits, ${n(C.people.length)} comptes, ${n(C.cmts.length)} commentaires, ${n(C.srch.length)} recherches.</p>`; return; }
-    const t0 = performance.now();
-    if (S.ui.fuzzy && !st.vocab) st.vocab = E.buildVocab(C.text);
-    const plan = E.searchPlan(q, { mode: S.ui.smode === 'contains' ? 'contains' : 'word', fuzzy: !!S.ui.fuzzy }, S.ui.fuzzy ? st.vocab : null);
-    const R = E.searchIn(C, plan, st.kind === 'all' ? {} : { ci: +st.kind });
-    const G = [[], [], [], []];
-    for (const hh of R.hits) G[C.ci[hh.i]].push(C.ref[hh.i]);
-    const msgRefs = G[0].map(i => C.msgs[i]).sort((x, y) => y[1] - x[1]);
-    const recs = await Promise.all(msgRefs.slice(0, 60).map(m => E.getOne(S.db, 'ttm', [T.ACC, m[0], m[1], m[2]])));
-    if (my !== cur()) return;
-    let html = `<p class="faint search-count">${pl(R.total, 'résultat', 'résultats')} · ${Math.round(performance.now() - t0)} ms</p>`;
-    const label = c => (c[0] === 'g' ? 'groupe ' : '@') + nm(c);
-    if (msgRefs.length) {
-      const rows = msgRefs.slice(0, 60).map((m, i) => { const r = recs[i]; return r ? `<button class="frow cmt" data-ttconv="${esc(m[0])}" data-ttfocus="${+m[1] || 0}|${esc(m[2])}"><div class="main"><div class="t pii">${hlText(r.x || '', plan)}</div><div class="faint">${m[3] ? 'toi · ' : ''}${P(label(m[0]))} · ${fdtm(m[1])}</div></div></button>` : ''; }).filter(Boolean);
-      html += `<h3 class="sec">Messages <span class="faint">${n(msgRefs.length)}</span></h3><div class="plist">${moreList(rows, 10)}</div>${msgRefs.length > 60 ? '<p class="faint">Les 60 plus récents ; précise ta recherche pour les autres.</p>' : ''}`;
-    }
-    if (G[1].length) html += `<h3 class="sec">Comptes <span class="faint">${n(G[1].length)}</span></h3><div class="plist">${moreList(G[1].map(i => C.people[i]).map(([u, k]) => `<button class="frow" ${k === 'd' || k === 'g' ? `data-ttc="${esc(k + ':' + u)}"` : `data-ttu="${esc(u)}"`}><div class="main"><div class="t pii">${k === 'g' ? 'Groupe ' : '@'}${hlText(u, plan)}</div><div class="faint">${{ d: 'discussion', g: 'groupe', m: 'abonnement mutuel', G: 'tu le suis', F: 'il te suit', B: 'bloqué' }[k] || ''}</div></div><div class="end">›</div></button>`), 10)}</div>`;
-    if (G[2].length) html += `<h3 class="sec">Commentaires <span class="faint">${n(G[2].length)}</span></h3><div class="plist">${moreList(G[2].map(i => C.cmts[i]).sort((x, y) => y[0] - x[0]).map(c => `<div class="frow cmt"><div class="main"><div class="t pii">${hlText(c[1], plan)}</div><div class="faint">${fdtm(c[0])}</div></div>${c[2] ? `<div class="end">${ext(vidUrl(c[2]), 'Vidéo')}</div>` : ''}</div>`), 10)}</div>`;
-    if (G[3].length) html += `<h3 class="sec">Recherches <span class="faint">${n(G[3].length)}</span></h3><div class="plist">${moreList(G[3].map(i => C.srch[i]).sort((x, y) => y[0] - x[0]).map(s0 => `<div class="frow"><div class="main"><div class="t pii">${hlText(s0[1], plan)}</div><div class="faint">${fdtm(s0[0])}</div></div></div>`), 10)}</div>`;
-    box.innerHTML = R.total ? html : html + '<p class="empty">Aucun résultat. Essaie un mot plus court.</p>';
+  async function found(G, C, plan) {
+    const refs = G(0).map(i => C.msgs[i]).sort((x, y) => y[1] - x[1]), label = c => (c[0] === 'g' ? 'groupe ' : '@') + nm(c);
+    const recs = await Promise.all(refs.slice(0, 60).map(m => E.getOne(S.db, 'ttm', [T.ACC, m[0], m[1], m[2]])));
+    let h = '';
+    if (refs.length) h += group('Messages', refs.length, refs.slice(0, 60).map((m, i) => { const r = recs[i]; return r ? `<button class="frow cmt" data-ttconv="${esc(m[0])}" data-ttfocus="${+m[1] || 0}|${esc(m[2])}"><div class="main"><div class="t pii">${hlText(r.x || '', plan)}</div><div class="faint">${m[3] ? 'toi · ' : ''}${P(label(m[0]))} · ${fdtm(m[1])}</div></div></button>` : ''; }).filter(Boolean), refs.length > 60 ? 'Les 60 plus récents ; précise ta recherche pour les autres.' : '');
+    if (G(1).length) h += group('Comptes', G(1).length, G(1).map(i => C.people[i]).map(([u, k]) => `<button class="frow" ${k === 'd' || k === 'g' ? `data-ttc="${esc(k + ':' + u)}"` : `data-ttu="${esc(u)}"`}><div class="main"><div class="t pii">${k === 'g' ? 'Groupe ' : '@'}${hlText(u, plan)}</div><div class="faint">${{ d: 'discussion', g: 'groupe', m: 'abonnement mutuel', G: 'tu le suis', F: 'il te suit', B: 'bloqué' }[k] || ''}</div></div><div class="end">›</div></button>`));
+    if (G(2).length) h += group('Commentaires', G(2).length, G(2).map(i => C.cmts[i]).sort((x, y) => y[0] - x[0]).map(c => `<div class="frow cmt"><div class="main"><div class="t pii">${hlText(c[1], plan)}</div><div class="faint">${fdtm(c[0])}</div></div>${c[2] ? `<div class="end">${ext(vidUrl(c[2]), 'Vidéo')}</div>` : ''}</div>`));
+    if (G(3).length) h += group('Recherches', G(3).length, G(3).map(i => C.srch[i]).sort((x, y) => y[0] - x[0]).map(s0 => `<div class="frow"><div class="main"><div class="t pii">${hlText(s0[1], plan)}</div><div class="faint">${fdtm(s0[0])}</div></div></div>`));
+    return h;
   }
 
   /* ---------- Réglages et import ---------- */
@@ -537,5 +472,5 @@ function tiktokUI(U, T) {
 
   return { id: 'tiktok', label: 'TikTok', nav, switchLabel: 'Filtre', load, hasData, summary, switchOpts, setFilter, view, click, openSearch, settingsHTML, resultHTML, guide, personSheet, convSheet, accountSheet, cardRows: year => (hasData() ? T.cardRows(st.agg, year) : []) };
 }
-tiktokUI.VERSION = '5.3.1';
+tiktokUI.VERSION = '5.4.0';
 if (typeof self !== 'undefined') (self.MIROIR_UI = self.MIROIR_UI || {}).tiktok = tiktokUI;

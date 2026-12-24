@@ -7,19 +7,11 @@
  * Tout ce qui nomme une personne, un groupe ou reprend un message porte la classe pii : le mode discret le floute. */
 function messengerUI(U, T) {
   'use strict';
-  const { S, E, $, $$, esc, n, pl, fd, fdt, size, DAYF, ICON, main, sheet, toast, applyWidths, drawBars, heatHTML, placeHourLabels, moreList, avatar } = U;
+  const { S, E, $, esc, n, pl, size, DAYF, ICON, main, sheet, toast, drawBars, heatHTML, placeHourLabels, moreList, avatar } = U;
+  const { P, fdm, fdtm, fdk, HM, range, cap, kvn, fill, split, balrow, hbars, hoursHTML, hlText, group } = U.K; // pièces communes (kit.js)
   const st = (S.P.messenger = { acc: null, agg: null, tab: 'people', q: '', corpus: null, vocab: null, kind: 'all' });
-  const fdm = tm => (tm ? fd(tm / 1000) : 'date inconnue');
-  const fdtm = tm => (tm ? fdt(tm / 1000) : 'date inconnue');
-  const fdk = k => (k ? fd(new Date(k + 'T12:00:00').getTime() / 1000) : '—');
-  const HM = new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: '2-digit' });
-  const dayTitle = dk => DAYF.format(new Date(dk + 'T12:00:00'));
-  const P = s => `<span class="pii">${esc(s)}</span>`;
-  const range = (a, b) => (a ? (fdm(a) === fdm(b) ? `le ${fdm(a)}` : `du ${fdm(a)} au ${fdm(b)}`) : '');
-  const cap = s => s.replace(/^./, c => c.toUpperCase());
+  const dayTitle = U.K.dayName; // sans majuscule : toujours au milieu d'une phrase
   const ago = d => (d < 60 ? pl(d, 'jour', 'jours') : d < 730 ? Math.round(d / 30.44) + ' mois' : (Math.round(d / 36.525) / 10).toLocaleString('fr-FR') + ' ans');
-  const applyHeights = root => { $$('[data-hh]', root).forEach(e => { e.style.height = Math.max(0, Math.min(100, +e.dataset.hh)) + '%'; }); };
-  const fill = root => { applyWidths(root); applyHeights(root); };
   const LOGO = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5c5 0 8.7 3.5 8.7 8s-3.7 8-8.7 8c-.9 0-1.8-.1-2.6-.4L6 20.8v-3.3c-1.7-1.5-2.7-3.6-2.7-6 0-4.5 3.7-8 8.7-8z"/><path d="m7.8 13.2 2.7-2.8 3 2 2.7-2.7"/></svg>';
   const IC = {
     ppl: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.6 3.3-5.5 6.5-5.5s5.9 1.9 6.5 5.5"/><path d="M16 4.8a3.5 3.5 0 0 1 0 6.4M18.5 14.8c1.7.8 2.8 2.5 3 5.2"/></svg>',
@@ -50,19 +42,6 @@ function messengerUI(U, T) {
   function goSlot(name, after) { const v = SLOT[name]; if (S.view !== v) { U.go(v); if (after) setTimeout(after, 60); } else if (after) after(); }
 
   /* ---------- Morceaux communs ---------- */
-  const kvn = (v, one, many) => `<div><b>${n(v)}</b><span>${v > 1 ? many : one}</span></div>`;
-  const split = (a, b) => { const t = Math.max(1, a + b); return `<span class="split" role="img" aria-label="${n(a)} de toi, ${n(b)} de l'autre"><i class="me" data-w="${(100 * a) / t}"></i><i class="th" data-w="${(100 * b) / t}"></i></span>`; };
-  const balrow = (l, a, b) => `<div class="balrow"><span class="l">${l}</span>${split(a, b)}<span class="v num">${n(a)} / ${n(b)}</span></div>`;
-  function hbars(entries) {
-    const max = Math.max(1, ...entries.map(e => e[1]));
-    return `<div class="hbars">${entries.map(([l, v]) => `<div class="hb"><span class="hl">${esc(l)}</span><span class="ht"><i data-w="${(100 * v) / max}"></i></span><span class="hv num">${n(v)}</span></div>`).join('')}</div>`;
-  }
-  function hoursHTML(hours, unit) {
-    const max = Math.max(1, ...hours), tot = hours.reduce((a, b) => a + b, 0), night = hours.slice(0, 5).reduce((a, b) => a + b, 0), bi = hours.indexOf(Math.max(...hours));
-    return `<div class="hours" role="img" aria-label="Répartition sur 24 heures">${hours.map((v, h) => `<span class="hc${h < 6 || h >= 22 ? ' nt' : ''}${h === bi ? ' pk' : ''}" title="${h} h : ${v}"><i data-hh="${(100 * v) / max}"></i></span>`).join('')}</div>
-      <div class="hours-ax"><span>0 h</span><span>6 h</span><span>12 h</span><span>18 h</span><span>23 h</span></div>
-      ${tot ? `<p class="faint">Pic vers ${bi} h. ${Math.round((100 * night) / tot)} % ${esc(unit || '')} entre minuit et 5 h.</p>` : ''}`;
-  }
   const sum2 = m => Object.fromEntries(Object.entries(m || {}).map(([k, v]) => [k, v[0] + v[1]]));
   const nm = id => { const p = st.agg.P[id]; return p ? p.name : ''; };
   const label = p => (p.g ? 'Groupe ' : '') + P(p.name);
@@ -113,7 +92,7 @@ function messengerUI(U, T) {
       quiet: 'Au moins 50 messages échangés, puis plus rien pendant l\'année qui précède la fin de l\'archive.', side: 'Demandes de messages et discussions filtrées auxquelles tu n\'as pas répondu : à part, et jamais comptées parmi tes proches.' }[st.tab];
     main.innerHTML = `<div class="view tt meta"><h1 class="ttl">Proches</h1><p class="lede">${esc(lede)}</p>
       <div class="chips" role="tablist">${TABS.filter(([k]) => cnt[k] || k === 'people').map(([k, l]) => `<button class="chip${st.tab === k ? ' on' : ''}" data-mstab="${k}" role="tab" aria-selected="${st.tab === k}">${l} <b>${n(cnt[k])}</b></button>`).join('')}</div>
-      <label class="search">${ICON.search}<input type="search" id="msq" placeholder="Filtrer par nom" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(st.q || '')}"></label><div id="mslist"></div></div>`;
+      <label class="search">${ICON.search}<input type="search" id="msq" placeholder="Filtrer par nom" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(st.q || '')}"></label><div class="lbox" id="mslist"></div></div>`;
     drawList();
   }
   function drawList() {
@@ -233,59 +212,20 @@ function messengerUI(U, T) {
   function jump(sec) { goSlot(SECT[sec] || 'talk', () => { const el = document.getElementById('ms-' + sec); if (el) el.scrollIntoView({ block: 'start' }); }); }
 
   /* ---------- Recherche globale : messages écrits, personnes et groupes ---------- */
-  const KINDS = [['all', 'Tout'], ['0', 'Messages'], ['1', 'Personnes et groupes']];
-  async function openSearch(q0) {
+  function openSearch(q0) {
     if (!hasData()) return toast("Importe d'abord une archive Messenger.");
-    const sh = sheet('Rechercher dans Messenger');
-    sh.body.innerHTML = `<label class="search">${ICON.search}<input type="search" id="mssq" placeholder="Mot d'un message, personne, groupe" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
-      <div class="chips small sopts"><button class="chip${S.ui.smode === 'contains' ? '' : ' on'}" data-mssmode="word">Mot entier</button><button class="chip${S.ui.smode === 'contains' ? ' on' : ''}" data-mssmode="contains">Contient</button><button class="chip${S.ui.fuzzy ? ' on' : ''}" data-mssfuzzy aria-pressed="${!!S.ui.fuzzy}">Orthographe approchante</button></div>
-      <div class="chips small">${KINDS.map(([k, l]) => `<button class="chip${st.kind === k ? ' on' : ''}" data-msskind="${k}">${l}</button>`).join('')}</div><div id="mssres"><p class="hint">Lecture du texte…</p></div>`;
-    if (!st.corpus) st.corpus = await T.loadCorpus(S.db);
-    const inp = $('#mssq', sh.body);
-    let seq = 0, tm = 0;
-    const run = () => drawSearch(sh, inp.value, ++seq, () => seq);
-    inp.addEventListener('input', () => { clearTimeout(tm); tm = setTimeout(run, 200); });
-    sh.body.addEventListener('click', async e => {
-      const md = e.target.closest('[data-mssmode]'), fz = e.target.closest('[data-mssfuzzy]'), kd = e.target.closest('[data-msskind]');
-      if (md) { S.ui.smode = md.dataset.mssmode === 'contains' ? 'contains' : 'word'; $$('[data-mssmode]', sh.body).forEach(z => z.classList.toggle('on', z === md)); }
-      else if (fz) { S.ui.fuzzy = !S.ui.fuzzy; fz.classList.toggle('on', S.ui.fuzzy); fz.setAttribute('aria-pressed', String(S.ui.fuzzy)); }
-      else if (kd) { st.kind = kd.dataset.msskind; $$('[data-msskind]', sh.body).forEach(z => z.classList.toggle('on', z === kd)); }
-      else return;
-      try { await E.kvSet(S.db, 'ui', S.ui); } catch (_) { /* ignoré */ }
-      run();
-    });
-    if (q0) inp.value = q0;
-    run();
-    if (!q0) setTimeout(() => inp.focus(), 250);
+    return U.K.search({ p: 'mss', st, title: 'Rechercher dans Messenger', ph: 'Mot d\'un message, personne, groupe', kinds: [['all', 'Tout'], ['0', 'Messages'], ['1', 'Personnes et groupes']],
+      load: () => T.loadCorpus(S.db), idle: C => `${n(C.msgs.length)} messages écrits, ${n(C.people.length)} personnes et groupes.`, draw: found }, q0);
   }
-  function hlText(x, plan) {
-    const ranges = plan ? E.hlRanges(x, plan).sort((a, b) => a[0] - b[0]) : [];
-    let out = '', p = 0;
-    for (const [a, b] of ranges) { if (a < p) continue; out += esc(x.slice(p, a)) + '<mark>' + esc(x.slice(a, b)) + '</mark>'; p = b; }
-    return out + esc(x.slice(p));
-  }
-  async function drawSearch(sh, q, my, cur) {
-    const box = $('#mssres', sh.body), C = st.corpus;
-    if (!box) return;
-    if (!C || !C.off) { box.innerHTML = '<p class="empty">Rien à chercher pour l\'instant.</p>'; return; }
-    if (!q.trim()) { box.innerHTML = `<p class="hint">${n(C.msgs.length)} messages écrits, ${n(C.people.length)} personnes et groupes.</p>`; return; }
-    const t0 = performance.now();
-    if (S.ui.fuzzy && !st.vocab) st.vocab = E.buildVocab(C.text);
-    const plan = E.searchPlan(q, { mode: S.ui.smode === 'contains' ? 'contains' : 'word', fuzzy: !!S.ui.fuzzy }, S.ui.fuzzy ? st.vocab : null);
-    const R = E.searchIn(C, plan, st.kind === 'all' ? {} : { ci: +st.kind }), G = [[], []];
-    for (const hh of R.hits) G[C.ci[hh.i]].push(C.ref[hh.i]);
-    const refs = G[0].map(i => C.msgs[i]).sort((x, y) => y[1] - x[1]);
+  async function found(G, C, plan) {
+    const refs = G(0).map(i => C.msgs[i]).sort((x, y) => y[1] - x[1]);
     const recs = await Promise.all(refs.slice(0, 60).map(m => E.getOne(S.db, 'msm', [T.ACC, m[0], m[1], m[2]])));
-    if (my !== cur()) return;
     if (!st.idOf) { st.idOf = new Map(); st.idFor = null; }
     if (st.idFor !== st.agg) { st.idFor = st.agg; st.idOf.clear(); for (const [id, p] of Object.entries(st.agg.P)) for (const c of p.cs) st.idOf.set(c, id); }
-    let html = `<p class="faint search-count">${pl(R.total, 'résultat', 'résultats')} · ${Math.round(performance.now() - t0)} ms</p>`;
-    if (G[1].length) html += `<h3 class="sec">Personnes et groupes <span class="faint">${n(G[1].length)}</span></h3><div class="plist">${moreList(G[1].map(i => C.people[i]).filter(([id]) => st.agg.P[id]).map(([id, name]) => `<button class="frow" data-msp="${esc(id)}"><div class="main"><div class="t pii">${hlText(name, plan)}</div><div class="faint">${st.agg.P[id].g ? 'groupe' : 'discussion à deux'} · ${pl(st.agg.P[id].n, 'message', 'messages')}</div></div><div class="end">›</div></button>`), 10)}</div>`;
-    if (refs.length) {
-      const rows = refs.slice(0, 60).map((m, i) => { const r = recs[i], id = st.idOf.get(m[0]) || '', p = st.agg.P[id]; return r && p ? `<button class="frow cmt" data-msconv="${esc(id)}" data-msfocus="${+m[1] || 0}|${esc(m[2])}|${esc(m[0])}"><div class="main"><div class="t pii">${hlText(r.x || '', plan)}</div><div class="faint">${m[3] ? 'toi · ' : ''}${label(p)} · ${fdtm(m[1])}</div></div></button>` : ''; }).filter(Boolean);
-      html += `<h3 class="sec">Messages <span class="faint">${n(refs.length)}</span></h3><div class="plist">${moreList(rows, 10)}</div>${refs.length > 60 ? '<p class="faint">Les 60 plus récents ; précise ta recherche pour les autres.</p>' : ''}`;
-    }
-    box.innerHTML = R.total ? html : html + '<p class="empty">Aucun résultat. Essaie un mot plus court.</p>';
+    let h = '';
+    if (G(1).length) h += group('Personnes et groupes', G(1).length, G(1).map(i => C.people[i]).filter(([id]) => st.agg.P[id]).map(([id, name]) => `<button class="frow" data-msp="${esc(id)}"><div class="main"><div class="t pii">${hlText(name, plan)}</div><div class="faint">${st.agg.P[id].g ? 'groupe' : 'discussion à deux'} · ${pl(st.agg.P[id].n, 'message', 'messages')}</div></div><div class="end">›</div></button>`));
+    if (refs.length) h += group('Messages', refs.length, refs.slice(0, 60).map((m, i) => { const r = recs[i], id = st.idOf.get(m[0]) || '', p = st.agg.P[id]; return r && p ? `<button class="frow cmt" data-msconv="${esc(id)}" data-msfocus="${+m[1] || 0}|${esc(m[2])}|${esc(m[0])}"><div class="main"><div class="t pii">${hlText(r.x || '', plan)}</div><div class="faint">${m[3] ? 'toi · ' : ''}${label(p)} · ${fdtm(m[1])}</div></div></button>` : ''; }).filter(Boolean), refs.length > 60 ? 'Les 60 plus récents ; précise ta recherche pour les autres.' : '');
+    return h;
   }
 
   /* ---------- Réglages et import ---------- */
@@ -341,5 +281,5 @@ function messengerUI(U, T) {
 
   return { id: 'messenger', label: 'Messenger', nav, switchLabel: 'Filtre', load, hasData, summary, switchOpts, setFilter, view, click, openSearch, settingsHTML, resultHTML, guide, personSheet, convSheet, cardRows: () => (hasData() ? T.cardRows(st.agg) : []) };
 }
-messengerUI.VERSION = '5.3.1';
+messengerUI.VERSION = '5.4.0';
 if (typeof self !== 'undefined') (self.MIROIR_UI = self.MIROIR_UI || {}).messenger = messengerUI;

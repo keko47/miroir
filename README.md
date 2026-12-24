@@ -2,6 +2,14 @@
 
 Application web installable (PWA) qui analyse les exports officiels de données Instagram (format JSON), YouTube / YouTube Music (Google Takeout, historique en JSON ou en HTML), Snapchat (« Mes données », format JSON), TikTok (« Télécharger tes données », format JSON), Facebook et Messenger (« Exporter tes informations », format JSON), entièrement sur le téléphone. Exports de comptes réglés en français ou en anglais.
 
+## Nouveautés de la 5.4.0 (refonte visuelle)
+
+- **Cartes** : des surfaces au lieu d'un fond plat découpé par des filets. En sombre, elles s'empilent en s'éclaircissant (une ombre ne se voit pas sur du noir éteint) ; en clair, des cartes blanches sur un fond lavande.
+- **Une teinte par plateforme** (sélecteur, icônes, onglet actif, graphiques à une seule série). Le violet reste celui des actions, le violet et le vert restent « toi » et « l'autre ». Jamais la couleur seule : l'icône et le nom l'accompagnent.
+- **Pièces communes** (`kit.js`) : barres, horloge, « Ce jour-là », anecdotes et recherche, une seule fois pour les six plateformes et les suivantes.
+- **Contraste du thème sombre** : le gris secondaire était à 4,29 sur le noir ; tout texte est désormais à 4,5 au moins dans les deux thèmes, et les tests le vérifient, dégradés compris.
+- **Sans réimport** : base v7, schéma 5, format de sauvegarde et versions de calcul inchangés. Dans les moteurs, seul le numéro de version change.
+
 ## Nouveautés de la 5.3.1 (thème clair, dépôt sur ordinateur, clins d'œil)
 
 - **Thème** (Réglages › Affichage) : Sombre (par défaut), Clair, ou Automatique (réglage de l'appareil, suivi en direct). `theme.js` est chargé avant la feuille de style : le bon thème est là dès le premier affichage, écran de verrouillage compris. Le choix vit dans le stockage local, pas dans la base : il est propre à l'appareil et ne part jamais dans une sauvegarde.
@@ -197,6 +205,7 @@ Application web installable (PWA) qui analyse les exports officiels de données 
 |---|---|
 | `index.html` | Page et politique de sécurité |
 | `style.css` | Mise en page et couleurs : une liste de jetons par thème (sombre OLED, clair) |
+| `kit.js` | Pièces communes aux interfaces : cartes, barres, horloge, « Ce jour-là », anecdotes, recherche (5.4.0) |
 | `theme.js` | Choix du thème, posé avant le premier affichage (5.3.1) |
 | `engine.js` | Cœur commun et Instagram : lecture des ZIP et en flux, CSV, reconnaissance des plateformes, décodage, empreintes, fusion, rapport de lecture, liaison des conversations, statistiques, migrations, sauvegarde (tourne dans un fil en arrière-plan) |
 | `yt-engine.js` | Module YouTube et YouTube Music : reconnaissance des fichiers Takeout, nettoyage, import par paquets, statistiques, anecdotes |

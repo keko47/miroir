@@ -158,7 +158,7 @@ export async function run({ E, Y, Sc, Tt, vm, ok, eq, assert, readFileSync, here
   });
   ok('liens vers l\'extérieur : chacun ouvre un onglet sans accès à Miroir (noopener noreferrer)', () => {
     let k = 0;
-    for (const f of ['app.js', 'yt-app.js', 'snap-app.js', 'tt-app.js', 'fb-app.js', 'ms-app.js', 'index.html', 'site/index.html']) for (const m of src(f).matchAll(/<a\b[^>]*target="_blank"[^>]*>/g)) { k++; assert.match(m[0], f.startsWith('site/') ? /rel="noopener/ : /rel="noopener noreferrer"/, f + ' ' + m[0].slice(0, 80)); }
+    for (const f of ['app.js', 'kit.js', 'yt-app.js', 'snap-app.js', 'tt-app.js', 'fb-app.js', 'ms-app.js', 'index.html', 'site/index.html']) for (const m of src(f).matchAll(/<a\b[^>]*target="_blank"[^>]*>/g)) { k++; assert.match(m[0], f.startsWith('site/') ? /rel="noopener/ : /rel="noopener noreferrer"/, f + ' ' + m[0].slice(0, 80)); }
     assert.ok(k >= 6);
   });
 }

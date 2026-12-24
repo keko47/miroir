@@ -1,0 +1,144 @@
+/* Miroir 5.4.0 — pièces communes aux six plateformes : carte d'ouverture, tuiles, barres, horloge, « Ce jour-là », anecdotes, recherche.
+ * Avant, chaque module en avait sa copie. Une nouvelle plateforme les reçoit toutes par la boîte à outils (U.K).
+ * Rien ici ne lit ni n'écrit la base. Tout texte venu d'une archive arrive déjà échappé, ou passe par P() ou esc().
+ * Largeurs et hauteurs : des attributs data-w et data-hh, posés en JavaScript (la politique de sécurité interdit les attributs style). */
+function miroirKit(U) {
+  'use strict';
+  const { S, E, $, $$, esc, n, pl, fd, fdt, DAYF, ICON, sheet, toast, applyWidths, moreList } = U;
+
+  /* ---------- Textes et dates ---------- */
+  const P = s => `<span class="pii">${esc(s)}</span>`;
+  const fdm = tm => (tm ? fd(tm / 1000) : 'date inconnue');
+  const fdtm = tm => (tm ? fdt(tm / 1000) : 'date inconnue');
+  const fdk = k => (k ? fd(new Date(k + 'T12:00:00').getTime() / 1000) : '—');
+  const HM = new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: '2-digit' });
+  const DMF = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'long' });
+  const MSF = new Intl.DateTimeFormat('fr-FR', { month: 'short', year: 'numeric' });
+  const cap = s => s.replace(/^./, c => c.toUpperCase());
+  const dayName = dk => DAYF.format(new Date(dk + 'T12:00:00'));
+  const dayTitle = dk => cap(dayName(dk));
+  const range = (a, b) => (a ? (fdm(a) === fdm(b) ? `le ${fdm(a)}` : `du ${fdm(a)} au ${fdm(b)}`) : '');
+  const ext = (href, label) => `<a class="ext" href="${esc(href)}" target="_blank" rel="noopener noreferrer">${esc(label)} ↗</a>`;
+  // Nombre et son libellé accordé
+  const kvn = (v, one, many) => `<div><b>${n(v)}</b><span>${v > 1 ? many : one}</span></div>`;
+  function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+
+  /* ---------- Mise en place après l'écriture du HTML ---------- */
+  const applyHeights = root => { $$('[data-hh]', root).forEach(e => { e.style.height = Math.max(0, Math.min(100, +e.dataset.hh)) + '%'; }); };
+  // Une fiche ou des résultats de recherche : chaque titre de section et ce qui le suit deviennent une carte
+  function box(root) {
+    let cur = null;
+    for (const e of [...root.children]) {
+      if (e.matches('h3.sec')) { cur = document.createElement('section'); cur.className = 'card'; e.before(cur); cur.append(e); }
+      else if (e.matches('.card, .reader, .search, .chips, .hint, .empty') || (e.matches('.actions') && !e.nextElementSibling)) cur = null;
+      else if (cur) cur.append(e);
+    }
+  }
+  const fill = root => { applyWidths(root); applyHeights(root); if (root.classList.contains('body')) box(root); };
+
+  /* ---------- Barres et horloge ---------- */
+  // Barre partagée : violet ce qui vient de toi, vert ce qui vient de l'autre
+  const split = (a, b) => { const t = Math.max(1, a + b); return `<span class="split" role="img" aria-label="${n(a)} de toi, ${n(b)} de l'autre"><i class="me" data-w="${(100 * a) / t}"></i><i class="th" data-w="${(100 * b) / t}"></i></span>`; };
+  const balrow = (l, a, b) => `<div class="balrow"><span class="l">${l}</span>${split(a, b)}<span class="v num">${n(a)} / ${n(b)}</span></div>`;
+  // Barres horizontales : [libellé, valeur, 'mu' pour la 2e série, vrai si le libellé est à flouter]. La plus longue est en gras
+  function hbars(entries) {
+    const max = Math.max(1, ...entries.map(e => e[1])), top = entries.length > 2 ? entries.findIndex(e => e[1] === max) : -1, duo = entries.some(e => e[2]);
+    return `<div class="hbars${duo ? ' duo' : ''}">${entries.map(([l, v, cls, pii], i) => `<div class="hb${i === top ? ' mx' : ''}"><span class="hl${pii ? ' pii' : ''}">${esc(l)}</span><span class="ht"><i${cls ? ` class="${esc(cls)}"` : ''} data-w="${(100 * v) / max}"></i></span><span class="hv num">${n(v)}</span></div>`).join('')}</div>`;
+  }
+  // 24 colonnes, l'heure de pointe nommée au-dessus de la sienne ; owl : remarque quand la nuit pèse au moins 15 %
+  function hoursHTML(hours, unit, owl) {
+    const max = Math.max(1, ...hours), tot = hours.reduce((a, b) => a + b, 0), bi = hours.indexOf(Math.max(...hours)), night = tot ? Math.round((100 * hours.slice(0, 5).reduce((a, b) => a + b, 0)) / tot) : 0;
+    return `<div class="hours" role="img" aria-label="Répartition sur 24 heures">${hours.map((v, h) => `<span class="hc${h < 6 || h >= 22 ? ' nt' : ''}${tot && h === bi ? ` pk" data-pk="${h} h` : ''}" title="${h} h : ${v}"><i data-hh="${(100 * v) / max}"></i></span>`).join('')}</div>
+      <div class="hours-ax"><span>0 h</span><span>6 h</span><span>12 h</span><span>18 h</span><span>23 h</span></div>
+      ${tot ? `<p class="faint">Pic vers ${bi} h. ${night} % ${unit ? esc(unit) + ' ' : ''}entre minuit et 5 h${owl && night >= 15 ? ' : un vrai oiseau de nuit' : ''}.</p>` : ''}`;
+  }
+
+  /* ---------- « Ce jour-là » : la même date, les années précédentes ----------
+   * o : off (décalage en jours), items, attr (attribut des flèches), intro, rows(lignes d'une année) */
+  function otdHTML(o) {
+    const t = new Date(), day = new Date(t.getFullYear(), t.getMonth(), t.getDate() + o.off, 12), G = E.onThisDay(o.items, day), lab = DMF.format(day);
+    let nk = 0;
+    if (!G.length) {
+      // Prochaine date qui a quelque chose à dire
+      const first = new Map();
+      for (const it of o.items) { const d = new Date(it.ts * 1000), k = d.getMonth() + '-' + d.getDate(), y = d.getFullYear(); if (!first.has(k) || y < first.get(k)) first.set(k, y); }
+      for (let k = 1; k <= 366 && !nk; k++) { const d = new Date(day.getFullYear(), day.getMonth(), day.getDate() + k, 12), y = first.get(d.getMonth() + '-' + d.getDate()); if (y !== undefined && y < d.getFullYear()) nk = k; }
+    }
+    const nav = `<div class="daynav"><button class="icon-btn" ${o.attr}="-1" aria-label="Jour précédent">‹</button><b>Le ${esc(lab)}</b><button class="icon-btn" ${o.attr}="1" aria-label="Jour suivant">›</button></div>`;
+    const body = G.length ? G.map(g => `<div class="otd-y"><div class="oy">${g.year}<span>il y a ${g.ago > 1 ? n(g.ago) + ' ans' : 'un an'}</span></div><div class="plist">${o.rows(g.list)}</div></div>`).join('')
+      : `<p class="faint otd-empty">Rien ${o.dated ? 'de daté ' : ''}un ${esc(lab)}, les années précédentes. Journée calme, ou absente de l'archive.</p>${nk ? `<button class="btn sm" ${o.attr}="${nk}">Aller au ${esc(DMF.format(new Date(day.getFullYear(), day.getMonth(), day.getDate() + nk, 12)))}</button>` : ''}`;
+    return `<h2>Ce jour-là</h2><p class="faint">${o.intro}</p>${nav}${o.off ? `<button class="btn sm" ${o.attr}="0">Revenir à aujourd'hui</button>` : ''}${body}`;
+  }
+
+  /* ---------- Anecdotes : le petit miroir et sa bulle ----------
+   * A : { facts, order, pos } ; o : none (sans anecdote), src (attribut du lien, valeur = genre), txt (libellés), share, next (attributs) */
+  const factOf = A => A && A.facts[A.order[A.pos]];
+  function factHTML(A, o) {
+    const f = factOf(A);
+    if (!f) return `${U.mascot('pensif')}<div class="bubble"><p class="fact">${o.none}</p></div>`;
+    const sk = f.src && Object.keys(f.src)[0];
+    return `${U.mascot(f.mood)}<div class="bubble" data-fact="${esc(f.id)}"><p class="fact">${U.markHide(U.nbspFr(f.text), f.hide)}</p>${sk ? `<button class="fact-src" ${o.src}="${esc(sk)}">${o.txt[sk] || 'Voir'} ›</button>` : ''}</div>
+      <div class="anec-nav"><span class="faint num">${n(A.pos + 1)} sur ${n(A.facts.length)}</span><span class="anec-btns"><button class="btn" ${o.share}>${ICON.share}Partager</button>${A.facts.length > 1 ? `<button class="btn pri" ${o.next}>Une autre</button>` : ''}</span></div>`;
+  }
+  function nextFact(A, o) {
+    const sec = $('#anec .anec');
+    if (!A || !sec || !A.facts.length) return;
+    A.pos = (A.pos + 1) % A.facts.length;
+    sec.innerHTML = factHTML(A, o);
+    const m = $('.mascot', sec), b = $('.bubble', sec);
+    if (m) m.classList.add('pop');
+    if (b) b.classList.add('in');
+  }
+
+  /* ---------- Recherche d'une plateforme ----------
+   * Même moteur que les messages d'Instagram : mot entier, sans accents ni majuscules ; « Contient » et « Orthographe approchante » en option.
+   * o : p (préfixe des identifiants), st (état du module), title, ph (texte du champ), kinds, load(), idle(corpus), draw(groupes, corpus, plan) */
+  function hlText(x, plan) {
+    const ranges = plan ? E.hlRanges(x, plan).sort((a, b) => a[0] - b[0]) : [];
+    let out = '', p = 0;
+    for (const [a, b] of ranges) { if (a < p) continue; out += esc(x.slice(p, a)) + '<mark>' + esc(x.slice(a, b)) + '</mark>'; p = b; }
+    return out + esc(x.slice(p));
+  }
+  const group = (title, k, rows, note) => `<h3 class="sec">${title} <span class="faint">${n(k)}</span></h3><div class="plist">${moreList(rows, 10)}</div>${note ? `<p class="faint">${note}</p>` : ''}`;
+  async function search(o, q0) {
+    const { p, st } = o, sh = sheet(o.title), has = () => S.ui.smode === 'contains';
+    sh.body.innerHTML = `<label class="search">${ICON.search}<input type="search" id="${p}q" placeholder="${esc(o.ph)}" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+      <div class="chips small">${o.kinds.map(([k, l]) => `<button class="chip${st.kind === k ? ' on' : ''}" data-${p}kind="${k}">${l}</button>`).join('')}</div>
+      <div class="chips small sopts"><button class="chip${has() ? '' : ' on'}" data-${p}mode="word">Mot entier</button><button class="chip${has() ? ' on' : ''}" data-${p}mode="contains">Contient</button><button class="chip${S.ui.fuzzy ? ' on' : ''}" data-${p}fuzzy aria-pressed="${!!S.ui.fuzzy}">Orthographe approchante</button></div>
+      <div id="${p}res"><p class="hint">Lecture du texte…</p></div>`;
+    if (!st.corpus) st.corpus = await o.load();
+    const inp = $(`#${p}q`, sh.body);
+    let seq = 0, tm = 0;
+    const run = async () => {
+      const box0 = $(`#${p}res`, sh.body), C = st.corpus, q = inp.value, my = ++seq;
+      if (!box0) return;
+      if (!C || !C.off) { box0.innerHTML = '<p class="empty">Rien à chercher pour l\'instant.</p>'; return; }
+      if (!q.trim()) { box0.innerHTML = `<p class="hint">${o.idle(C)}</p>`; return; }
+      const t0 = performance.now();
+      if (S.ui.fuzzy && !st.vocab) st.vocab = E.buildVocab(C.text);
+      const plan = E.searchPlan(q, { mode: has() ? 'contains' : 'word', fuzzy: !!S.ui.fuzzy }, S.ui.fuzzy ? st.vocab : null);
+      const R = E.searchIn(C, plan, st.kind === 'all' ? {} : { ci: +st.kind }), G = [];
+      for (const h of R.hits) (G[C.ci[h.i]] || (G[C.ci[h.i]] = [])).push(C.ref[h.i]);
+      const html = await o.draw(k => G[k] || [], C, plan);
+      if (my !== seq) return; // une frappe plus récente a pris la suite
+      box0.innerHTML = `<p class="faint search-count">${pl(R.total, 'résultat', 'résultats')} · ${Math.round(performance.now() - t0)} ms</p>${R.total ? html : '<p class="empty">Aucun résultat. Essaie un mot plus court.</p>'}`;
+      box(box0);
+    };
+    inp.addEventListener('input', () => { clearTimeout(tm); tm = setTimeout(run, 200); });
+    sh.body.addEventListener('click', async e => {
+      const md = e.target.closest(`[data-${p}mode]`), fz = e.target.closest(`[data-${p}fuzzy]`), kd = e.target.closest(`[data-${p}kind]`);
+      if (md) { S.ui.smode = md.dataset[p + 'mode'] === 'contains' ? 'contains' : 'word'; $$(`[data-${p}mode]`, sh.body).forEach(z => z.classList.toggle('on', z === md)); }
+      else if (fz) { S.ui.fuzzy = !S.ui.fuzzy; fz.classList.toggle('on', S.ui.fuzzy); fz.setAttribute('aria-pressed', String(S.ui.fuzzy)); }
+      else if (kd) { st.kind = kd.dataset[p + 'kind']; $$(`[data-${p}kind]`, sh.body).forEach(z => z.classList.toggle('on', z === kd)); }
+      else return;
+      try { await E.kvSet(S.db, 'ui', S.ui); } catch (_) { /* ignoré */ }
+      run();
+    });
+    if (q0) inp.value = q0;
+    run();
+    if (!q0) setTimeout(() => inp.focus(), 250);
+  }
+
+  return { P, fdm, fdtm, fdk, HM, DMF, MSF, cap, dayName, dayTitle, range, ext, kvn, shuffle, applyHeights, box, fill, split, balrow, hbars, hoursHTML, otdHTML, factOf, factHTML, nextFact, hlText, group, search, toast };
+}
+miroirKit.VERSION = '5.4.0';

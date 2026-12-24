@@ -303,16 +303,17 @@ export async function run({ E, Tt, Y, Sc, ctx, vm, ok, eq, assert, chunked, read
     // Toutes les versions de modules identiques (sinon « mise à jour incomplète »)
     const V = E.VERSION, files = {};
     for (const f of ['app.js', 'yt-app.js', 'snap-app.js', 'tt-app.js', 'fb-app.js', 'ms-app.js', 'sw.js']) files[f] = readFileSync(new URL(f, here), 'utf8');
-    eq([V, Y.VERSION, Sc.VERSION, Tt.VERSION, E.MODULES.facebook.api.VERSION, E.MODULES.messenger.api.VERSION], new Array(6).fill('5.3.1'));
+    eq([V, Y.VERSION, Sc.VERSION, Tt.VERSION, E.MODULES.facebook.api.VERSION, E.MODULES.messenger.api.VERSION], new Array(6).fill('5.4.0'));
     eq(files['app.js'].match(/APP_VERSION = '([^']+)'/)[1], V);
     for (const f of ['yt-app.js', 'snap-app.js', 'tt-app.js', 'fb-app.js', 'ms-app.js']) eq(files[f].match(/UI\.VERSION = '([^']+)'/)[1], V);
+    eq(readFileSync(new URL('kit.js', here), 'utf8').match(/miroirKit\.VERSION = '([^']+)'/)[1], V);
     eq(files['sw.js'].match(/const VERSION = 'miroir-([^']+)'/)[1], V);
     // Script hors ligne : chaque script de la page est mis en cache, dans le même ordre
     const html = readFileSync(new URL('index.html', here), 'utf8');
     const scripts = [...html.matchAll(/<script src="([^"]+)"/g)].map(m => './' + m[1]);
     const shell = eval(files['sw.js'].match(/const SHELL = (\[[^\]]+\])/)[1]);
     eq(scripts.filter(s0 => shell.includes(s0)), scripts);
-    eq(scripts, ['./theme.js', './engine.js', './yt-engine.js', './yt-app.js', './snap-engine.js', './snap-app.js', './tt-engine.js', './tt-app.js', './fb-engine.js', './fb-app.js', './ms-engine.js', './ms-app.js', './qr.js', './eggs.js', './app.js']);
+    eq(scripts, ['./theme.js', './kit.js', './engine.js', './yt-engine.js', './yt-app.js', './snap-engine.js', './snap-app.js', './tt-engine.js', './tt-app.js', './fb-engine.js', './fb-app.js', './ms-engine.js', './ms-app.js', './qr.js', './eggs.js', './app.js']);
     assert.match(readFileSync(new URL('README.md', here), 'utf8'), new RegExp('^## Nouveautés de la ' + V.replace(/\./g, '\\.'), 'm'));
     // Sauvegarde : les magasins TikTok en font partie, les statistiques sont recalculées à la restauration
     assert.ok(E.MODULES.tiktok.rebuiltKv.test('ttagg|tt') && E.MODULES.tiktok.rebuiltKv.test('ttcorpus|tt') && !E.MODULES.tiktok.rebuiltKv.test('ttprof|tt'));
