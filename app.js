@@ -40,14 +40,12 @@
   // Lien venu d'une archive : seulement https vers Instagram (jamais « javascript: » ni un site déguisé en publication)
   const igLink = h => { try { const u = new URL(String(h)); return /^https?:$/.test(u.protocol) && /(^|\.)instagram\.com$/i.test(u.hostname) && !u.username ? 'https://' + u.host + u.pathname + u.search : ''; } catch (_) { return ''; } };
   const pl = (k, one, many) => n(k) + ' ' + (k > 1 ? many : one);
-  // Grand chiffre de l'accueil (5.1.2) : son reflet est dessiné par la feuille de style à partir de data-n, dans la place
-  // réservée sous le chiffre (plus de -webkit-box-reflect, qui débordait sur la ligne d'en dessous) ; taille réduite pour
-  // les très grands nombres, qui ne dépassent jamais de l'écran
+  // Grand chiffre de l'accueil : taille réduite pour les très grands nombres, qui ne dépassent jamais de l'écran
   let bigShown = null; // grand chiffre de l'accueil affiché (clin d'œil des comptes ronds)
   function bigNum(x) {
     bigShown = x;
     const t = n(x), len = t.replace(/\s/g, '').length;
-    return `<div class="big${len >= 9 ? ' l9' : len >= 7 ? ' l7' : ''}" data-n="${esc(t)}">${esc(t)}</div>`;
+    return `<div class="big${len >= 9 ? ' l9' : len >= 7 ? ' l7' : ''}">${esc(t)}</div>`;
   }
   function size(b) {
     const u = ['o', 'Ko', 'Mo', 'Go', 'To'];
@@ -438,12 +436,12 @@
     <g fill="var(--acc2)"><circle cx="170" cy="128" r="9"/><circle cx="130" cy="92" r="6"/><circle cx="214" cy="104" r="7"/><circle cx="150" cy="176" r="5"/><circle cx="196" cy="170" r="6"/><circle cx="120" cy="140" r="4"/><circle cx="222" cy="146" r="4"/></g>
     <path d="M110 150c2-34 16-62 40-78" stroke="var(--mir3)" stroke-width="5" stroke-linecap="round" fill="none" opacity=".5"/>
   </svg>`;
-  // Rappel de sauvegarde, en haut de l'accueil de chaque plateforme (5.2.1 : avant, seulement sur celui d'Instagram)
+  // Rappel de sauvegarde, sur une ligne, sous la carte d'ouverture de chaque accueil ; le pourquoi est dans Réglages, là où il mène
   function backupReminder() {
     if (!platsWithData().length) return '';
     const lb = S.lastBackup, days = lb ? (Date.now() - lb.at) / 864e5 : null;
     if (days !== null && days < 90) return '';
-    return `<button class="change" data-act="goto-backup"><span>${lb ? `Dernière sauvegarde il y a ${pl(Math.floor(days), 'jour', 'jours')}.` : 'Aucune sauvegarde pour l\'instant.'} Ta base garde l'historique fusionné de tous tes exports : <b>sauvegarde-la</b> pour ne pas le perdre si ton navigateur vide ses données.</span></button>`;
+    return `<button class="change bk" data-act="goto-backup"><span>${lb ? `Dernière sauvegarde il y a ${pl(Math.floor(days), 'jour', 'jours')}.` : 'Aucune sauvegarde pour l\'instant.'}</span><b>Sauvegarder ›</b></button>`;
   }
   /* ---------- Constats (5.2.2) ----------
    * Phrases et seuils dans engine.js (QUIPS). Ici, seulement leur place : une par accueil et par jour, et quelques remarques
@@ -482,61 +480,60 @@
       </div>`;
       return;
     }
-    const sc = scope();
-    let h = '<div class="view">' + backupReminder();
+    const sc = scope(), Q = igQuips(sc);
+    let h = '<div class="view">';
     if (S.sel === 'all') {
-      for (const x of sc) h += accSummary(x);
+      const uni = k => new Set(sc.flatMap(x => [...x[k].keys()])).size, ok = sc.some(x => x.relSnap);
+      h += K.hero(Object.assign({ plat: 'instagram', badge: sc.length === 2 ? 'Tes deux comptes' : `Tes ${sc.length} comptes`, quips: Q }, ok
+        ? { n: uni('F'), sub: 'abonnés sans doublon', per: `${pl(uni('G'), 'abonnement', 'abonnements')}, d'après le dernier instantané de chaque compte` } : { note: 'Pas encore d\'instantané d\'abonnés.' }));
+      h += K.tiles(sc.map(accTile));
       if (sc.length === 2) {
         const [a, b] = sc, la = accLabel(a.a.u), lb = accLabel(b.a.u);
-        h += `<div class="card"><h2>Tes deux comptes comparés</h2><p class="faint">Qui suit quoi, d'après le dernier instantané de chaque compte. Appuie sur une couleur pour voir la liste.</p>
+        h += `<div class="card"><h2>Tes deux comptes comparés</h2><p class="faint">Appuie sur une couleur pour voir la liste.</p>
           ${ovlHTML('Abonnés', 'F', a.F, b.F, la, lb)}${ovlHTML('Abonnements', 'G', a.G, b.G, la, lb)}
           <div class="actions"><button class="btn sm pri" data-act="compare">Comparer en détail</button><button class="btn sm" data-act="hist">Historique</button></div></div>`;
       }
     } else {
-      const x = sc[0], st = x.relSnap ? x.relSnap.stats : null;
-      h += `<div class="hero"><div class="who"><span><span class="pii">@${esc(x.a.u)}</span></span>${x.a.label ? `<span class="badge acc">${esc(x.a.label)}</span>` : ''}<span class="faint">${x.relSnap ? 'Instantané du ' + fday(x.relSnap.date) : 'Pas encore d\'instantané d\'abonnés'}</span></div>`;
+      const x = sc[0], st = x.relSnap ? x.relSnap.stats : null, who = `<span class="pii">@${esc(x.a.u)}</span>`;
+      h += K.hero(Object.assign({ plat: 'instagram', badge: x.a.label || 'Instagram', who, quips: Q }, st
+        ? { n: x.F.size, sub: 'abonnés', per: `${pl(x.G.size, 'abonnement', 'abonnements')} · instantané du ${fday(x.relSnap.date)}` }
+        : { note: 'Importe un export « Depuis le début » contenant tes abonnés pour créer le premier instantané.' }));
       if (st) {
-        h += `${bigNum(x.F.size)}<div class="sub">abonnés · ${pl(x.G.size, 'abonnement', 'abonnements')}</div></div>`;
         if (x.prevF) {
           const nw = catItems(x, 'nouveaux').length, gone = catItems(x, 'partis').length;
           h += `<button class="change" data-cat="partis"><span>Entre le ${fday(x.prevSnap.date)} et le ${fday(x.relSnap.date)} : <b class="plus">+${n(nw)}</b> ${nw > 1 ? 'nouveaux' : 'nouveau'}, <b class="minus">−${n(gone)}</b> ${gone > 1 ? 'partis' : 'parti'}</span></button>`;
         }
-        const req = x.rels.req_sent ? x.rels.req_sent.size : 0;
-        h += `<div class="row2">${tile('mutual', 'Mutuels', st.mutual, 'vous vous suivez')}${tile('notBack', 'Ne te suivent pas en retour', st.notBack, 'tu les suis')}${tile('fans', 'Tu ne les suis pas', st.fans, 'ils te suivent')}${tile('req_sent', 'Demandes en attente', req, 'envoyées, sans réponse')}</div>`;
+        const cat = (c, l, v, d) => K.tile(`data-cat="${c}"`, l, n(v), d), req = x.rels.req_sent ? x.rels.req_sent.size : 0;
+        h += K.tiles([cat('mutual', 'Mutuels', st.mutual, 'vous vous suivez'), cat('notBack', 'Ne te suivent pas en retour', st.notBack, 'tu les suis'), cat('fans', 'Tu ne les suis pas', st.fans, 'ils te suivent'), cat('req_sent', 'Demandes en attente', req, 'envoyées, sans réponse')]);
         const ns = x.snaps.length;
-        h += `<div class="card"><h2>Tes abonnés au fil du temps</h2><p class="faint">${ns > 1 ? `Points : compte exact à chacun de tes ${ns} instantanés. Entre deux, la zone claire va du minimum certain au maximum possible. Avant le premier, seul un minimum est connu.` : `Un seul instantané pour l'instant (le ${fday(x.relSnap.date)}) : avant cette date, la courbe ne montre que les abonnés encore là ; ceux partis avant n'y figurent pas. Chaque nouvel export complet ajoute un point exact.`}</p><div class="chart" id="growth"></div>
+        h += `<div class="card"><h2>Tes abonnés au fil du temps</h2><div class="chart" id="growth"></div>
+          <details class="fold"><summary>Comment lire cette courbe</summary><p class="faint">${ns > 1 ? `Points : compte exact à chacun de tes ${ns} instantanés. Entre deux, la zone claire va du minimum certain au maximum possible. Avant le premier, seul un minimum est connu.` : `Un seul instantané pour l'instant (le ${fday(x.relSnap.date)}) : avant cette date, la courbe ne montre que les abonnés encore là ; ceux partis avant n'y figurent pas. Chaque nouvel export complet ajoute un point exact.`}</p></details>
           <div class="actions"><button class="btn sm" data-act="hist" data-acc="${esc(x.a.u)}">Historique détaillé</button></div></div>`;
-      } else {
-        h += `<p class="muted">Importe un export « Depuis le début » contenant tes abonnés pour créer le premier instantané.</p></div>`;
       }
     }
-    h += homeQuip(igQuips(sc));
     h += circleCard();
     h += activityCard(sc);
     h += bilanCard(sc) || (platsWithData().length > 1 ? yearTile() : '');
     h += '</div>';
     main.innerHTML = h;
-    applyWidths(main);
+    K.fill(main);
     const g = $('#growth');
     if (g && sc.length === 1) {
       const x = sc[0];
       loadHist(x.a.u).then(H => { if (H && g.isConnected) drawHist(g, H.cats.followers.curve, H.dates, 'abonnés'); }).catch(() => drawLine(g, x.relSnap.stats.growth));
     }
   }
-  const tile = (cat, label, v, d) => `<button class="tile" data-cat="${cat}"><span class="l">${esc(label)}</span><span class="v">${n(v)}</span><span class="d">${esc(d)}</span></button>`;
-  function accSummary(x) {
-    const st = x.relSnap && x.relSnap.stats;
-    return `<button class="card tile" data-acc="${esc(x.a.u)}">
-      <span class="l">${esc(x.a.label || 'Compte')} · <span class="pii">@${esc(x.a.u)}</span>${x.relSnap ? ' · instantané du ' + fday(x.relSnap.date) : ''}</span>
-      <span class="v">${n(x.F.size)} <span class="faint">abonnés · ${n(x.G.size)} abonnements</span></span>
-      ${st ? `<span class="d">${n(st.mutual)} mutuels · ${n(st.notBack)} ne te suivent pas en retour · ${n(st.fans)} que tu ne suis pas</span>` : ''}
-    </button>`;
+  function accTile(x) {
+    const st = x.relSnap && x.relSnap.stats, L = [pl(x.G.size, 'abonnement', 'abonnements')];
+    if (st) L.push(pl(st.mutual, 'mutuel', 'mutuels'), `${n(st.notBack)} sans retour`, `${n(st.fans)} que tu ne suis pas`);
+    if (x.relSnap) L.push(`au ${fday(x.relSnap.date)}`);
+    return K.tile(`data-acc="${esc(x.a.u)}"`, `${esc(x.a.label || 'Compte')}<span class="pii">@${esc(x.a.u)}</span>`, `${n(x.F.size)} <span class="faint">${x.F.size > 1 ? 'abonnés' : 'abonné'}</span>`, L.map(t => `<span class="ln">${t}</span>`).join(''));
   }
   function circleCard() {
     const list = scores().slice(0, 8);
     if (!list.length) return '';
     return `<div class="card"><h2>Ton cercle réel</h2><p class="faint">Les personnes avec qui tu interagis le plus, d'après tes messages, likes, commentaires et réactions.</p>
-      <div class="plist">${list.map(s => `<button class="prow" data-u="${esc(s.u)}">${avatar(s.u)}<div class="main">${nameT(s.u)}<div class="s">${nameS(s.u)}${esc(scoreLine(s))}</div><div class="bar-track"><i data-w="${s.score}"></i></div></div><span class="end num">${s.score}</span></button>`).join('')}</div>
+      <div class="plist">${moreList(list.map(s => `<button class="prow" data-u="${esc(s.u)}">${avatar(s.u)}<div class="main">${nameT(s.u)}<div class="s">${nameS(s.u)}${esc(scoreLine(s))}</div><div class="bar-track"><i data-w="${s.score}"></i></div></div><span class="end num">${s.score}</span></button>`), 5)}</div>
       <details class="fold"><summary class="faint">Comment le score est calculé</summary><p class="faint">Chaque type d'interaction compte selon une échelle logarithmique (passer de 0 à 10 messages pèse autant que de 10 à 100), avec des poids : messages 18, commentaires 16, réactions aux stories 12, likes 10, enregistrements 5, publications vues 3, +4 si vous vous suivez. Le total est réduit si la dernière interaction date de plus de 6 mois, puis ramené sur 100 par rapport à la personne la plus proche.</p></details>
     </div>`;
   }
@@ -559,7 +556,7 @@
     if (!t.like && !t.comment && !t.msgs && !t.story) return `<div class="card"><h2>Activité</h2><p class="faint">Aucune activité importée pour l'instant. Un export complet ou partiel ajoutera likes, commentaires et messages.</p></div>`;
     return `<button class="card tile" data-goto="activite"><span class="l">Ton activité, tous exports fusionnés</span>
       <div class="kv"><div><b>${n(t.like)}</b><span>likes donnés</span></div><div><b>${n(t.comment)}</b><span>commentaires</span></div><div><b>${n(t.story)}</b><span>réactions aux stories</span></div>
-      <div><b>${n(t.threads)}</b><span>conversations</span></div><div><b>${n(t.msgs)}</b><span>messages</span></div><div><b>${n(t.saved)}</b><span>enregistrements</span></div></div></button>`;
+      <div><b>${n(t.threads)}</b><span>conversations</span></div><div><b>${n(t.msgs)}</b><span>messages</span></div><div><b>${n(t.saved)}</b><span>enregistre&shy;ments</span></div></div></button>`;
   }
 
   /* ================= Graphiques ================= */
@@ -4553,7 +4550,7 @@
     const U = {
       S, E, APP_VERSION, $, $$, esc, n, pl, fd, fdt, fday, size, DF, DTF, DAYF, MF, MSF, DAYS, ICON, main,
       avatar, hue, bigNum, sheet, dialog, toast, copyText, applyWidths, drawBars, heatHTML, placeHourLabels, bindTip, yearTicks,
-      mascot, markHide, nbspFr, shareFactObj, backupReminder, yearTile, homeQuip, quipP, moreList, runTask, loadAll, render, refreshBehind, go, pickFile, fmtDur, pct,
+      mascot, markHide, nbspFr, shareFactObj, PLAT_ICON, backupReminder, yearTile, homeQuip, quipP, moreList, runTask, loadAll, render, refreshBehind, go, pickFile, fmtDur, pct,
       monthLabel, dayLabel, emoShow, sheets: () => sheets,
       metaGuide, uiOf: id => UIS[id] || null, // 5.3 : guide commun à Facebook et Messenger, et passage d'une fiche à l'autre
     };

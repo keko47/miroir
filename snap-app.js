@@ -58,29 +58,28 @@ function snapchatUI(U, Sc) {
   /* ---------- Accueil ---------- */
   function home() {
     const A = st.agg, b = B(), m = st.mode;
-    let h = '<div class="view sc">' + U.backupReminder();
+    let h = '<div class="view sc">';
     const acc = st.acc, whoMe = acc.name || acc.user ? `${acc.name ? P(acc.name) : ''}${acc.user ? ` <span class="pii faint">@${esc(acc.user)}</span>` : ''}` : '';
-    h += `<div class="hero"><div class="who"><span class="badge acc">Snapchat</span>${whoMe}</div>`;
-    if (b && b.n) h += `${U.bigNum(b.n)}<div class="sub">${unitW(m)} échangés · du ${fdm(b.first)} au ${fdm(b.last)}</div></div>`;
-    else h += `${U.bigNum(0)}<div class="sub">${m === 'snaps' ? 'snap' : m === 'msgs' ? 'message' : 'snap ni message'} dans tes exports${m !== 'all' ? ' avec ce filtre' : ''}</div></div>`;
+    const r0 = b && b.ranks[0], fl = A.series && A.series[0], id = { plat: 'snapchat', badge: 'Snapchat', who: whoMe };
+    if (b && b.n) h += U.K.hero(Object.assign(id, { n: b.n, sub: `${unitW(m)} échangés`, per: `du ${fdm(b.first)} au ${fdm(b.last)}`, months: b.months, hours: b.hours,
+      quips: [['nuit', { n: b.night, tot: b.n, quoi: unitW(m) }], ['ecrase', { n: r0 ? r0[2] : 0, next: b.ranks[1] ? b.ranks[1][2] : 0, tot: b.n, sujet: 'Ton ami n° 1', quoi: unitW(m), suivant: 'le suivant' }],
+        ['serie', { n: fl ? fl[2] : 0 }], ['rafale', { n: b.bestDay ? b.bestDay.n : 0, quoi: unitW(m) }]] }));
+    else h += U.K.hero(Object.assign(id, { n: 0, sub: `${m === 'snaps' ? 'snap' : m === 'msgs' ? 'message' : 'snap ni message'} dans tes exports${m !== 'all' ? ' avec ce filtre' : ''}` }));
     const Hs = A.friends && A.friends.hist && A.friends.hist[A.friends.hist.length - 1];
     if (Hs) h += `<button class="change" data-sclist="hist"><span>Entre le ${fdk(Hs.from)} et le ${fdk(Hs.to)} : <b class="plus">+${n(Hs.plus.length)}</b> ami${Hs.plus.length > 1 ? 's' : ''}, <b class="minus">−${n(Hs.minus.length)}</b></span></button>`;
-    const tiles = [], r0 = b && b.ranks[0], fl = A.series && A.series[0];
-    if (r0) tiles.push(`<button class="tile" data-scp="${esc(r0[0])}"><span class="l">Ami n° 1</span><span class="v vt">${P(r0[1])}</span><span class="d">${unit(m, r0[2])}</span></button>`);
-    if (fl) tiles.push(`<button class="tile" data-scp="${esc(fl[0])}"><span class="l">Plus longue série</span><span class="v">${n(fl[2])} <span class="faint">jours</span></span><span class="d">avec ${P(fl[1])}${fl[5] ? ' · en cours' : ''}</span></button>`);
+    const tiles = [], T = U.K.tile;
+    if (r0) tiles.push(T(`data-scp="${esc(r0[0])}"`, 'Ami n° 1', P(r0[1]), unit(m, r0[2]), { vt: 1, bar: split(r0[3], r0[4]) }));
+    if (fl) tiles.push(T(`data-scp="${esc(fl[0])}"`, 'Plus longue série', `${n(fl[2])} <span class="faint">jours</span>`, `avec ${P(fl[1])}${fl[5] ? ' · en cours' : ''}`));
     // Envoyés / reçus (5.1.2) : Snapchat n'exporte presque aucun snap envoyé (seuls ceux enregistrés). Les messages, eux,
     // sont exportés dans les deux sens : la part « venue de toi » ne se calcule que sur eux ; pour les snaps, seul le reçu est sûr.
     const bm = A.B && A.B.msgs, bs = A.B && A.B.snaps;
-    if (m !== 'snaps' && bm && bm.n) tiles.push(`<button class="tile" data-scjump="messages"><span class="l">Messages envoyés / reçus</span><span class="v">${n(bm.sent)} <span class="faint">/ ${n(bm.recv)}</span></span><span class="d">${Math.round((100 * bm.sent) / Math.max(1, bm.n))} % venus de toi${m === 'all' ? ' · snaps à part' : ''}</span></button>`);
-    else if (m !== 'msgs' && bs && bs.n) tiles.push(`<button class="tile" data-scjump="snaps"><span class="l">Snaps reçus</span><span class="v">${n(bs.recv)}</span><span class="d">${bs.sent ? `+ ${pl(bs.sent, 'envoyé retrouvé', 'envoyés retrouvés')}` : 'tes envois ne sont pas exportés'}</span></button>`);
-    if (A.friends) tiles.push(`<button class="tile" data-sctab="tous"><span class="l">Amis</span><span class="v">${n(A.friends.n)}</span><span class="d">liste du ${fdk(A.friends.date)}</span></button>`);
-    if (A.mem) tiles.push(`<button class="tile" data-scjump="souvenirs"><span class="l">Souvenirs</span><span class="v">${n(A.mem.n)}</span><span class="d">depuis le ${fdm(A.mem.first)}</span></button>`);
-    if (A.profile && A.profile.score) tiles.push(`<button class="tile" data-scjump="profil"><span class="l">Score Snap</span><span class="v">${n(A.profile.score)}</span><span class="d">d'après ton export</span></button>`);
-    if (tiles.length % 2 && b && b.streak) tiles.push(`<button class="tile" data-scjump="annees"><span class="l">Jours avec au moins un échange</span><span class="v">${n(Object.keys(b.days).length)}</span><span class="d">record : ${pl(b.streak.n, 'jour', 'jours')} de suite</span></button>`);
-    if (tiles.length) h += `<div class="row2">${tiles.join('')}</div>`;
-    // Constat du jour (5.2.2)
-    if (b && b.n) h += U.homeQuip([['nuit', { n: b.night, tot: b.n, quoi: unitW(m) }], ['ecrase', { n: r0 ? r0[2] : 0, next: b.ranks[1] ? b.ranks[1][2] : 0, tot: b.n, sujet: 'Ton ami n° 1', quoi: unitW(m), suivant: 'le suivant' }],
-      ['serie', { n: fl ? fl[2] : 0 }], ['rafale', { n: b.bestDay ? b.bestDay.n : 0, quoi: unitW(m) }]]);
+    if (m !== 'snaps' && bm && bm.n) tiles.push(T('data-scjump="messages"', 'Messages envoyés / reçus', `${n(bm.sent)} <span class="faint">/ ${n(bm.recv)}</span>`, `${Math.round((100 * bm.sent) / Math.max(1, bm.n))} % venus de toi${m === 'all' ? ' · snaps à part' : ''}`, { w: 1, bar: split(bm.sent, bm.recv) }));
+    else if (m !== 'msgs' && bs && bs.n) tiles.push(T('data-scjump="snaps"', 'Snaps reçus', n(bs.recv), bs.sent ? `+ ${pl(bs.sent, 'envoyé retrouvé', 'envoyés retrouvés')}` : 'tes envois ne sont pas exportés'));
+    if (A.friends) tiles.push(T('data-sctab="tous"', 'Amis', n(A.friends.n), `liste du ${fdk(A.friends.date)}`));
+    if (A.mem) tiles.push(T('data-scjump="souvenirs"', 'Souvenirs', n(A.mem.n), `depuis le ${fdm(A.mem.first)}`));
+    if (A.profile && A.profile.score) tiles.push(T('data-scjump="profil"', 'Score Snap', n(A.profile.score), 'd\'après ton export'));
+    if (tiles.length % 2 && b && b.streak) tiles.push(T('data-scjump="annees"', 'Jours avec au moins un échange', n(Object.keys(b.days).length), `record : ${pl(b.streak.n, 'jour', 'jours')} de suite`));
+    h += U.K.tiles(tiles);
     // Meilleurs amis
     if (b && b.ranks.length) {
       h += `<div class="card"><h2>Tes meilleurs amis</h2><p class="faint">${m === 'snaps' ? 'Snaps' : m === 'msgs' ? 'Messages' : 'Snaps et messages'} échangés dans tes conversations à deux. En violet ce qui vient de toi, en vert ce qui vient de l'autre.</p>
@@ -98,12 +97,13 @@ function snapchatUI(U, Sc) {
   // Ce que couvre l'archive : chaque export Snapchat n'apporte qu'une tranche d'historique, Miroir les accumule
   function coverHTML() {
     const A = st.agg, Pd = A.period, L = [];
-    if (A.msgs.n) L.push(`<div class="frow"><div class="main"><div class="t">Discussions</div><div class="faint">${pl(A.msgs.n, 'message', 'messages')}, du ${fdm(Pd.msg[0])} au ${fdm(Pd.msg[1])}</div></div></div>`);
-    if (A.snaps.n) L.push(`<div class="frow"><div class="main"><div class="t">Snaps</div><div class="faint">${pl(A.snaps.n, 'snap', 'snaps')}, du ${fdm(Pd.snap[0])} au ${fdm(Pd.snap[1])}</div></div></div>`);
-    if (A.mem) L.push(`<div class="frow"><div class="main"><div class="t">Souvenirs</div><div class="faint">${pl(A.mem.n, 'Souvenir', 'Souvenirs')}, du ${fdm(Pd.mem[0])} au ${fdm(Pd.mem[1])}</div></div></div>`);
-    if (A.friends) L.push(`<div class="frow"><div class="main"><div class="t">Amis</div><div class="faint">${pl(A.friends.snaps.length, 'liste datée', 'listes datées')}, la dernière du ${fdk(A.friends.date)}</div></div></div>`);
+    const R = U.K.coverRow;
+    if (A.msgs.n) L.push(R('Discussions', `${pl(A.msgs.n, 'message', 'messages')}, du ${fdm(Pd.msg[0])} au ${fdm(Pd.msg[1])}`));
+    if (A.snaps.n) L.push(R('Snaps', `${pl(A.snaps.n, 'snap', 'snaps')}, du ${fdm(Pd.snap[0])} au ${fdm(Pd.snap[1])}`));
+    if (A.mem) L.push(R('Souvenirs', `${pl(A.mem.n, 'Souvenir', 'Souvenirs')}, du ${fdm(Pd.mem[0])} au ${fdm(Pd.mem[1])}`));
+    if (A.friends) L.push(R('Amis', `${pl(A.friends.snaps.length, 'liste datée', 'listes datées')}, la dernière du ${fdk(A.friends.date)}`));
     const nImp = (st.acc.imports || []).length;
-    return `<div class="card"><h2>Ce que couvre ton archive</h2><p class="faint">Snapchat ne garde qu'une partie de l'historique des snaps et des discussions : chaque export en apporte une tranche. Miroir les additionne d'un import à l'autre, sans doublon (${pl(nImp, 'import', 'imports')} jusqu'ici).</p><div class="plist">${L.join('')}</div></div>`;
+    return U.K.cover('sc-couverture', `Snapchat ne garde qu'une partie de l'historique des snaps et des discussions : chaque export en apporte une tranche. Miroir les additionne d'un import à l'autre, sans doublon (${pl(nImp, 'import', 'imports')} jusqu'ici).`, L);
   }
 
   /* ---------- Ce jour-là ---------- */

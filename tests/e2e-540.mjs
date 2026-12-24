@@ -157,7 +157,8 @@ if (REF) {
 /* ---------- 1. Rien de perdu : chaque chiffre et chaque bouton de la 5.3.1 est encore là, au même écran ---------- */
 // Ce que la refonte a retiré ou déplacé exprès, écran par écran
 const VOULU = [
-  [/-anecdotes$/, 'links', 'yfsrc='], [/-anecdotes$/, 'links', 'scfsrc='] // le bouton porte maintenant le genre du lien (yfsrc=day), comme sur Instagram
+  [/-anecdotes$/, 'links', 'yfsrc='], [/-anecdotes$/, 'links', 'scfsrc='], // le bouton porte maintenant le genre du lien (yfsrc=day), comme sur Instagram
+  [/^tiktok-accueil$/, 'links', 'ttsec=inscription'], [/^tiktok-accueil$/, 'links', 'ttsec=reseau'] // deux tuiles menaient à la carte du dessous, qui répétait leurs chiffres : elles ont fusionné
 ];
 {
   const ref = JSON.parse(readFileSync(REF_FILE, 'utf8')), lost = [], seenK = [];

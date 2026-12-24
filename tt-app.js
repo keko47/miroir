@@ -54,44 +54,34 @@ function tiktokUI(U, T) {
   const visFr = v => { const l = T.valueFr(v); return l === v ? v : 'visible par ' + l.charAt(0).toLowerCase() + l.slice(1); };
   const nm = c => { const p = st.agg.P[c]; return p ? p.name : String(c).slice(2); };
   const who = (u, sub) => `<div class="t">${P(u)}</div>${sub ? `<div class="s">${sub}</div>` : ''}`;
-  const periodLine = (label, p, k, unitOne, unitMany) => (k ? `<div class="frow"><div class="main"><div class="t">${label}</div><div class="faint">${pl(k, unitOne, unitMany)}, ${range(p)}</div></div></div>` : '');
+  const periodLine = (label, p, k, unitOne, unitMany) => (k ? U.K.coverRow(label, `${pl(k, unitOne, unitMany)}, ${range(p)}`) : '');
 
   /* ---------- Accueil ---------- */
   function home() {
     const A = st.agg, W = A.watch, Pr = A.profile || {}, acc = st.acc, N = A.net;
     const whoMe = acc.name || acc.user ? `${acc.name ? P(acc.name) : ''}${acc.user ? ` <span class="pii faint">@${esc(acc.user)}</span>` : ''}` : '';
-    let h = `<div class="view tt">${U.backupReminder()}<div class="hero"><div class="who"><span class="badge acc">TikTok</span>${whoMe}</div>`;
-    if (W) h += `${U.bigNum(W.n)}<div class="sub">vidéos ouvertes · historique de visionnage du ${fdm(W.first)} au ${fdm(W.last)}</div>`;
-    else if (A.likes.n) h += `${U.bigNum(A.likes.n)}<div class="sub">j'aime donnés · du ${fdm(A.likes.first)} au ${fdm(A.likes.last)}</div>`;
-    else h += `${U.bigNum(A.msgs.n)}<div class="sub">messages · ${range(A.period.m) || 'aucune date'}</div>`;
-    h += `<p class="faint tt-honest">${W ? "TikTok note chaque vidéo qui s'affiche, même un swipe d'une seconde : c'est un nombre de vidéos, pas un temps regardé." : "Pas d'historique de visionnage dans tes exports."}</p></div>`;
-    const tiles = [], sum = Pr.sum || {};
-    if (sum.watchedEnd != null) tiles.push(`<button class="tile" data-ttsec="inscription"><span class="l">Vues jusqu'au bout</span><span class="v">${n(sum.watchedEnd)}</span><span class="d">depuis l'inscription</span></button>`);
-    if (W) tiles.push(`<button class="tile" data-ttgo="visionnage"><span class="l">Sessions de visionnage</span><span class="v">${n(W.sessions)}</span><span class="d">${pl(W.perSession, 'vidéo', 'vidéos')} par session en médiane</span></button>`);
-    const fol = Pr.followers != null ? Pr.followers : N && N.nF;
-    if (fol != null) tiles.push(`<button class="tile" data-ttnet="fans"><span class="l">Abonnés</span><span class="v">${n(fol)}</span><span class="d">${N && N.mutual ? `dont ${n(N.mutual.length)} mutuels` : 'd\'après ton profil'}</span></button>`);
-    const fing = Pr.following != null ? Pr.following : N && N.nG;
-    if (fing != null) tiles.push(`<button class="tile" data-ttnet="notBack"><span class="l">Abonnements</span><span class="v">${n(fing)}</span><span class="d">${N && N.notBack ? `${n(N.notBack.length)} sans retour` : 'd\'après ton profil'}</span></button>`);
-    if (Pr.likes != null) tiles.push(`<button class="tile" data-ttsec="reseau"><span class="l">J'aime reçus</span><span class="v">${n(Pr.likes)}</span><span class="d">sur tes publications</span></button>`);
-    if (A.likes.n) tiles.push(`<button class="tile" data-ttgo="likes"><span class="l">J'aime donnés</span><span class="v">${n(A.likes.n)}</span><span class="d">depuis le ${fdm(A.likes.first)}</span></button>`);
-    if (A.msgs.n) tiles.push(`<button class="tile" data-ttslot="messages"><span class="l">Messages</span><span class="v">${n(A.msgs.n)}</span><span class="d">${pl(A.msgs.nPeople, 'personne', 'personnes')}${A.msgs.groups.length ? ', ' + pl(A.msgs.groups.length, 'groupe', 'groupes') : ''}</span></button>`);
-    if (A.off) tiles.push(`<button class="tile" data-ttgo="hors"><span class="l">Activité hors TikTok</span><span class="v">${n(A.off.n)}</span><span class="d">${pl(A.off.nSources, 'source extérieure', 'sources extérieures')}</span></button>`);
-    if (tiles.length % 2 && A.comments.n) tiles.push(`<button class="tile" data-ttgo="commentaires"><span class="l">Commentaires</span><span class="v">${n(A.comments.n)}</span><span class="d">depuis le ${fdm(A.comments.first)}</span></button>`);
-    if (tiles.length) h += `<div class="row2">${tiles.join('')}</div>`;
-    // Constat du jour (5.2.2)
-    h += U.homeQuip([['nuit', { n: A.clock.n ? A.clock.hours.slice(0, 5).reduce((x, v) => x + v, 0) : 0, tot: A.clock.n || 1, quoi: 'actions' }], ['session', { n: W && W.top[0] ? W.top[0][2] : 0 }],
-      ['pouce', { n: W && W.bestDay ? W.bestDay.n : 0 }], ['pistage', { n: A.off ? A.off.n : 0, src: A.off ? A.off.nSources : 0 }]]);
+    const [big, sub, per, months] = W ? [W.n, 'vidéos ouvertes', `historique de visionnage du ${fdm(W.first)} au ${fdm(W.last)}`, W.months] : A.likes.n ? [A.likes.n, "j'aime donnés", `du ${fdm(A.likes.first)} au ${fdm(A.likes.last)}`, A.likes.months] : [A.msgs.n, 'messages', range(A.period.m) || 'aucune date'];
+    let h = '<div class="view tt">' + U.K.hero({ plat: 'tiktok', badge: 'TikTok', who: whoMe, n: big, sub, per, months,
+      note: W ? "TikTok note chaque vidéo qui s'affiche, même un swipe d'une seconde : c'est un nombre de vidéos, pas un temps regardé." : "Pas d'historique de visionnage dans tes exports.",
+      quips: [['nuit', { n: A.clock.n ? A.clock.hours.slice(0, 5).reduce((x, v) => x + v, 0) : 0, tot: A.clock.n || 1, quoi: 'actions' }], ['session', { n: W && W.top[0] ? W.top[0][2] : 0 }],
+        ['pouce', { n: W && W.bestDay ? W.bestDay.n : 0 }], ['pistage', { n: A.off ? A.off.n : 0, src: A.off ? A.off.nSources : 0 }]] });
+    const tiles = [], sum = Pr.sum || {}, K = U.K.tile;
+    if (W) tiles.push(K('data-ttgo="visionnage"', 'Sessions de visionnage', n(W.sessions), `${pl(W.perSession, 'vidéo', 'vidéos')} par session en médiane`));
+    if (A.likes.n) tiles.push(K('data-ttgo="likes"', "J'aime donnés", n(A.likes.n), `depuis le ${fdm(A.likes.first)}`));
+    // Le réseau : trois tuiles et le détail dessous (avant la 5.4.0, une carte répétait les mêmes chiffres plus bas)
+    const fol = Pr.followers != null ? Pr.followers : N && N.nF, fing = Pr.following != null ? Pr.following : N && N.nG;
+    if (fol != null) tiles.push(K('data-ttnet="fans"', 'Abonnés', n(fol), N && N.mutual ? `dont ${n(N.mutual.length)} mutuels` : 'd\'après ton profil'));
+    if (fing != null) tiles.push(K('data-ttnet="notBack"', 'Abonnements', n(fing), N && N.notBack ? `${n(N.notBack.length)} sans retour` : 'd\'après ton profil'));
+    if (Pr.likes != null) tiles.push(K(A.posts.n ? 'data-ttgo="publications"' : 'data-ttslot="network"', "J'aime reçus", n(Pr.likes), 'sur tes publications'));
+    if (A.msgs.n) tiles.push(K('data-ttslot="messages"', 'Messages', n(A.msgs.n), `${pl(A.msgs.nPeople, 'personne', 'personnes')}${A.msgs.groups.length ? ', ' + pl(A.msgs.groups.length, 'groupe', 'groupes') : ''}`));
+    if (A.off) tiles.push(K('data-ttgo="hors"', 'Activité hors TikTok', n(A.off.n), pl(A.off.nSources, 'source extérieure', 'sources extérieures')));
+    if (tiles.length % 2 && A.comments.n) tiles.push(K('data-ttgo="commentaires"', 'Commentaires', n(A.comments.n), `depuis le ${fdm(A.comments.first)}`));
+    h += U.K.tiles(tiles);
+    if (N && N.mutual) h += `<button class="change" data-ttslot="network"><span>${pl(N.mutual.length, 'abonnement mutuel', 'abonnements mutuels')}, ${pl(N.notBack.length, 'compte suivi', 'comptes suivis')} sans retour, ${pl(N.fansOnly.length, 'abonné', 'abonnés')} que tu ne suis pas (listes du ${fdk(N.dateF)}).</span></button>`;
     // Compteurs depuis l'inscription (résumé de TikTok)
     if (sum.watchedEnd != null || sum.commented != null || sum.shared != null) {
       h += `<div class="card" id="tt-inscription"><h2>Depuis l'inscription</h2><p class="faint">Compteurs tenus par TikTok depuis la création du compte : ils couvrent bien plus que les listes détaillées de l'export.</p>
         <div class="kv">${sum.watchedEnd != null ? `<div><b>${n(sum.watchedEnd)}</b><span>vidéos vues jusqu'au bout</span></div>` : ''}${sum.commented != null ? `<div><b>${n(sum.commented)}</b><span>vidéos commentées</span></div>` : ''}${sum.shared != null ? `<div><b>${n(sum.shared)}</b><span>vidéos partagées</span></div>` : ''}</div></div>`;
-    }
-    // Synthèse du réseau
-    if (fol != null || fing != null || Pr.likes != null) {
-      h += `<div class="card" id="tt-reseau"><h2>Abonnés, abonnements, j'aime reçus</h2>
-        <div class="kv">${fol != null ? `<div><b>${n(fol)}</b><span>abonnés</span></div>` : ''}${fing != null ? `<div><b>${n(fing)}</b><span>abonnements</span></div>` : ''}${Pr.likes != null ? `<div><b>${n(Pr.likes)}</b><span>j'aime reçus</span></div>` : ''}</div>
-        ${N && N.mutual ? `<p class="faint">${pl(N.mutual.length, 'abonnement mutuel', 'abonnements mutuels')}, ${pl(N.notBack.length, 'compte suivi', 'comptes suivis')} sans retour, ${pl(N.fansOnly.length, 'abonné', 'abonnés')} que tu ne suis pas (listes du ${fdk(N.dateF)}).</p>` : ''}
-        <div class="actions"><button class="btn sm" data-ttslot="network">Voir ton réseau</button></div></div>`;
     }
     // Horloge : toutes tes actions datées
     const C = A.clock;
@@ -110,9 +100,9 @@ function tiktokUI(U, T) {
       periodLine('Commentaires', Pd.C, Nn.C, 'commentaire', 'commentaires'), periodLine('Recherches', Pd.Q, Nn.Q, 'recherche', 'recherches'), periodLine('Partages', Pd.S, Nn.S, 'partage', 'partages'),
       periodLine('Republications', Pd.R, Nn.R, 'republication', 'republications'), periodLine('Publications', Pd.P, Nn.P, 'publication', 'publications'), periodLine('Messages', Pd.m, Nn.m, 'message', 'messages'),
       periodLine('Vues de ton profil', Pd.V, Nn.V, 'vue', 'vues'), periodLine('Activité hors TikTok', Pd.O, Nn.O, 'événement', 'événements')].filter(Boolean);
-    if (N && N.snaps.length) L.push(`<div class="frow"><div class="main"><div class="t">Abonnés et abonnements</div><div class="faint">${pl(N.snaps.length, 'liste datée', 'listes datées')}, la dernière du ${fdk(N.snaps[N.snaps.length - 1][0])}</div></div></div>`);
+    if (N && N.snaps.length) L.push(U.K.coverRow('Abonnés et abonnements', `${pl(N.snaps.length, 'liste datée', 'listes datées')}, la dernière du ${fdk(N.snaps[N.snaps.length - 1][0])}`));
     const nImp = (st.acc.imports || []).length;
-    return `<div class="card" id="tt-couverture"><h2>Ce que couvre ton archive</h2><p class="faint">Chaque liste a sa propre période. L'historique de visionnage ne remonte en général qu'à quelques mois, bien moins loin que tes j'aime ou tes commentaires. Miroir additionne les exports sans doublon (${pl(nImp, 'import', 'imports')} jusqu'ici).</p><div class="plist">${L.join('') || '<p class="faint">Aucune liste datée.</p>'}</div></div>`;
+    return U.K.cover('tt-couverture', `Chaque liste a sa propre période. L'historique de visionnage ne remonte en général qu'à quelques mois, bien moins loin que tes j'aime ou tes commentaires. Miroir additionne les exports sans doublon (${pl(nImp, 'import', 'imports')} jusqu'ici).`, L);
   }
 
   /* ---------- Activité ---------- */
@@ -161,7 +151,7 @@ function tiktokUI(U, T) {
       h += `<div class="card" id="tt-partages"><h2>Partages et republications</h2>
         <div class="kv"><div><b>${n(Sh.n)}</b><span>partages</span></div><div><b>${n(Rp.n)}</b><span>republications</span></div></div>
         <p class="faint">${Sh.n ? `Partages ${range([Sh.first, Sh.last])}.` : ''} ${Rp.n ? `Republications ${range([Rp.first, Rp.last])}.` : ''}</p>
-        ${Sh.how.length ? `<h3 class="sec">Comment tu partages</h3>${hbars(T.valuesFr(Sh.how))}` : ''}${Sh.what.length > 1 ? `<h3 class="sec">Ce que tu partages</h3>${hbars(Sh.what)}` : ''}
+        ${Sh.how.length ? `<h3 class="sec">Comment tu partages</h3>${hbars(T.valuesFr(Sh.how))}` : ''}${Sh.what.length > 1 ? `<h3 class="sec">Ce que tu partages</h3>${hbars(Sh.what.map(([l, v]) => [l, v]))}` : ''}
         ${Rp.n ? '<h3 class="sec">Republications, mois par mois</h3><div class="chart" id="ttr-m"></div>' : ''}</div>`;
     }
     if (A.posts.n) {
@@ -435,7 +425,6 @@ function tiktokUI(U, T) {
     if ((x = g('[data-ttc]'))) { personSheet(x.dataset.ttc); return true; }
     if ((x = g('[data-ttu]'))) { accountSheet(x.dataset.ttu); return true; }
     if ((x = g('[data-ttgo]'))) { jump(x.dataset.ttgo); return true; }
-    if ((x = g('[data-ttsec]'))) { const el = document.getElementById('tt-' + x.dataset.ttsec); if (el) el.scrollIntoView({ block: 'start' }); return true; }
     if ((x = g('[data-ttslot]'))) { goSlot(x.dataset.ttslot); return true; }
     if ((x = g('[data-ttnet]'))) { st.ntab = x.dataset.ttnet; st.q = ''; goSlot('network'); return true; }
     if ((x = g('[data-ttmtab]'))) { st.mtab = x.dataset.ttmtab; st.q = ''; if (S.view !== SLOT.messages) U.go(SLOT.messages); else messages(); return true; }

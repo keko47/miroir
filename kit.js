@@ -36,9 +36,44 @@ function miroirKit(U) {
   }
   const fill = root => { applyWidths(root); applyHeights(root); if (root.classList.contains('body')) box(root); };
 
+  /* ---------- Accueils ---------- */
+  // Mini-graphique de la carte d'ouverture : les 24 derniers mois de l'archive, ou les heures quand elle couvre moins de quatre mois
+  function spark(months, hours) {
+    const ks = Object.keys(months || {}).filter(k => months[k] > 0).sort();
+    if (ks.length < 4) return hours && hours.some(Boolean) ? clock(hours) : '';
+    const [y, m] = ks[ks.length - 1].split('-').map(Number), L = [], lab = k => MSF.format(new Date(k + '-15T12:00:00'));
+    for (let i = 23; i >= 0; i--) { const d = new Date(y, m - 1 - i, 15); L.push(d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0')); }
+    while (L.length > 12 && L[0] < ks[0]) L.shift();
+    const max = Math.max(...L.map(k => months[k] || 0)), a = lab(L[0]), b = lab(L[L.length - 1]);
+    return `<div class="spark" role="img" aria-label="Mois par mois, de ${esc(a)} à ${esc(b)}">${L.map(k => `<i data-hh="${(100 * (months[k] || 0)) / max}"></i>`).join('')}</div><div class="hours-ax"><span>${esc(a)}</span><span>${esc(b)}</span></div>`;
+  }
+  /* Carte d'ouverture, puis le rappel de sauvegarde. Un seul constat par accueil, dans la carte.
+   * o : plat, badge, who (compte), n (grand chiffre), sub (ce qu'il compte), per (période), note, months, hours (mini-graphique), quips.
+   * who, sub, per et note sont du HTML déjà échappé */
+  function hero(o) {
+    const big = o.n == null ? '' : U.bigNum(o.n), q = o.quips ? U.homeQuip(o.quips) : ''; // le constat regarde le grand chiffre : d'abord lui
+    return `<section class="hero"><div class="who"><span class="badge acc">${U.PLAT_ICON[o.plat]}${esc(o.badge)}</span>${o.who || ''}</div>${big}
+      ${o.sub ? `<div class="sub">${o.sub}${o.per ? ` <span class="per">${o.per}</span>` : ''}</div>` : ''}${o.note ? `<p class="faint tt-honest">${o.note}</p>` : ''}${spark(o.months, o.hours)}${q}</section>${U.backupReminder()}`;
+  }
+  // Une tuile : attribut de son lien, libellé, valeur, précision ; o.w : la large si leur nombre est impair, o.vt : un nom, pas un nombre, o.bar : une barre sous le chiffre
+  const tile = (attr, l, v, d, o = {}) => ({ w: !!o.w, html: cls => `<button class="tile${cls}" ${attr}><span class="l">${l}</span><span class="v${o.vt ? ' vt' : ''}">${v}</span>${o.bar || ''}<span class="d">${d}</span></button>` });
+  // La grille ne laisse ni trou ni tuile de côté : la large prend deux colonnes, et sur un écran large (quatre colonnes) la fin de la grille s'étire
+  function tiles(list) {
+    const L = list.filter(Boolean), odd = L.length % 2;
+    if (!L.length) return '';
+    let wi = odd ? L.findIndex(t => t.w) : -1;
+    if (odd && wi < 0) wi = L.length - 1;
+    const short = (L.length + odd) % 4 === 2, step = short ? 4 : 2, to = wi - (wi % step); // début de ligne le plus proche, sinon un vide avant elle
+    if (wi > to) { L.splice(to, 0, L.splice(wi, 1)[0]); wi = to; }
+    return `<div class="row2">${L.map((t, i) => t.html(i === wi ? (short ? ' w x4' : ' w') : short && !odd && i >= L.length - 2 ? ' x2' : '')).join('')}</div>`;
+  }
+  // Ce que couvre l'archive : replié, c'est une note de bas de page
+  const cover = (id, intro, rows, foot) => `<details class="card dl" id="${id}"><summary><h2>Ce que couvre ton archive</h2><span class="faint">La période exacte de chaque liste</span></summary><p class="faint">${intro}</p><div class="plist">${rows.join('') || '<p class="faint">Aucune liste datée.</p>'}</div>${foot ? `<p class="faint">${foot}</p>` : ''}</details>`;
+  const coverRow = (t, d) => `<div class="frow"><div class="main"><div class="t">${t}</div><div class="faint">${d}</div></div></div>`;
+
   /* ---------- Barres et horloge ---------- */
   // Barre partagée : violet ce qui vient de toi, vert ce qui vient de l'autre
-  const split = (a, b) => { const t = Math.max(1, a + b); return `<span class="split" role="img" aria-label="${n(a)} de toi, ${n(b)} de l'autre"><i class="me" data-w="${(100 * a) / t}"></i><i class="th" data-w="${(100 * b) / t}"></i></span>`; };
+  const split = (a, b, lab) => { const t = Math.max(1, a + b); return `<span class="split" role="img" aria-label="${lab || `${n(a)} de toi, ${n(b)} de l'autre`}"><i class="me" data-w="${(100 * a) / t}"></i><i class="th" data-w="${(100 * b) / t}"></i></span>`; };
   const balrow = (l, a, b) => `<div class="balrow"><span class="l">${l}</span>${split(a, b)}<span class="v num">${n(a)} / ${n(b)}</span></div>`;
   // Barres horizontales : [libellé, valeur, 'mu' pour la 2e série, vrai si le libellé est à flouter]. La plus longue est en gras
   function hbars(entries) {
@@ -46,11 +81,14 @@ function miroirKit(U) {
     return `<div class="hbars${duo ? ' duo' : ''}">${entries.map(([l, v, cls, pii], i) => `<div class="hb${i === top ? ' mx' : ''}"><span class="hl${pii ? ' pii' : ''}">${esc(l)}</span><span class="ht"><i${cls ? ` class="${esc(cls)}"` : ''} data-w="${(100 * v) / max}"></i></span><span class="hv num">${n(v)}</span></div>`).join('')}</div>`;
   }
   // 24 colonnes, l'heure de pointe nommée au-dessus de la sienne ; owl : remarque quand la nuit pèse au moins 15 %
+  function clock(hours) {
+    const max = Math.max(1, ...hours), bi = hours.some(Boolean) ? hours.indexOf(Math.max(...hours)) : -1;
+    return `<div class="hours" role="img" aria-label="Répartition sur 24 heures">${hours.map((v, h) => `<span class="hc${h < 6 || h >= 22 ? ' nt' : ''}${h === bi ? ` pk" data-pk="${h} h` : ''}" title="${h} h : ${v}"><i data-hh="${(100 * v) / max}"></i></span>`).join('')}</div>
+      <div class="hours-ax"><span>0 h</span><span>6 h</span><span>12 h</span><span>18 h</span><span>23 h</span></div>`;
+  }
   function hoursHTML(hours, unit, owl) {
-    const max = Math.max(1, ...hours), tot = hours.reduce((a, b) => a + b, 0), bi = hours.indexOf(Math.max(...hours)), night = tot ? Math.round((100 * hours.slice(0, 5).reduce((a, b) => a + b, 0)) / tot) : 0;
-    return `<div class="hours" role="img" aria-label="Répartition sur 24 heures">${hours.map((v, h) => `<span class="hc${h < 6 || h >= 22 ? ' nt' : ''}${tot && h === bi ? ` pk" data-pk="${h} h` : ''}" title="${h} h : ${v}"><i data-hh="${(100 * v) / max}"></i></span>`).join('')}</div>
-      <div class="hours-ax"><span>0 h</span><span>6 h</span><span>12 h</span><span>18 h</span><span>23 h</span></div>
-      ${tot ? `<p class="faint">Pic vers ${bi} h. ${night} % ${unit ? esc(unit) + ' ' : ''}entre minuit et 5 h${owl && night >= 15 ? ' : un vrai oiseau de nuit' : ''}.</p>` : ''}`;
+    const tot = hours.reduce((a, b) => a + b, 0), bi = hours.indexOf(Math.max(...hours)), night = tot ? Math.round((100 * hours.slice(0, 5).reduce((a, b) => a + b, 0)) / tot) : 0;
+    return clock(hours) + (tot ? `<p class="faint">Pic vers ${bi} h. ${night} % ${unit ? esc(unit) + ' ' : ''}entre minuit et 5 h${owl && night >= 15 ? ' : un vrai oiseau de nuit' : ''}.</p>` : '');
   }
 
   /* ---------- « Ce jour-là » : la même date, les années précédentes ----------
@@ -139,6 +177,6 @@ function miroirKit(U) {
     if (!q0) setTimeout(() => inp.focus(), 250);
   }
 
-  return { P, fdm, fdtm, fdk, HM, DMF, MSF, cap, dayName, dayTitle, range, ext, kvn, shuffle, applyHeights, box, fill, split, balrow, hbars, hoursHTML, otdHTML, factOf, factHTML, nextFact, hlText, group, search, toast };
+  return { P, fdm, fdtm, fdk, HM, DMF, MSF, cap, dayName, dayTitle, range, ext, kvn, shuffle, applyHeights, box, fill, hero, tile, tiles, cover, coverRow, split, balrow, hbars, hoursHTML, spark, otdHTML, factOf, factHTML, nextFact, hlText, group, search, toast };
 }
 miroirKit.VERSION = '5.4.0';

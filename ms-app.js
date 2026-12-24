@@ -55,18 +55,20 @@ function messengerUI(U, T) {
   /* ---------- Accueil ---------- */
   function home() {
     const A = st.agg, t = A.tot;
-    if (!A.n) { main.innerHTML = `<div class="view tt meta">${U.backupReminder()}<p class="empty">Aucun message daté dans tes exports.</p>${coverHTML()}</div>`; return; }
+    if (!A.n) { main.innerHTML = `<div class="view tt meta"><p class="empty">Aucun message daté dans tes exports.</p>${U.backupReminder()}${coverHTML()}</div>`; return; }
     const cut = A.boxes.e2ee_cutover && !A.boxes.e2ee;
-    let h = `<div class="view tt meta">${U.backupReminder()}<div class="hero"><div class="who"><span class="badge acc">Messenger</span>${A.me.length ? P(A.me[A.me.length - 1]) : ''}</div>${U.bigNum(A.n)}<div class="sub">${A.n > 1 ? 'messages échangés' : 'message échangé'} · ${range(A.first, A.last)}</div>
-      ${cut ? '<p class="faint tt-honest">Une partie de tes discussions est passée au chiffrement de bout en bout : dans cette archive, elles s\'arrêtent à ce jour-là.</p>' : ''}</div>`;
-    const tiles = [`<button class="tile" data-mstab="people"><span class="l">Personnes</span><span class="v">${n(A.people.length)}</span><span class="d">discussions à deux</span></button>`, `<button class="tile" data-mstab="groups"><span class="l">Groupes</span><span class="v">${n(A.groups.length)}</span><span class="d">${n(t.grp[0])} messages</span></button>`];
-    if (A.meKnown) tiles.push(`<button class="tile" data-msslot="people"><span class="l">Messages envoyés</span><span class="v">${n(t.me)}</span><span class="d">${n(t.th)} reçus</span></button>`);
-    if (A.calls.n + A.calls.missed) tiles.push(`<button class="tile" data-msgo="appels"><span class="l">Appels</span><span class="v">${n(A.calls.n)}</span><span class="d">${A.calls.dur ? esc(callDur(A.calls.dur)) + ' au total' : pl(A.calls.missed, 'manqué', 'manqués')}</span></button>`);
-    if (A.react.given + A.react.got) tiles.push(`<button class="tile" data-msgo="reactions"><span class="l">Réactions</span><span class="v">${n(A.react.given)}</span><span class="d">${pl(A.react.got, 'reçue', 'reçues')}</span></button>`);
-    if (A.streak && A.streak.n > 1) tiles.push(`<button class="tile" data-msp="${esc(A.streak.id)}"><span class="l">Plus longue série</span><span class="v">${pl(A.streak.n, 'jour', 'jours')}</span><span class="d">avec ${P(nm(A.streak.id))}</span></button>`);
-    h += `<div class="row2">${tiles.slice(0, tiles.length - (tiles.length % 2)).join('')}</div>`;
-    h += U.homeQuip([['nuit', { n: A.clock.night, tot: A.clock.n || 1, quoi: A.meKnown ? 'messages envoyés' : 'messages' }], ['serie', { n: A.streak ? A.streak.n : 0 }], ['rafale', { n: A.clock.bestDay ? A.clock.bestDay.n : 0, quoi: 'messages' }],
-      ['ecrase', { n: A.people[0] ? A.P[A.people[0]].n : 0, next: A.people[1] ? A.P[A.people[1]].n : 0, tot: A.n, sujet: 'Ta discussion n° 1', quoi: 'messages', suivant: 'la suivante' }]]);
+    let h = '<div class="view tt meta">' + U.K.hero({ plat: 'messenger', badge: 'Messenger', who: A.me.length ? P(A.me[A.me.length - 1]) : '', n: A.n, sub: A.n > 1 ? 'messages échangés' : 'message échangé', per: range(A.first, A.last), months: T.activity(A).months,
+      note: cut ? 'Une partie de tes discussions est passée au chiffrement de bout en bout : dans cette archive, elles s\'arrêtent à ce jour-là.' : '',
+      quips: [['nuit', { n: A.clock.night, tot: A.clock.n || 1, quoi: A.meKnown ? 'messages envoyés' : 'messages' }], ['serie', { n: A.streak ? A.streak.n : 0 }], ['rafale', { n: A.clock.bestDay ? A.clock.bestDay.n : 0, quoi: 'messages' }],
+        ['ecrase', { n: A.people[0] ? A.P[A.people[0]].n : 0, next: A.people[1] ? A.P[A.people[1]].n : 0, tot: A.n, sujet: 'Ta discussion n° 1', quoi: 'messages', suivant: 'la suivante' }]] });
+    const K = U.K.tile;
+    h += U.K.tiles([
+      A.meKnown && K('data-msslot="people"', 'Messages envoyés', n(t.me), `${n(t.th)} reçus`, { w: 1, bar: split(t.me, t.th) }),
+      K('data-mstab="people"', 'Personnes', n(A.people.length), 'discussions à deux'), K('data-mstab="groups"', 'Groupes', n(A.groups.length), `${n(t.grp[0])} messages`),
+      A.calls.n + A.calls.missed > 0 && K('data-msgo="appels"', 'Appels', n(A.calls.n), A.calls.dur ? esc(callDur(A.calls.dur)) + ' au total' : pl(A.calls.missed, 'manqué', 'manqués')),
+      A.react.given + A.react.got > 0 && K('data-msgo="reactions"', 'Réactions', n(A.react.given), pl(A.react.got, 'reçue', 'reçues')),
+      A.streak && A.streak.n > 1 && K(`data-msp="${esc(A.streak.id)}"`, 'Plus longue série', pl(A.streak.n, 'jour', 'jours'), `avec ${P(nm(A.streak.id))}`),
+    ]);
     h += `<div class="card" id="ms-prive"><h2>À deux ou en groupe</h2><p class="faint">${Math.round((100 * t.priv[0]) / A.n)} % de tes messages s'échangent à deux.</p><div class="kv">${kvn(t.priv[0], 'message à deux', 'messages à deux')}${kvn(t.grp[0], 'message en groupe', 'messages en groupe')}</div>
       ${A.meKnown ? `<div class="bal">${balrow('À deux', t.priv[1], t.priv[0] - t.priv[1])}${balrow('En groupe', t.grp[1], t.grp[0] - t.grp[1])}</div><p class="faint">Violet : toi ; vert : les autres.</p>` : '<p class="faint">Ton nom n\'a pas pu être distingué dans cette archive : qui écrit quoi ne peut pas être séparé.</p>'}</div>`;
     h += `<div class="card" id="ms-annees"><h2>Année par année</h2><p class="faint">Le nombre de messages, et la personne avec qui tu as le plus échangé cette année-là.</p><div class="plist">${moreList(A.years.slice().reverse().map(y => `<${y[3] ? `button data-msp="${esc(y[3])}"` : 'div'} class="frow"><div class="main"><div class="t">${esc(y[0])}</div><div class="faint">${y[3] ? `n° 1 : ${P(nm(y[3]))}, ${pl(y[4], 'message', 'messages')}` : 'en groupe seulement'}</div></div><div class="end num">${n(y[1] + y[2])}</div></${y[3] ? 'button' : 'div'}>`), 6)}</div></div>`;
@@ -78,9 +80,8 @@ function messengerUI(U, T) {
   // Ce que couvre l'archive : les dossiers de discussions trouvés, et ce qui n'est jamais gardé
   function coverHTML() {
     const A = st.agg, by = A.boxes, imps = st.acc.imports || [];
-    const L = Object.keys(T.BOX_FR).filter(b => by[b]).map(b => `<div class="frow"><div class="main"><div class="t">${esc(T.BOX_FR[b])}</div><div class="faint">${pl(by[b][0], 'discussion', 'discussions')}, dernier message le ${fdm(by[b][1])}</div></div></div>`);
-    return `<div class="card" id="ms-couverture"><h2>Ce que couvre ton archive</h2><p class="faint">Miroir additionne les exports sans doublon (${pl(imps.length, 'import', 'imports')} jusqu'ici)${A.tot.dup ? ` ; ${pl(A.tot.dup, 'message rangé en double par Meta n\'est compté', 'messages rangés en double par Meta ne sont comptés')} qu'une fois` : ''}. Une personne présente dans plusieurs dossiers n'a qu'une fiche.</p><div class="plist">${L.join('') || '<p class="faint">Aucune discussion.</p>'}</div>
-      <p class="faint">Jamais gardés : photos, vidéos et vocaux, positions partagées, paiements, liens d'invitation des groupes.</p></div>`;
+    const L = Object.keys(T.BOX_FR).filter(b => by[b]).map(b => U.K.coverRow(esc(T.BOX_FR[b]), `${pl(by[b][0], 'discussion', 'discussions')}, dernier message le ${fdm(by[b][1])}`));
+    return U.K.cover('ms-couverture', `Miroir additionne les exports sans doublon (${pl(imps.length, 'import', 'imports')} jusqu'ici)${A.tot.dup ? ` ; ${pl(A.tot.dup, 'message rangé en double par Meta n\'est compté', 'messages rangés en double par Meta ne sont comptés')} qu'une fois` : ''}. Une personne présente dans plusieurs dossiers n'a qu'une fiche.`, L, `Jamais gardés : photos, vidéos et vocaux, positions partagées, paiements, liens d'invitation des groupes.`);
   }
 
   /* ---------- Proches ---------- */

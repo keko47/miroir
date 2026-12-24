@@ -1180,5 +1180,6 @@ await import(new URL('tests/unit-523.mjs', here)).then(m => m.run({ E, Tt, Y, Sc
 await import(new URL('tests/unit-530.mjs', here)).then(m => m.run({ E, Fb, Ms, ctx, vm, ok, eq, assert, chunked, readFileSync, here }));
 
 await import(new URL('tests/unit-531.mjs', here)).then(m => m.run({ E, vm, ok, eq, assert, readFileSync, here }));
+await import(new URL('tests/unit-540.mjs', here)).then(m => m.run({ E, vm, ok, eq, assert, readFileSync, here }));
 
 console.log(`\n${n} groupes de tests réussis`);

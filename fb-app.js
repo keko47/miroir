@@ -59,20 +59,18 @@ function facebookUI(U, T) {
     day: x => `Journée record : ${pl(x[2], 'action', 'actions')}`, year: x => `Ton année la plus active : ${pl(x[2], 'action', 'actions')}` };
   function home() {
     const A = st.agg, C = A.clock, N = A.net, F = N && N.F;
-    let h = `<div class="view tt meta">${U.backupReminder()}<div class="hero"><div class="who"><span class="badge acc">Facebook</span>${A.since ? `<span class="faint">inscription le ${fdm(A.since)}</span>` : ''}</div>`;
-    if (A.react.n) h += `${U.bigNum(A.react.n)}<div class="sub">${A.react.n > 1 ? 'réactions données' : 'réaction donnée'} · ${span(A.react)}</div>`;
-    else if (F) h += `${U.bigNum(F.length)}<div class="sub">${F.length > 1 ? 'amis' : 'ami'} · liste du ${fdk(N.date)}</div>`;
-    else h += `${U.bigNum(C.n)}<div class="sub">${C.n > 1 ? 'actions datées' : 'action datée'}</div>`;
-    h += '</div>';
-    const tiles = [];
-    if (F) tiles.push(`<button class="tile" data-fbtab="friends"><span class="l">Amis</span><span class="v">${n(F.length)}</span><span class="d">liste du ${fdk(N.date)}</span></button>`);
-    if (A.comments.n) tiles.push(`<button class="tile" data-fbgo="activity|commentaires"><span class="l">Commentaires</span><span class="v">${n(A.comments.n)}</span><span class="d">depuis le ${fdm(A.comments.first)}</span></button>`);
-    if (A.posts.n) tiles.push(`<button class="tile" data-fbgo="activity|publications"><span class="l">Publications</span><span class="v">${n(A.posts.n)}</span><span class="d">depuis le ${fdm(A.posts.first)}</span></button>`);
-    if (A.ads.n) tiles.push(`<button class="tile" data-fbgo="ads|annonceurs"><span class="l">Annonceurs</span><span class="v">${n(A.ads.n)}</span><span class="d">ont tes informations</span></button>`);
-    if (A.off) tiles.push(`<button class="tile" data-fbgo="ads|hors"><span class="l">Activité hors Facebook</span><span class="v">${n(A.off.n)}</span><span class="d">${pl(A.off.nSources, 'source extérieure', 'sources extérieures')}</span></button>`);
-    if (A.searches.n) tiles.push(`<button class="tile" data-fbgo="activity|recherches"><span class="l">Recherches</span><span class="v">${n(A.searches.n)}</span><span class="d">${pl(A.searches.distinct, 'différente', 'différentes')}</span></button>`);
-    if (tiles.length > 1) h += `<div class="row2">${tiles.slice(0, tiles.length - (tiles.length % 2)).join('')}</div>`;
-    h += U.homeQuip([['nuit', { n: C.night, tot: C.n || 1, quoi: 'actions' }], ['annonceurs', { n: A.ads.n }], ['pistage', { n: A.off ? A.off.n : 0, src: A.off ? A.off.nSources : 0, chez: 'Facebook' }], ['rafale', { n: C.bestDay ? C.bestDay.n : 0, quoi: 'actions' }]]);
+    const [big, sub, per] = A.react.n ? [A.react.n, A.react.n > 1 ? 'réactions données' : 'réaction donnée', span(A.react)] : F ? [F.length, F.length > 1 ? 'amis' : 'ami', `liste du ${fdk(N.date)}`] : [C.n, C.n > 1 ? 'actions datées' : 'action datée', ''];
+    let h = '<div class="view tt meta">' + U.K.hero({ plat: 'facebook', badge: 'Facebook', who: A.since ? `<span class="faint">inscription le ${fdm(A.since)}</span>` : '', n: big, sub, per, months: A.react.n ? A.react.months : F ? null : C.months,
+      quips: [['nuit', { n: C.night, tot: C.n || 1, quoi: 'actions' }], ['annonceurs', { n: A.ads.n }], ['pistage', { n: A.off ? A.off.n : 0, src: A.off ? A.off.nSources : 0, chez: 'Facebook' }], ['rafale', { n: C.bestDay ? C.bestDay.n : 0, quoi: 'actions' }]] });
+    const K = U.K.tile;
+    h += U.K.tiles([
+      F && K('data-fbtab="friends"', 'Amis', n(F.length), `liste du ${fdk(N.date)}`),
+      A.comments.n && K('data-fbgo="activity|commentaires"', 'Commentaires', n(A.comments.n), `depuis le ${fdm(A.comments.first)}`),
+      A.posts.n && K('data-fbgo="activity|publications"', 'Publications', n(A.posts.n), `depuis le ${fdm(A.posts.first)}`),
+      A.searches.n && K('data-fbgo="activity|recherches"', 'Recherches', n(A.searches.n), pl(A.searches.distinct, 'différente', 'différentes')),
+      A.ads.n && K('data-fbgo="ads|annonceurs"', 'Annonceurs', n(A.ads.n), 'ont tes informations', { w: 1 }),
+      A.off && K('data-fbgo="ads|hors"', 'Activité hors Facebook', n(A.off.n), pl(A.off.nSources, 'source extérieure', 'sources extérieures')),
+    ]);
     if (A.people.length) h += `<div class="card" id="fb-proches"><h2>Avec qui tu interagis</h2><p class="faint">Tes réactions, commentaires et identifications, quand Facebook dit à qui ils s'adressent. Les messages sont à part, dans Messenger.</p><div class="plist">${moreList(A.people.slice(0, 100).map(id => { const p = A.P[id]; return prow(p.name, touches(p), n(p.n)); }), 5)}</div></div>`;
     const L = T.timeline(A);
     if (L.length) h += `<div class="card" id="fb-chronologie"><h2>Chronologie</h2><ul class="tl">${L.reverse().map(x => `<li><span class="when">${x[1] === 'year' ? esc(x[3]) : fdm(x[0])}</span><span class="what">${TL[x[1]](x)}</span></li>`).join('')}</ul>
@@ -83,11 +81,10 @@ function facebookUI(U, T) {
   }
   // Ce que couvre l'archive : la vraie période de chaque liste, et ce qui n'est jamais lu
   function coverHTML() {
-    const A = st.agg, N = A.net, line = (l, k, one, many) => (A.n[k] ? `<div class="frow"><div class="main"><div class="t">${l}</div><div class="faint">${pl(A.n[k], one, many)}, ${range(A.period[k][0], A.period[k][1])}</div></div></div>` : '');
+    const A = st.agg, N = A.net, line = (l, k, one, many) => (A.n[k] ? U.K.coverRow(l, `${pl(A.n[k], one, many)}, ${range(A.period[k][0], A.period[k][1])}`) : '');
     const L = [line('Réactions', 'R', 'réaction', 'réactions'), line('Commentaires', 'C', 'commentaire', 'commentaires'), line('Publications', 'P', 'publication', 'publications'), line('Recherches', 'Q', 'recherche', 'recherches'), line('Marketplace', 'M', 'élément', 'éléments'), line('Vus récemment', 'V', 'élément', 'éléments'), line('Publicités touchées', 'I', 'interaction', 'interactions'), line('Activité hors Facebook', 'O', 'évènement', 'évènements')].filter(Boolean);
-    if (N && N.snaps.length) L.push(`<div class="frow"><div class="main"><div class="t">Amis</div><div class="faint">${pl(N.snaps.length, 'liste datée', 'listes datées')}, la dernière du ${fdk(N.date)}</div></div></div>`);
-    return `<div class="card" id="fb-couverture"><h2>Ce que couvre ton archive</h2><p class="faint">Chaque liste a sa propre période. Miroir additionne les exports sans doublon (${pl((st.acc.imports || []).length, 'import', 'imports')} jusqu'ici).</p><div class="plist">${L.join('') || '<p class="faint">Aucune liste datée.</p>'}</div>
-      <p class="faint">Jamais ouverts : sécurité et connexions, adresses IP, paiements, lieux, carnets d'adresses, photos et vidéos.</p></div>`;
+    if (N && N.snaps.length) L.push(U.K.coverRow('Amis', `${pl(N.snaps.length, 'liste datée', 'listes datées')}, la dernière du ${fdk(N.date)}`));
+    return U.K.cover('fb-couverture', `Chaque liste a sa propre période. Miroir additionne les exports sans doublon (${pl((st.acc.imports || []).length, 'import', 'imports')} jusqu'ici).`, L, `Jamais ouverts : sécurité et connexions, adresses IP, paiements, lieux, carnets d'adresses, photos et vidéos.`);
   }
 
   /* ---------- Activité ---------- */
@@ -105,13 +102,13 @@ function facebookUI(U, T) {
         ${Cm.words.length ? `<h3 class="sec">Tes mots</h3><div class="words">${Cm.words.slice(0, 24).map(([w, v]) => `<button class="word pii" data-fbsearch="${esc(w)}">${esc(w)} <b>${n(v)}</b></button>`).join('')}</div>` : ''}
         ${A.groups.length ? `<h3 class="sec">Groupes où tu participes</h3>${hbars(A.groups.slice(0, 10).map(([g, v]) => [g, v, '', 1]))}` : ''}</div>`;
     if (Po.n) h += `<div class="card" id="fb-publications"><h2>Tes publications</h2><p class="faint">${pl(Po.n, 'publication', 'publications')} ${span(Po)}. Ni les photos, ni les vidéos, ni les lieux ne sont gardés.</p>${hbars(Po.types.map(([k, v]) => [cap(T.TYPE_FR[k]), v]))}<div class="chart" id="fbp-m"></div>
-        <h3 class="sec">Les plus récentes</h3><div class="plist">${moreList(Po.recent.map(p => frow(p[1] ? esc(p[1]) : 'Sans texte', `${fdm(p[0])} · ${{ photo: 'photo', video: 'vidéo', lien: 'lien', texte: 'texte' }[p[2]] || 'autre'}`, '', p[1] ? 1 : 0)), 5)}</div>${Po.sites.length ? `<h3 class="sec">Sites partagés</h3>${hbars(Po.sites)}` : ''}</div>`;
+        <h3 class="sec">Les plus récentes</h3><div class="plist">${moreList(Po.recent.map(p => frow(p[1] ? esc(p[1]) : 'Sans texte', `${fdm(p[0])} · ${{ photo: 'photo', video: 'vidéo', lien: 'lien', texte: 'texte' }[p[2]] || 'autre'}`, '', p[1] ? 1 : 0)), 5)}</div>${Po.sites.length ? `<h3 class="sec">Sites partagés</h3>${hbars(Po.sites.map(([l, v]) => [l, v]))}` : ''}</div>`;
     if (Q.n) h += `<div class="card" id="fb-recherches"><h2>Tes recherches</h2><p class="faint">${pl(Q.n, 'recherche', 'recherches')} (${pl(Q.distinct, 'différente', 'différentes')}) ${span(Q)}.</p>
         <h3 class="sec">Les plus fréquentes</h3><div class="words">${Q.top.slice(0, 20).map(t => `<span class="word pii">${esc(t[0])} <b>${n(t[1])}</b></span>`).join('')}</div>
         <h3 class="sec">Les plus récentes</h3><div class="plist">${moreList(Q.recent.map(q => frow(esc(q[1]), fdtm(q[0]), '', 1)), 5)}</div><h3 class="sec">Mois par mois</h3><div class="chart" id="fbq-m"></div></div>`;
     if (M.n) h += `<div class="card" id="fb-marketplace"><h2>Marketplace</h2><div class="kv">${M.types.map(([k, v]) => kvn(v, ...T.MARKET_FR[k])).join('')}${M.viewed ? kvn(M.viewed, 'article consulté', 'articles consultés') : ''}</div><p class="faint">Le nom de l'article et la date, rien d'autre : ni prix, ni vendeur, ni lieu.</p>
         <div class="plist">${moreList(M.recent.map(m => frow(m[1] ? esc(m[1]) : 'Sans titre', `${fdm(m[0])} · ${{ vente: 'annonce', achat: 'achat', enregistre: 'enregistré', vu: 'consulté' }[m[2]] || 'autre'}`, '', m[1] ? 1 : 0)), 5)}</div></div>`;
-    if (V.n) h += `<div class="card" id="fb-vus"><h2>Vus récemment</h2><p class="faint">Ce que Facebook note de tes dernières consultations : ${pl(V.n, 'élément', 'éléments')} ${span(V)}. Une consultation, pas une durée.</p>${hbars(V.cats)}
+    if (V.n) h += `<div class="card" id="fb-vus"><h2>Vus récemment</h2><p class="faint">Ce que Facebook note de tes dernières consultations : ${pl(V.n, 'élément', 'éléments')} ${span(V)}. Une consultation, pas une durée.</p>${hbars(V.cats.map(([l, v]) => [l, v]))}
         ${V.recent.length ? `<h3 class="sec">Les plus récents</h3><div class="plist">${moreList(V.recent.map(v => frow(esc(v[1]), `${fdtm(v[0])} · ${esc(v[2])}`, '', 1)), 5)}</div>` : ''}</div>`;
     if (C.n) {
       const wd = new Array(7).fill(0);

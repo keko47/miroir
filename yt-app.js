@@ -62,30 +62,30 @@ function youtubeUI(U, Y) {
   }
   function home() {
     const A = st.agg, b = B(), m = st.mode;
-    let h = '<div class="view yt">' + U.backupReminder();
+    let h = '<div class="view yt">';
     if (!b || !b.n) {
-      h += `<div class="hero"><div class="who"><span class="badge acc">YouTube</span></div>${U.bigNum(0)}<div class="sub">${m === 'music' ? 'écoute' : m === 'video' ? 'vidéo' : 'visionnage'} dans l'historique importé${m !== 'all' ? ' avec ce filtre' : ''}</div></div>
+      h += `${U.K.hero({ plat: 'youtube', badge: 'YouTube', n: 0, sub: `${m === 'music' ? 'écoute' : m === 'video' ? 'vidéo' : 'visionnage'} dans l'historique importé${m !== 'all' ? ' avec ce filtre' : ''}` })}
         <p class="muted">${A.B.all.n ? 'Change de filtre en haut pour voir le reste.' : "Ton archive ne contenait pas d'historique des vidéos regardées (watch-history.json). Les abonnements, playlists et commentaires sont dans Activité."}</p></div>`;
       main.innerHTML = h;
       return;
     }
     const who = A.profile && A.profile.name ? P(A.profile.name) : '';
-    h += `<div class="hero"><div class="who"><span class="badge acc">${m === 'music' ? 'YouTube Music' : m === 'video' ? 'YouTube' : 'YouTube et YouTube Music'}</span>${who}</div>
-      ${U.bigNum(b.n)}<div class="sub">${m === 'music' ? (b.n > 1 ? 'écoutes' : 'écoute') : m === 'video' ? (b.n > 1 ? 'vidéos regardées' : 'vidéo regardée') : 'visionnages et écoutes'} · du ${fdm(b.first)} au ${fdm(b.last)}</div></div>`;
+    h += U.K.hero({ plat: 'youtube', badge: m === 'music' ? 'YouTube Music' : m === 'video' ? 'YouTube' : 'YouTube et YouTube Music', who, n: b.n, sub: m === 'music' ? (b.n > 1 ? 'écoutes' : 'écoute') : m === 'video' ? (b.n > 1 ? 'vidéos regardées' : 'vidéo regardée') : 'visionnages et écoutes',
+      per: `du ${fdm(b.first)} au ${fdm(b.last)}`, months: b.months, hours: b.hours, quips: quips(b) });
     // Chiffres clés : chaîne n° 1, artiste n° 1, morceau n° 1 (selon le filtre)
     const V = A.B.video, M = A.B.music, tiles = [];
     const ch = V.ents[0], ar = M.ents[0], tr = M.items[0], vi = V.items[0];
-    if (m !== 'music' && ch) tiles.push(`<button class="tile" data-yent="${esc(ch[0])}"><span class="l">Chaîne n° 1</span><span class="v vt">${P(ch[1])}</span><span class="d">${unit('video', ch[2])}</span></button>`);
-    if (m !== 'video' && ar) tiles.push(`<button class="tile" data-yent="${esc(ar[0])}"><span class="l">Artiste n° 1</span><span class="v vt">${P(ar[1])}</span><span class="d">${unit('music', ar[2])}</span></button>`);
-    if (m !== 'video' && tr) tiles.push(`<button class="tile" data-yitem="${esc(itemRef(tr))}"><span class="l">Morceau n° 1</span><span class="v vt">${P(tr[0])}</span><span class="d">${tr[1] ? P(tr[1]) + ' · ' : ''}${unit('music', tr[5])}</span></button>`);
-    if (m === 'video' && vi) tiles.push(`<button class="tile" data-yitem="${esc(itemRef(vi))}"><span class="l">Vidéo la plus revue</span><span class="v vt">${P(vi[0])}</span><span class="d">${vi[1] ? P(vi[1]) + ' · ' : ''}${pl(vi[5], 'fois', 'fois')}</span></button>`);
-    if (m === 'all') tiles.push(`<button class="tile" data-yjump="annees"><span class="l">Vidéo / Musique</span><span class="v">${n(V.n)} <span class="faint">/ ${n(M.n)}</span></span><span class="d">${Math.round((100 * M.n) / Math.max(1, A.B.all.n))} % de musique</span></button>`);
-    if (tiles.length % 2) tiles.push(`<button class="tile" data-yjump="annees"><span class="l">Jours avec au moins une lecture</span><span class="v">${n(Object.keys(b.days).length)}</span><span class="d">${b.streak ? `record : ${pl(b.streak.n, 'jour', 'jours')} de suite` : ''}</span></button>`);
-    h += `<div class="row2">${tiles.join('')}</div>`;
-    h += U.homeQuip(quips(b));
+    const T = U.K.tile, vm = `${n(V.n)} vidéos, ${n(M.n)} écoutes`;
+    if (m !== 'music' && ch) tiles.push(T(`data-yent="${esc(ch[0])}"`, 'Chaîne n° 1', P(ch[1]), unit('video', ch[2]), { vt: 1 }));
+    if (m !== 'video' && ar) tiles.push(T(`data-yent="${esc(ar[0])}"`, 'Artiste n° 1', P(ar[1]), unit('music', ar[2]), { vt: 1 }));
+    if (m !== 'video' && tr) tiles.push(T(`data-yitem="${esc(itemRef(tr))}"`, 'Morceau n° 1', P(tr[0]), `${tr[1] ? P(tr[1]) + ' · ' : ''}${unit('music', tr[5])}`, { vt: 1 }));
+    if (m === 'video' && vi) tiles.push(T(`data-yitem="${esc(itemRef(vi))}"`, 'Vidéo la plus revue', P(vi[0]), `${vi[1] ? P(vi[1]) + ' · ' : ''}${pl(vi[5], 'fois', 'fois')}`, { vt: 1 }));
+    if (m === 'all') tiles.push(T('data-yjump="annees"', 'Vidéo / Musique', `${n(V.n)} <span class="faint">/ ${n(M.n)}</span>`, `${Math.round((100 * M.n) / Math.max(1, A.B.all.n))} % de musique`, { w: 1, bar: U.K.split(V.n, M.n, vm) }));
+    if (tiles.length % 2 && m !== 'all') tiles.push(T('data-yjump="annees"', 'Jours avec au moins une lecture', n(Object.keys(b.days).length), b.streak ? `record : ${pl(b.streak.n, 'jour', 'jours')} de suite` : ''));
+    h += U.K.tiles(tiles);
     // Résumé par année
     const ys = b.yearsSum.slice().reverse(), max = Math.max(1, ...ys.map(y => y.n));
-    h += `<div class="card"><h2>Année par année</h2><p class="faint">${unitW(m).replace(/^./, c => c.toUpperCase())} par année et ton n° 1 de chacune. Appuie sur une année pour son détail.</p><div class="ylist">${ys.map(y => `<button class="yrow" data-yyear="${y.y}"><span class="yy">${y.y}</span><div class="main"><div class="ybar"><i data-w="${(100 * y.n) / max}"></i></div><div class="s">${y.ent ? `n° 1 : ${P(y.ent[1])} (${n(y.ent[2])})` : ''}${y.item && y.item[0] ? ` · ${P('« ' + y.item[0] + ' »')}` : ''}</div></div><span class="end num">${n(y.n)}</span></button>`).join('')}</div></div>`;
+    h += `<div class="card"><h2>Année par année</h2><p class="faint">${unitW(m).replace(/^./, c => c.toUpperCase())} par année et ton n° 1 de chacune. Appuie sur une année pour son détail.</p><div class="ylist">${U.moreList(ys.map(y => `<button class="yrow" data-yyear="${y.y}"><span class="yy">${y.y}</span><div class="main"><div class="ybar"><i data-w="${(100 * y.n) / max}"></i></div><div class="s">${y.ent ? `n° 1 : ${P(y.ent[1])} (${n(y.ent[2])})` : ''}${y.item && y.item[0] ? ` · ${P('« ' + y.item[0] + ' »')}` : ''}</div></div><span class="end num">${n(y.n)}</span></button>`), 6)}</div></div>`;
     h += U.yearTile();
     // Ce jour-là
     h += `<div class="card" id="yotd">${otdHTML()}</div>`;
