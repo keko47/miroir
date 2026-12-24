@@ -5,11 +5,13 @@
 //     écrans dans les trois habillages
 //  3. Activité, fiches et recherche
 //  4. Anecdotes et leurs sources ; mode discret sur tous les écrans
+//  5. Ce que toute l'appli partage : images, bilan annuel, secrets liés au nom affiché et au grand nombre, recalcul, guide, effacement
+//     (la chasse aux 42 secrets sur Netflix : partie 6 de e2e-541 ; le geste et les onglets de même sens : e2e-540)
 //     (MIROIR_PARTIES=12 : seulement ces parties)
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { bench } from './page.mjs';
-import { U as T, archive, quickOf, household, onlyProfile, until, SECRETS } from './fixtures-nf.mjs';
+import { U as T, archive, quick, quickOf, household, onlyProfile, until, SECRETS } from './fixtures-nf.mjs';
 import { exportA } from './fixtures.mjs';
 
 const B = await bench('550'), { check, open, save, importFiles, settings, go, noToast, toastIs, toastOf, closeSheets, idle, raw, shot, lowText } = B;
@@ -182,6 +184,43 @@ if (part('4')) {
   const ahs = A.series.find(e => /American Horror Story/.test(e[1])); await tab('series'); await page.fill('#nfrq', 'american horror'); await page.click(`[data-nfent="s|${ahs[0]}"]`); await wait(page, 600); await openAll(); await blind('fiche'); await shot(page, 'discret-fiche'); const own = await page.$$eval(S + '.body details.fold summary .pii', L => L.map(e => e.textContent)); await page.click(S + '[data-nfday] >> nth=0'); await wait(page, 600); await blind('journée'); await closeSheets(page);
   await go(page, 'activite'); await page.click('#nf-annees [data-nfyear="2025"]'); await wait(page, 700); await openAll(); await blind('année'); await closeSheets(page); await page.click('#btn-search'); await page.waitForSelector('#nfsq'); await find('dark'); await blind('recherche'); await closeSheets(page); await settings(page); await openAll(); await blind('Réglages'); await go(page, 'accueil'); await shot(page, 'discret'); const nums = await page.$$eval('#main .hero .big, #main .hv, #main .end', L => L.filter(e => { let p = e; while (p) { if (getComputedStyle(p).filter.includes('blur')) return true; p = p.parentElement; } return false; }).length); await page.click('#btn-discreet');
   check('mode discret : profils, titres, saisons nommées, épisodes, recherches et Ma liste floutés sur tous les écrans et toutes les fiches ; les chiffres restent lisibles', () => { assert.deepEqual([...new Set(leaks)], []); assert.ok(own.includes('Murder House'), own.join()); assert.equal(nums, 0); });
+  await ctx.close();
+}
+
+/* ================= 5. Ce que toute l'appli partage ================= */
+if (part('5')) {
+  const { ctx, page } = await open({ w: 412 }), S = '.sheet.on ', hunt = () => page.evaluate(() => { try { return JSON.parse(localStorage.getItem('miroir-secrets')).f; } catch (_) { return []; } });
+  const ligne = async () => { await settings(page); await page.evaluate(() => { const d = document.querySelector('#nf-card'); d.open = true; d.scrollIntoView(); }); }; // la ligne Netflix des Réglages, dépliée
+  // 1 337 lignes dans une liste rapide : un compte rond, écrit en grand sur l'accueil
+  await importFiles(page, [save(quick(Array.from({ length: 1337 }, (_, i) => ['Film ' + i, T(2020, 1, 2) + i * 864e5])))]); await go(page, 'accueil');
+  const rond = sp(await page.innerText('.hero')), h1 = await hunt(); await ligne(); await page.click('[data-nfwipe]'); await page.waitForSelector('.modal'); await page.click('.modal .danger'); await toastIs(page, /Netflix effacé/); const d0 = await base(page);
+  check('compte rond : 1 337 visionnages en grand sur l\'accueil, dit et retenu ; « Effacer Netflix » vide ses cinq magasins et ses calculs', () => { assert.match(rond, /1 337/); assert.match(rond, /1 337\. /); assert.ok(h1.includes('rond'), String(h1)); assert.deepEqual(rows(d0), [0, 0, 0, 0, 0]); assert.deepEqual(d0.kv.filter(r => /^nf/.test(r.k)), []); });
+
+  await importFiles(page, [save(archive(H))]); await go(page, 'accueil'); const d = await base(page), G = aggs(d), name = u => d.nfacc.find(r => r.u === u).name, us = d.nfacc.map(r => r.u);
+  // Narcisse : le profil affiché, jamais un autre ; « Tous » n'est le nom de personne
+  const say = async (label, q) => { await closeSheets(page); if (label) { await page.click(`#switch button:has-text("${label}")`); await wait(page, 300); } await page.click('#btn-search'); await page.waitForSelector('#nfsq'); await wait(page, 350); await page.click('#nfsq'); await page.keyboard.type(q); await wait(page, 700); const e = await page.$('.sheet.on .egg'), t = e ? await e.innerText() : ''; await closeSheets(page); return t; };
+  const narc = [await say('Tous', 'Camille'), await say('Sacha', 'camille'), await say('Sacha', 'SACHA'), await say('Camille', 'camille')];
+  check('Narcisse : seulement ton propre nom, celui du profil affiché ; rien dans « Tous » ni pour le profil d\'à côté', () => assert.deepEqual(narc, ['', '', 'Te chercher dans un miroir. Tu y es.', 'Te chercher dans un miroir. Tu y es.']));
+
+  // Résumé et bilan : les nombres du profil affiché, et rien qui vienne de l'archive
+  const image = async act => { await go(page, 'accueil'); await page.click(`#main [data-act="${act}"]`); await page.waitForSelector(S + '.yearimg'); await wait(page, 250); return { alt: sp(await page.getAttribute(S + '.yearimg', 'alt')), txt: sp(await page.innerText(S + '.body')) }; };
+  const seen = []; for (const u of ['*', ...us]) { await page.click(`#switch button:has-text("${u === '*' ? 'Tous' : name(u)}")`); await wait(page, 350); const r = await image('resume-img'); if (u === '*') await shot(page, 'atelier-resume'); await closeSheets(page); const b = await image('bilan-img'), y = await page.getAttribute(S + '[data-cyear].on', 'data-cyear'); await closeSheets(page); seen.push([u, r, b, y]); }
+  const libre = d.nfw.map(r => r.t).concat(d.nfs.map(r => r.x || r.t), d.nfl.map(r => r.t), d.nfacc.map(r => r.name)).filter(t => t && t.length > 5);
+  check('résumé et bilan : les heures du profil affiché, dites comme telles ; aucun profil, titre ni recherche dans l\'image ni dans sa description', () => {
+    for (const [u, r, b, y] of seen) { const g = G[u], fr = x => String(Math.round(x)).replace(/\B(?=(\d{3})+$)/g, ' '); assert.ok(r.alt.includes(fr(g.sec / 3600) + ' heures de visionnage'), r.alt); assert.ok(b.alt.includes(`Netflix`) && b.alt.includes(fr(g.years[y][1] / 3600) + ' heures regardées'), b.alt); assert.match(r.txt, u === '*' ? /tes profils réunis/ : /seulement le profil choisi/); assert.ok(!libre.some(t => r.alt.includes(t) || b.alt.includes(t) || r.txt.includes(t) || b.txt.includes(t)), r.alt + b.alt); }
+  });
+
+  // Recalcul : mêmes statistiques, rien d'autre ne bouge
+  await ligne(); await page.click('[data-nfrecalc]'); await toastIs(page, /recalcul|à jour/i); await idle(page); const d2 = await base(page), strip = x => JSON.stringify(x, (k, v) => (k === 'at' ? 0 : v));
+  check('recalcul : mêmes statistiques, à l\'identique', () => { assert.equal(strip(aggs(d2)), strip(G)); for (const s of NF) assert.equal(JSON.stringify(d2[s]), JSON.stringify(d[s]), s); });
+
+  // Réglages : la ligne Netflix mène à la marche à suivre, qui dit quel fichier demander, où, et ce que donne chacun des deux
+  await ligne(); await shot(page, 'ligne-netflix'); const card = sp(await page.innerText('#nf-card')); await page.click('#nf-card [data-how="netflix"]'); await page.waitForSelector('#guide'); const steps = [], links = [];
+  for (let k = 0; k < 4; k++) { steps.push(sp(await page.innerText('#guide'))); links.push(...await page.$$eval('#guide a[href^="http"]', L => L.map(a => a.href))); await shot(page, 'guide-' + k); const next = await page.$('#guide [data-guide-next]'); if (!next || !(await next.isVisible())) break; await next.click(); await wait(page, 300); }
+  check('réglages : de la ligne Netflix à la marche à suivre ; les deux fichiers, ce que chacun donne et ne donne pas, et où les demander', () => {
+    const t = steps.join('\n'); assert.match(card, /Demander une archive plus récente/); assert.match(t, /L'archive complète, un ZIP[\s\S]*jusqu'à 30 jours/); assert.match(t, /La liste rapide, un petit CSV[\s\S]*Ni heure, ni durée, ni recherche/); assert.match(t, /Seul le titulaire du compte/); assert.match(t, /Tout télécharger/); assert.match(t, /des autres, rien n'est enregistré/);
+    assert.deepEqual([...new Set(links)], ['https://www.netflix.com/account/getmyinfo', 'https://www.netflix.com/settings/viewed']); assert.ok(!VIDE.test(t + card));
+  });
   await ctx.close();
 }
 

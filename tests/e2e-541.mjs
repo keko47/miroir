@@ -2,9 +2,11 @@
 //  1. Les 42 secrets déclenchés un par un, avec de vrais gestes (doigt, souris, clavier, réseau coupé), dans l'ordre d'une chasse
 //  2. Le bandeau, la carte des Réglages (0, 1, 2, 42 secrets), les indices, la remise à zéro, la sauvegarde
 //     (MIROIR_ANCIENNES : dossiers d'anciennes versions séparés par « : », qui doivent pouvoir relire une sauvegarde de la 5.4.1)
-//  3. Les images à partager : résumés, bilans, anecdotes, dans les deux formats, et des cas extrêmes
+//  3. Les images à partager : résumés et bilans dans les deux formats, et des cas extrêmes, jusqu'à sept plateformes
 //  4. Premier lancement, guide, code, aperçu avant restauration, libellés jamais coupés en deux
 //  5. Archives abîmées, dans la vraie appli : ce qui est dit, et tous les écrans parcourus sans « NaN », « undefined » ni date impossible
+//  6. La chasse de la partie 1, tout entière sur Netflix
+//  7. Les images à partager : chaque anecdote de chaque plateforme, noms floutés ou non, et le fichier enregistré
 //     (MIROIR_PARTIES=34 : seulement ces parties)
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
@@ -17,8 +19,9 @@ import { ytTakeout } from './fixtures-yt.mjs';
 import { snapExports } from './fixtures-snap.mjs';
 import { tiktokExport1 } from './fixtures-tt.mjs';
 import { metaUnified } from './fixtures-meta.mjs';
+import { U as T0, archive, household, onlyProfile } from './fixtures-nf.mjs';
 
-const B = await bench('541'), { CUR, check, open, six, save, importFiles, settings, plat, go, noToast, toastOf, closeSheets, raw, shot } = B;
+const B = await bench('541'), { CUR, check, open, six, seven, save, importFiles, settings, plat, go, noToast, toastOf, closeSheets, raw, shot } = B;
 const part = k => !process.env.MIROIR_PARTIES || process.env.MIROIR_PARTIES.includes(k);
 const wait = (page, ms) => page.waitForTimeout(ms);
 // La base, sans ce que la navigation y range d'elle-même (plateforme affichée, texte d'accueil déjà lu)
@@ -26,8 +29,10 @@ const data = j => { const o = JSON.parse(j); o.kv = o.kv.filter(r => !/^(platfor
 const sameBase = (a, b) => { const x = data(a), y = data(b), diff = Object.keys(x).filter(k => JSON.stringify(x[k]) !== JSON.stringify(y[k])).map(k => (k === 'kv' ? x.kv.map((r, i) => (JSON.stringify(r) !== JSON.stringify(y.kv[i]) ? r.k : '')).filter(Boolean).join() : k)); assert.deepEqual(diff, []); };
 const hunt = page => page.evaluate(() => { try { return JSON.parse(localStorage.getItem('miroir-secrets')) || { f: [] }; } catch (_) { return { f: [] }; } });
 
-/* ================= 1. Les 42 secrets ================= */
-if (part('1')) {
+/* ================= 1. Les 42 secrets =================
+ * La chasse entière, avec de vrais gestes. q : la plateforme et le champ où l'on cherche ; nuit, jour : les accueils ouverts ; otd : le bouton
+ * « jour précédent » de « Ce jour-là » ; moi : ton propre nom ; tout se passe sur jour quand ce n'est pas dit autrement */
+async function chasse({ files, q: [chez, champ], moi, nuit, jour, otd, titre }) {
   const { ctx, page } = await open({ w: 412, touch: true }), cdp = await ctx.newCDPSession(page), log = [], pops = [];
   await page.evaluate(() => { navigator.vibrate = () => true; });
   const T = (type, ...pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y], id) => ({ x, y, id })) });
@@ -42,13 +47,14 @@ if (part('1')) {
   const d00 = await page.evaluate(() => localStorage.getItem('miroir-secrets'));
   // Pendant un import : l'impatience ; la carte des Réglages n'existe pas avant
   await settings(page); const none = await page.$('#hunt-card'), txt0 = await page.innerText('#main'); await page.evaluate(() => { window.__lag = 5000; });
-  await page.setInputFiles('#file', six()); await page.waitForSelector('.prog');
+  await page.setInputFiles('#file', files); await page.waitForSelector('.prog');
   await got('impatience', async () => { const p = await mid('#import-card h2'); for (let i = 0; i < 5; i++) { await page.mouse.click(p[0], p[1]); await wait(page, 60); } }); await page.evaluate(() => { window.__lag = 0; });
-  await page.waitForSelector('.sheet.on [data-go]', { timeout: 90000 }); await wait(page, 400); await page.click('[data-go]'); await B.toastIs(page, /Import terminé/); await B.idle(page); const db0 = await raw(page);
+  await page.waitForFunction(() => document.querySelector('.sheet.on [data-go]') || /Import terminé/.test(document.querySelector('#toast').textContent), null, { timeout: 90000 }); await wait(page, 400);
+  if (await page.$('.sheet.on [data-go]')) await page.click('[data-go]'); await B.toastIs(page, /Import terminé/); await B.idle(page); const db0 = await raw(page);
   // La recherche : chaque mot, tapé au clavier
-  await plat(page, 'messenger'); await page.click('#btn-search'); await page.waitForSelector('#mssq'); await wait(page, 400);
-  const type = q => async () => { await page.fill('#mssq', ''); await wait(page, 520); await page.click('#mssq'); await page.keyboard.type(q); };
-  const WORDS = { 42: '42', 404: '404', 1970: '1970', ping: 'ping', espion: 'zuckerberg', avion: 'mode avion', miroir: 'miroir mon beau miroir', palindrome: 'ressasser', rond: '1337', tars: 'tars', narcisse: 'robin essai', tonneau: 'do a barrel roll', riorim: 'riorim', wizz: 'wizz', admin: 'admin', sudo: 'sudo ls', vim: ':q', xss: '<script>', sql: "' or 1=1", proto: '__proto__', jndi: '${jndi:x', chemin: '../../', rm: 'rm -rf /', vendredi13: 'vendredi 13', avril: "poisson d'avril" }, fx = {};
+  await plat(page, chez); await page.click('#btn-search'); await page.waitForSelector(champ); await wait(page, 400);
+  const type = q => async () => { await page.fill(champ, ''); await wait(page, 520); await page.click(champ); await page.keyboard.type(q); };
+  const WORDS = { 42: '42', 404: '404', 1970: '1970', ping: 'ping', espion: 'zuckerberg', avion: 'mode avion', miroir: 'miroir mon beau miroir', palindrome: 'ressasser', rond: '1337', tars: 'tars', narcisse: moi, tonneau: 'do a barrel roll', riorim: 'riorim', wizz: 'wizz', admin: 'admin', sudo: 'sudo ls', vim: ':q', xss: '<script>', sql: "' or 1=1", proto: '__proto__', jndi: '${jndi:x', chemin: '../../', rm: 'rm -rf /', vendredi13: 'vendredi 13', avril: "poisson d'avril" }, fx = {};
   for (const [id, q] of Object.entries(WORDS)) {
     await got(id, type(q));
     if (id === 'avril') fx.avril = await page.evaluate(() => [document.body.className.includes('avril2'), getComputedStyle(document.querySelector('.brand svg')).transform]);
@@ -67,9 +73,9 @@ if (part('1')) {
   // Un fichier de Miroir donné à lire, le réseau coupé, une nuit blanche
   await got('piege', async () => { await page.setInputFiles('#file', [join(CUR, 'eggs.js')]); await B.toastIs(page, /Rien n'a été importé/); });
   await noToast(page); await got('reseau', () => ctx.setOffline(true)); await ctx.setOffline(false);
-  await got('insomnie', async () => { await page.clock.setFixedTime(new Date(2026, 11, 23, 3, 30)); await plat(page, 'youtube'); });
-  await page.clock.setFixedTime(B.NOON); await plat(page, 'snapchat');
-  await got('delorean', async () => { await page.locator('[data-scotd="-1"]').scrollIntoViewIfNeeded(); for (let i = 0; i < 16; i++) await page.click('[data-scotd="-1"]'); });
+  await got('insomnie', async () => { await page.clock.setFixedTime(new Date(2026, 11, 23, 3, 30)); await plat(page, nuit); });
+  await page.clock.setFixedTime(B.NOON); await plat(page, jour);
+  await got('delorean', async () => { await page.locator(otd).scrollIntoViewIfNeeded(); for (let i = 0; i < 16; i++) await page.click(otd); });
   // Le petit miroir : sept appuis, puis frotté au doigt sans faire défiler la page
   await go(page, 'anecdotes'); await got('mascotte', async () => { const p = await mid('#anec .mascot'); for (let i = 0; i < 7; i++) { await T('touchStart', p); await T('touchEnd'); await wait(page, 60); } });
   await got('astiquer', async () => { const [x, y] = await mid('#anec .mascot'); await T('touchStart', [x, y]); for (let i = 0; i < 9; i++) for (let k = 1; k <= 3; k++) { await T('touchMove', [x + (i % 2 ? 30 - 20 * k : -30 + 20 * k), y + (i % 2)]); await wait(page, 15); } await T('touchEnd'); }); fx.rub = [await page.innerText('.egg-secret'), await page.evaluate(() => document.querySelector('#main').scrollTop)];
@@ -87,12 +93,15 @@ if (part('1')) {
   const last = await got('tour', async () => { for (let i = 0; i < nb; i++) await page.click('#anec .anec-btns .btn.pri'); });
   await page.waitForSelector('#secret.last', { timeout: 12000 }); await wait(page, 400); await shot(page, 'secret-42'); const fin = (await page.innerText('#secret')).replace(/\s+/g, ' ');
   const mono = await page.evaluate(() => { document.querySelector('#secret').click(); return document.querySelectorAll('#anec .mono').length; }); await page.click('#anec .anec-btns .btn.pri'); const mono2 = await page.$$eval('#anec .mono', L => L.length), db1 = await raw(page);
-  check(`les 42 secrets : ${log.length} déclencheurs essayés un par un avec de vrais gestes, le dernier vient tout seul`, () => { assert.equal(before, 40); assert.equal(new Set(log).size, 41); assert.equal(last.length, 42); assert.equal(last[41], 'final'); assert.match(fin, /42 \/ 42 Sans tain Quarante-deux\. Tu avais la réponse depuis le début/); });
+  check(`${titre} : ${log.length} déclencheurs essayés un par un avec de vrais gestes, le dernier vient tout seul`, () => { assert.equal(before, 40); assert.equal(new Set(log).size, 41); assert.equal(last.length, 42); assert.equal(last[41], 'final'); assert.match(fin, /42 \/ 42 Sans tain Quarante-deux\. Tu avais la réponse depuis le début/); });
   check('bandeau : à chaque première fois, avec le nom et le bon compte, de 1 à 41 ; jamais avant, rien dans les Réglages ni dans le stockage', () => { pops.forEach(([id, t], i) => assert.ok(t.includes(`${i + 1} / 42`), `${id} : ${t}`)); assert.match(pops[0][1], /La suite est dans les Réglages/); assert.equal(d00, null); assert.equal(none, null); assert.ok(!/secret|chasse/i.test(txt0)); });
-  check('effets : visibles à côté du bandeau (recherche, reflet, zoom), et la page revient à sa place', () => { assert.deepEqual(fx.pop, [true, true, true]); assert.equal(fx.flip, true); assert.deepEqual(fx.avril, [true, 'matrix(-1, 0, 0, 1, 0, 0)']); assert.match(fx.paint, /On ne repeint pas un terminal/); assert.equal(fx.after, 'light'); assert.equal(early, false); assert.match(fx.sas, /Statistiquement/); assert.match(fx.rub[0], /Propre\./); assert.equal(fx.rub[1], 0); assert.deepEqual(fx.zoom, [true, true, true]); assert.deepEqual(fx.stay, ['snapchat', 0]); });
+  check('effets : visibles à côté du bandeau (recherche, reflet, zoom), et la page revient à sa place', () => { assert.deepEqual(fx.pop, [true, true, true]); assert.equal(fx.flip, true); assert.deepEqual(fx.avril, [true, 'matrix(-1, 0, 0, 1, 0, 0)']); assert.match(fx.paint, /On ne repeint pas un terminal/); assert.equal(fx.after, 'light'); assert.equal(early, false); assert.match(fx.sas, /Statistiquement/); assert.match(fx.rub[0], /Propre\./); assert.equal(fx.rub[1], 0); assert.deepEqual(fx.zoom, [true, true, true]); assert.deepEqual(fx.stay, [jour, 0]); });
   check('récompense : le petit miroir porte un monocle ; la base n\'a pas bougé d\'un octet pendant toute la chasse', () => { assert.deepEqual([mono, mono2], [1, 1]); sameBase(db1, db0); });
   await ctx.close();
 }
+if (part('1')) await chasse({ titre: 'les 42 secrets', files: six(), q: ['messenger', '#mssq'], moi: 'robin essai', nuit: 'youtube', jour: 'snapchat', otd: '[data-scotd="-1"]' });
+// La même chasse, tout entière sur les écrans de Netflix ; les six autres ne servent qu'au changement rapide
+if (part('6')) await chasse({ titre: 'les 42 secrets, tous trouvés sur Netflix', files: [...six(), save(archive(onlyProfile(household({ from: T0(2024, 9, 1) }), 'Camille')))], q: ['netflix', '#nfsq'], moi: 'camille', nuit: 'netflix', jour: 'netflix', otd: '[data-nfotd="-1"]' });
 /* ================= 2. Le bandeau et la carte des Réglages ================= */
 if (part('2')) {
   const { ctx, page } = await open({ w: 412 }), low = [], out = [], IDS = await page.evaluate(() => miroirEggs().LIST.map(x => x.id));
@@ -145,8 +154,8 @@ if (part('2')) {
     seen.push([v.split('/').pop(), await p.evaluate(b => new Promise(res => { const mods = self.MIROIR_MODULES ? '[' + self.MIROIR_MODULES.join(',') + ']' : ''; const w = new Worker(URL.createObjectURL(new Blob(['(' + engineMain + ')(' + mods + ')'], { type: 'text/javascript' }))); w.onmessage = e => { if (/done|error/.test(e.data.type)) { w.terminate(); res(e.data.type === 'error' ? e.data.message : e.data.res.records); } }; w.postMessage({ type: 'restore', file: new File([Uint8Array.from(atob(b), x => x.charCodeAt(0))], 'a.miroir'), password: '' }); }), readFileSync(bk).toString('base64'))]); await c.close(); o.server.close(); }
   if (seen.length) check(`sauvegarde de la 5.4.1 avec des secrets, relue par ${seen.length} versions plus anciennes (${seen.map(x => x[0]).join(', ')}) : acceptée par toutes`, () => { for (const [v, r] of seen) assert.ok(Number.isInteger(r) && r >= 5, `${v} : ${r}`); });
 }
-/* ================= 3. Images à partager ================= */
-if (part('3')) {
+/* ================= 3 et 7. Images à partager ================= */
+async function atelier() {
   // Chaque texte dessiné est noté avec sa place exacte, et chaque carte avec la sienne : rien ne doit être coupé, serré ni superposé
   const spy = () => { const P = CanvasRenderingContext2D.prototype, ft = P.fillText, rr = P.roundRect; window.__txt = []; window.__box = [];
     P.fillText = function (t, x, y) { if (this.canvas.width === 1080) { const m = this.getTransform(), w = this.measureText(t).width * m.a, X = m.a * x + m.e, Y = m.d * y + m.f, fs = parseFloat(this.font.match(/([\d.]+)px/)[1]) * m.a, a = this.textAlign, l = a === 'right' ? X - w : a === 'center' ? X - w / 2 : X; window.__txt.push({ t, l, r: l + w, b: Y + fs * 0.06, u: Y - fs * 0.74, fs: Math.round(fs) }); } return ft.apply(this, arguments); };
@@ -158,47 +167,61 @@ if (part('3')) {
     for (let i = 0; i < T.length; i++) for (let j = i + 1; j < T.length; j++) { const a = T[i], b = T[j]; if (a.t !== b.t && a.l < b.r - 1 && b.l < a.r - 1 && a.u < b.b - 1 && b.u < a.b - 1) out.push(`« ${a.t} » sur « ${b.t} »`); }
     return { out, texts: T.map(t => t.t), boxes: B.length }; });
   const { ctx, page } = await open({ w: 412, init: spy }), bad = [], all = new Set(), sizes = {}, corner = [];
-  await importFiles(page, six());
+  await importFiles(page, seven());
   const img = async name => { const k = await page.evaluate(async () => { const i = [...document.querySelectorAll('.yearimg')].pop(); await i.decode(); const c = document.createElement('canvas'); c.width = i.naturalWidth; c.height = i.naturalHeight; const x = c.getContext('2d'); x.drawImage(i, 0, 0); const at = (a, b) => [...x.getImageData(a, b, 1, 1).data].slice(0, 3).join(); return [i.naturalWidth, i.naturalHeight, at(2, 2), at(c.width - 3, c.height - 3), at(540, 12), i.alt]; }); sizes[name] = k.slice(0, 2); corner.push(...k.slice(2, 5)); return k[5]; };
   const both = async (name, sel) => { const alt = []; for (const f of ['carre', 'story']) { await page.evaluate(() => { window.__txt = []; window.__box = []; }); await page.click(`.sheet.on [data-cfmt="${f}"]`); await page.waitForSelector(`.sheet.on .yearimg.${f}`); await wait(page, 120); alt.push(await img(`${name}-${f}`)); const r = await faults(page); bad.push(...r.out.map(x => `${name} ${f} : ${x}`)); r.texts.forEach(t => all.add(t)); if (sel) await page.locator('.sheet.on .yearimg').screenshot({ path: join(B.SHOTS, `541-image-${name}-${f}.png`) }); } return alt; };
+  return { ctx, page, bad, all, sizes, corner, both, faults };
+}
+const nettes = (sizes, corner, bad, quoi) => {
+  if (bad.length) console.log([...new Set(bad)].slice(0, 30).join('\n'));
+  check(`${quoi} : ${Object.keys(sizes).length} rendus, deux formats exacts (1080 × 1920 et 1080 × 1080), toujours sur fond noir`, () => { for (const [k, v] of Object.entries(sizes)) assert.deepEqual(v, [1080, k.endsWith('story') ? 1920 : 1080], k); assert.ok(corner.every(c => c === '0,0,0'), [...new Set(corner)].join(' ')); });
+  check(`${quoi} : aucun texte coupé, minuscule, sorti de sa carte ni posé sur un autre`, () => assert.deepEqual([...new Set(bad)], []));
+};
+if (part('3')) {
+  const { ctx, page, bad, all, sizes, corner, both, faults } = await atelier();
   const resumes = {}; for (const p of B.PLATS) { await plat(page, p); await page.click('#main [data-act="resume-img"]'); await page.waitForSelector('.sheet.on .yearimg'); resumes[p] = await both('resume-' + p, true); if (p === 'snapchat') { await shot(page, 'atelier-sombre'); } await closeSheets(page); }
   const texts = new Set(all); all.clear();
-  // Le bilan, de quatre plateformes à une
-  await plat(page, 'youtube'); await page.click('#main [data-act="bilan-img"]'); await page.waitForSelector('.sheet.on .yearimg'); await page.click('[data-cyear="2026"]'); await wait(page, 300); const nb = []; for (const k of [4, 3, 2, 1]) { nb.push(await page.locator('.sheet.on [data-cplat].on').count()); await both('bilan-' + k, true); if (k > 1) { await page.locator('.sheet.on [data-cplat].on').first().click(); await wait(page, 250); } }
+  // Le bilan, de six plateformes à une (Instagram n'a rien en 2026 dans ces exports ; sept : plus bas, sur des nombres inventés)
+  await plat(page, 'youtube'); await page.click('#main [data-act="bilan-img"]'); await page.waitForSelector('.sheet.on .yearimg'); await page.click('[data-cyear="2026"]'); await wait(page, 300); const nb = []; for (const k of [6, 5, 4, 3, 2, 1]) { nb.push(await page.locator('.sheet.on [data-cplat].on').count()); await both('bilan-' + k, true); if (k > 1) { await page.locator('.sheet.on [data-cplat].on').first().click(); await wait(page, 250); } }
   const yearTexts = new Set(all); all.clear(); const kept = await page.evaluate(() => document.querySelector('.sheet.on [data-cfmt="story"]').classList.contains('on')); await closeSheets(page); await page.reload(); await page.waitForSelector('#main .hero'); await page.click('#main [data-act="bilan-img"]'); await page.waitForSelector('.sheet.on .yearimg'); const again = await page.evaluate(() => document.querySelector('.sheet.on .yearimg').className); await closeSheets(page);
-  // Toutes les anecdotes des trois plateformes qui en ont ; noms floutés à la demande, puis d'office en mode discret
-  const facts = []; let blurred = null; for (const p of ['instagram', 'youtube', 'snapchat']) { await plat(page, p); await go(page, 'anecdotes'); const k = +(await page.innerText('.anec-nav .num')).match(/sur (\d+)/)[1];
+  // L'atelier en clair : l'image reste noire, les textes autour restent lisibles
+  await B.setTheme(page, 'light'); await plat(page, 'tiktok'); await page.click('#main [data-act="resume-img"]'); await page.waitForSelector('.sheet.on .yearimg'); await wait(page, 300); const lowL = await B.lowText(page, 'atelier clair', '.sheet.on'); await shot(page, 'atelier-clair'); await both('clair'); await closeSheets(page); await B.setTheme(page, 'dark');
+  // Nombres énormes, libellés longs, texte interminable : dessinés par le même code, sur des données inventées
+  const hard = await page.evaluate(async () => { const icon = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor"/></svg>', nf = x => new Intl.NumberFormat('fr-FR').format(x).replace(/\u202f/g, '\u00a0');
+    const C = miroirCards({ S: { ui: {} }, E: {}, $: () => null, esc: x => x, n: nf, sheet() {}, toast() {}, ICON: {}, PLAT_ICON: { snapchat: icon, tiktok: icon, instagram: icon, facebook: icon, youtube: icon, messenger: icon, netflix: icon }, PLAT_NAME: { snapchat: 'Snapchat', tiktok: 'TikTok', instagram: 'Instagram', facebook: 'Facebook' }, mascot: () => '<svg viewBox="0 0 160 192"><ellipse cx="80" cy="80" rx="48" ry="56" class="mfr"/></svg>', nbspFr: x => x, CARD_SITE: 'keko47.github.io/miroir/site/' }), out = [];
+    const chk = (name, cv) => { window.__h = cv.height; const T = window.__txt, B = window.__box; out.push([name, JSON.parse(JSON.stringify(T)), JSON.parse(JSON.stringify(B)), cv.height]); window.__txt = []; window.__box = []; };
+    window.__txt = []; window.__box = []; const big = 128456789, hours = Array.from({ length: 24 }, (_, i) => i * i), months = Object.fromEntries(Array.from({ length: 12 }, (_, i) => ['2026-' + String(i + 1).padStart(2, '0'), i + 1])), rows = k => ['messages envoyés', 'réactions aux stories', 'écoutes musicales'].slice(0, k).map((label, i) => ({ n: Math.round(big / (i + 3)), label, period: 'du 28 sept. au 31 déc.' }));
+    for (const f of ['story', 'carre']) {
+      for (let k = 0; k <= 6; k++) for (const M of [months, {}]) for (const H of [hours, null]) chk(`résumé ${k} ${f}`, C.draw.resume({ plat: 'snapchat', n: big, label: 'snaps et messages échangés', per: 'du 28 sept. 2018 au 31 déc. 2026', months: M, hours: H, tiles: Array.from({ length: k }, (_, i) => [Math.round(big / (i + 1)), ['réactions aux stories', 'sessions de visionnage', 'jours de suite, mon record', 'événements hors Facebook', 'discussions à deux', 'enregistrements'][i]]) }, f));
+      for (let k = 1; k <= 7; k++) for (const r of [1, 2, 3]) for (const per of ['', 'du 28 sept. au 31 déc.']) chk(`année ${k} ${r} ${f}`, C.draw.year(2026, ['instagram', 'snapchat', 'tiktok', 'facebook', 'youtube', 'messenger', 'netflix'].slice(0, k).map(id => ({ id, label: id === 'tiktok' ? 'TikTok' : id, period: per, months: Array.from({ length: 12 }, (_, i) => i), rows: rows(r).map(x => (per ? { ...x, period: '' } : x)) })), f));
+      for (const t of ['Court.', 'Un texte moyen, avec un nombre : 1 204 fois, et une date.', 'Anticonstitutionnellementanticonstitutionnellement, un seul mot plus large que la carte.', 'Très longue anecdote qui n\'en finit pas, '.repeat(12)]) chk(`anecdote ${t.length} ${f}`, C.draw.fact({ text: t, hide: [], mood: 'fier' }, 'snapchat', false, f));
+    }
+    return out; });
+  const badHard = []; for (const [name, T, Bx, h] of hard) { await page.evaluate(([T, Bx, h]) => { window.__txt = T; window.__box = Bx; window.__h = h; document.querySelectorAll('.yearimg').forEach(e => e.remove()); }, [T, Bx, h]); badHard.push(...(await faults(page)).out.map(x => `${name} : ${x}`)); }
+  if (badHard.length) console.log(badHard.length, [...new Set(badHard)].slice(0, 40).join('\n'));
+  nettes(sizes, corner, bad, 'résumés et bilans');
+  check(`même contrôle sur ${hard.length} cas extrêmes : nombres à neuf chiffres, libellés longs, mots plus larges que la carte`, () => assert.deepEqual([...new Set(badHard)], []));
+  check('résumé et bilan : seulement des libellés fixes, des nombres et des dates ; aucun nom, pseudo, titre ni mot venu des archives', () => {
+    const WHO = /camille|sacha|enfants|emma|lucas|zo[eé]|hugo|nina|alice|bob|chlo|robin|test_|l[eé]a\b|th[eé]o|luidji|damso|lomepal|nekfeu|science|nozman|damballah|potes|amazon|decathlon|garage|@|salut/i; for (const t of [...texts, ...yearTexts]) assert.ok(!WHO.test(t), t);
+    const OK = /^(?:[\d\s\u00a0]+|\d{4}|[JFMAMJJASOND]|\d{1,2} h|[jfmasond][a-zéû]{2,4}\.? \d{4}|(?:du|le|au) .*(?:janv|févr|mars|avr|mai|juin|juil|août|sept|oct|nov|déc).*|[\d\u00a0]+ abonnements?, au .*|pic vers \d+\u00a0h|année entière|Mon année.*|Mon résumé|Mon rythme|Mois par mois|Les douze derniers mois|Une barre par mois.*|chaque plateforme à son échelle\.|Miroir|keko47\.github\.io\/miroir\/site\/|Instagram|YouTube|Snapchat|TikTok|Facebook|Messenger|Netflix|[Zz]|[a-zéèêàçû' ,]+(?: \((?:du|le) [^()]*\)| \(année entière\))?|événements? hors (?:Facebook|TikTok)|amis?|Souvenirs?)$/;
+    assert.deepEqual([...texts, ...yearTexts].filter(t => !OK.test(t)), []); for (const [p, a] of Object.entries(resumes)) assert.ok(!WHO.test(a[0]) && a[0].startsWith('Mon résumé'), p + ' ' + a[0]);
+  });
+  check('bilan : six plateformes ensemble, retirées une à une ; format retenu d\'une fois sur l\'autre', () => { assert.deepEqual(nb, [6, 5, 4, 3, 2, 1]); assert.ok(kept); assert.match(again, /story/); });
+  check('atelier de partage lisible en thème clair', () => assert.deepEqual(lowL, []));
+  await ctx.close();
+}
+if (part('7')) {
+  const { ctx, page, bad, sizes, corner, both } = await atelier();
+  // Toutes les anecdotes des quatre plateformes qui en ont ; noms floutés à la demande, puis d'office en mode discret
+  const facts = []; let blurred = null; for (const p of ['instagram', 'youtube', 'snapchat', 'netflix']) { await plat(page, p); await go(page, 'anecdotes'); const k = +(await page.innerText('.anec-nav .num')).match(/sur (\d+)/)[1];
     for (let i = 0; i < k; i++) { const t = await page.innerText('.fact'); await page.click('#anec .anec-btns .btn:not(.pri)'); await page.waitForSelector('.sheet.on .yearimg'); await both(`anecdote-${p}`, i === 0); facts.push(t);
       if (!blurred && await page.$('.sheet.on [data-cblur]')) { const seen = await page.evaluate(() => window.__txt.map(x => x.t).join(' ')); await page.evaluate(() => { window.__txt = []; }); await page.click('.sheet.on [data-cblur]'); await wait(page, 300); blurred = [t, seen, await page.evaluate(() => window.__txt.map(x => x.t).join(' ')), await page.innerText('.sheet.on .body'), await page.getAttribute('.sheet.on .yearimg', 'alt')]; }
       await closeSheets(page); await page.click('#anec .anec-btns .btn.pri'); } }
   // Enregistrer : un PNG au bon format
   await page.click('#anec .anec-btns .btn:not(.pri)'); await page.waitForSelector('.sheet.on .yearimg'); await page.click('.sheet.on [data-cfmt="carre"]'); await page.waitForSelector('.sheet.on .yearimg.carre'); const [dl] = await Promise.all([page.waitForEvent('download'), page.click('.sheet.on [data-csave]')]), png = readFileSync(await dl.path()); await closeSheets(page);
-  // L'atelier en clair : l'image reste noire, les textes autour restent lisibles
-  await B.setTheme(page, 'light'); await plat(page, 'tiktok'); await page.click('#main [data-act="resume-img"]'); await page.waitForSelector('.sheet.on .yearimg'); await wait(page, 300); const lowL = await B.lowText(page, 'atelier clair', '.sheet.on'); await shot(page, 'atelier-clair'); await both('clair'); await closeSheets(page); await B.setTheme(page, 'dark');
-  // Nombres énormes, libellés longs, texte interminable : dessinés par le même code, sur des données inventées
-  const hard = await page.evaluate(async () => { const icon = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor"/></svg>', nf = x => new Intl.NumberFormat('fr-FR').format(x).replace(/\u202f/g, '\u00a0');
-    const C = miroirCards({ S: { ui: {} }, E: {}, $: () => null, esc: x => x, n: nf, sheet() {}, toast() {}, ICON: {}, PLAT_ICON: { snapchat: icon, tiktok: icon, instagram: icon, facebook: icon }, PLAT_NAME: { snapchat: 'Snapchat', tiktok: 'TikTok', instagram: 'Instagram', facebook: 'Facebook' }, mascot: () => '<svg viewBox="0 0 160 192"><ellipse cx="80" cy="80" rx="48" ry="56" class="mfr"/></svg>', nbspFr: x => x, CARD_SITE: 'keko47.github.io/miroir/site/' }), out = [];
-    const chk = (name, cv) => { window.__h = cv.height; const T = window.__txt, B = window.__box; out.push([name, JSON.parse(JSON.stringify(T)), JSON.parse(JSON.stringify(B)), cv.height]); window.__txt = []; window.__box = []; };
-    window.__txt = []; window.__box = []; const big = 128456789, hours = Array.from({ length: 24 }, (_, i) => i * i), months = Object.fromEntries(Array.from({ length: 12 }, (_, i) => ['2026-' + String(i + 1).padStart(2, '0'), i + 1])), rows = k => ['messages envoyés', 'réactions aux stories', 'écoutes musicales'].slice(0, k).map((label, i) => ({ n: Math.round(big / (i + 3)), label, period: 'du 28 sept. au 31 déc.' }));
-    for (const f of ['story', 'carre']) {
-      for (let k = 0; k <= 6; k++) for (const M of [months, {}]) for (const H of [hours, null]) chk(`résumé ${k} ${f}`, C.draw.resume({ plat: 'snapchat', n: big, label: 'snaps et messages échangés', per: 'du 28 sept. 2018 au 31 déc. 2026', months: M, hours: H, tiles: Array.from({ length: k }, (_, i) => [Math.round(big / (i + 1)), ['réactions aux stories', 'sessions de visionnage', 'jours de suite, mon record', 'événements hors Facebook', 'discussions à deux', 'enregistrements'][i]]) }, f));
-      for (let k = 1; k <= 4; k++) for (const r of [1, 2, 3]) for (const per of ['', 'du 28 sept. au 31 déc.']) chk(`année ${k} ${r} ${f}`, C.draw.year(2026, ['instagram', 'snapchat', 'tiktok', 'facebook'].slice(0, k).map(id => ({ id, label: id === 'tiktok' ? 'TikTok' : id, period: per, months: Array.from({ length: 12 }, (_, i) => i), rows: rows(r).map(x => (per ? { ...x, period: '' } : x)) })), f));
-      for (const t of ['Court.', 'Un texte moyen, avec un nombre : 1 204 fois, et une date.', 'Anticonstitutionnellementanticonstitutionnellement, un seul mot plus large que la carte.', 'Très longue anecdote qui n\'en finit pas, '.repeat(12)]) chk(`anecdote ${t.length} ${f}`, C.draw.fact({ text: t, hide: [], mood: 'fier' }, 'snapchat', false, f));
-    }
-    return out; });
-  const badHard = []; for (const [name, T, Bx, h] of hard) { await page.evaluate(([T, Bx, h]) => { window.__txt = T; window.__box = Bx; window.__h = h; document.querySelectorAll('.yearimg').forEach(e => e.remove()); }, [T, Bx, h]); badHard.push(...(await faults(page)).out.map(x => `${name} : ${x}`)); }
-  if (bad.length || badHard.length) console.log([...new Set(bad)].slice(0, 30).join('\n'), '\n---', badHard.length, [...new Set(badHard)].slice(0, 40).join('\n'));
-  check(`images à partager : ${Object.keys(sizes).length} rendus, deux formats exacts (1080 × 1920 et 1080 × 1080), toujours sur fond noir`, () => { for (const [k, v] of Object.entries(sizes)) assert.deepEqual(v, [1080, k.endsWith('story') ? 1920 : 1080], k); assert.ok(corner.every(c => c === '0,0,0'), [...new Set(corner)].join(' ')); assert.deepEqual(nb, [4, 3, 2, 1]); });
-  check('images à partager : aucun texte coupé, minuscule, sorti de sa carte ni posé sur un autre', () => assert.deepEqual([...new Set(bad)], []));
-  check(`même contrôle sur ${hard.length} cas extrêmes : nombres à neuf chiffres, libellés longs, mots plus larges que la carte`, () => assert.deepEqual([...new Set(badHard)], []));
-  check('résumé et bilan : seulement des libellés fixes, des nombres et des dates ; aucun nom, pseudo, titre ni mot venu des archives', () => {
-    const WHO = /emma|lucas|zo[eé]|hugo|nina|alice|bob|chlo|robin|test_|l[eé]a\b|th[eé]o|luidji|damso|lomepal|nekfeu|science|nozman|damballah|potes|amazon|decathlon|garage|@|salut/i; for (const t of [...texts, ...yearTexts]) assert.ok(!WHO.test(t), t);
-    const OK = /^(?:[\d\s\u00a0]+|\d{4}|[JFMAMJJASOND]|\d{1,2} h|[jfmasond][a-zéû]{2,4}\.? \d{4}|(?:du|le|au) .*(?:janv|févr|mars|avr|mai|juin|juil|août|sept|oct|nov|déc).*|[\d\u00a0]+ abonnements?, au .*|pic vers \d+\u00a0h|année entière|Mon année.*|Mon résumé|Mon rythme|Mois par mois|Les douze derniers mois|Une barre par mois.*|chaque plateforme à son échelle\.|Miroir|keko47\.github\.io\/miroir\/site\/|Instagram|YouTube|Snapchat|TikTok|Facebook|Messenger|[Zz]|[a-zéèêàçû' ,]+|événements? hors (?:Facebook|TikTok)|amis?|Souvenirs?)$/;
-    assert.deepEqual([...texts, ...yearTexts].filter(t => !OK.test(t)), []); for (const [p, a] of Object.entries(resumes)) assert.ok(!WHO.test(a[0]) && a[0].startsWith('Mon résumé'), p + ' ' + a[0]);
-  });
-  check(`anecdotes : ${facts.length} dessinées dans les deux formats ; « Flouter les noms » retire vraiment les noms de l'image et de sa description`, () => { assert.ok(facts.length > 30 && blurred); assert.notEqual(blurred[1], blurred[2]); assert.ok(blurred[2].length < blurred[1].length); assert.match(blurred[3], /ne sont pas dans l'image/); assert.equal(blurred[4], 'Une anecdote Miroir, noms floutés.'); });
-  check('format : retenu d\'une fois sur l\'autre ; le fichier enregistré porte son format', () => { assert.ok(kept); assert.match(again, /story/); assert.match(dl.suggestedFilename(), /^miroir-anecdote-snap-.*-carre\.png$/); assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [1080, 1080]); });
-  check('atelier de partage lisible en thème clair', () => assert.deepEqual(lowL, []));
+  nettes(sizes, corner, bad, 'anecdotes');
+  check(`anecdotes : ${facts.length} dessinées dans les deux formats ; « Flouter les noms » retire vraiment les noms de l'image et de sa description`, () => { assert.ok(facts.length > 45 && blurred); assert.notEqual(blurred[1], blurred[2]); assert.ok(blurred[2].length < blurred[1].length); assert.match(blurred[3], /ne sont pas dans l'image/); assert.equal(blurred[4], 'Une anecdote Miroir, noms floutés.'); });
+  check('le fichier enregistré est un PNG et porte son format', () => { assert.match(dl.suggestedFilename(), /^miroir-anecdote-nf-.*-carre\.png$/); assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [1080, 1080]); });
   await ctx.close();
 }
 /* ================= 4. Premier lancement, code, aperçu avant restauration ================= */

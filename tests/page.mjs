@@ -9,6 +9,7 @@ import { exportA, exportB } from './fixtures.mjs';
 import { ytTakeout } from './fixtures-yt.mjs';
 import { snapExports } from './fixtures-snap.mjs';
 import { tiktokExport1 } from './fixtures-tt.mjs';
+import * as N from './fixtures-nf.mjs';
 
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || '/opt/npm-tools/node_modules/playwright/index.mjs');
 export async function bench(tag, dir) {
@@ -33,7 +34,7 @@ export async function bench(tag, dir) {
     });
     const page = ctx.pages()[0] || await ctx.newPage(); if (process.env.MIROIR_ATTENTE) page.setDefaultTimeout(LONG);
     page.on('pageerror', e => errors.push(String(e.stack || e)));
-    page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+    page.on('console', m => { if (m.type() === 'error' || /Interface du module ignorée/.test(m.text())) errors.push(m.text()); }); // une plateforme qui ne démarre pas ne fait qu'un avertissement dans l'appli
     page.on('request', q => { if (!q.url().startsWith(URL0) && !/^(blob|data):/.test(q.url())) outside.push(q.url()); });
     await page.clock.setFixedTime(o.at || NOON);
     if (o.init) await ctx.addInitScript(o.init);
@@ -62,7 +63,7 @@ export async function bench(tag, dir) {
     await idle(page); return page.innerText('#import-card');
   }
   const PLATS = ['instagram', 'youtube', 'snapchat', 'tiktok', 'facebook', 'messenger', 'netflix'], VIEWS = ['accueil', 'relations', 'activite', 'anecdotes'];
-  async function plat(page, id) { await closeSheets(page); await page.click('#nav [data-v="accueil"]'); await page.click('#btn-plat'); await page.waitForSelector(`.sheet.on [data-plat="${id}"]`); await page.waitForTimeout(350); await page.click(`.sheet.on [data-plat="${id}"]`); await page.waitForTimeout(450); }
+  async function plat(page, id) { await closeSheets(page); await page.click('#nav [data-v="accueil"]'); await page.click('#btn-plat'); await page.waitForSelector(`.sheet.on [data-plat="${id}"]`); await page.waitForTimeout(350); await page.click(`.sheet.on [data-plat="${id}"]`); await page.waitForTimeout(450); if (await page.evaluate(() => document.body.dataset.plat) !== id) throw new Error(id + ' : pas de données, l\'écran n\'a pas changé'); }
   const go = async (page, v) => { await page.click(`#nav [data-v="${v}"]`); await page.waitForTimeout(250); };
   const raw = page => page.evaluate(async () => {
     const db = await new Promise((res, rej) => { const r = indexedDB.open('miroir'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }), o = { version: db.version };
@@ -70,7 +71,7 @@ export async function bench(tag, dir) {
     db.close();
     return JSON.stringify(o, (k, v) => (k === 'at' ? 0 : v && v.buffer ? [...v] : v));
   });
-  const six = () => [exportA(), exportB(), ...ytTakeout().parts, snapExports().exp1, tiktokExport1(), F.metaUnified()].map(save);
+  const six = () => [exportA(), exportB(), ...ytTakeout().parts, snapExports().exp1, tiktokExport1(), F.metaUnified()].map(save), seven = () => [...six(), save(N.archive(N.household({ from: N.U(2024, 9, 1) })))];
   const setTheme = async (page, v) => { await settings(page); await page.click(`[data-theme-set="${v}"]`); await page.waitForTimeout(80); };
   const seen = page => page.evaluate(() => ({ t: document.documentElement.dataset.theme, bg: getComputedStyle(document.body).backgroundColor, bar: document.querySelector('meta[name="theme-color"]').content, on: [...document.querySelectorAll('[data-theme-set].on')].map(b => b.dataset.themeSet + ':' + b.getAttribute('aria-pressed')).join() }));
 
@@ -100,5 +101,5 @@ export async function bench(tag, dir) {
   const shot = (page, name, o = {}) => page.screenshot({ path: join(SHOTS, `${tag}-${name}.png`), animations: 'disabled', ...o });
   // Dernière vérification d'une suite : rien n'est sorti du site, rien n'a échoué en silence
   const end = async ver => { server.close(); const { default: assert } = await import('node:assert/strict'); check(`${ver} : aucune requête hors du site, aucune erreur JavaScript`, () => { assert.deepEqual(outside, []); assert.deepEqual(errors.filter(e => !/favicon|Failed to load resource|ERR_INTERNET_DISCONNECTED/.test(e)), []); }); };
-  return { CUR, HERE, SHOTS, SEUL, URL0, work, save, check, errors, outside, NOON, LONG, open, toastIs, noToast, toastOf, idle, closeSheets, settings, importFiles, PLATS, VIEWS, plat, go, raw, six, setTheme, seen, lowText, wide, shot, end, server };
+  return { CUR, HERE, SHOTS, SEUL, URL0, work, save, check, errors, outside, NOON, LONG, open, toastIs, noToast, toastOf, idle, closeSheets, settings, importFiles, PLATS, VIEWS, plat, go, raw, six, seven, setTheme, seen, lowText, wide, shot, end, server };
 }

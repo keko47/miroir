@@ -384,7 +384,9 @@ function netflixUI(U, Y) {
   // Un bloc par profil quand il y en a plusieurs ; sinon la même ligne que les autres plateformes
   function settingsHTML() {
     if (!st.profs.length) return '';
-    const more = '<p class="faint">Pour ajouter un autre profil, réimporte l\'archive et coche-le : ce qui est déjà là ne sera pas compté deux fois.</p>';
+    const light = st.profs.every(p => p.whole == null); // que des listes rapides
+    const more = `<p class="faint">${light ? 'Une liste rapide ne donne ni heures ni durées. L\'archive complète les donne, et la remplace sans rien compter deux fois.' : 'Pour ajouter un autre profil, réimporte l\'archive et coche-le : ce qui est déjà là ne sera pas compté deux fois.'}</p>
+      <div class="actions"><button class="btn sm" data-how="netflix">${light ? 'Obtenir l\'archive complète' : 'Demander une archive plus récente'}</button></div>`;
     if (!several()) { const p = st.profs[0]; return U.K.imports({ acc: p, a: 'nf', label: 'Netflix', who: !!p.name, line: impLine }) + more; }
     return st.profs.map(p => {
       const g = st.aggs[p.u];
@@ -473,11 +475,14 @@ function netflixUI(U, Y) {
   function resume() {
     const g = A(), t = timed(g), h = Math.round(g.sec / 3600);
     return { n: t ? h : g.n, label: t ? (h > 1 ? 'heures de visionnage' : 'heure de visionnage') : g.n > 1 ? 'visionnages' : 'visionnage', per: g.n ? period(g) : '', months: monthly(g, t ? 1 : 0), hours: day24(g),
-      tiles: [[g.series.length, 'série', 'séries'], [g.films.length, 'film', 'films'], [g.nEps, 'épisode différent', 'épisodes différents'], [g.run.top[0] ? g.run.top[0][2] : 0, 'épisode d\'affilée, mon record', 'épisodes d\'affilée, mon record'], [g.streak ? g.streak.n : 0, 'jour de suite, mon record', 'jours de suite, mon record'], [g.search ? g.search.n : 0, 'recherche', 'recherches']],
+      tiles: [[g.series.length, 'série', 'séries'], [g.films.length, 'film', 'films'], [g.nEps, 'épisode différent', 'épisodes différents'], [g.run.top[0] ? g.run.top[0][2] : 0, 'épisode d\'affilée, record', 'épisodes d\'affilée, record'], [g.streak ? g.streak.n : 0, 'jour de suite, mon record', 'jours de suite, mon record'], [g.search ? g.search.n : 0, 'recherche', 'recherches']],
       note: several() ? (st.u === ALL ? 'Netflix : tes profils réunis, comme en haut de l\'écran.' : 'Netflix : seulement le profil choisi en haut de l\'écran.') : '' };
   }
 
-  return { id: 'netflix', label: 'Netflix', nav, sens, resume, me: () => (st.profs.length === 1 ? [st.profs[0].name] : []), switchLabel: 'Profil affiché', load, hasData, summary, switchOpts, setFilter, view, click, openSearch, settingsHTML, resultHTML, guide, entSheet, daySheet,
+  // Secret « Narcisse » : le seul profil importé, sinon celui qu'on regarde ; « Tous » n'est le nom de personne
+  const me = () => { const p = several() ? profOf(st.u) : st.profs[0]; return p ? [p.name] : []; };
+
+  return { id: 'netflix', label: 'Netflix', nav, sens, resume, me, switchLabel: 'Profil affiché', load, hasData, summary, switchOpts, setFilter, view, click, openSearch, settingsHTML, resultHTML, guide, entSheet, daySheet,
     cardRows: () => (hasData() ? Y.cardRows(A()) : []) };
 }
 netflixUI.VERSION = '5.4.1';

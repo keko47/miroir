@@ -83,9 +83,9 @@ if (V523 && existsSync(join(V523, 'engine.js'))) {
   check('import Facebook et Messenger sur cette base : Instagram, YouTube, Snapchat et TikTok inchangés à l\'octet près', () => { assert.match(card, /Facebook[\s\S]*Messenger/); assert.equal(others(d2), others(d1)); assert.equal(d2.msm.length, 289); });
   await plat(page, 'instagram'); const ig = await page.innerText('#main'); await go(page, 'relations'); const rel = await page.innerText('#main');
   check('six plateformes côte à côte : Instagram s\'affiche comme avant', () => { assert.match(ig, /abonnés/); assert.match(rel, /mutuel|abonn/i); });
-  // Bilan en image : quatre plateformes au plus
+  // Bilan en image : toutes les plateformes de l'année d'abord ; en retirer une suffit pour changer l'image
   await plat(page, 'messenger'); await page.click('[data-act="bilan-img"]'); await page.waitForSelector('.yearimg'); await page.waitForTimeout(400); const bil = await page.innerText('.sheet.on'), nOn = await page.locator('.sheet.on [data-cplat].on').count(); await page.screenshot({ path: join(SHOTS, '146-bilan-six.png') });
-  check('bilan en image avec six plateformes : proposé, sans dépasser quatre par image', () => { for (const p of ['YouTube', 'Snapchat', 'TikTok', 'Facebook', 'Messenger']) assert.ok(bil.includes(p), bil); assert.equal(nOn, 4); assert.match(bil, /4 plateformes au plus par image/); });
+  check('bilan en image avec six plateformes : toutes celles de l\'année y sont d\'abord, à retirer d\'une touche', () => { const L = ['YouTube', 'Snapchat', 'TikTok', 'Facebook', 'Messenger']; for (const p of L) assert.ok(bil.includes(p), bil); assert.equal(nOn, L.length); assert.match(bil, /Touche une plateforme pour la retirer/); });
   await ctx.close();
 }
 

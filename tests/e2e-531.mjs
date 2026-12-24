@@ -12,6 +12,7 @@ import { exportA, exportB, exportA3, igHtmlOnly } from './fixtures.mjs';
 import { ytTakeout } from './fixtures-yt.mjs';
 import { snapExports } from './fixtures-snap.mjs';
 import { tiktokExport1 } from './fixtures-tt.mjs';
+import * as N from './fixtures-nf.mjs';
 
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || '/opt/npm-tools/node_modules/playwright/index.mjs');
 const CUR = resolve(new URL('..', import.meta.url).pathname), HERE = resolve(new URL('.', import.meta.url).pathname), SEUL = /e2e-531/.test(process.argv[1] || '');
@@ -115,6 +116,9 @@ const { ctx, page } = await (async () => { if (OLD) ROOT = V530; return open(); 
   }
 }
 
+// La suite se fait à sept plateformes : la 5.3.0 ne connaissait pas Netflix
+await importFiles(page, [save(N.archive(N.onlyProfile(N.household({ from: N.U(2025, 1, 1) }), 'Camille')))]); PLATS.push('netflix');
+
 /* ---------- 2. Le réglage : sombre par défaut, clair, automatique ---------- */
 {
   await settings(page); const s0 = await seen(page); await page.emulateMedia({ colorScheme: 'light' }); const s1 = await seen(page);
@@ -145,7 +149,7 @@ const { ctx, page } = await (async () => { if (OLD) ROOT = V530; return open(); 
     .concat([...document.querySelectorAll('svg:not(.qr) :is(path, circle, ellipse, rect, polygon)')].filter(e => { if (e.closest('.hidden, .qrbox') || !e.getClientRects().length || !e.closest('body')) return false; const b = e.getBoundingClientRect(), c = getComputedStyle(e); return b.width * b.height > 60 && c.fill === 'rgb(0, 0, 0)' && +c.fillOpacity > 0.3; }).map(e => `${w} : dessin noir ${e.outerHTML.slice(0, 60)}`)), where);
   const look = async (w, sel) => { k++; low.push(...await lowText(page, w, sel)); dark.push(...await black(w)); };
   await tour(page, async w => { await look(w); await page.screenshot({ path: join(SHOTS, `clair-${w}.png`), animations: 'disabled' }); });
-  check(`thème clair, ${k} écrans des six plateformes : chaque texte à 4,5 de contraste au moins (3 en grand), aucune surface restée noire`, () => { assert.deepEqual(low, []); assert.deepEqual(dark, []); assert.ok(k >= 40); });
+  check(`thème clair, ${k} écrans des sept plateformes : chaque texte à 4,5 de contraste au moins (3 en grand), aucune surface restée noire`, () => { assert.deepEqual(low, []); assert.deepEqual(dark, []); assert.ok(k >= 50); });
 
   /* Fiches, questions, alertes, guide, sas, verrou */
   k = 0; const shot = async (n, sel) => { await page.waitForTimeout(450); await look(n, sel); await page.screenshot({ path: join(SHOTS, `clair-fiche-${n}.png`), animations: 'disabled' }); };
@@ -245,10 +249,10 @@ const { ctx, page } = await (async () => { if (OLD) ROOT = V530; return open(); 
 
   // Réseau coupé : une fois
   await settings(page); await noToast(page); await ctx.setOffline(true); await toastIs(page, /Réseau coupé\. Différence constatée : aucune\./, 5000); await ctx.setOffline(false); await noToast(page); await ctx.setOffline(true); await page.waitForTimeout(300); const again = await toastOf(page); await ctx.setOffline(false);
-  // Heures et dates : nuit blanche, vendredi 13, 1er avril, sur les six accueils
+  // Heures et dates : nuit blanche, vendredi 13, 1er avril, sur les sept accueils
   const homes = {}; for (const [n, t] of [['nuit', new Date(2026, 11, 23, 3, 30)], ['v13', new Date(2026, 10, 13, 12)], ['midi', NOON]]) { await page.clock.setFixedTime(t); homes[n] = []; for (const p of PLATS) { await plat(page, p); homes[n].push((await page.locator('.quip.home').allInnerTexts()).map(t => t.replace(/[\u00a0\u202f]/g, ' '))); } if (n === 'nuit') await page.screenshot({ path: join(SHOTS, '161-toujours-debout.png') }); }
   await page.clock.setFixedTime(new Date(2027, 3, 1, 12)); await go(page, 'relations'); const av = await page.evaluate(() => [document.body.classList.contains('avril'), getComputedStyle(document.querySelector('.brand svg')).transform]); await page.clock.setFixedTime(NOON); await go(page, 'accueil'); const av2 = await page.evaluate(() => document.body.classList.contains('avril'));
-  check('réseau coupé : dit une fois ; nuit blanche et vendredi 13 sur les six accueils, constats habituels le reste du temps ; 1er avril discret et passager', () => { assert.equal(again, ''); for (const L of homes.nuit) assert.deepEqual(L, ['Toujours debout ?']); for (const L of homes.v13) assert.deepEqual(L, ['Vendredi 13. Évite juste de me casser.']); assert.ok(!/debout|Vendredi/.test(JSON.stringify(homes.midi))); assert.deepEqual(av, [true, 'matrix(-1, 0, 0, 1, 0, 0)']); assert.equal(av2, false); });
+  check('réseau coupé : dit une fois ; nuit blanche et vendredi 13 sur les sept accueils, constats habituels le reste du temps ; 1er avril discret et passager', () => { assert.equal(again, ''); for (const L of homes.nuit) assert.deepEqual(L, ['Toujours debout ?']); for (const L of homes.v13) assert.deepEqual(L, ['Vendredi 13. Évite juste de me casser.']); assert.ok(!/debout|Vendredi/.test(JSON.stringify(homes.midi))); assert.deepEqual(av, [true, 'matrix(-1, 0, 0, 1, 0, 0)']); assert.equal(av2, false); });
 }
 await ctx.close();
 

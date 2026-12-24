@@ -2833,7 +2833,7 @@ await ctx.close();
   let js = null; try { const m = await import(process.env.JSQR_MODULE || 'jsqr'); js = m.default.default || m.default; } catch (_) { /* second lecteur, facultatif */ }
   const seen2 = js && (await page.evaluate(async b64 => { const i = new Image(); i.src = 'data:image/png;base64,' + b64; await i.decode(); const c = document.createElement('canvas'); c.width = i.width; c.height = i.height; const g = c.getContext('2d'); g.drawImage(i, 0, 0); return [c.width, c.height, [...g.getImageData(0, 0, c.width, c.height).data]]; }, qrShot.toString('base64')));
   check('partager Miroir : lien exact avec sa barre finale, texte prêt, annulation sans effet, copie si le partage est refusé', () => {
-    assert.deepEqual(sent[0][0], { title: 'Miroir', text: "Miroir lit tes archives Instagram, YouTube, Snapchat, TikTok, Facebook et Messenger directement sur ton téléphone. Rien n'est envoyé nulle part.", url: SITE });
+    assert.deepEqual(sent[0][0], { title: 'Miroir', text: "Miroir lit tes archives Instagram, YouTube, Snapchat, TikTok, Facebook, Messenger et Netflix directement sur ton téléphone. Rien n'est envoyé nulle part.", url: SITE });
     assert.match(share1, /Partager Miroir[\s\S]*jamais tes données[\s\S]*https:\/\/keko47\.github\.io\/miroir\/site\/[\s\S]*Partager[\s\S]*Copier le lien/);
     assert.deepEqual([s1.slice(0, 3), s2.slice(0, 3)], [[1, 0, ''], [2, 0, '']]); assert.deepEqual([s3[0], s3[1], s3[3]], [3, 1, 'Lien copié ✓']); assert.match(s3[2], /Lien copié/); assert.deepEqual(sent[1], [SITE]);
   });
@@ -2927,4 +2927,5 @@ await import('./e2e-531.mjs');
 await import('./e2e-540.mjs');
 process.env.MIROIR_ANCIENNES ??= process.argv.slice(2, 14).join(':'); // chacune doit relire une sauvegarde de la 5.4.1
 await import('./e2e-541.mjs');
+await import('./e2e-550.mjs');
 console.log('\nCaptures :', SHOTS);

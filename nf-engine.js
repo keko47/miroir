@@ -943,12 +943,13 @@ function netflixEngine(core) {
   }
 
   /* ---------- Durées et noms en clair ---------- */
+  const wide = t => t.replace(/\u202f/g, '\u00a0'); // milliers séparés par une espace qui se voit, comme partout dans l'appli
   // 2 700 s → « 45 min » ; 8 040 s → « 2 h 14 » ; au-delà de 100 h, l'heure suffit
   function hm(sec) {
     const m = Math.round((sec || 0) / 60), h = Math.floor(m / 60);
-    return m < 60 ? m + ' min' : h >= 100 ? core.NF0.format(Math.round(sec / 3600)) + ' h' : h + ' h' + (m % 60 ? ' ' + pad(m % 60) : '');
+    return m < 60 ? m + ' min' : h >= 100 ? wide(core.NF0.format(Math.round(sec / 3600))) + ' h' : h + ' h' + (m % 60 ? ' ' + pad(m % 60) : '');
   }
-  const daysOf = sec => { const d = sec / 86400; return (d < 100 ? Math.round(d * 10) / 10 : Math.round(d)).toLocaleString('fr-FR') + (d < 1.95 ? ' jour' : ' jours'); };
+  const daysOf = sec => { const d = sec / 86400; return wide((d < 100 ? Math.round(d * 10) / 10 : Math.round(d)).toLocaleString('fr-FR')) + (d < 1.95 ? ' jour' : ' jours'); };
   let REG = null;
   const landName = c => { try { REG = REG || new Intl.DisplayNames(['fr'], { type: 'region' }); return REG.of(c) || c; } catch (_) { return c; } };
   const SUP_FR = { HOOK: 'aperçus automatiques', TRAILER: 'bandes-annonces', TEASER_TRAILER: 'bandes-annonces courtes', RECAP: 'résumés', CINEMAGRAPH: 'images animées', TUTORIAL: 'modes d\'emploi', PREVIEW: 'extraits', BUMPER: 'génériques courts', BONUS_VIDEO: 'bonus' };
