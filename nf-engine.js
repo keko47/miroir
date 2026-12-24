@@ -784,8 +784,9 @@ function netflixEngine(core) {
     out.night = null;
     for (const [dk, e] of [...nights].sort((x, y) => cmpS(x[0], y[0]))) if (e.sec && (!out.night || e.sec > out.night.sec)) out.night = { dk, n: e.n, sec: e.sec, top: lead(e.t) };
     out.streak = core.longestStreak(Object.keys(out.days));
-    // Ma liste : un titre est « vu » si le profil qui l'a ajouté l'a regardé au moins une minute, sous ce nom ou sous celui de sa série
-    const seen = new Map(), touch = new Map();
+    // Ma liste : un titre est « vu » si le profil qui l'a ajouté l'a regardé au moins une minute, sous ce nom ou sous celui de sa série.
+    // Un profil sans un seul visionnage importé (tableau absent de l'archive) : rien ne permet de dire que ses titres n'ont jamais été lancés
+    const seen = new Map(), touch = new Map(), told = new Set(rows.map(r => r.a));
     for (const r of rows) if (isMain(r)) set(seen, r.a, r.t);
     // Débuts d'un titre, segment par segment : « Law & Order », « Law & Order : Special Victims Unit »
     const heads = t => { const P = splitTitle(t); return P.end.map(e => keyOf(t.slice(0, e))); };
@@ -795,10 +796,11 @@ function netflixEngine(core) {
     for (const [a, L] of brief) touch.set(a, new Set([...L].flatMap(heads)));
     const L = X.list || [];
     if (L.length || X.at) {
-      const R = L.map(r => { const k = keyOf(r.t), st = (seen.get(r.a) || new Set()).has(k) ? 2 : (touch.get(r.a) || new Set()).has(k) ? 1 : 0; return [r.t, r.d, st, st === 2 ? link(r.t) : '', r.a]; });
+      const R = L.map(r => { const k = keyOf(r.t), st = !told.has(r.a) ? 3 : (seen.get(r.a) || new Set()).has(k) ? 2 : (touch.get(r.a) || new Set()).has(k) ? 1 : 0; return [r.t, r.d, st, st === 2 ? link(r.t) : '', r.a]; });
       R.sort((x, y) => x[2] - y[2] || cmpS(x[1] || '9', y[1] || '9') || cmpS(x[0], y[0]));
       const yl = D(); for (const r of L) if (r.d) inc(yl, r.d.slice(0, 4));
-      out.list = { at: X.at || '', n: R.length, seen: R.filter(r => r[2] === 2).length, brief: R.filter(r => r[2] === 1).length, never: R.filter(r => !r[2]).length, rows: R, years: yl };
+      const nb = k => R.filter(r => r[2] === k).length;
+      out.list = { at: X.at || '', n: R.length, seen: nb(2), brief: nb(1), never: nb(0), told: R.length - nb(3), rows: R, years: yl }; // told : titres comparés à des visionnages
     } else out.list = null;
     out.rate = ratingStats(X.ratings || [], link);
     out.search = searchStats(X.searches || []);
@@ -895,7 +897,13 @@ function netflixEngine(core) {
     for (const u of us) for (const r of await core.getAll(db, 'nfw', IDBKeyRange.bound([u, Math.min(t0, q)], [u, Math.max(t1, q), []]))) if (dayOf(r) === dk) out.push(r);
     return out.sort(bySec);
   }
-  // Fiche d'une série ou d'un film, à partir de ses lignes et des titres exacts du texte de recherche
+  // Visionnages d'une année (heure du téléphone), liste rapide comprise
+  async function yearRecords(db, y, us) {
+    const t0 = Math.min(new Date(y, 0, 1).getTime(), Date.UTC(y, 0, 1)), t1 = Math.max(new Date(y + 1, 0, 1).getTime(), Date.UTC(y + 1, 0, 1)) - 1, out = [];
+    for (const u of us) for (const r of await core.getAll(db, 'nfw', IDBKeyRange.bound([u, t0], [u, t1, []]))) if (when(r).y === y) out.push(r);
+    return out.sort(bySec);
+  }
+  // Fiche d'une série ou d'un film, à partir de ses lignes et des titres exacts du texte de recherche. own : la saison porte un nom à elle (« Asylum »), pas un numéro
   function entDetail(rows, corpus, tag) {
     const R = rows.filter(isMain).sort(bySec);
     if (!R.length) return null;
@@ -922,7 +930,7 @@ function netflixEngine(core) {
     if (tag[0] === 's') for (const L of by.values()) run.push(...marathonsOf(L, idOf, id => far.get(id)));
     run.sort((x, y) => y.n - x.n || y.sec - x.sec);
     const num = k => { const m = /^([a-z])(\d+)/.exec(k); return m ? +m[2] : 1e9; };
-    const seasons = [...seas.values()].sort((x, y) => num(x.k) - num(y.k) || cmpS(x.name, y.name)).map(s => ({ name: s.name, eps: [...s.eps.values()].sort((x, y) => (x.e < 0 ? 1e9 : x.e) - (y.e < 0 ? 1e9 : y.e) || x.first - y.first).map(p => ({ e: p.e, t: p.t, n: p.n, sec: p.sec, first: p.first, last: p.last, q: p.q, passes: passesOf(p.L) })) }));
+    const seasons = [...seas.values()].sort((x, y) => num(x.k) - num(y.k) || cmpS(x.name, y.name)).map(s => ({ name: s.name, own: s.k[0] === 'n', eps: [...s.eps.values()].sort((x, y) => (x.e < 0 ? 1e9 : x.e) - (y.e < 0 ? 1e9 : y.e) || x.first - y.first).map(p => ({ e: p.e, t: p.t, n: p.n, sec: p.sec, first: p.first, last: p.last, q: p.q, passes: passesOf(p.L) })) }));
     return { n: R.length, sec, noDur, first: R[0], last: R[R.length - 1], years, months, hours, days: days.size, bestDay, seasons, nEps: seasons.reduce((t, s) => t + s.eps.length, 0), run, passes: tag[0] === 'f' ? perProf(() => '') : perProf(idOf), dev: [...dev].sort((x, y) => y[1] - x[1] || cmpS(x[0], y[0])), rows: R };
   }
   // Moments datés pour « Ce jour-là » : journées et premiers épisodes
@@ -961,7 +969,7 @@ function netflixEngine(core) {
     if (ml && m && ml[4] !== m[4] && ml[3] >= 3 * 3600) add('marathon-long', 'pensif', `Ta plus longue traite sur une même série : ${ml[1]}, ${hm(ml[3])}, le ${day(ml[4])}.`, [ml[1]], { tab: 'marathons' });
     if (agg.night && agg.night.sec >= 3 * 3600) { const d = new Date(agg.night.dk + 'T12:00:00'), e = new Date(d); e.setDate(d.getDate() + 1); add('nuit', 'nuit', `Ta nuit la plus longue, commencée le ${core.fdk(agg.night.dk)} : ${hm(agg.night.sec)} de visionnages lancés entre 22 h et 6 h${agg.night.top && agg.night.top[1] ? `, surtout ${agg.night.top[1]}` : ''}.`, [agg.night.top && agg.night.top[1]], { day: agg.night.dk }); }
     const L = agg.list;
-    if (L && L.never >= 3) add('cimetiere', 'pensif', `${nf(L.never)} titres de Ma liste n'ont jamais été lancés, sur ${nf(L.n)}.${core.quipLine('cimetiere', { n: L.never })}`, [], { tab: 'liste' });
+    if (L && L.never >= 3) add('cimetiere', 'pensif', `${nf(L.never)} titres de Ma liste n'ont jamais été lancés, sur ${nf(L.told)}.${core.quipLine('cimetiere', { n: L.never })}`, [], { tab: 'liste' });
     const old = L && L.rows.find(r => !r[2] && r[1]);
     if (old) add('patience', 'nostalgique', `${q(old[0])} attend dans Ma liste depuis le ${core.fdk(old[1])}. Toujours pas lancé.`, [old[0]], { tab: 'liste' });
     if (supN >= 20) add('annonces', 'surpris', `${nf(supN)} aperçus et bandes-annonces${supS >= 60 ? `, soit ${hm(supS)}` : ''}. Rien de tout ça ne compte dans tes heures.${core.quipLine('annonces', { sec: supS })}`, [], { aside: 1 });
@@ -987,7 +995,7 @@ function netflixEngine(core) {
     if (agg.heat[pi] >= 5) add('heure', 'content', `Ton heure de pointe sur Netflix : le ${core.DAYS_FR[Math.floor(pi / 24)]} vers ${pi % 24} h.`, [], { tab: 'horloge' });
     if (agg.streak && agg.streak.n >= 5) add('jours', 'fier', `${nf(agg.streak.n)} jours de suite avec au moins un visionnage, du ${core.fdk(agg.streak.from)} au ${core.fdk(agg.streak.to)}.${core.quipLine('serie', { n: agg.streak.n })}`, [], { day: agg.streak.from });
     if (agg.bestMonth && Object.keys(agg.months).length >= 3) add('mois', 'surpris', `Ton mois le plus chargé : ${core.MFL.format(new Date(agg.bestMonth.ym + '-15T12:00:00'))}, avec ${agg.bestMonth.sec ? hm(agg.bestMonth.sec) + ' de visionnage' : nf(agg.bestMonth.n) + ' titres'}.`, [], { tab: 'annees' });
-    if (agg.stopped >= 3) add('vingt-minutes', 'pensif', `${nf(agg.stopped)} films ou programmes n'ont jamais dépassé la 20e minute.`, [], { rank: 'films' });
+    if (agg.stopped >= 3) add('vingt-minutes', 'pensif', `${nf(agg.stopped)} films ou programmes n'ont jamais dépassé la 20e minute.`, [], { rank: 'films/laisses' });
     return F;
   }
 
@@ -1014,7 +1022,7 @@ function netflixEngine(core) {
     api: {
       VERSION, AGG_V, ALL, KIND, FAMILIES, utc, dur, when, dkOf, ymOf, dayOf, isMain, kindOf, columns, headKind, triple, quickDates, keyOf, splitTitle, classifyTitles, classifyRows, deviceFamily, readArchive,
       keyed: KEYED, mergeRow, mergeRows, quickScore, linkProfiles, passesOf, marathonsOf, searchStats, ratingStats, buildAgg, buildCorpus, entDetail, otdItems, anecdotes, activity, people, cardRows,
-      entRecords, dayRecords, load, loadCorpus, stale, hm, daysOf, landName, supOf,
+      entRecords, dayRecords, yearRecords, STOP, load, loadCorpus, stale, hm, daysOf, landName, supOf,
     },
   };
 }

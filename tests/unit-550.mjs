@@ -1,6 +1,6 @@
 // Tests unitaires de la 5.5.0 : lecteur de tableaux en flux, moteur Netflix (lecture, films ou séries, statistiques, anecdotes), import (lancés par unit.mjs)
 import * as F from './fixtures-nf.mjs';
-import { thread, file } from './fil.mjs';
+import { thread, file, E as FE } from './fil.mjs';
 import { readZip, makeZip } from './zip.mjs';
 import { readdirSync } from 'node:fs';
 import { tiktokExport1 } from './fixtures-tt.mjs';
@@ -167,7 +167,8 @@ export async function run({ E, Nf, ok, eq, assert, chunked, readFileSync, here }
   });
   ok('statistiques : Ma liste, titre vu, à peine ouvert ou jamais lancé, sous son nom ou celui de sa série', () => {
     eq([A.list.n, A.list.seen, A.list.brief, A.list.never], [7, 4, 2, 1]); eq(A.list.rows.map(r => [r[0], r[2]]), [['Cobra Kai', 0], ['Bird Box', 1], ['The Crown', 1], ['Roma', 2], ['Dark', 2], ['roma', 2], ['Interstellar', 2]]);
-    const two = Nf.buildAgg(W, { list: [{ a: 'p2', id: 'x', t: 'Roma', d: '' }] }); eq([two.list.never, two.list.seen], [1, 0]); // un autre profil l'a vu, pas celui qui l'a ajouté
+    const Lz = [{ a: 'p2', id: 'x', t: 'Roma', d: '' }], other = { ...W[0], a: 'p2', t: 'Okja', s: 3000, k: '', h: 'autre' }, two = Nf.buildAgg([...W, other], { list: Lz }), none = Nf.buildAgg(W, { list: Lz }); eq([two.list.told, two.list.never, two.list.seen], [1, 1, 0]); // un autre profil l'a vu, pas celui qui l'a ajouté
+    eq([none.list.told, none.list.never, none.list.rows[0][2]], [0, 0, 3]); // aucun visionnage de ce profil : on ne peut rien en dire
   });
   const sr = (tm, q, d, act, a = 'p1') => ({ a, tm, h: 'z' + k++, q, d, k: act }), MN = 60000, t0 = L0(2024, 5, 1, 20);
   ok('statistiques : recherches regroupées à la demi-heure, suivies d\'une lecture ou non, avec et sans texte tapé', () => {
@@ -294,6 +295,29 @@ export async function run({ E, Nf, ok, eq, assert, chunked, readFileSync, here }
     for (const w of ['Camille', 'Sacha', 'Dark', 'Roma', '936937668676741237', ...Object.values(F.SECRETS), 'Email Address', 'Mop Last 4']) assert.ok(!t.includes(w), w + ' est dans le rapport'); assert.ok(/sensible, jamais ouvert/.test(t));
   });
   ok('bilan annuel : des secondes en base, des heures à l\'écran, arrondies une seule fois', () => { const u = by(ref, 'Camille').u, g = agg(ref, u), c = E.yearCard('netflix', 'Netflix', Nf.cardRows(g), 2025); eq([c.rows[0].label, c.rows[0].n], ['heures regardées', Math.round(g.years[2025][1] / 3600)]); eq(c.rows[1].n, g.years[2025][0]); });
+  /* ---------- Ce que les écrans demandent au moteur ---------- */
+  const FN = FE.MODULES.netflix.api, us = ref.db.dump('nfacc').map(p => p.u), views = [...us, '*'], SG = Object.fromEntries(views.map(u => [u, agg(ref, u)])), of = u => (u === '*' ? us : [u]), kvOf = k => ref.db.dump('kv').find(x => x.k === k).v;
+  const sY = {}; for (const u of views) for (const y of Object.keys(SG[u].years)) sY[u + ' ' + y] = [(await FN.yearRecords(ref.db, +y, of(u))).filter(FN.isMain), SG[u].years[y]];
+  const sD = {}; for (const u of views) for (const dk of [SG[u].bestDay.dk, SG[u].streak.from, ...Object.keys(SG[u].days).slice(0, 20)]) sD[u + ' ' + dk] = [(await FN.dayRecords(ref.db, dk, of(u))).filter(FN.isMain), SG[u].days[dk]];
+  const sE = {}; for (const u of views) for (const [c, k] of [['s', 'series'], ['f', 'films']]) for (const e of SG[u][k].slice(0, 12)) { const T = kvOf('nfcorpus|' + u); sE[u + ' ' + c + '|' + e[0]] = [FN.entDetail(await FN.entRecords(ref.db, T, c + '|' + e[0], of(u)), T, c + '|' + e[0]), e]; }
+  const sec = L => L.reduce((t, r) => t + (r.s || 0), 0);
+  ok('écrans Netflix : une année, une journée, une fiche relisent exactement les lignes que comptent les totaux, profil par profil et tous ensemble', () => {
+    assert.ok(Object.keys(sY).length >= 8 && Object.keys(sD).length >= 60 && Object.keys(sE).length >= 60);
+    for (const [k, [L, y]] of Object.entries(sY)) eq([k, L.length, sec(L)], [k, y[0], y[1]]); for (const [k, [L, d]] of Object.entries(sD)) eq([k, L.length, sec(L)], [k, d[0], d[1]]);
+    for (const [k, [x, e]] of Object.entries(sE)) { eq([k, x.n, x.sec], [k, e[2], e[3]]); if (k.includes(' s|')) eq([k, x.nEps, x.run.length ? x.run[0].n : 0], [k, e[4], e[9]]); else eq([k, x.passes], [k, e[6]]); }
+  });
+  ok('anecdotes Netflix : au moins seize sur une vraie archive, et chacune mène à un écran qui existe', () => {
+    for (const u of views) {
+      const g = SG[u], L = Nf.anecdotes(g); assert.ok(u !== '*' || L.length >= 16, L.length); eq(new Set(L.map(a => a.id)).size, L.length);
+      const at = { ent: t => (t[0] === 's' ? g.series : g.films).some(e => e[0] === t.slice(2)), day: d => !!g.days[d], tab: t => ({ annees: g.n, horloge: g.n, marathons: g.sec, liste: g.list && g.list.n, recherches: g.search })[t], rank: r => ({ notes: g.rate && g.rate.list.length, appareils: g.dev.length, 'films/laisses': g.films.some(f => f[7] > 0 && f[7] < Nf.STOP) })[r], aside: () => g.short[0] || Object.keys(g.sup).length, search: q => g.search.top.some(t => t[0] === q) };
+      for (const a of L) { const [k, v] = Object.entries(a.src || {})[0] || []; assert.ok(k && at[k] && at[k](v), u + ' ' + a.id + ' ' + JSON.stringify(a.src)); assert.ok(!/undefined|NaN|null|Infinity/.test(a.text), a.text); for (const h of a.hide) assert.ok(a.text.includes(h), a.id + ' : ' + h); }
+    }
+  });
+  const blind = thread(); await blind.import([F.archive({ list: [{ p: 'Camille', t: 'Roma', at: '2024-02-01' }, { p: 'Camille', t: 'Okja', at: '2024-03-01' }, { p: 'Sacha', t: 'Roma', at: '2024-04-01' }], view: [{ p: 'Sacha', tm: F.U(2025, 6, 1, 20), s: 3000, t: 'Dark : Saison 1 : Secrets (Épisode 1)' }] })]);
+  ok('Ma liste d\'un profil sans le moindre visionnage importé : aucun titre dit « jamais lancé », on ne peut pas le savoir', () => {
+    const c = agg(blind, by(blind, 'Camille').u).list, z = agg(blind, by(blind, 'Sacha').u).list, all = agg(blind, '*').list, k = l => [l.n, l.told, l.never, l.brief, l.seen];
+    eq([k(c), k(z), k(all)], [[2, 0, 0, 0, 0], [1, 1, 1, 0, 0], [3, 1, 1, 0, 0]]); eq(all.rows.map(r => r[2]), [0, 3, 3]); assert.ok(!Nf.anecdotes(agg(blind, '*')).some(a => a.id === 'cimetiere'));
+  });
   ok('module Netflix : cinq magasins à lui, aucun nom d\'archive, de colonne ni de dossier pris au hasard, version commune', () => {
     const P = E.MODULES.netflix; eq([P.id, P.label, P.short, P.accStore], ['netflix', 'Netflix', 'Netflix', 'nfacc']); eq(Object.keys(P.stores), ['nfw', 'nfs', 'nfr', 'nfl', 'nfacc']); for (const s of Object.keys(P.stores)) assert.ok(E.STORES[s], s); eq([P.VERSION, P.api.VERSION], [E.VERSION, E.VERSION]);
     assert.ok(P.rebuiltKv.test('nfagg|x') && P.rebuiltKv.test('nfcorpus|*') && P.aggvKv.test('nfaggv|nf') && !P.rebuiltKv.test('nfaggv|nf')); assert.ok(!/fetch\(|XMLHttpRequest|https?:\/\//.test(src('nf-engine.js')));

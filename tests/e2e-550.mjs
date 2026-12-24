@@ -1,6 +1,10 @@
 // Test de bout en bout de la 5.5.0 dans Chromium : Netflix. Lancement : node tests/e2e-550.mjs [dossier des captures]
 //  1. Le choix des profils : rien de coché d'avance, rien d'écrit avant la réponse, annulation, profil ajouté plus tard, liste rapide puis
 //     archive complète, Réglages profil par profil, sauvegarde et aperçu avant restauration
+//  2. Accueil et classements comparés aux statistiques de la base, profil par profil et tous ensemble ; contrastes et débordements de tous les
+//     écrans dans les trois habillages
+//  3. Activité, fiches et recherche
+//  4. Anecdotes et leurs sources ; mode discret sur tous les écrans
 //     (MIROIR_PARTIES=12 : seulement ces parties)
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -15,6 +19,9 @@ const NF = ['nfw', 'nfs', 'nfr', 'nfl', 'nfacc'], base = async page => JSON.pars
 // Contenu de la base hors Netflix, et contenu d'un profil (rangé dans a, ou u pour la fiche du profil)
 const other = d => JSON.stringify(Object.fromEntries(Object.entries(d).filter(([s]) => !NF.includes(s) && s !== 'kv'))), of = (d, u) => JSON.stringify(NF.map(s => d[s].filter(r => (r.a || r.u) === u)));
 const H = household({ from: T(2019, 1, 1), scale: 0.5 });
+// Statistiques gardées dans la base pour une vue (« * » : tous les profils)
+const aggs = d => Object.fromEntries(d.kv.filter(r => /^nfagg\|/.test(r.k)).map(r => [r.k.slice(6), r.v])), int = t => +t.replace(/\D/g, '');
+const VIDE = /\b(?:NaN|undefined|null|Infinity)\b|\[object/;
 
 /* ================= 1. Le choix des profils ================= */
 if (part('1')) {
@@ -84,6 +91,98 @@ if (part('1')) {
     assert.match(ql, /Liste rapide \([\d ]+ titres, sans heure ni durée\)/); assert.match(hq, /sans heure, sans durée et sans profil/); assert.match(hq, /visionnages/); assert.ok(!/heures? de visionnage/.test(hq), hq); assert.match(up, /lignes de la liste rapide remplacées par celles de l'archive complète, avec l'heure et la durée/); assert.match(hf, /heures? de visionnage/); assert.equal(dq.nfacc.length, 1);
   });
   await p.ctx.close();
+}
+
+/* ================= 2 à 4. Les écrans ================= */
+// Instagram et les trois profils Netflix importés ; G : statistiques de la base (« * » : tous), prof : nom → identifiant
+async function stage() {
+  const { ctx, page } = await open({ w: 360, h: 740 }); await importFiles(page, [save(exportA()), save(archive(H))]); await B.plat(page, 'netflix');
+  const d = await base(page), tab = async t => { await go(page, 'relations'); await page.click(`[data-nftab2="${t}"]`); await wait(page, 120); };
+  return { ctx, page, G: aggs(d), prof: Object.fromEntries(d.nfacc.map(a => [a.name, a.u])), tab, text: async (sel = '#main') => sp(await page.innerText(sel)), count: sel => page.$$eval(sel, L => L.length) };
+}
+// Déplie une liste jusqu'au bout (« Voir les 25 autres »)
+const unroll = (page, sel = 'body') => page.evaluate(async sel => { for (let i = 0; i < 60; i++) { const b = document.querySelector(sel + ' [data-mv="next"]'); if (!b) return; b.click(); await new Promise(r => setTimeout(r)); } }, sel);
+const S = '.sheet.on ';
+if (part('2')) {
+  const { ctx, page, G, prof, tab, text, count } = await stage(), A = G['*'], hero = async () => int(await text('#main .hero .big')), hours = g => Math.round(g.sec / 3600), pick = async name => { await page.click(`#switch button:has-text("${name}")`); await wait(page, 200); };
+
+  const big = {}; for (const [name, u] of [['Tous', '*'], ...Object.entries(prof)]) { await go(page, 'accueil'); await pick(name); await noToast(page); await wait(page, 900); big[name] = [await hero(), hours(G[u]), (await text('#main .hero')).includes(name === 'Tous' ? '3 profils' : name), !!(await page.$('#nf-profils'))]; }
+  await page.reload(); await page.waitForSelector('#switch .on'); const kept = await page.textContent('#switch .on'); await pick('Tous'); await page.click(`[data-nfprof="${prof.Sacha}"]`); await wait(page, 300); const viaBar = await page.textContent('#switch .on'); await pick('Tous');
+  check('sélecteur : les heures affichées sont celles de la base, pour chacun et pour tous ; le choix survit à la fermeture', () => {
+    for (const [k, [a, b, who, bars]] of Object.entries(big)) assert.deepEqual([k, a, who, bars], [k, b, true, k === 'Tous']); const us = Object.values(prof); assert.equal(us.length, 3); assert.equal(us.reduce((t, u) => t + G[u].n, 0), G['*'].n); assert.equal(us.reduce((t, u) => t + G[u].sec, 0), G['*'].sec); assert.deepEqual([kept, viaBar], [Object.keys(prof).pop(), 'Sacha']);
+  });
+
+  // Chaque onglet, chaque sous-onglet : lisible, sans débordement ni valeur vide, dans les trois habillages
+  const low = [], over = [], odd = [], line = {};
+  const look = async where => { await wait(page, 120); low.push(...await lowText(page, where)); over.push(...await B.wide(page, where)); const t = await text('#main'); if (VIDE.test(t)) odd.push([where, t.match(VIDE)[0]]); };
+  const everywhere = async skin => { await go(page, 'accueil'); await look(skin + ' accueil'); for (const t of ['series', 'films', 'notes', 'appareils']) { await tab(t); await look(skin + ' ' + t); } await go(page, 'activite'); await page.waitForSelector('#nf-annees'); await look(skin + ' activité'); await go(page, 'anecdotes'); await look(skin + ' anecdotes'); };
+  await everywhere('sombre'); await page.evaluate(() => document.documentElement.classList.add('retro')); await everywhere('terminal'); await page.evaluate(() => document.documentElement.classList.remove('retro')); await B.setTheme(page, 'light'); await everywhere('clair'); await B.setTheme(page, 'dark');
+  for (const w of [320, 360]) { await page.setViewportSize({ width: w, height: 740 }); await tab('series'); line[w] = await page.$eval('#main [role="tablist"]', e => e.scrollWidth <= e.clientWidth); over.push(...await B.wide(page, w + ' px')); } await page.setViewportSize({ width: 360, height: 740 });
+  check('quatre onglets, quatre classements : contrastes ≥ 4,5 en sombre, en clair et en terminal ; rien ne dépasse, aucune valeur vide ; les quatre classements sur une ligne à 360 px', () => { assert.deepEqual(low, []); assert.deepEqual(over, []); assert.deepEqual(odd, []); assert.equal(line[360], true); });
+
+  // Classements : l'ordre, le filtre, la suite de la liste
+  const top = () => page.$$eval('#nfranks .rk', L => L.slice(0, 3).map(b => b.dataset.nfent)), want = (L, f, p) => L.map((e, i) => [e, i]).sort((x, y) => f(y[0]) - f(x[0]) || x[1] - y[1]).slice(0, 3).map(([e]) => p + e[0]), order = {};
+  await tab('series'); for (const s of ['temps', 'eps', 'ans']) { await page.click(`[data-nfsort="${s}"]`); order[s] = await top(); } await tab('films'); order.films = await top(); await page.click('[data-nfsort="revus"]'); order.revus = await text('#nfranks'); await page.click('[data-nfsort="laisses"]'); order.laisses = await count('#nfranks .rk');
+  await page.click('[data-nfsort="temps"]'); const n25 = await count('#nfranks .rk'); await page.click('#nfranks [data-mv="next"]'); await wait(page, 150); const nAll = await count('#nfranks .rk'); await page.fill('#nfrq', 'mission impossible'); const hit = await page.$$eval('#nfranks .rk .t', L => L.map(e => e.textContent)), rank = await page.$eval('#nfranks .rkn', e => +e.textContent); await page.fill('#nfrq', 'zzzz'); const none = await text('#nfranks'); await shot(page, 'films');
+  check('classements : ordres au temps, aux épisodes, aux années, films revus ou lâchés ; filtre sans accents, le rang d\'origine reste', () => {
+    assert.deepEqual(order.temps, want(A.series, e => e[3], 's|')); assert.deepEqual(order.eps, want(A.series, e => e[4], 's|')); assert.deepEqual(order.ans, want(A.series, e => e[8], 's|')); assert.deepEqual(order.films, want(A.films, e => e[3], 'f|')); assert.match(order.revus, /\d fois/); assert.equal(order.laisses, Math.min(25, A.films.filter(f => f[7] > 0 && f[7] < 1200).length));
+    assert.deepEqual([n25, nAll], [25, 50]); assert.ok(hit.length > 1 && hit.every(t => /Mission : Impossible/.test(t)), hit.join()); assert.equal(rank, 1 + A.films.findIndex(f => /^Mission : Impossible/.test(f[1]))); assert.match(none, /Aucun titre avec ce mot/);
+  });
+  await tab('notes'); const notes = await text(), nn = {}; for (const k of ['love', 'up', 'down', 'star']) { await page.click(`[data-nfnote="${k}"]`); await unroll(page, '#main'); nn[k] = await count('#main .plist.lbox .frow'); } await tab('appareils'); const dev = await text(); await shot(page, 'appareils');
+  check('notes et appareils : pouces et étoiles séparés, chacun son compte ; familles d\'appareils, modèles et pays en clair', () => {
+    const { thumb: t, star: z } = A.rate; assert.deepEqual(nn, { love: t.love, up: t.up, down: t.down, star: z.n }); assert.match(notes, /Les pouces[\s\S]*Seule la dernière note de chaque titre compte[\s\S]*Du temps des étoiles[\s\S]*Avant les pouces, Netflix demandait une note sur 5/); assert.match(dev, /Télé ou boîtier|Télé/); assert.match(dev, /Espagne/); assert.ok(!/\bES\b|\bFR\b/.test(dev), dev.slice(0, 300));
+  });
+
+  await ctx.close();
+}
+if (part('3')) {
+  const { ctx, page, G, tab, text, count } = await stage(), A = G['*'];
+  // Activité : raccourcis, marathons, Ma liste, recherches
+  await go(page, 'activite'); await page.waitForSelector('#nf-annees'); const act = await text(), jumps = []; for (const k of await page.$$eval('#main .chips.jump [data-nfjump]', L => L.map(b => b.dataset.nfjump))) { await page.click(`[data-nfjump="${k}"]`); await wait(page, 60); jumps.push([k, await page.evaluate(k => { const e = document.querySelector('#nf-' + k).getBoundingClientRect(), b = document.querySelector('#main .chips.jump').getBoundingClientRect(), m = document.querySelector('#main'); return e.top >= b.bottom - 1 && (e.top < b.bottom + 40 || m.scrollTop + m.clientHeight >= m.scrollHeight - 2); }, k)]); }
+  const wl = {}; for (const i of [0, 1, 2]) if (await page.$(`[data-nfwait="${i}"]`)) { await page.click(`[data-nfwait="${i}"]`); await unroll(page, '#nf-liste'); wl[i] = await count('#nf-liste .plist .frow'); } await shot(page, 'activite', { fullPage: false });
+  check('activité : années, horloge, marathons, relectures, histoires à choix, Ma liste et recherches, chacune à un clic ; les totaux sont ceux de la base', () => {
+    assert.deepEqual(jumps.map(j => j[0]), ['annees', 'horloge', 'marathons', 'revus', 'choix', 'liste', 'recherches']); assert.deepEqual(jumps.filter(j => !j[1]), []); assert.match(act, new RegExp(`\\n${A.run.n}\\nmarathons`)); assert.match(act, new RegExp(`\\n${A.run.top[0][2]}\\népisodes d'affilée, ton record`)); assert.match(act, /Nuit la plus longue : celle du/); assert.match(act, /Black Mirror : Bandersnatch|Bandersnatch/);
+    assert.deepEqual(wl, Object.fromEntries([[0, A.list.never], [1, A.list.brief], [2, A.list.seen]].filter(x => x[1]))); assert.match(act, new RegExp(`${Math.round((100 * A.search.played) / A.search.n)} %\\nfinissent par une lecture`));
+  });
+
+  // Fiches : une série, un de ses jours, retour ; un film ; une année
+  const show = A.series.find(e => e[9] > 3 && e[5] > 1), film = A.films.find(e => e[6] > 1);
+  await tab('series'); await page.fill('#nfrq', show[1]); await page.click(`[data-nfent="s|${show[0]}"]`); await wait(page, 600); const se = await text(S + '.body'), lowF = await lowText(page, 'série', '.sheet.on'); await shot(page, 'fiche-serie'); const folds = await page.$$eval(S + '.body details.fold summary', L => L.map(e => e.textContent));
+  await page.click(S + '[data-nfday] >> nth=0'); await wait(page, 700); const two = await count('.sheet.on'), dayT = sp(await page.innerText('.sheet.on.day-sheet .body')); lowF.push(...await lowText(page, 'journée', '.sheet.on.day-sheet')); await page.goBack(); await wait(page, 500); const one = await count('.sheet.on'); await closeSheets(page);
+  await tab('films'); await page.fill('#nfrq', film[1]); await page.click(`[data-nfent="f|${film[0]}"]`); await wait(page, 600); const fi = await text(S + '.body'); lowF.push(...await lowText(page, 'film', '.sheet.on')); await closeSheets(page);
+  await go(page, 'activite'); await page.click('#nf-annees [data-nfyear="2025"]'); await wait(page, 800); const ye = await text(S + '.body'); lowF.push(...await lowText(page, 'année', '.sheet.on')); await shot(page, 'annee'); await closeSheets(page);
+  check('fiches : épisodes rangés par saison, marathons, journée ouverte par-dessus puis refermée par « retour » ; film et ses séances ; année et ses titres', () => {
+    assert.match(se, new RegExp(`${show[4]}\\népisodes différents`)); assert.match(se, /Commencée le/); assert.match(se, new RegExp(`${show[9]} épisodes d'affilée`)); assert.ok(folds.length >= show[5], folds.join()); assert.deepEqual([two, one], [2, 1]); assert.match(dayT, /visionnages?, .* ce jour-là/);
+    assert.match(fi, new RegExp(`Vu ${film[6]} fois, d'après tes signets`)); assert.match(fi, new RegExp(`${film[2]}\\nséances`)); const y = A.years[2025]; assert.match(ye, new RegExp(`${A.series.length ? '\\d+\\nséries' : ''}`)); assert.ok(ye.includes(Math.round(y[1] / 3600).toLocaleString('fr-FR').replace(/[\u202f\u00a0]/g, ' ') + ' h') || /\d+ h/.test(ye)); assert.deepEqual(lowF, []); for (const t of [se, dayT, fi, ye]) assert.ok(!VIDE.test(t), t.match(VIDE));
+  });
+
+  // Recherche : séries, films, épisodes, recherches tapées, titres de Ma liste
+  await page.click('#btn-search'); await page.waitForSelector('#nfsq'); const find = async (q, kind = 'all') => { await page.click(`[data-nfskind="${kind}"]`); await page.fill('#nfsq', q); await wait(page, 500); return text('#nfsres'); };
+  const idleT = await text('#nfsres'), r1 = await find('dark'), r2 = await find('episode iv'), r3 = await find('cobra kai', '4'), r4 = await find('vieux amis', '2'), q5 = A.search.top[0][0], r5 = await find(q5, '3'), r6 = await find('zzzzz'); await find(film[1], '1'); await shot(page, 'recherche'); const lowR = await lowText(page, 'recherche', '.sheet.on'); await page.click('#nfsres [data-nfent]'); await wait(page, 600); const over2 = await count('.sheet.on'); await closeSheets(page);
+  check('recherche : séries, films, épisodes, saisies et Ma liste, sans accents ; un résultat ouvre sa fiche', () => {
+    assert.match(idleT, /\d+ séries, \d+ films, [\d ]+ épisodes, \d+ recherches, \d+ titres dans Ma liste/); assert.match(r1, /Séries 1\n[\s\S]*Dark/); assert.match(r2, /Star Wars : Épisode IV/); assert.match(r3, /Cobra Kai\njamais lancé/); assert.match(r4, /Vieux amis, nouveaux ennemis\n/); assert.ok(r5.includes(q5)); assert.match(r6, /Aucun résultat/); assert.equal(over2, 2); assert.deepEqual(lowR, []);
+  });
+  await ctx.close();
+}
+if (part('4')) {
+  const { ctx, page, G, prof, tab, text } = await stage(), A = G['*'], find = async q => { await page.fill('#nfsq', q); await wait(page, 500); };
+  // Anecdotes, une à une, chacune avec sa source
+  await go(page, 'anecdotes'); const facts = [], N = int((await text('.anec-nav .num')).split('sur')[1]), dead = [];
+  for (let i = 0; i < N; i++) { const [id, t] = await page.evaluate(() => [document.querySelector('.bubble').dataset.fact, document.querySelector('.fact').textContent]); facts.push([id, sp(t)]); await page.click('[data-nffsrc]'); await wait(page, 550); const at = await page.evaluate(() => [document.querySelectorAll('.sheet.on').length, document.querySelector('#nav .on').dataset.v]); if (!at[0] && at[1] === 'anecdotes') dead.push(id); await closeSheets(page); if (at[1] !== 'anecdotes') await go(page, 'anecdotes'); await page.click('[data-nfanec="next"]'); await wait(page, 60); }
+  check(`anecdotes : ${N} faits, tous différents, tous reliés à leur source ; épisodes à choix, Ma liste, nuit, bandes-annonces, série la plus dévorée`, () => { assert.ok(N >= 16, N); assert.equal(new Set(facts.map(f => f[0])).size, N); assert.deepEqual(dead, []); for (const k of ['interactif', 'cimetiere', 'nuit', 'annonces', 'faux-departs', 'devoree', 'marathon']) assert.ok(facts.some(f => f[0] === k), k); assert.ok(!facts.some(f => VIDE.test(f[1]))); });
+
+  // Mode discret : profils, titres, épisodes, recherches et Ma liste floutés partout, chiffres et graphiques lisibles
+  await go(page, 'accueil'); await page.click('#btn-discreet');
+  // Les saisies trop courtes ou d'un seul mot courant (« les », « seul ») se retrouveraient dans n'importe quelle phrase de l'appli
+  const W = [...new Set([...Object.keys(prof), ...A.series.map(e => e[1]), ...A.films.map(e => e[1]), ...A.list.rows.map(r => r[0]), ...A.search.top.map(q => q[0]).filter(q => q.length > 7 && q.includes(' ')), 'Vieux amis', 'La maison vide', 'Murder House', 'Bandersnatch'])].filter(w => w.length > 3), leaks = [];
+  const blind = async where => { for (const x of await page.evaluate(words => { const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT), out = []; while (w.nextNode()) { const e = w.currentNode.parentElement, t = w.currentNode.nodeValue.replace(/[\u00a0\u202f]/g, ' '); if (!e.getClientRects().length || /SCRIPT|STYLE/.test(e.tagName) || !words.some(q => t.includes(q))) continue; let p = e, hid = false; while (p) { if (getComputedStyle(p).filter.includes('blur')) { hid = true; break; } p = p.parentElement; } if (!hid) out.push(t.trim().slice(0, 60)); } return out; }, W)) leaks.push(where + ' : ' + x); };
+  const openAll = async () => { await page.evaluate(() => document.querySelectorAll('details:not([open])').forEach(x => { x.open = true; })); await unroll(page); };
+  await blind('accueil'); for (const t of ['series', 'films', 'notes', 'appareils']) { await tab(t); await openAll(); await blind(t); } await go(page, 'activite'); await page.waitForSelector('#nf-annees'); await openAll(); await blind('activité');
+  await go(page, 'anecdotes'); for (let i = 0; i < N; i++) { await blind('anecdote'); await page.click('[data-nfanec="next"]'); }
+  const ahs = A.series.find(e => /American Horror Story/.test(e[1])); await tab('series'); await page.fill('#nfrq', 'american horror'); await page.click(`[data-nfent="s|${ahs[0]}"]`); await wait(page, 600); await openAll(); await blind('fiche'); await shot(page, 'discret-fiche'); const own = await page.$$eval(S + '.body details.fold summary .pii', L => L.map(e => e.textContent)); await page.click(S + '[data-nfday] >> nth=0'); await wait(page, 600); await blind('journée'); await closeSheets(page);
+  await go(page, 'activite'); await page.click('#nf-annees [data-nfyear="2025"]'); await wait(page, 700); await openAll(); await blind('année'); await closeSheets(page); await page.click('#btn-search'); await page.waitForSelector('#nfsq'); await find('dark'); await blind('recherche'); await closeSheets(page); await settings(page); await openAll(); await blind('Réglages'); await go(page, 'accueil'); await shot(page, 'discret'); const nums = await page.$$eval('#main .hero .big, #main .hv, #main .end', L => L.filter(e => { let p = e; while (p) { if (getComputedStyle(p).filter.includes('blur')) return true; p = p.parentElement; } return false; }).length); await page.click('#btn-discreet');
+  check('mode discret : profils, titres, saisons nommées, épisodes, recherches et Ma liste floutés sur tous les écrans et toutes les fiches ; les chiffres restent lisibles', () => { assert.deepEqual([...new Set(leaks)], []); assert.ok(own.includes('Murder House'), own.join()); assert.equal(nums, 0); });
+  await ctx.close();
 }
 
 B.server.close();

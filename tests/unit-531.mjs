@@ -71,6 +71,9 @@ export async function run({ E, vm, ok, eq, assert, readFileSync, here }) {
     const k = [...css.match(/--pf: var\(--pa\);[^}]+/)[0].matchAll(/rgba\(var\(--pr\), (\.\d+)\)/g)].map(m => +m[1]); assert.ok(k.length === 3 && k.every((v, i) => !i || v > k[i - 1]));
     const sc = Object.fromEntries([...css.match(/:not\(\.retro\) :is\(\[data-plat="snapchat"\][^{]+\{([^}]+)\}/)[1].matchAll(/(--\w+): ([^;]+);/g)].map(m => [m[1], m[2]]));
     assert.ok(cr(Li['--p-snapchat'], sc['--pf']) >= 4.5 && sc['--pw'] === '1px'); const q = ['--k1', '--k2', '--k3', '--k4'].map(x => lum(sc[x])); assert.ok(q.every((v, i) => !i || v < q[i - 1]));
+    // Netflix : son rouge exact en barres, lisible sous un chiffre et sur toute surface ; en texte, une teinte plus claire, faute de contraste
+    const nx = Object.fromEntries([...css.match(/:not\(\.retro\) :is\(\[data-plat="netflix"\][^{]+\{([^}]+)\}/)[1].matchAll(/(--\w+): ([^;]+);/g)].map(m => [m[1], m[2]])); eq(nx['--pf'], '#e50914'); assert.ok(cr(nx['--po'], nx['--pf']) >= 4.5 && cr(nx['--pf'], D['--s1']) < 4.5);
+    for (const T of [D, Li]) for (const b of ['--bg', '--s1', '--s2', '--t-netflix']) assert.ok(cr(nx['--pf'], T[b]) >= 3, b);
     // Le fond pastel est un jaune clair, pas un kaki
     const [r, g, b] = [1, 3, 5].map(i => parseInt(Li['--t-snapchat'].slice(i, i + 2), 16)); assert.ok(r > 245 && g > 235 && b < 215);
   });

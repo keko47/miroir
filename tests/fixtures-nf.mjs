@@ -147,3 +147,11 @@ export const until = (W, t) => ({ view: W.view.filter(r => r.tm + r.s * 1000 <= 
 export const onlyProfile = (W, p) => Object.fromEntries(Object.entries(W).map(([k, L]) => [k, L.filter(r => r.p === p)]));
 // Liste rapide d'un profil : un titre et un jour (à l'heure de Paris, comme la page de Netflix), sans les aperçus ni les faux départs
 export const quickOf = (W, p, fmt, name) => { const day = tm => Date.parse(new Date(tm).toLocaleDateString('en-CA', { timeZone: 'Europe/Paris' }) + 'T12:00:00Z'); return quick(W.view.filter(r => r.p === p && !r.k && !/_hook_/.test(r.t) && r.s >= 60).map(r => [r.t.replace(/ \([ÉE]pisode \d+\)$/, ''), day(r.tm)]).sort((x, y) => y[1] - x[1]), fmt, name); };
+// Archive piégée : du HTML et des noms d'objets partout où Netflix écrit du texte (profils, titres, appareils, pays, recherches, notes, Ma liste)
+export function nfXss(X) {
+  const A = X + 'Camille', B = '__proto__', view = [], ep = (s, i, t) => `${s} : Saison 1 : ${t} (Épisode ${i})`;
+  [X + 'Série', 'constructor', '__proto__'].forEach((s, k) => { for (let i = 1; i < 6; i++) for (const p of [A, B]) view.push({ p, tm: U(2025, 3 + k, 7, 19) + i * 3000e3, s: 2900, t: ep(s, i, i % 2 ? X : 'toString'), d: X + ' TV', c: X, at: AUTO }); });
+  for (const [i, t] of [X + 'Film', 'toString', '__proto__', 'hasOwnProperty : ' + X].entries()) for (const y of [2024, 2025, 2026]) view.push({ p: i % 2 ? A : B, tm: U(y, 5, 10 + i, 20), s: 5400, b: 5400, t, d: 'constructor', c: '__proto__ (' + X + ')', at: INTER }, { p: A, tm: U(y, 6, 10 + i, 20), s: 20, t: X, k: ['HOOK', X, '__proto__', 'constructor'][i] });
+  return archive({ view, search: [X, '__proto__', 'constructor', X + ' 2'].flatMap((q, i) => [A, B].flatMap(p => [2, 30].map(d => ({ p, q, d: X + 'Affiché', k: i % 2 ? 'play' : X, tm: U(2025, 7, d, 20, i) })))),
+    rate: [X, '__proto__', 'constructor', X + 'Film'].flatMap((t, i) => [{ p: A, t, k: 'thumb', v: 1 + (i % 3), tm: U(2025, 8, 1 + i) }, { p: B, t, k: 'star', v: 1 + i, tm: U(2016, 8, 1 + i) }]), list: [X, '__proto__', 'constructor', X + 'Série'].map((t, i) => ({ p: i % 2 ? A : B, t, at: '2025-01-0' + (i + 1) })) }, { name: 'piege-netflix.zip' });
+}

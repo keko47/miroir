@@ -132,8 +132,8 @@ function miroirKit(U) {
   function factHTML(A, o) {
     const f = factOf(A);
     if (!f) return `${U.mascot('pensif')}<div class="bubble"><p class="fact">${o.none}</p></div>`;
-    const sk = f.src && Object.keys(f.src)[0];
-    return `${U.mascot(f.mood)}<div class="bubble" data-fact="${esc(f.id)}"><p class="fact">${U.markHide(U.nbspFr(f.text), f.hide)}</p>${sk ? `<button class="fact-src" ${o.src}="${esc(sk)}">${o.txt[sk] || 'Voir'} ›</button>` : ''}</div>
+    const sk = f.src && Object.keys(f.src)[0]; // un nom à flouter est cherché avec les espaces insécables que la phrase vient de recevoir (« Dune : … »)
+    return `${U.mascot(f.mood)}<div class="bubble" data-fact="${esc(f.id)}"><p class="fact">${U.markHide(U.nbspFr(f.text), (f.hide || []).map(U.nbspFr))}</p>${sk ? `<button class="fact-src" ${o.src}="${esc(sk)}">${o.txt[sk] || 'Voir'} ›</button>` : ''}</div>
       <div class="anec-nav"><span class="faint num">${n(A.pos + 1)} sur ${n(A.facts.length)}</span><span class="anec-btns"><button class="btn" ${o.share}>${ICON.share}Partager</button>${A.facts.length > 1 ? `<button class="btn pri" ${o.next}>Une autre</button>` : ''}</span></div>`;
   }
   function nextFact(A, o) {

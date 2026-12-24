@@ -129,7 +129,7 @@ function miroirCards(U) {
     return runs.filter(r => r.t);
   }
   function drawFact(f, plat, blur, fmt) {
-    const D = pen(fmt), { F, ctx } = D, M = F.m, W = F.w - 2 * M, story = F.id === 'story', runs = textRuns(nbspFr(f.text), f.hide), LH = 1.32, name = PLAT_NAME[plat] || 'Miroir';
+    const D = pen(fmt), { F, ctx } = D, M = F.m, W = F.w - 2 * M, story = F.id === 'story', runs = textRuns(nbspFr(f.text), (f.hide || []).map(nbspFr)), LH = 1.32, name = PLAT_NAME[plat] || 'Miroir';
     let y = F.top, h;
     if (story) {
       // La carte du petit miroir, puis le texte ; les deux ensemble au milieu de l'écran

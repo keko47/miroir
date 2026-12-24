@@ -75,6 +75,9 @@ body.reg, #sas, #guide, .pin, .welcome { --pa: var(--acc2); --pr: var(--rv); --p
 :root, [data-plat], .pl { --pf: var(--pa); --po: var(--pt); --pw: 0px; --k1: rgba(var(--pr), .24); --k2: rgba(var(--pr), .46); --k3: rgba(var(--pr), .72); --k4: var(--pa); }
 /* Snapchat en clair : un jaune lisible sur blanc serait un kaki. Le trait et le texte sont foncés, les surfaces restent jaunes. */
 :root[data-theme="light"]:not(.retro) :is([data-plat="snapchat"]:not(.reg), .p-snapchat) { --pf: #f6df4e; --po: #574c00; --pw: 1px; --k1: #fdf2b4; --k2: #f3da4c; --k3: #b59a17; --k4: #574c00; }
+/* Netflix : son rouge exact remplit les barres, dans les deux thèmes. Écrit en petit il manquerait de contraste (3,6 sur une carte sombre pour 4,5
+   demandés) : le texte et les icônes prennent une teinte plus claire, et un carmin foncé en thème clair. */
+:root:not(.retro) :is([data-plat="netflix"]:not(.reg), .p-netflix) { --pf: #e50914; --po: #fff; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 * { box-sizing: border-box; min-width: 0; -webkit-tap-highlight-color: transparent; }
 html, body { height: 100%; }
@@ -122,7 +125,7 @@ body.discreet #btn-discreet .eye-off { display: block; }
 /* Plus de trois choix (profils Netflix) : la rangée défile de côté, un nom à rallonge est coupé */
 #switch.many { overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; }
 #switch.many::-webkit-scrollbar { display: none; }
-#switch.many button { flex: 1 0 auto; max-width: 46%; padding: 0 14px; }
+#switch.many button { flex: 1 0 auto; max-width: 46%; padding: 0 11px; }
 #iprog { position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; background: transparent; }
 #iprog i { display: block; height: 100%; width: 0; background: var(--acc2); transition: width .3s var(--ease); }
 .top-back { display: flex; align-items: center; gap: 6px; height: 44px; color: var(--ink2); font-size: 15px; margin-left: -8px; }
@@ -978,6 +981,8 @@ body.flip #main { transform: scaleX(-1); }
 
 /* ---------- 5.3 : Facebook et Messenger (mêmes écrans que TikTok : classes « tt » et « meta ») ---------- */
 .meta .card[id^="fb-"], .meta .card[id^="ms-"] { scroll-margin-top: 64px; }
+.nf .card[id^="nf-"] { scroll-margin-top: 64px; }
+.nf > .chips + .card { margin-top: 10px; }
 .meta .chips + .search, .meta .chips + #fblist { margin-top: 14px; }
 .meta .hbars + .chart, .meta .chart + .sec, .meta .kv + .hbars { margin-top: 18px; }
 .meta .frow.cmt .t { overflow-wrap: anywhere; }

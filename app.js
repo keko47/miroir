@@ -672,7 +672,7 @@
       const k = y + '-' + String(m).padStart(2, '0');
       pts.push({ t: new Date(y, m - 1, 15).getTime(), v: months[k] || 0, label: MF.format(new Date(y, m - 1, 15)) });
     }
-    box.innerHTML = `<svg role="img" aria-label="Nombre de ${esc(unit)} par mois"></svg><div class="tip"></div>`;
+    box.innerHTML = `<svg role="img" aria-label="Nombre ${/^[aàâeéèêhiîoôuy]/i.test(unit) ? "d'" : 'de '}${esc(unit)} par mois"></svg><div class="tip"></div>`;
     const svg = box.firstChild, tip = box.lastChild;
     let geo = null;
     const draw = () => {

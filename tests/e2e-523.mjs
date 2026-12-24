@@ -12,6 +12,7 @@ import { ytTakeout } from './fixtures-yt.mjs';
 import { snapExports } from './fixtures-snap.mjs';
 import { tiktokExport1 } from './fixtures-tt.mjs';
 import { metaXss } from './fixtures-meta.mjs';
+import { nfXss } from './fixtures-nf.mjs';
 import { makeZip } from './zip.mjs';
 import { XSS, igXss, ytXss, snXss, ttXss, isPwned, protoZip, bombs, traversal, backupFile, backupBomb, evilBackup, SECRETS, secretFiles } from './fixtures-523.mjs';
 
@@ -56,8 +57,12 @@ async function importFiles(page, files, plan = true) {
   await settings(page); await page.setInputFiles('#file', files);
   // Refusé dès l'analyse : pas de plan, une bulle, et le motif s'affiche dans la carte sous le nom du fichier
   if (!plan) { await page.waitForFunction(n => document.querySelector('#import-card').innerText.includes(n), basename(files[files.length - 1]) + ' : ', { timeout: 60000 }); await idle(page); await toast(page, /Rien n'a été importé : voir le détail/, 5000); return page.innerText('#import-card'); }
+  const end = /Import (terminé|interrompu|annulé)|Rien n'a été importé/;
   await page.waitForSelector('[data-go]', { timeout: 60000 }); await page.click('[data-go]');
-  await toast(page, /Import (terminé|interrompu|annulé)|Rien n'a été importé/); await idle(page);
+  // Archive Netflix à plusieurs profils : une seconde fiche, où tout est coché
+  await page.waitForFunction(r => document.querySelector('.sheet.on [data-all]') || new RegExp(r).test(document.querySelector('#toast').textContent), end.source, { timeout: 90000 });
+  if (await page.$('.sheet.on [data-all]')) { await page.waitForTimeout(350); await page.click('.sheet.on [data-all]'); await page.click('.sheet.on [data-go]'); }
+  await toast(page, end); await idle(page);
   return page.innerText('#import-card');
 }
 async function restore(page, file, yes = true) {
@@ -101,7 +106,7 @@ async function crawl(page, max = 60) {
           // Les onglets d'un écran en dernier : tout ce qu'un onglet montre est essayé avant de passer au suivant
           const all = [...document.querySelectorAll('#main button:not([disabled]), #main .vrow')], tab = b => /tab2?=|data-rcat|data-otd|data-back/.test(b.outerHTML.slice(0, 200)) ? 1 : 0;
           for (const b of all.sort((x, y) => tab(x) - tab(y))) {
-            const a = [...b.attributes].filter(x => /^data-|^class/.test(x.name)).map(x => x.name + '="' + (/^data-(act|atab|akind|aw|ae|rcat|rtag|clock|goto|cat|smode|sctab|scsort|ytab2|ttmtab|ttntab|ttsec|ttgo|fbtab|fbgo|mstab|msgo|msslot|otd|day)$/.test(x.name) ? x.value : '') + '"').join(' ');
+            const a = [...b.attributes].filter(x => /^data-|^class/.test(x.name)).map(x => x.name + '="' + (/^data-(act|atab|akind|aw|ae|rcat|rtag|clock|goto|cat|smode|sctab|scsort|ytab2|ttmtab|ttntab|ttsec|ttgo|fbtab|fbgo|mstab|msgo|msslot|nftab2|nfsort|nfnote|nfwait|nfjump|otd|day)$/.test(x.name) ? x.value : '') + '"').join(' ');
             if (S.has(a) || re.test(b.outerHTML.slice(0, 400))) continue;
             if (b.getBoundingClientRect().width === 0) continue;
             b.scrollIntoView({ block: 'center' }); b.click();
@@ -115,7 +120,7 @@ async function crawl(page, max = 60) {
         for (const d of await page.$$('.sheet.on details:not([open]) > summary')) await d.click({ force: true, timeout: 500 }).catch(() => {});
         await look(`${pf} ${v} › ${key}`);
         // Un niveau de plus : la première ligne cliquable de la feuille ouverte
-        const deeper = await page.$('.sheet.on .body button[data-u], .sheet.on .body button[data-ctx], .sheet.on .body [data-oc], .sheet.on .body [data-scconv], .sheet.on .body [data-ttconv], .sheet.on .body [data-yitem], .sheet.on .body [data-act="openconv"], .sheet.on .body [data-skel], .sheet.on .body [data-msconv], .sheet.on .body [data-msp], .sheet.on .body [data-fbp]');
+        const deeper = await page.$('.sheet.on .body button[data-u], .sheet.on .body button[data-ctx], .sheet.on .body [data-oc], .sheet.on .body [data-scconv], .sheet.on .body [data-ttconv], .sheet.on .body [data-yitem], .sheet.on .body [data-act="openconv"], .sheet.on .body [data-skel], .sheet.on .body [data-msconv], .sheet.on .body [data-msp], .sheet.on .body [data-fbp], .sheet.on .body [data-nfent], .sheet.on .body [data-nfday]');
         if (deeper) { await deeper.click({ force: true, timeout: 800 }).catch(() => {}); await page.waitForTimeout(110); await look(`${pf} ${v} › ${key} › suite`); }
         await closeAll();
         if ((await page.evaluate(() => (document.querySelector('#nav .on') || {}).dataset?.v || 'reglages')) !== v) await goto();
@@ -124,7 +129,7 @@ async function crawl(page, max = 60) {
   }
   return { bad, clicks, visited };
 }
-const evilP = save({ name: 'piege.miroir', buf: evilBackup() }), xssFiles = [igXss(), ytXss(), snXss(), ttXss(), metaXss(XSS)].map(save);
+const evilP = save({ name: 'piege.miroir', buf: evilBackup() }), xssFiles = [igXss(), ytXss(), snXss(), ttXss(), metaXss(XSS), nfXss(XSS)].map(save);
 
 /* ---------- 0. L'ancienne version tombe dans le panneau (sinon le test ne prouverait rien) ---------- */
 if (V522 && existsSync(join(V522, 'engine.js'))) {
@@ -165,7 +170,7 @@ if (V522 && existsSync(join(V522, 'engine.js'))) {
   const pol = await page.evaluate(() => [({}).n, ({}).size, ({}).like, ({}).last, ({}).pollue]);
   const { bad, clicks, visited } = await crawl(page);
   await page.screenshot({ path: join(SHOTS, '130-attaques-en-texte.png') });
-  check(`XSS : les cinq archives piégées importées (six plateformes), ${clicks} boutons et leurs feuilles parcourus, aucun élément créé ni script lancé`, () => { assert.deepEqual(bad, []); assert.deepEqual(visited, ['instagram', 'youtube', 'snapchat', 'tiktok', 'facebook', 'messenger']); assert.ok(clicks > 120, String(clicks)); assert.ok(!/illisible|interrompu/.test(card), card); });
+  check(`XSS : les six archives piégées importées (sept plateformes), ${clicks} boutons et leurs feuilles parcourus, aucun élément créé ni script lancé`, () => { assert.deepEqual(bad, []); assert.deepEqual(visited, ['instagram', 'youtube', 'snapchat', 'tiktok', 'facebook', 'messenger', 'netflix']); assert.ok(clicks > 140, String(clicks)); assert.ok(!/illisible|interrompu/.test(card), card); });
   check('pollution : dossiers « __proto__ » et « constructor », pseudos « __proto__ » et « constructor » importés sans toucher aux objets de la page', () => assert.deepEqual(pol, [null, null, null, null, null].map(() => undefined)));
   // Pseudo « constructor » : une fiche comme les autres ; lien « javascript: » et faux site jamais proposés
   await page.click('#nav [data-v="accueil"]'); await page.click('#btn-plat'); await page.click('[data-plat="instagram"]'); await page.waitForTimeout(450);
