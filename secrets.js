@@ -77,8 +77,8 @@ function miroirSecrets(U) {
   function card() {
     const T = H.state();
     if (!T.n) return '';
-    const row = x => (x.found ? `<li class="on"><b>${esc(x.name)}</b><span class="faint">${esc(x.desc)}</span></li>`
-      : `<li><b>???</b>${x.hinted ? `<span class="faint">${esc(x.hint)}</span>` : `<button class="btn sm" data-hunt="${x.i}">Voir un indice</button>`}</li>`);
+    const row = x => (x.found ? `<li class="on"><b>${esc(x.name)}</b><span class="faint">${esc(U.nbspFr(x.desc))}</span></li>`
+      : `<li><b>???</b>${x.hinted ? `<span class="faint">${esc(U.nbspFr(x.hint))}</span>` : `<button class="btn sm" data-hunt="${x.i}">Voir un indice</button>`}</li>`);
     return `<div class="card hunt${T.done ? ' done' : ''}" id="hunt-card"><h2>Chasse aux secrets</h2>
       ${T.done ? `<div class="hunt-end">${U.mascot('fier')}<p><b>Miroir sans tain</b><span>${esc(EGG.say('final'))}</span></p></div>` : ''}
       <div class="hunt-top"><b class="num">${n(T.n)}<span> / ${T.total}</span></b><div class="bar-track" role="progressbar" aria-label="Secrets trouvés" aria-valuemin="0" aria-valuemax="${T.total}" aria-valuenow="${T.n}"><i data-w="${(100 * T.n) / T.total}"></i></div></div>

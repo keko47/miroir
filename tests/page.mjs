@@ -98,8 +98,18 @@ export async function bench(tag, dir) {
   }, [where, sel]);
   // Ce qui dépasse de l'écran en largeur (hors rangées qui défilent)
   const wide = (page, where) => page.evaluate(w => [...document.querySelectorAll('#main *')].filter(e => { const r = e.getBoundingClientRect(); return r.width && !e.closest('.chips, .seg2, svg, .pre') && ![...function* (x) { while ((x = x.parentElement) && x.id !== 'main') yield x; }(e)].some(x => getComputedStyle(x).overflowX !== 'visible') && (r.right > innerWidth + 0.5 || r.left < -0.5); }).map(e => `${w} : ${e.className || e.tagName}`).slice(0, 4), where);
+  // Ligne qui commence par une ponctuation : il manquait une espace insécable
+  const loose = (page, where, sel = '#main') => page.evaluate(([where, sel]) => {
+    const out = new Set(), w = document.createTreeWalker([...document.querySelectorAll(sel)].pop(), NodeFilter.SHOW_TEXT), r = document.createRange();
+    const box = (n, i) => { r.setStart(n, i); r.setEnd(n, i + 1); return r.getBoundingClientRect(); };
+    while (w.nextNode()) {
+      const n = w.currentNode; if (!n.parentElement.getClientRects().length || n.parentElement.closest('svg')) continue;
+      for (const m of n.nodeValue.matchAll(/\S\s+[:;?!»·]/g)) { const a = box(n, m.index), b = box(n, m.index + m[0].length - 1); if (a.width && b.width && b.top > a.bottom - 2) out.add(`${where} : ${n.nodeValue.replace(/\s+/g, ' ').trim().slice(0, 80)}`); }
+    }
+    return [...out];
+  }, [where, sel]);
   const shot = (page, name, o = {}) => page.screenshot({ path: join(SHOTS, `${tag}-${name}.png`), animations: 'disabled', ...o });
   // Dernière vérification d'une suite : rien n'est sorti du site, rien n'a échoué en silence
   const end = async ver => { server.close(); const { default: assert } = await import('node:assert/strict'); check(`${ver} : aucune requête hors du site, aucune erreur JavaScript`, () => { assert.deepEqual(outside, []); assert.deepEqual(errors.filter(e => !/favicon|Failed to load resource|ERR_INTERNET_DISCONNECTED/.test(e)), []); }); };
-  return { CUR, HERE, SHOTS, SEUL, URL0, work, save, check, errors, outside, NOON, LONG, open, toastIs, noToast, toastOf, idle, closeSheets, settings, importFiles, PLATS, VIEWS, plat, go, raw, six, seven, setTheme, seen, lowText, wide, shot, end, server };
+  return { CUR, HERE, SHOTS, SEUL, URL0, work, save, check, errors, outside, NOON, LONG, open, toastIs, noToast, toastOf, idle, closeSheets, settings, importFiles, PLATS, VIEWS, plat, go, raw, six, seven, setTheme, seen, lowText, wide, loose, shot, end, server };
 }

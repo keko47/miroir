@@ -1694,7 +1694,7 @@
       h += epochsCard(sc) + lostCard(sc) + ghostCard(sc) + clockCard(sc, A.clock);
       const words = mergeTop(sc, g => (A.words === 'mine' ? g.msg.wordsMine : g.msg.wordsAll), 40);
       h += `<div class="card"><h2>Mots les plus fréquents</h2><div class="chips small"><button class="chip${A.words === 'mine' ? ' on' : ''}" data-aw="mine">Les miens</button><button class="chip${A.words === 'all' ? ' on' : ''}" data-aw="all">Tous</button></div>
-        <div class="words">${words.map(([w, v]) => `<button class="word" data-word="${esc(w)}">${esc(w)} <b>${n(v)}</b></button>`).join('') || '<p class="faint">Aucun mot.</p>'}</div><p class="faint">Les mots courts et les mots vides du français (« le », « pour », « avec »…) sont exclus. Appuie sur un mot pour le chercher.</p></div>`;
+        <div class="words">${words.map(([w, v]) => `<button class="word" data-word="${esc(w)}">${esc(w)} <b>${n(v)}</b></button>`).join('') || '<p class="faint">Aucun mot.</p>'}</div><p class="faint">${nbspFr('Les mots courts et les mots vides du français (« le », « pour », « avec »…) sont exclus. Appuie sur un mot pour le chercher.')}</p></div>`;
       const emo = mergeTop(sc, g => (A.emo === 'mine' ? g.msg.emoMine : g.msg.emoAll), 24);
       h += `<div class="card"><h2>Emojis les plus utilisés</h2><div class="chips small"><button class="chip${A.emo === 'mine' ? ' on' : ''}" data-ae="mine">Les miens</button><button class="chip${A.emo === 'all' ? ' on' : ''}" data-ae="all">Tous</button></div>
         <div class="emos">${emo.map(([e, v]) => `<div><span class="e">${esc(emoShow(e))}</span><b>${n(v)}</b></div>`).join('') || '<p class="faint">Aucun emoji.</p>'}</div></div>`;
@@ -1796,7 +1796,7 @@
       <label class="field">Année<select data-sf="syear"><option value="">Toutes</option>${years.map(y => `<option${A.syear === y ? ' selected' : ''}>${y}</option>`).join('')}</select></label></div>
       <div class="chips small">${[['all', 'Tout le monde'], ['me', 'Moi'], ['them', "L'autre"]].map(([k, l]) => `<button class="chip${A.swho === k ? ' on' : ''}" data-swho="${k}">${l}</button>`).join('')}</div>
       <div class="chips small sopts">${[['word', 'Mot entier'], ['contains', 'Contient']].map(([k, l]) => `<button class="chip${(S.ui.smode === 'contains' ? 'contains' : 'word') === k ? ' on' : ''}" data-smode="${k}">${l}</button>`).join('')}<button class="chip${S.ui.fuzzy ? ' on' : ''}" data-sfuzzy aria-pressed="${!!S.ui.fuzzy}">Orthographe approchante</button></div>
-      <details class="fold"><summary class="faint">Comment la recherche trouve les mots</summary><p class="faint">Majuscules et accents ne comptent pas (« e » trouve « é », « c » trouve « ç »). Mot entier : « ami » ne remonte pas dans « amitié », mais trouve « l'ami ». « Contient » trouve aussi les bouts de mots. Orthographe approchante : pluriels, et une faute de frappe à partir de 5 lettres, parmi les mots de tes propres messages.</p></details>
+      <details class="fold"><summary class="faint">Comment la recherche trouve les mots</summary><p class="faint">${nbspFr('Majuscules et accents ne comptent pas (« e » trouve « é », « c » trouve « ç »). Mot entier : « ami » ne remonte pas dans « amitié », mais trouve « l\'ami ». « Contient » trouve aussi les bouts de mots. Orthographe approchante : pluriels, et une faute de frappe à partir de 5 lettres, parmi les mots de tes propres messages.')}</p></details>
       <div id="mres"></div></div>`;
   }
 
@@ -1855,7 +1855,7 @@
     if (!tot) return '';
     const rt = T.rt.filter(r => r.nMe || r.nThem);
     return `<div class="card"><h2>Dynamique</h2>
-      <div class="kv"><div><b>${pct(T.sent, tot)} %</b><span>des messages viennent de toi</span></div><div><b>${n(T.relMe)} / ${n(T.relThem)}</b><span>relances après 2 jours de silence : toi / les autres</span></div>
+      <div class="kv"><div><b>${pct(T.sent, tot)} %</b><span>des messages viennent de toi</span></div><div><b>${n(T.relMe)} / ${n(T.relThem)}</b><span>relances après 2 jours de silence\u00a0: toi / les autres</span></div>
       ${rt.length === 1 ? `<div><b>${fmtDur(rt[0].me)}</b><span>ton délai de réponse médian</span></div>` : ''}</div>
       ${rt.length ? `<table class="tbl"><thead><tr><th>Délai de réponse médian</th><th>toi</th><th>les autres</th></tr></thead><tbody>${rt.map(r => `<tr><th>${esc(rt.length > 1 ? accLabel(r.a) : 'conversations à deux')}</th><td class="num">${fmtDur(r.me)}</td><td class="num">${fmtDur(r.them)}</td></tr>`).join('')}</tbody></table>` : ''}
       <p class="faint">Délai : entre un message de l'autre et ta réponse, dans les conversations à deux. Au-delà de 2 jours, ce n'est plus une réponse mais une relance.</p></div>`;
@@ -2219,7 +2219,7 @@
       const verTxt = d => { const v = [...d.vers].sort((p, q) => p - q); return v.length > 1 ? `${n(v.length)} versions de l'appli (${v[0]} → ${v[v.length - 1]})` : v.length ? `appli version ${v[0]}` : ''; };
       h += `<div class="card"><h2>${pl(ev.login_activity.n, 'connexion enregistrée', 'connexions enregistrées')}</h2><p class="faint">Du ${fd(ev.login_activity.tmin)} au ${fd(ev.login_activity.tmax)} · ${pl(dev.size, 'appareil ou navigateur', 'appareils ou navigateurs')} · ${pl(ips.size, 'adresse IP différente', 'adresses IP différentes')} (sans localisation : il faudrait une base externe).</p>
         <div class="plist">${[...dev.values()].sort((p, q) => q.last - p.last).slice(0, 12).map(d => `<div class="frow"><div class="main"><div class="t">${esc(d.label)}</div><div class="faint">${esc([...d.os].filter(o => !d.label.endsWith(o)).join(', '))}${[...d.os].some(o => !d.label.endsWith(o)) && d.vers.size ? ' · ' : ''}${esc(verTxt(d))}</div></div><div class="end">${pl(d.n, 'fois', 'fois')}<br>dernière : ${fd(d.last)}</div></div>`).join('')}</div>
-        <details class="fold"><summary class="faint">Les 15 dernières connexions</summary><ul class="tl">${rows.slice(0, 15).map(r => `<li><span class="when">${fd(r.ts)}</span><span class="what">${esc(r.label)}${r.ver ? ' ' + num(r.ver) : ''}${r.ip ? ` · <span class="mono">${esc(r.ip)}</span>` : ''}</span></li>`).join('')}</ul></details></div>`;
+        <details class="fold"><summary class="faint">Les 15 dernières connexions</summary><ul class="tl">${rows.slice(0, 15).map(r => `<li><span class="when">${fd(r.ts)}</span><span class="what">${esc(r.label)}${r.ver ? ' ' + num(r.ver) : ''}${r.ip ? `\u00a0· <span class="mono">${esc(r.ip)}</span>` : ''}</span></li>`).join('')}</ul></details></div>`;
     }
     return h || '<p class="faint">Aucune donnée de ce type dans les exports importés.</p>';
   }
@@ -2285,7 +2285,7 @@
     const s0 = convStats(x);
     return `<div class="card"><h2>Conversations et pseudos${multi() ? ` <span class="faint">${esc(accLabel(x.a.u))}</span>` : ''}</h2><p class="faint">Instagram enregistre les conversations par nom affiché, pas par pseudo.</p>
       <div class="kv"><div><b>${n(s0.linked)}</b><span>reliées</span></div><div><b>${n(s0.probable)}</b><span>liens probables</span></div><div><b>${n(s0.todo)}</b><span>à traiter</span></div></div>
-      <details class="fold"><summary>Détail</summary><p class="faint">Un lien n'est posé tout seul que sur une preuve qui ne désigne qu'une personne ; le reste t'est proposé.</p><div class="kv"><div><b>${n(s0.ambigu)}</b><span>plusieurs pistes</span></div><div><b>${n(s0.none)}</b><span>sans piste</span></div><div><b>${n(s0.supprime)}</b><span>comptes supprimés</span></div><div><b>${n(s0.moi)}</b><span>entre tes comptes</span></div><div><b>${n(s0.small)}</b><span>petits échanges</span></div><div><b>${n(s0.groups)}</b><span>groupes</span></div></div></details>
+      <details class="fold"><summary>Détail</summary><p class="faint">Un lien n'est posé tout seul que sur une preuve qui ne désigne qu'une personne\u00a0; le reste t'est proposé.</p><div class="kv"><div><b>${n(s0.ambigu)}</b><span>plusieurs pistes</span></div><div><b>${n(s0.none)}</b><span>sans piste</span></div><div><b>${n(s0.supprime)}</b><span>comptes supprimés</span></div><div><b>${n(s0.moi)}</b><span>entre tes comptes</span></div><div><b>${n(s0.small)}</b><span>petits échanges</span></div><div><b>${n(s0.groups)}</b><span>groupes</span></div></div></details>
       <div class="actions">${s0.probable ? `<button class="btn sm pri" data-act="batch" data-acc="${esc(x.a.u)}">Valider en lot (${n(s0.probable)})</button>` : ''}${s0.todo + s0.small ? `<button class="btn sm${s0.probable ? '' : ' pri'}" data-act="triage" data-acc="${esc(x.a.u)}">Relier en série</button>` : ''}<button class="btn sm" data-act="threads" data-acc="${esc(x.a.u)}">Toutes les conversations</button></div></div>`;
   }
   // Mode avancé (Réglages) : dernière archive, rapport de lecture, fichiers bruts et journaux horodatés d'un compte
@@ -2316,7 +2316,7 @@
         const titles = E.uniqueTitles(g.files.map(f => f.p));
         t += `<details class="fold"><summary><b>${esc(g.title)}</b> <span class="badge">${n(g.files.length)}</span>${g.files.some(rdWarn) ? ' <span class="badge warn">à vérifier</span>' : ''}</summary>${key === 'threads' ? '<p class="faint">Threads est une appli séparée : ces fichiers ne comptent jamais dans tes chiffres Instagram.</p>' : ''}${g.files.map(f => {
           const dsc = E.describe(f.p), rd = rdShort(f);
-          return `<button class="frow" data-raw="${esc(f.p)}" data-acc="${esc(x.a.u)}"><div class="main"><div class="t">${esc(titles.get(f.p))}</div><div class="faint">${esc(dsc.text || 'Fichier non documenté.')}</div>${rd ? `<div class="faint">${rdWarn(f) ? '<span class="badge warn">à vérifier</span> ' : ''}${esc(rd)}</div>` : ''}<div class="mono">${esc(f.p)}</div></div><div class="end">${f.count != null ? pl(f.count, 'élément', 'éléments') : ''}${f.tmax ? `<br>${fd(f.tmin)}<br>→ ${fd(f.tmax)}` : ''}</div></button>`;
+          return `<button class="frow" data-raw="${esc(f.p)}" data-acc="${esc(x.a.u)}"><div class="main"><div class="t">${esc(nbspFr(titles.get(f.p)))}</div><div class="faint">${esc(nbspFr(dsc.text || 'Fichier non documenté.'))}</div>${rd ? `<div class="faint">${rdWarn(f) ? '<span class="badge warn">à vérifier</span> ' : ''}${esc(rd)}</div>` : ''}<div class="mono">${esc(f.p)}</div></div><div class="end">${f.count != null ? pl(f.count, 'élément', 'éléments') : ''}${f.tmax ? `<br>${fd(f.tmin)}<br>→ ${fd(f.tmax)}` : ''}</div></button>`;
         }).join('')}</details>`;
       }
       t += '</div>';
@@ -2777,7 +2777,7 @@
       <div class="drop-zone"><button class="btn pri" data-act="pick"${busy ? ' disabled' : ''}>${ICON.upload}Choisir les fichiers</button>
       <p>Plusieurs parties ? Sélectionne-les toutes d'un coup, ou plus tard : elles se complètent.</p><p class="pc">Sur ordinateur, tu peux aussi les déposer n'importe où dans la page.</p></div>
       <div id="progress">${busy ? progressHTML(busy) : ''}</div>${!busy && S.lastImport ? resultsHTML(S.lastImport) : ''}
-      <h3 class="sec">Quel fichier, pour quelle plateforme ?</h3><div class="lns">${HOW.map(([id, l, s, d]) => `<details class="ln pl p-${id}"><summary class="lnh"><span class="pav">${PLAT_ICON[id]}</span><span class="main"><span class="t">${l}</span><span class="s">${s}</span></span></summary><div class="lnb"><p class="faint">${d}</p><div class="actions"><button class="btn sm" data-how="${id}">Comment l'obtenir</button></div></div></details>`).join('')}</div></div>`;
+      <h3 class="sec">Quel fichier, pour quelle plateforme ?</h3><div class="lns">${HOW.map(([id, l, s, d]) => `<details class="ln pl p-${id}"><summary class="lnh"><span class="pav">${PLAT_ICON[id]}</span><span class="main"><span class="t">${l}</span><span class="s">${s}</span></span></summary><div class="lnb"><p class="faint">${nbspFr(d)}</p><div class="actions"><button class="btn sm" data-how="${id}">Comment l'obtenir</button></div></div></details>`).join('')}</div></div>`;
     h += platCard();
     h += grp('protection', 'Sauvegarde et protection');
     h += `<div class="card" id="backup-card"><h2>Sauvegarde</h2><p class="faint">${lb ? `Dernière sauvegarde : ${fdt(lb.at / 1000)} (${size(lb.size)}${lb.enc ? ', protégée par mot de passe' : ''}).` : 'Aucune sauvegarde pour l\'instant.'} Un fichier enregistré dans tes téléchargements : toute ta base (historique fusionné, étiquettes, liens), compressée et, si tu veux, chiffrée. C'est elle qui te la rend si ton navigateur vide ses données.</p>
@@ -3265,7 +3265,7 @@
     const word = p => p.words || ['compte', 'comptes'], vols = p => [...(p.accs > 1 ? [pl(p.accs, word(p)[0], word(p)[1])] : []), ...p.vol.map(v => pl(v.n, v.words[0], v.words[1]))].map(t => t.replace(' ', '\u00a0')); // le nombre reste avec son mot
     const html = `<p>${esc(bkWhen(q))}${q.enc ? ', protégée par mot de passe' : ''}. ${size(q.size).replace(' ', '\u00a0')}, ${pl(q.records, 'élément vérifié', 'éléments vérifiés').replace(' ', '\u00a0')}${inFile.length > 1 ? `, ${inFile.length}\u00a0plateformes` : ''}.</p>
       ${lost.length ? `<div class="bk-lost"><b>${lost.length > 1 ? 'Absents' : 'Absent'} de ce fichier</b><span class="s">${esc(lost.map(p => PLAT_NAME[p.id]).join(', '))} : ${lost.length > 1 ? 'leurs' : 'ses'} données seront effacées de l'appli.</span></div>` : ''}
-      <ul class="bk-l">${inFile.map(p => row(p, [vols(p).join(' · ') || word(p)[0] + ' sans activité'], p.more ? `L'appli en a ${n(p.more)} de plus : ${p.more > 1 ? 'ils seront perdus' : 'il sera perdu'}.` : '')).join('') || '<li class="bk-p off"><span class="main"><b>Aucune plateforme</b><span class="s">Cette sauvegarde a été faite avec une appli vide.</span></span></li>'}</ul>
+      <ul class="bk-l">${inFile.map(p => row(p, [vols(p).join('\u00a0· ') || word(p)[0] + ' sans activité'], p.more ? `L'appli en a ${n(p.more)} de plus : ${p.more > 1 ? 'ils seront perdus' : 'il sera perdu'}.` : '')).join('') || '<li class="bk-p off"><span class="main"><b>Aucune plateforme</b><span class="s">Cette sauvegarde a été faite avec une appli vide.</span></span></li>'}</ul>
       ${q.odd ? `<p class="faint">${pl(q.odd, 'valeur anormale sera écartée', 'valeurs anormales seront écartées')}.</p>` : ''}
       <p class="faint">${over ? 'Restaurer remplace tout ce qui est dans l\'appli par le contenu de ce fichier. Impossible à annuler.' : 'L\'appli est vide : rien ne sera remplacé.'}</p>`;
     $('#toast').innerHTML = '';

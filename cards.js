@@ -423,7 +423,7 @@ function miroirCards(U) {
       } });
   }
   // Les deux tuiles « à partager » d'un accueil
-  const tiles = () => `<div class="row2"><button class="tile" data-act="resume-img"><span class="l">À partager</span><span class="v vt">Mon résumé ${esc(PLAT_NAME[S.plat || 'instagram'])}</span><span class="d">Chiffres clés et rythme, sans aucun nom</span></button><button class="tile" data-act="bilan-img"><span class="l">Bilan annuel</span><span class="v vt">Ton année en image</span><span class="d">Toutes plateformes réunies, sans aucun nom</span></button></div>`;
+  const tiles = () => `<div class="row2"><button class="tile x2" data-act="resume-img"><span class="l">À partager</span><span class="v vt">Mon résumé ${esc(PLAT_NAME[S.plat || 'instagram'])}</span><span class="d">Chiffres clés et rythme, sans aucun nom</span></button><button class="tile x2" data-act="bilan-img"><span class="l">Bilan annuel</span><span class="v vt">Ton année en image</span><span class="d">Toutes plateformes réunies, sans aucun nom</span></button></div>`;
 
   return { shareFact, openResume, openYear, tiles, draw: { fact: drawFact, year: drawYear, resume: drawResume }, FORMATS, TONE };
 }

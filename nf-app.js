@@ -6,7 +6,8 @@
 function netflixUI(U, Y) {
   'use strict';
   const { S, E, $, esc, n, pl, size, MF, ICON, main, sheet, toast, drawBars, heatHTML, placeHourLabels, moreList } = U;
-  const { P, fdm, fdtm, HM, cap, dayTitle, dayName, range, kvn, fill, hbars, hoursHTML, shuffle, hlText, group, why, coverRow } = U.K; // pièces communes (kit.js)
+  const { fdm, fdtm, HM, cap, dayTitle, dayName, range, kvn, fill, hbars, hoursHTML, shuffle, hlText, group, why, coverRow } = U.K; // pièces communes (kit.js)
+  const P = t => U.K.P(U.nbspFr(t)); // un titre à deux-points ne se coupe pas devant eux : « Mission : / Impossible »
   const st = (S.P.netflix = { profs: [], aggs: {}, u: '', tab2: 'series', sort: { series: 'temps', films: 'temps' }, note: 'all', wait: 0, off: 0, an: null, corpus: null, titles: null, names: null, vocab: null, kind: 'all' });
   const ALL = Y.ALL, A = () => st.aggs[st.u] || null; // statistiques de ce qui est affiché : un profil, ou tous
   const hm = sec => Y.hm(sec).replace(/ /g, '\u00a0'); // « 2 h 14 » ne se coupe pas en fin de ligne
@@ -25,7 +26,7 @@ function netflixUI(U, Y) {
   const several = () => st.profs.length > 1;
   // Profils derrière la vue affichée ; qui : le nom de celui à qui appartient une ligne, seulement quand la vue en mélange plusieurs
   const shown = () => (st.u === ALL ? st.profs.map(p => p.u) : [st.u]);
-  const who = u => (st.u === ALL ? ' · ' + profHTML(profOf(u)) : '');
+  const who = u => (st.u === ALL ? '\u00a0· ' + profHTML(profOf(u)) : '');
   const views = () => (several() ? [ALL, ...st.profs.map(p => p.u)] : st.profs.map(p => p.u));
   const forget = () => { st.an = null; st.corpus = null; st.titles = null; st.names = null; st.vocab = null; };
   async function load() {
@@ -37,10 +38,11 @@ function netflixUI(U, Y) {
   }
   const hasData = () => !!(st.profs.length && A());
   const period = g => `du ${fdm(g.first)} au ${fdm(g.last)}`;
+  const solid = g => period(g).replace(/ (?!au )/g, '\u00a0'); // au fil d'une phrase : la coupure se fait entre les deux dates, jamais dedans
   function summary() {
     if (!hasData()) return 'Pas encore importé';
     const g = st.aggs[views()[0]];
-    return `${several() ? pl(st.profs.length, 'profil', 'profils') + ' · ' : ''}${g.n ? `${seen(g.n)} · ${period(g)}` : 'recherches, notes et Ma liste, sans visionnage'}`;
+    return `${several() ? pl(st.profs.length, 'profil', 'profils') + ' · ' : ''}${g.n ? `${seen(g.n)} · ${solid(g)}` : 'recherches, notes et Ma liste, sans visionnage'}`;
   }
   // Un seul profil : pas de sélecteur
   const switchOpts = () => (hasData() && several() ? [[ALL, 'Tous', st.u === ALL], ...st.profs.map(p => [p.u, profName(p), st.u === p.u, !!p.name])] : []);
@@ -104,7 +106,7 @@ function netflixUI(U, Y) {
     if (ag) out.push(T(open(ag[1]), 'Film le plus revu', P(ag[0]), `vu ${n(ag[2])} fois`, { vt: 1 }));
     else if (f) out.push(T(open('f|' + f[0]), 'Film n° 1', P(f[1]), t ? hm(f[3]) : seen(f[2]), { vt: 1 }));
     if (m) out.push(T('data-nfjump="marathons"', 'Plus long marathon', eps(m[2]), `${P(m[1])} · ${hm(m[3])}`, { vt: 1 }));
-    if (L && L.told) out.push(T('data-nfjump="liste"', 'Ma liste', n(L.never), `${L.never > 1 ? 'titres jamais lancés' : 'titre jamais lancé'}, sur ${n(L.told)}`));
+    if (L && L.told) out.push(T('data-nfjump="liste"', 'Ma liste', n(L.never), `${L.never > 1 ? 'titres jamais lancés' : 'titre jamais lancé'}, sur\u00a0${n(L.told)}`));
     const ys = Object.values(g.years), a = ys.reduce((x, y) => x + (t ? y[4] : y[2]), 0), all = t ? g.sec : g.n, b = all - a;
     if (all) out.push(T('data-nfjump="annees"', 'Séries / Films', `${t ? hm(a) : n(a)} <span class="faint">/ ${t ? hm(b) : n(b)}</span>`, `${Math.round((100 * a) / all)} % de séries`, { w: 1, bar: U.K.split(a, b, `Séries : ${worth(g, a, a)}, films : ${worth(g, b, b)}`) }));
     return U.K.tiles(out);
@@ -194,7 +196,7 @@ function netflixUI(U, Y) {
     if (!K.some(x => x[0] === st.note)) st.note = 'all';
     const L = N.list.filter(r => st.note === 'all' || noteOf(r) === st.note);
     return `${T.n + T.off ? `<div class="card" id="nf-pouces"><h2>Les pouces</h2><p class="faint">${cap(range(T.first, T.last))}. Seule la dernière note de chaque titre compte.</p><div class="kv">${kvn(T.love, 'coup de cœur', 'coups de cœur')}${kvn(T.up, 'vers le haut', 'vers le haut')}${kvn(T.down, 'vers le bas', 'vers le bas')}</div>${T.off ? `<p class="faint">${pl(T.off, 'note retirée depuis : elle ne compte', 'notes retirées depuis : elles ne comptent')} plus.</p>` : ''}</div>` : ''}
-      ${R.n ? `<div class="card" id="nf-etoiles"><h2>Du temps des étoiles</h2><p class="faint">Avant les pouces, Netflix demandait une note sur 5. ${pl(R.n, 'titre noté', 'titres notés')} ${range(R.first, R.last)}. Moyenne : ${(Math.round((10 * R.sum) / R.n) / 10).toLocaleString('fr-FR')}.</p>${hbars([5, 4, 3, 2, 1].map(k => [pl(k, 'étoile', 'étoiles'), R.dist[k - 1]]))}</div>` : ''}
+      ${R.n ? `<div class="card" id="nf-etoiles"><h2>Du temps des étoiles</h2><p class="faint">Avant les pouces, Netflix demandait une note sur 5. ${pl(R.n, 'titre noté', 'titres notés')} ${range(R.first, R.last)}. Moyenne\u00a0: ${(Math.round((10 * R.sum) / R.n) / 10).toLocaleString('fr-FR')}.</p>${hbars([5, 4, 3, 2, 1].map(k => [pl(k, 'étoile', 'étoiles'), R.dist[k - 1]]))}</div>` : ''}
       ${K.length > 2 ? `<div class="chips small">${K.map(([k, l]) => `<button class="chip${st.note === k ? ' on' : ''}" data-nfnote="${k}">${l}</button>`).join('')}</div>` : ''}
       <div class="plist lbox">${moreList(L.map(r => { const b = `<div class="main"><div class="t">${P(r[0])}</div><div class="faint">${noteTxt(r)} · le ${fdm(r[3])}</div></div>`; return r[4] ? `<button class="frow" data-nfent="${esc(r[4])}">${b}<div class="end">Fiche ›</div></button>` : `<div class="frow">${b}</div>`; }), 15)}</div>`;
   }
@@ -274,7 +276,7 @@ function netflixUI(U, Y) {
   function yearsCard(g) {
     if (!g.n) return '';
     const t = timed(g), ys = Object.keys(g.years).sort(), all = y => g.years[y][t ? 1 : 0], ser = y => g.years[y][t ? 4 : 2], max = Math.max(1, ...ys.map(all)), m = g.bestMonth, d = g.bestDay;
-    return `<div class="card" id="nf-annees"><h2>Année par année</h2><p class="faint">${t ? 'Tes heures' : 'Tes visionnages'} : les séries en violet, les films en vert.</p>
+    return `<div class="card" id="nf-annees"><h2>Année par année</h2><p class="faint">${t ? 'Tes heures' : 'Tes visionnages'} : les séries d'abord, puis les films.</p>
       <div class="hbars duo">${ys.map(y => `<button class="hb" data-nfyear="${y}"><span class="hl">${y}</span><span class="ht"><i data-w="${(100 * ser(y)) / max}"></i><i class="mu" data-w="${(100 * (all(y) - ser(y))) / max}"></i></span><span class="hv num">${worth(g, g.years[y][0], g.years[y][1])}</span></button>`).join('')}</div>
       <div class="legend"><span class="lv">Séries</span><span class="lm">Films</span></div><h3 class="sec">Mois par mois</h3><div class="chart" id="nfa-m"></div>
       <p class="faint">Mois le plus chargé : ${esc(MF.format(new Date(m.ym + '-15T12:00:00')))} (${worth(g, m.n, m.sec)}). Journée record : <button class="lnk" data-nfday="${esc(d.dk)}">${esc(dayName(d.dk))} (${worth(g, d.n, d.sec)})</button>.${g.auto ? ` ${pl(g.auto, 'visionnage a démarré tout seul', 'visionnages ont démarré tout seuls')}, sans geste de ta part.` : ''}</p></div>`;
@@ -369,7 +371,7 @@ function netflixUI(U, Y) {
       load: () => Y.loadCorpus(S.db, st.u), idle: () => `${pl(g.series.length, 'série', 'séries')}, ${pl(g.films.length, 'film', 'films')}, ${eps(g.nEps)}, ${pl(g.search ? g.search.top.length : 0, 'recherche', 'recherches')}, ${pl(g.list ? g.list.n : 0, 'titre', 'titres')} dans Ma liste.`, draw: found }, q0);
   }
   function found(G, C, plan) {
-    const g = A(), row = (tag, name, sub, end) => { const b = `<div class="main"><div class="t pii">${hlText(name, plan)}</div><div class="faint">${sub}</div></div>`; return tag ? `<button class="frow" data-nfent="${esc(tag)}">${b}<div class="end">${end || 'Fiche ›'}</div></button>` : `<div class="frow">${b}</div>`; };
+    const g = A(), row = (tag, name, sub, end) => { const b = `<div class="main"><div class="t pii">${hlText(U.nbspFr(name), plan)}</div><div class="faint">${sub}</div></div>`; return tag ? `<button class="frow" data-nfent="${esc(tag)}">${b}<div class="end">${end || 'Fiche ›'}</div></button>` : `<div class="frow">${b}</div>`; };
     const part = (k, title, L) => (L.length ? group(title, L.length, L) : '');
     return part(0, 'Séries', G(0).map(i => g.series[i]).map(e => row('s|' + e[0], e[1], `${eps(e[4])}${e[3] ? `, ${hm(e[3])}` : ''} · ${span(e[6], e[7])}`)))
       + part(1, 'Films', G(1).map(i => g.films[i]).map(e => row('f|' + e[0], e[1], `${e[3] ? hm(e[3]) + ' · ' : ''}${filmSub(e, 1)}`)))
@@ -390,9 +392,9 @@ function netflixUI(U, Y) {
     if (!several()) { const p = st.profs[0]; return U.K.imports({ acc: p, a: 'nf', label: 'Netflix', who: !!p.name, line: impLine }) + more; }
     return st.profs.map(p => {
       const g = st.aggs[p.u];
-      return `<div class="acc-b"><div class="t">${profHTML(p)}</div><p class="faint">${pl((p.imports || []).length, 'import', 'imports')}${g && g.n ? ` · ${pl(g.n, 'visionnage', 'visionnages')} · ${period(g)}` : ''}</p>${U.K.importRows(p, impLine)}
+      return `<div class="acc-b"><div class="t">${profHTML(p)}</div><p class="faint">${pl((p.imports || []).length, 'import', 'imports')}${g && g.n ? ` · ${pl(g.n, 'visionnage', 'visionnages')} · ${solid(g)}` : ''}</p>${U.K.importRows(p, impLine)}
         <div class="actions"><button class="btn sm danger" data-nfdrop="${esc(p.u)}">Effacer ce profil</button></div></div>`;
-    }).join('') + more + U.K.upkeep('nf', 'Netflix');
+    }).join('') + `<div class="acc-b">${more}${U.K.upkeep('nf', 'Netflix')}</div>`; // un bloc à part : ces boutons valent pour tous les profils
   }
   function resultHTML(r) {
     const L = [], say = t => L.push(esc(t)), who = p => (p.name ? P(p.name) : p.apart ? 'Liste rapide' : 'Profil sans nom'), tab = (k, one, new1, newN, f) => { const a = r.added[k], o = r.known[k]; if (a || o) say(`${one} : ${pl(a, new1, newN)}${o ? `, ${pl(o, 'déjà connu' + f, `déjà connu${f}s`)}` : ''}`); };

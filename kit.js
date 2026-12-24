@@ -82,7 +82,7 @@ function miroirKit(U) {
 
   /* ---------- Barres et horloge ---------- */
   // Une explication de méthode : repliée sous ce qu'elle explique, le chiffre passe d'abord
-  const why = (title, html) => `<details class="fold why"><summary>${title}</summary><p class="faint">${html}</p></details>`;
+  const why = (title, html) => `<details class="fold why"><summary>${title}</summary><p class="faint">${U.nbspFr(html)}</p></details>`;
   // Barre partagée : violet ce qui vient de toi, vert ce qui vient de l'autre
   const split = (a, b, lab) => { const t = Math.max(1, a + b); return `<span class="split" role="img" aria-label="${lab || `${n(a)} de toi, ${n(b)} de l'autre`}"><i class="me" data-w="${(100 * a) / t}"></i><i class="th" data-w="${(100 * b) / t}"></i></span>`; };
   const balrow = (l, a, b) => `<div class="balrow"><span class="l">${l}</span>${split(a, b)}<span class="v num">${n(a)} / ${n(b)}</span></div>`;
@@ -99,7 +99,7 @@ function miroirKit(U) {
   }
   function hoursHTML(hours, unit, owl) {
     const tot = hours.reduce((a, b) => a + b, 0), bi = hours.indexOf(Math.max(...hours)), night = tot ? Math.round((100 * hours.slice(0, 5).reduce((a, b) => a + b, 0)) / tot) : 0;
-    return clock(hours) + (tot ? `<p class="faint">Pic vers ${bi} h. ${night} % ${unit ? esc(unit) + ' ' : ''}entre minuit et 5 h${owl && night >= 15 ? ' : un vrai oiseau de nuit' : ''}.</p>` : '');
+    return clock(hours) + (tot ? `<p class="faint">Pic vers ${bi}\u00a0h. ${night}\u00a0% ${unit ? esc(unit) + ' ' : ''}entre minuit et 5\u00a0h${owl && night >= 15 ? '\u00a0: un vrai oiseau de nuit' : ''}.</p>` : '');
   }
 
   /* ---------- Réglages ---------- */

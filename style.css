@@ -142,6 +142,7 @@ body.discreet #btn-discreet .eye-off { display: block; }
 #nav button.on { color: var(--ink); font-weight: 600; }
 #nav button.on span.ic { color: var(--pa); background: var(--pt); }
 #nav .lab { height: 20px; line-height: 20px; max-width: 100%; padding: 0 2px; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 340px) { #nav .lab { padding: 0; font-size: 11px; letter-spacing: -.01em; } }
 
 /* ---------- Cartes ---------- */
 .view { animation: fade .2s var(--ease); max-width: 760px; margin: 0 auto; }
@@ -183,7 +184,7 @@ body.discreet #btn-discreet .eye-off { display: block; }
 .kv b { display: block; font-size: 21px; font-weight: 600; letter-spacing: -.02em; font-variant-numeric: tabular-nums; line-height: 1.2; overflow-wrap: anywhere; }
 .kv span { display: block; font-size: 13px; color: var(--ink2); line-height: 1.3; margin-top: 2px; }
 .kv.two { grid-template-columns: repeat(2, minmax(0, 1fr)); } /* libellés longs */
-@media (max-width: 350px) { .kv { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 350px) { .kv { grid-template-columns: repeat(2, minmax(0, 1fr)); } .kv > :nth-child(3):last-child { grid-column: 1 / -1; } }
 .kv > button:active { opacity: .7; }
 .kv.big3 b { font-size: 26px; }
 .view > .kv > div { background: var(--s1); box-shadow: var(--elev); }
@@ -236,6 +237,9 @@ body.discreet #btn-discreet .eye-off { display: block; }
 .plus { color: var(--keep); }
 .minus { color: var(--drop); }
 .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
+/* Libellé trop long pour un petit écran : le bouton prend une ligne de plus */
+.actions .btn { height: auto; min-height: 46px; padding-top: 6px; padding-bottom: 6px; line-height: 1.3; }
+.actions .btn.sm { min-height: 40px; }
 
 /* ---------- Graphiques ---------- */
 .chart { position: relative; margin-top: 10px; touch-action: pan-y pinch-zoom; }
@@ -435,6 +439,7 @@ details[open] > summary.lnh::after { transform: rotate(225deg); margin-top: 4px;
 .lnb .chip.on { background: var(--pt); }
 .lnb .btn.danger { background: none; }
 .acc-b + .acc-b { border-top: 1px solid var(--line2); margin-top: 16px; padding-top: 14px; }
+.acc-b > .faint + .snap { margin-top: 8px; }
 .upd-res { margin-top: 12px; font-size: 15px; }
 .upd-res b { font-weight: 600; }
 
@@ -750,6 +755,15 @@ a.btn { color: var(--ink); text-decoration: none; }
 .pav.big svg { width: 28px; height: 28px; }
 .plat-row[disabled] { opacity: .45; }
 .plat-row .end { font-size: 14px; color: var(--acc2); }
+/* Écran étroit : la deuxième ligne prend toute la largeur, sous le lien, au lieu d'être coupée */
+@media (max-width: 480px) {
+  .plat-row { display: grid; grid-template-columns: 42px minmax(0, 1fr) auto; gap: 0 12px; }
+  .plat-row .pav { grid-area: 1 / 1 / span 2; }
+  .plat-row .main { display: contents; }
+  .plat-row .t { grid-area: 1 / 2; align-self: end; white-space: normal; }
+  .plat-row .s { grid-area: 2 / 2 / auto / span 2; align-self: start; white-space: normal; text-wrap: pretty; }
+  .plat-row .end { grid-area: 1 / 3; align-self: end; }
+}
 .h-ic { display: inline-grid; place-items: center; width: 22px; margin-right: 8px; vertical-align: -3px; color: var(--pa); }
 .h-ic svg { width: 20px; height: 20px; }
 
@@ -807,6 +821,9 @@ button.hb:active { opacity: .7; }
 .rk.r1 .rkn { background: var(--pf); color: var(--po); }
 .rk.r2 .rkn, .rk.r3 .rkn { background: var(--pt); color: var(--pa); }
 .rk.r1 .t { font-size: 19px; letter-spacing: -.01em; }
+/* Netflix : un titre de film se lit en entier, deux volets d'une saga ne diffèrent souvent que par la fin */
+[data-plat="netflix"] .rk .t { white-space: normal; text-wrap: pretty; line-height: 1.3; }
+[data-plat="netflix"] .tile .v.vt { -webkit-line-clamp: 3; }
 .rk .bar-track { margin-top: 6px; }
 .ranks { margin-top: 4px; }
 .ent-head { display: flex; gap: 14px; align-items: center; padding: 6px 0 4px; }
