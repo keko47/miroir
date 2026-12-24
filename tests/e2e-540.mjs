@@ -3,14 +3,12 @@
 // Lancement : node tests/e2e-540.mjs [dossier des captures]
 // Référence : tests/references/ecrans-5.3.1.json, relevée sur la 5.3.1 avec les mêmes exports (MIROIR_REF=<dossier de la 5.3.1>).
 import http from 'node:http';
-import { readFileSync, writeFileSync, mkdtempSync, mkdirSync, existsSync, readdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdtempSync, mkdirSync, existsSync } from 'node:fs';
 import { join, extname, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
-import { gunzipSync } from 'node:zlib';
 import assert from 'node:assert/strict';
 import * as F from './fixtures-meta.mjs';
-import { makeZip } from './zip.mjs';
-import { exportA, exportB, exportA3, igHtmlOnly } from './fixtures.mjs';
+import { exportA, exportB } from './fixtures.mjs';
 import { ytTakeout } from './fixtures-yt.mjs';
 import { snapExports } from './fixtures-snap.mjs';
 import { tiktokExport1 } from './fixtures-tt.mjs';

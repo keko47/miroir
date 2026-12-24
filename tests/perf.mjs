@@ -4,6 +4,7 @@
 // classements, fiche artiste, activité, anecdotes, recherche ; 5.1 : le même historique en pages HTML (reconnu sans
 // doublon), puis une archive Snapchat massive (150 000 messages, 60 000 snaps, 15 000 Souvenirs, 300 amis) : import,
 // réimport sans doublon, accueil, amis, fiche, discussion, activité, anecdotes, recherche : node tests/perf.mjs
+// Comparer avec une autre version : MIROIR_ROOT=<dossier> node tests/perf.mjs
 import http from 'node:http';
 import { readFileSync, writeFileSync, mkdtempSync, existsSync } from 'node:fs';
 import { join, extname, resolve } from 'node:path';
@@ -38,6 +39,7 @@ const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; ch
 const server = http.createServer((req, res) => { let p = new URL(req.url, 'http://x').pathname; if (p === '/') p = '/index.html'; const f = join(ROOT, p); if (!existsSync(f)) { res.writeHead(404); return res.end(); } res.writeHead(200, { 'Content-Type': TYPES[extname(f)] || 'application/octet-stream' }); res.end(readFileSync(f)); });
 await new Promise(r => server.listen(0, '127.0.0.1', r));
 const ctx = await chromium.launchPersistentContext(mkdtempSync(join(tmpdir(), 'miroir-pp-')), { serviceWorkers: 'block', acceptDownloads: true, viewport: { width: 390, height: 844 } });
+await ctx.addInitScript(() => { try { localStorage.setItem('miroir-sas', 'test'); } catch (_) { /* ignoré */ } }); // écran de bienvenue : hors mesure
 const page = ctx.pages()[0];
 await page.goto(`http://127.0.0.1:${server.address().port}/`);
 await page.waitForSelector('[data-act="pick"]');

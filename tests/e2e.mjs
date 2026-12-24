@@ -30,7 +30,7 @@
 //     sans doublon, et une page au fuseau faux recalée sur les données déjà là.
 // 16 (5.1.2). Base remplie par la 5.1.1 (Instagram et Snapchat, Score Snap lu 456 780 au lieu de 45 678) ouverte avec la 5.1.2 :
 //     sas d'entrée une seule fois, recalcul sans réimport (Score Snap, séries, « sans retour »), barre du bas toujours à l'écran
-//     (après migration, après recalcul, et quand la page devient plus haute que l'écran), reflet du grand chiffre tenu à sa place.
+//     (après migration, après recalcul, et quand la page devient plus haute que l'écran), grand chiffre de l'accueil (sans reflet depuis la 5.4.0).
 // 17 (5.1.2). Exports de comptes réglés en anglais : Instagram (libellés « Owner », « Username », « Brand partner »…) lu comme
 //     le français, puis le même compte réimporté en français sans doublon d'activité ; Takeout YouTube en anglais (dossiers,
 //     en-têtes, « Watched », pages web aux dates anglaises) ; aucun import existant ne change.
@@ -50,7 +50,8 @@
 //     partage natif, copie en repli, QR code relu depuis l'image affichée, tout en mode avion et sans requête hors du site.
 // 21 (5.2.3). Sécurité, sauvegardes figées, parties manquantes, rapport anonyme, clins d'œil : tests/e2e-523.mjs (variable MIROIR_522 : dossier de la 5.2.2).
 // 22 (5.3.0). Facebook et Messenger, base 5.2.3 ouverte telle quelle, sauvegardes figées comparées à la 5.2.3 : tests/e2e-530.mjs (variable MIROIR_523 : dossier de la 5.2.3).
-// 23 (5.3.1). Thème clair, dépôt de fichiers, code de Miroir refusé, clins d'œil, rendu sombre comparé à la 5.3.0 : tests/e2e-531.mjs (variable MIROIR_530 : dossier de la 5.3.0).
+// 23 (5.3.1). Thème clair, dépôt de fichiers, code de Miroir refusé, clins d'œil : tests/e2e-531.mjs (variable MIROIR_530 : dossier de la 5.3.0).
+// 24 (5.4.0). Refonte : chiffres et boutons comparés à la 5.3.1, contrastes dans les deux thèmes, geste du sélecteur : tests/e2e-540.mjs.
 // Lancement : node tests/e2e.mjs <dossier V2> <dossier 3.0> <dossier 3.0.1> <dossier 3.1> <dossier 3.2> <dossier 4.0> <dossier 4.1> <dossier 5.0> <dossier 5.1.1> <dossier 5.1.2> <dossier 5.2.0> <dossier 5.2.1> [dossier des captures]
 import http from 'node:http';
 import { readFileSync, writeFileSync, mkdtempSync, mkdirSync, existsSync } from 'node:fs';
@@ -168,6 +169,8 @@ function latestInv(d, acc, end) {
   return d.inv.find(r => r.s === imp.id && r.p.endsWith(end));
 }
 const check = (name, fn) => { fn(); console.log('ok', name); };
+// Texte d'une zone, explications dépliées (depuis la 5.4.0, beaucoup sont repliées sous une question) ; l'écran est rendu comme il était
+const fullText = (page, sel = '#main') => page.evaluate(s => { const e = document.querySelector(s), D = [...e.querySelectorAll('details:not([open])')]; D.forEach(d => { d.open = true; }); const t = e.innerText; D.forEach(d => { d.open = false; }); return t; }, sel);
 const setKV = (page, k, v) => page.evaluate(async ([k, v]) => {
   const db = await new Promise(r => { const q = indexedDB.open('miroir'); q.onsuccess = () => r(q.result); });
   await new Promise(r => { const t = db.transaction('kv', 'readwrite'); t.objectStore('kv').put({ k, v }); t.oncomplete = r; });
@@ -456,7 +459,7 @@ await page.click('#switch button[data-acc="test_public"]');
 await page.waitForSelector('#growth svg');
 await page.waitForTimeout(300);
 const dots8 = await page.$$eval('#growth svg circle[r="4"]', els => els.length);
-const home8 = await page.evaluate(() => document.querySelector('#main').innerText);
+const home8 = await fullText(page);
 check('accueil : vraie courbe avec un point exact par instantané', () => {
   assert.equal(dots8, 2);
   assert.match(home8, /Tes abonnés au fil du temps/);
@@ -1314,7 +1317,7 @@ await page.click('#btn-plat');
 await page.click('.sheet [data-plat="youtube"]');
 await page.waitForSelector('#switch [data-pf]');
 check('sélecteur de plateforme : discret en haut, onglets et filtre au vocabulaire de chaque plateforme', () => {
-  assert.deepEqual(navYT, ['Accueil', 'Chaînes & Artistes', 'Activité', 'Anecdotes']);
+  assert.deepEqual(navYT, ['Accueil', 'Classements', 'Activité', 'Anecdotes']);
   assert.deepEqual(swYT, ['Les deux', 'Vidéo', 'Musique']);
   assert.match(platTxt, /Instagram[\s\S]*2 comptes[\s\S]*YouTube & YouTube Music[\s\S]*Snapchat[\s\S]*Pas encore importé[\s\S]*TikTok[\s\S]*Pas encore importé/);
   assert.deepEqual(navIG, ['Accueil', 'Relations', 'Activité', 'Anecdotes']);
@@ -1328,13 +1331,13 @@ const homeOf = async pf => {
   await page.waitForTimeout(150);
   return page.evaluate(() => ({ big: document.querySelector('.hero .big').textContent, sub: document.querySelector('.hero .sub').textContent, tiles: [...document.querySelectorAll('.row2 .tile')].map(t => t.innerText.replace(/\s+/g, ' ')) }));
 };
-const nf = x => new Intl.NumberFormat('fr-FR').format(x);
+const nf = x => new Intl.NumberFormat('fr-FR').format(x).replace(/\u202f/g, '\u00a0'); // comme l'appli : une espace qui se voit même en grand
 const hVid = await homeOf('video'), hMus = await homeOf('music'), hAll = await homeOf('all');
 await page.evaluate(() => { document.querySelector('#main').scrollTop = 0; });
 await page.screenshot({ path: join(SHOTS, '62-yt-accueil.png') });
 check('accueil YouTube : total, période, chaîne, artiste et morceau n° 1, filtres Vidéo / Musique / Les deux', () => {
   assert.equal(hAll.big, nf(nAll)); assert.equal(hMus.big, nf(nMus)); assert.equal(hVid.big, nf(nVid));
-  assert.match(hAll.sub, /visionnages et écoutes · du 3 févr\. 2018 au /);
+  assert.match(hAll.sub, /^visionnages et écoutes du 3 févr\. 2018 au /);
   assert.ok(hAll.tiles.some(t => /^Chaîne n° 1 Science Étonnante/.test(t)), hAll.tiles.join(' | '));
   assert.ok(hAll.tiles.some(t => /^Artiste n° 1 Luidji/.test(t)));
   assert.ok(hAll.tiles.some(t => /^Morceau n° 1 DAMBALLAH Luidji · 21 écoutes/.test(t)));
@@ -1552,7 +1555,7 @@ await page.waitForSelector('#switch [data-pf]');
 const kept = await page.evaluate(() => ({ on: document.querySelector('#switch .on').textContent, lab: document.querySelector('#nav button[data-v="relations"] .lab').textContent }));
 const y12 = await dump(page);
 check('choix retenus (plateforme, filtre) ; Instagram intact après la bascule', () => {
-  assert.deepEqual(kept, { on: 'Musique', lab: 'Chaînes & Artistes' });
+  assert.deepEqual(kept, { on: 'Musique', lab: 'Classements' });
   assert.equal(y12.act.length, ig12.act.length); assert.equal(y12.msg, ig12.msg); assert.deepEqual(y12.convs, ig12.convs);
 });
 // iPhone : barre d'accueil simulée (marge de sécurité basse de 34 px, haute de 47 px) : rien ne passe dessous
@@ -1659,7 +1662,7 @@ await page.waitForSelector('#switch [data-pf="snaps"]');
 await page.click('#nav button[data-v="accueil"]');
 await page.click('#switch [data-pf="all"]');
 await page.waitForSelector('#main .sc .hero');
-const scNav = await labs(), scSw = await sws(), scHome = await page.innerText('#main');
+const scNav = await labs(), scSw = await sws(), scHome = await fullText(page);
 await page.screenshot({ path: join(SHOTS, '81-snap-accueil.png') });
 await page.evaluate(() => { document.querySelector('#main').scrollTop = 1400; });
 await page.waitForTimeout(200);
@@ -1701,7 +1704,7 @@ await page.screenshot({ path: join(SHOTS, '84-snap-amis.png') });
 const tabTxt = {};
 for (const k of ['series', 'equilibre', 'tous', 'groupes', 'historique']) {
   await page.click(`[data-sctab="${k}"]`); await page.waitForTimeout(150);
-  tabTxt[k] = await page.innerText('#main');
+  tabTxt[k] = await fullText(page);
   if (k === 'series') await page.screenshot({ path: join(SHOTS, '85-snap-flammes.png') });
 }
 await page.click('[data-sctab="tous"]'); await page.fill('#scq', 'zoe'); await page.waitForTimeout(150);
@@ -1710,7 +1713,7 @@ await page.fill('#scq', ''); await page.click('[data-scsort="old"]'); await page
 const tousOld = await page.$$eval('#sclist .prow .main > .t', e => e.map(x => x.textContent));
 check('amis Snapchat : classement (My AI et le groupe exclus), séries, sans retour, liste triée et filtrée, groupes, historique', () => {
   assert.equal(frTop[0], 'Emma 🌸'); assert.ok(!frTop.some(t => /my_ai|potes/i.test(t)), frTop.join(','));
-  assert.match(tabTxt.series, /Séries : jours de suite avec au moins un échange, snap ou message, envoyé ou reçu\. La journée bascule à 4 h[\s\S]*Séries\s*5[\s\S]*En cours\s*1[\s\S]*Emma 🌸[\s\S]*depuis le 25 nov\. 2026 · son record\s*26 j[\s\S]*Terminées\s*4[\s\S]*Lucas[\s\S]*6 j[\s\S]*tom_old[\s\S]*3 j/);
+  assert.match(tabTxt.series, /Séries : jours de suite avec au moins un échange, snap ou message, envoyé ou reçu\.[\s\S]*Séries\s*5[\s\S]*En cours\s*1[\s\S]*Emma 🌸[\s\S]*depuis le 25 nov\. 2026 · son record\s*26 j[\s\S]*Terminées\s*4[\s\S]*Lucas[\s\S]*6 j[\s\S]*tom_old[\s\S]*3 j[\s\S]*La journée bascule à 4 h/);
   assert.equal((tabTxt.series.match(/\b26\b/g) || []).length, 1, 'série en cours = record : 26 écrit une seule fois');
   assert.ok(!/Flamme/i.test(tabTxt.series));
   assert.match(tabTxt.equilibre, /Ils ne te renvoient pas tes snaps\s*1[\s\S]*Zoé[\s\S]*8 snaps envoyés, aucun reçu[\s\S]*Aucune trace de réponse de ta part\s*1[\s\S]*Snapchat ne garde presque aucun snap envoyé[\s\S]*hugo_m[\s\S]*6 snaps reçus/);
@@ -2111,14 +2114,12 @@ await ctx.close();
   await page.click('#switch [data-pf="all"]'); await page.waitForTimeout(150);
   const home16 = await page.innerText('#main');
   const hero = await page.evaluate(() => {
-    const big = document.querySelector('.hero .big'), sub0 = document.querySelector('.hero .sub'), cs = getComputedStyle(big), af = getComputedStyle(big, '::after');
+    const big = document.querySelector('.hero .big'), sub0 = document.querySelector('.hero .lead, .hero .sub'), cs = getComputedStyle(big), af = getComputedStyle(big, '::after');
     const rb = big.getBoundingClientRect(), rs = sub0.getBoundingClientRect(), fs = parseFloat(cs.fontSize);
-    const clip = (af.clipPath.match(/inset\(([\d.]+)%/) || [])[1];
-    const visible = 2 + parseFloat(af.height) * (1 - (+clip || 0) / 100); // part du reflet visible sous le chiffre (px)
-    return { reflect: cs.webkitBoxReflect || 'none', content: af.content, n: big.dataset.n, txt: big.textContent, room: Math.round(rs.top - rb.bottom), visible: Math.round(visible), fs,
+    return { reflect: cs.webkitBoxReflect || 'none', content: af.content, txt: big.textContent, room: Math.round(rs.top - rb.bottom), fs,
       fits: big.scrollWidth <= big.parentElement.clientWidth + 1, main: document.querySelector('#main').scrollWidth <= document.querySelector('#main').clientWidth + 1 };
   });
-  await page.screenshot({ path: join(SHOTS, '96-accueil-reflet.png') });
+  await page.screenshot({ path: join(SHOTS, '96-accueil-grand-chiffre.png') });
   await page.click('#switch [data-pf="snaps"]'); await page.waitForTimeout(150);
   const homeSnaps16 = await page.innerText('#main .row2');
   await page.click('#switch [data-pf="all"]'); await page.waitForTimeout(150);
@@ -2128,7 +2129,7 @@ await ctx.close();
   await page.click('[data-sctab="equilibre"]'); await page.waitForTimeout(150);
   const eq16 = await page.innerText('#main');
   await page.click('#nav button[data-v="activite"]'); await page.waitForSelector('#sc-snaps');
-  const snaps16 = await page.innerText('#sc-snaps'), prof16t = await page.innerText('#main');
+  const snaps16 = await fullText(page, '#sc-snaps'), prof16t = await page.innerText('#main');
   const nav2 = await navOk();
   // Page plus haute que l'écran (hauteur périmée, vue sur Android après une mise à jour) : la barre revient à l'écran
   // (styles posés en ligne par le script : la politique de sécurité de la page refuse toute feuille de style ajoutée)
@@ -2173,10 +2174,9 @@ await ctx.close();
     assert.ok(!/en cours : /.test(ser16));
     assert.ok(agg16.series.every(f => f.length === 7) && agg16.series.find(f => f[0] === 'emma_s')[6] === '2026-11-25');
   });
-  check('5.1.2 : grand chiffre de l\'accueil, reflet tenu sous le chiffre (plus de débordement), jamais plus large que l\'écran', () => {
+  check('5.1.2 : grand chiffre de l\'accueil : sans reflet (retiré en 5.4.0), rien ne le touche, jamais plus large que l\'écran', () => {
     assert.equal(hero.reflect, 'none');
-    assert.ok(hero.content === `"${hero.n}"` || /attr\(data-n\)/.test(hero.content), hero.content); assert.equal(hero.txt, hero.n);
-    assert.ok(hero.visible < hero.room, `reflet ${hero.visible} px pour ${hero.room} px de place`);
+    assert.equal(hero.content, 'none'); assert.match(hero.txt, /^\d/); assert.ok(hero.fs >= 48, String(hero.fs)); assert.ok(hero.room >= 0, String(hero.room));
     assert.ok(hero.fits && hero.main);
   });
   check('5.1.2 : barre du bas toujours à l\'écran (après migration et recalcul, en changeant d\'onglet, page trop haute, relance)', () => {
@@ -2368,7 +2368,7 @@ await ctx.close();
   await page.waitForSelector('#main .tt .hero');
   const ttNav = await page.$$eval('#nav .lab', e => e.map(x => x.textContent));
   const swHidden = await page.evaluate(() => document.querySelector('#switch').classList.contains('hidden'));
-  const ttHome = await page.innerText('#main');
+  const ttHome = await fullText(page);
   const ttBig = await page.textContent('#main .hero .big'), ttSub = await page.textContent('#main .hero .sub');
   await page.evaluate(() => { document.querySelector('#main').scrollTop = 0; });
   await page.screenshot({ path: join(SHOTS, '102-tt-accueil.png') });
@@ -2378,10 +2378,10 @@ await ctx.close();
   });
   check('TikTok : accueil avec le grand chiffre, les bornes réelles du visionnage, jamais de temps regardé ; compteurs et réseau', () => {
     assert.equal(ttBig, '75');
-    assert.equal(ttSub, 'vidéos ouvertes · historique de visionnage du 28 nov. 2026 au 18 déc. 2026');
+    assert.equal(ttSub, 'vidéos ouvertes historique de visionnage du 28 nov. 2026 au 18 déc. 2026');
     assert.match(ttHome, /même un swipe d'une seconde : c'est un nombre de vidéos, pas un temps regardé/);
     assert.ok(!/temps de visionnage|heures regardées|minutes regardées/i.test(ttHome));
-    assert.match(ttHome, /Vues jusqu'au bout\s*31\s600\s*depuis l'inscription/); assert.match(ttHome, /Sessions de visionnage\s*6/);
+    assert.match(ttHome, /Sessions de visionnage\s*6/); assert.equal((ttHome.match(/31\s600/g) || []).length, 1, 'vues jusqu\'au bout : écrit une seule fois, dans « Depuis l\'inscription »');
     assert.match(ttHome, /Abonnés\s*5\s*dont 4 mutuels/); assert.match(ttHome, /Abonnements\s*5\s*1 sans retour/); assert.match(ttHome, /J'aime reçus\s*1\s310/);
     assert.match(ttHome, /Activité hors TikTok\s*8\s*4 sources extérieures/);
     assert.match(ttHome, /Depuis l'inscription[\s\S]*31\s600\s*vidéos vues jusqu'au bout\s*53\s*vidéos commentées\s*14\s*vidéos partagées/);
@@ -2390,9 +2390,9 @@ await ctx.close();
   });
   // Activité (dont hors TikTok)
   await page.click('#nav button[data-v="relations"]'); await page.waitForSelector('#tt-visionnage');
-  const ttAct = await page.innerText('#main'), ttChips = await page.$$eval('#main .chips.jump .chip', e => e.map(x => x.textContent));
+  const ttAct = await fullText(page), ttChips = await page.$$eval('#main .chips.jump .chip', e => e.map(x => x.textContent));
   await page.click('[data-ttgo="hors"]'); await page.waitForTimeout(300);
-  const hors = await page.innerText('#tt-hors');
+  const hors = await fullText(page, '#tt-hors');
   const horsVisible = await page.evaluate(() => { const r = document.querySelector('#tt-hors').getBoundingClientRect(); return r.top < innerHeight && r.bottom > 0; });
   await page.screenshot({ path: join(SHOTS, '103-tt-hors.png') });
   check('TikTok : activité — visionnage en sessions et cadence (sans durée), j\'aime et favoris, commentaires, recherches, partages, publications', () => {
@@ -2407,7 +2407,7 @@ await ctx.close();
   });
   check('TikTok : activité hors TikTok dédoublonnée — total, sources, types d\'événement, évolution, avec une note factuelle', () => {
     assert.ok(horsVisible);
-    assert.match(hors, /Des applis, sites et annonceurs partenaires envoient à TikTok ce que tu fais chez eux/);
+    assert.match(hors, /Ce que des applis, sites et annonceurs partenaires envoient à TikTok, même quand tu n'es pas sur TikTok\./);
     assert.match(hors, /8\s*événements reçus par TikTok\s*4\s*sources extérieures\s*4\s*types d'événement/);
     assert.match(hors, /exporte cette liste deux fois : chaque événement \(date, source, type\) n'est compté qu'une fois/);
     assert.match(hors, /Qui envoie le plus\s*Amazon[\s\S]*3[\s\S]*Decathlon[\s\S]*3[\s\S]*Uber Eats[\s\S]*Vinted/);
@@ -2576,7 +2576,7 @@ await ctx.close();
   await page.screenshot({ path: join(SHOTS, '110-rappel-tiktok.png') });
   check('5.2.0 → 5.2.1 : base ouverte telle quelle, sans réimport ni recalcul ; rappel de sauvegarde visible avec TikTok seul (absent avant)', () => {
     assert.deepEqual(sans53(a521), b520); assert.ok(!/Statistiques|Calcul|impossible/.test(t19), t19);
-    assert.equal(rem520, null); assert.ok(rem521); assert.match(remTxt, /^Aucune sauvegarde pour l'instant\.[\s\S]*si ton navigateur vide ses données\.$/);
+    assert.equal(rem520, null); assert.ok(rem521); assert.match(remTxt, /^Aucune sauvegarde pour l'instant\.\s*Sauvegarder ›$/);
   });
   const home1 = await page.innerText('#main');
   await page.click('#nav button[data-v="relations"]'); await page.waitForSelector('#tt-visionnage');
@@ -2923,4 +2923,5 @@ check('aucune erreur JavaScript dans la page', () => assert.deepEqual(real, []))
 await import('./e2e-523.mjs');
 await import('./e2e-530.mjs');
 await import('./e2e-531.mjs');
+await import('./e2e-540.mjs');
 console.log('\nCaptures :', SHOTS);
