@@ -1084,7 +1084,7 @@
       if (sh.closed || !H) return;
       const N = H.dates.length, last = N - 1;
       if (st.from == null || st.to > last) { st.from = Math.max(0, N - 2); st.to = last; }
-      const unit = st.cat === 'followers' ? $t('abonnés') : 'abonnements';
+      const unit = st.cat === 'followers' ? $t('abonnés') : $t('abonnements');
       const C = H.cats;
       st.lists = {};
       const snapRows = H.dates.map((d, i) => {
@@ -1282,7 +1282,7 @@
       <div class="card"><h2>${$t`Cercles`}</h2><p class="faint">${$t`Les 8 personnes les plus proches sur chaque compte (même score que « Ton cercle réel »).`}</p>${circHTML(ca, inB, la)}${circHTML(cb, inA, lb)}</div>
       <div class="card"><h2>${$t`Profils publicitaires`}</h2>${hasAds ? `<h3 class="sec">${$t`Centres d'intérêt et catégories`}</h3>${trio('i', iC, iA, iB, $t('centres'))}
         ${iC.length ? `<div class="words">${iC.slice(0, 40).map(t => `<span class="word pub">${esc(t)}</span>`).join('')}</div>` : ''}
-        <h3 class="sec">${$t`Annonceurs qui te ciblent`}</h3>${trio('a', aC, aA, aB, 'annonceurs')}
+        <h3 class="sec">${$t`Annonceurs qui te ciblent`}</h3>${trio('a', aC, aA, aB, $t('annonceurs'))}
         <p class="faint">${$t`Une marque commune a une liste où figurent tes deux comptes (même e-mail ou même téléphone, le plus souvent).`}</p>` : `<p class="faint">${$t`Aucune donnée publicitaire dans les exports importés.`}</p>`}</div>`;
     applyWidths(sh.body);
     placeHourLabels(sh.body);
@@ -3303,7 +3303,7 @@
       let pw = '';
       if (head.enc) {
         pw = await dialog({ title: $t('Sauvegarde protégée'), text: nbspFr($t`${bkWhen(head)}. Saisis son mot de passe : tu verras ce qu'elle contient avant de restaurer.`), err, input: $t('Mot de passe'), password: true, buttons: [{ label: $t('Voir le contenu'), value: '$input', cls: 'pri' }, { label: $t('Annuler'), value: false }] });
-        if (pw === false) return;
+        if (pw === false) { if (err) go('reglages'); return; } // après un essai raté, la barre de progression restait à l'écran
         if (!pw) { err = $t('Saisis le mot de passe choisi au moment de la sauvegarde.'); r = null; continue; }
       }
       r = await runTask('restore', { file, password: pw }, { phase: 'restore' });

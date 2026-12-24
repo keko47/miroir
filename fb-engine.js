@@ -26,7 +26,7 @@ function facebookEngine(core) {
     fbn: { keyPath: ['a', 'date'], types: { at: 'n', F: 'a', W: 'a', G: 'a', S: 'a', D: 'a', J: 'a', X: 'a' } },                            // amis, abonnés et demandes, une liste datée par export
     fbacc: { keyPath: 'u', types: { since: 'n', uh: 's', imports: 'a', spans: 'a' } },                                                // compte et historique des imports
   };
-  const { h53, pathKey, normTs, nameExact, nameKey, lvPairs } = core;
+  const { h53, pathKey, normTs, nameExact, nameKey, lvPairs, LG, $t, $k } = core;
   const pad = x => String(x).padStart(2, '0');
   const dkOf = tm => { const d = new Date(tm); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); };
   const ymOf = tm => dkOf(tm).slice(0, 7);
@@ -119,13 +119,13 @@ function facebookEngine(core) {
   // Type de réaction, dit de la même façon dans les deux formats et les deux langues
   const CODES = { __proto__: null, like: 'LIKE', "j'aime": 'LIKE', 'j’aime': 'LIKE', love: 'LOVE', "j'adore": 'LOVE', 'j’adore': 'LOVE', haha: 'HAHA', wow: 'WOW', waouh: 'WOW', ouah: 'WOW', sorry: 'SAD', sad: 'SAD', triste: 'SAD', anger: 'ANGRY', angry: 'ANGRY', grrr: 'ANGRY', 'en colère': 'ANGRY', support: 'CARE', care: 'CARE', solidaire: 'CARE' };
   const codeOf = v => CODES[str(v).toLowerCase()] || 'AUTRE';
-  const REACT_FR = { __proto__: null, LIKE: "J'aime", LOVE: "J'adore", HAHA: 'Haha', WOW: 'Waouh', SAD: 'Triste', ANGRY: 'Grrr', CARE: 'Solidaire', AUTRE: 'Autre' };
+  const REACT_FR = LG.keep(() => ({ __proto__: null, LIKE: $t("J'aime"), LOVE: $t("J'adore"), HAHA: $t('Haha'), WOW: $t('Waouh'), SAD: $t('Triste'), ANGRY: $t('Grrr'), CARE: $t('Solidaire'), AUTRE: $t('Autre') }));
   // Évènements envoyés par les sites et les applis : noms techniques de Meta, dits en français à l'affichage (la base garde l'original)
-  const EVENT_FR = { __proto__: null, PAGE_VIEW: 'Page vue', VIEW_CONTENT: 'Contenu consulté', PURCHASE: 'Achat', ADD_TO_CART: 'Ajout au panier', ADD_TO_WISHLIST: 'Ajout aux envies', INITIATE_CHECKOUT: 'Commande commencée', INITIATED_CHECKOUT: 'Commande commencée', ADD_PAYMENT_INFO: 'Moyen de paiement ajouté',
-    ACTIVATE_APP: 'Appli ouverte', INSTALL: 'Appli installée', MOBILE_APP_INSTALL: 'Appli installée', COMPLETE_REGISTRATION: 'Inscription', LEAD: 'Coordonnées laissées', SEARCH: 'Recherche', SUBSCRIBE: 'Abonnement', CONTACT: 'Prise de contact', LOGIN: 'Connexion', CUSTOM: 'Autre évènement', CUSTOM_EVENTS: 'Autre évènement', OTHER: 'Autre évènement' };
+  const EVENT_FR = LG.keep(() => ({ __proto__: null, PAGE_VIEW: $t('Page vue'), VIEW_CONTENT: $t('Contenu consulté'), PURCHASE: $t('Achat'), ADD_TO_CART: $t('Ajout au panier'), ADD_TO_WISHLIST: $t('Ajout aux envies'), INITIATE_CHECKOUT: $t('Commande commencée'), INITIATED_CHECKOUT: $t('Commande commencée'), ADD_PAYMENT_INFO: $t('Moyen de paiement ajouté'),
+    ACTIVATE_APP: $t('Appli ouverte'), INSTALL: $t('Appli installée'), MOBILE_APP_INSTALL: $t('Appli installée'), COMPLETE_REGISTRATION: $t('Inscription'), LEAD: $t('Coordonnées laissées'), SEARCH: $t('Recherche'), SUBSCRIBE: $t('Abonnement'), CONTACT: $t('Prise de contact'), LOGIN: $t('Connexion'), CUSTOM: $t('Autre évènement'), CUSTOM_EVENTS: $t('Autre évènement'), OTHER: $t('Autre évènement') }));
   const eventFr = e => EVENT_FR[String(e || '').trim().toUpperCase().replace(/[\s-]+/g, '_').replace(/^FB_MOBILE_/, '')] || e;
-  const TYPE_FR = { __proto__: null, texte: 'textes', photo: 'photos', video: 'vidéos', lien: 'liens partagés', autre: 'autres' };
-  const MARKET_FR = { __proto__: null, vente: ['annonce publiée', 'annonces publiées'], achat: ['achat', 'achats'], enregistre: ['article enregistré', 'articles enregistrés'], autre: ['autre interaction', 'autres interactions'] };
+  const TYPE_FR = LG.keep(() => ({ __proto__: null, texte: $t('textes'), photo: $t('photos'), video: $t('vidéos'), lien: $t('liens partagés'), autre: $t('autres') }));
+  const MARKET_FR = { __proto__: null, vente: [$k('annonce publiée'), $k('annonces publiées')], achat: [$k('achat'), $k('achats')], enregistre: [$k('article enregistré'), $k('articles enregistrés')], autre: [$k('autre interaction'), $k('autres interactions')] };
 
   /* ---------- Conversion des éléments en enregistrements ---------- */
   const newRead = (kind, name) => ({ kind, base: pathKey(name || '').split('/').pop().replace(/\.json$/, ''), group: /(^|\/)groups\//.test(pathKey(name || '')), ranks: new Map(), one: null, open: false, rows: [], adv: [], topics: [], undated: 0, lo: 0, hi: 0 });
@@ -171,7 +171,7 @@ function facebookEngine(core) {
   }
   // « Vus récemment » : des catégories, parfois des sous-catégories, et dans chacune des entrées datées
   function fromViewed(it, R) {
-    const out = [], cat = str(it.name).slice(0, 80) || 'Autre';
+    const out = [], cat = str(it.name).slice(0, 80) || $k('Autre');
     const walk = (o, d) => {
       for (const e of list(o.entries)) { const q = obj(obj(e).data), x = str(q.name).slice(0, 200); out.push(mk(R, 'V', tmOf(obj(e)), cat + '|' + x, { x, t: cat })); }
       if (d < 4) for (const c of list(o.children)) walk(obj(c), d + 1);
@@ -255,8 +255,8 @@ function facebookEngine(core) {
   }
   // Empreinte de l'identifiant écrit dans le nom du ZIP (« facebook-<identifiant>-2026-… ») : compare deux exports, sans le garder
   const userHash = nm => { const m = /^facebook[-_]([a-z0-9.]{3,60})[-_](?:20\d\d|\d\d)[-_]\d\d[-_]/i.exec(String(nm || '')); return m ? h53('fb|' + m[1].toLowerCase()) : ''; };
-  const NO_FILE = "Aucun fichier de données Facebook reconnu dans cette archive : seulement des photos, des vidéos ou des dossiers que Miroir n'ouvre pas. Importe aussi la partie qui contient les données, au format JSON.";
-  const OTHER = "Cette archive vient d'un autre compte que le Facebook déjà importé. Pour changer de compte, efface d'abord Facebook dans les Réglages. Rien n'en a été importé.";
+  const NO_FILE = $k("Aucun fichier de données Facebook reconnu dans cette archive : seulement des photos, des vidéos ou des dossiers que Miroir n'ouvre pas. Importe aussi la partie qui contient les données, au format JSON.");
+  const OTHER = $k("Cette archive vient d'un autre compte que le Facebook déjà importé. Pour changer de compte, efface d'abord Facebook dans les Réglages. Rien n'en a été importé.");
   const ACTS = ['R', 'C', 'P', 'Q', 'M', 'V', 'I', 'O'], NETS = ['F', 'W', 'G', 'S', 'D', 'J', 'X'];
   const hasNumbered = z => z.fbnum || (z.fbnum = { v: z.entries.some(e => fileKind(e.name) === 'R') });
   const wants = (e, z) => { if (z.single) return false; const k = fileKind(e.name); return (k && !(k === 'r' && hasNumbered(z).v)) || core.META_PROFILE.test(pathKey(e.name)); };
@@ -305,7 +305,7 @@ function facebookEngine(core) {
     const over = prev && prev.gen ? r => r.k === 'R' && !r.g : null;
     const flush = async () => { const L = B; B = []; for (const [k, v] of Object.entries(await core.addFresh(db, 'fba', L, 'k', over))) added[k] += v; };
     for (const x of run) {
-      const R = newRead(x.kind, x.e.name), t = 'Lecture de ' + R.base + '.json';
+      const R = newRead(x.kind, x.e.name), t = $t`Lecture de ${R.base}.json`;
       let whole = true;
       const take = L => { for (const r of L) { seen[r.k]++; if (r.g) { if (covered(r.tm)) { dupR++; continue; } generic++; } B.push(r); if (r.tm > latest && r.k !== 'O' && r.k !== 'V') latest = r.tm; } };
       post(t, true);
@@ -426,7 +426,7 @@ function facebookEngine(core) {
     out.market = Object.assign(base(by.M.concat(seenM).sort(bySec)), { types: [...mt].sort(byN), viewed: seenM.length, recent: by.M.concat(seenM).sort(bySec).slice(-TOP).reverse().map(r => [r.tm, r.x || '', r.k === 'V' ? 'vu' : r.t || 'autre']) });
     // Vus récemment, par catégorie de Facebook
     const cats = new Map();
-    for (const r of by.V) inc(cats, r.t || 'Autre');
+    for (const r of by.V) inc(cats, r.t || $k('Autre'));
     out.viewed = Object.assign(base(by.V), { cats: [...cats].sort(byN).slice(0, 20), recent: by.V.filter(r => r.x).slice(-TOP).reverse().map(r => [r.tm, r.x, r.t || '']) });
     // Publicité
     const D = X.ads || {}, it = new Map(), adv = list(D.adv).filter(r => Array.isArray(r) && typeof r[0] === 'string').map(r => [r[0], +r[1] || 0]);
@@ -437,7 +437,7 @@ function facebookEngine(core) {
     if (by.O.length) {
       const src = new Map(), ev = new Map();
       for (const r of by.O) {
-        const s = r.s || 'Source inconnue', e = r.e || 'Événement inconnu';
+        const s = r.s || $k('Source inconnue'), e = r.e || $k('Événement inconnu');
         let o = src.get(s);
         if (!o) src.set(s, (o = { n: 0, first: r.tm, last: r.tm, ev: new Map() }));
         o.n++; o.last = r.tm; inc(o.ev, e); inc(ev, e);
@@ -494,7 +494,7 @@ function facebookEngine(core) {
   }
   async function aggregate(db, a, io) {
     a = a || ACC;
-    io && io.progress({ phase: 'final', text: 'Statistiques Facebook et texte de recherche…', done: 0, total: 1, bytes: 0, totalBytes: 1 });
+    io && io.progress({ phase: 'final', text: $t('Statistiques Facebook et texte de recherche…'), done: 0, total: 1, bytes: 0, totalBytes: 1 });
     const A = (await core.getAll(db, 'fba', core.prefix(a))).sort(bySec), N = await core.getAll(db, 'fbn', core.prefix(a)), acc = (await core.getOne(db, 'fbacc', a)) || {};
     const agg = buildAgg(A, N, { since: acc.since, ads: await core.kvGet(db, 'fbads|' + a) });
     await core.kvSet(db, 'fbagg|' + a, agg);
@@ -515,7 +515,7 @@ function facebookEngine(core) {
     try {
       if (d.op === 'aggregate') { await aggregateAll(db, io); return { ok: true }; }
       if (d.op === 'wipe') { await wipe(db, d.a); return { ok: true }; }
-      throw new Error('opération inconnue');
+      throw new Error($t('opération inconnue'));
     } finally { db.close(); }
   }
 
@@ -535,16 +535,16 @@ function facebookEngine(core) {
   // Bilan en image (5.2.1, voir engine.js) : des nombres et des dates, jamais un nom ni un mot
   function cardRows(agg) {
     const A = agg || {}, L = [], add = (k, one, many, o) => { if (o && o.n) L.push({ k, one, many, months: o.months || {}, first: o.first, last: o.last }); };
-    add('react', 'réaction donnée', 'réactions données', A.react);
-    add('comments', 'commentaire', 'commentaires', A.comments);
-    add('posts', 'publication', 'publications', A.posts);
-    add('searches', 'recherche', 'recherches', A.searches);
+    add('react', $k('réaction donnée'), $k('réactions données'), A.react);
+    add('comments', $k('commentaire'), $k('commentaires'), A.comments);
+    add('posts', $k('publication'), $k('publications'), A.posts);
+    add('searches', $k('recherche'), $k('recherches'), A.searches);
     return L;
   }
 
   return {
     id: 'facebook', label: 'Facebook', short: 'Facebook', family: 'meta', VERSION, AGG_V, ACC, stores: STORES,
-    rebuiltKv: /^(fbagg|fbcorpus)\|/, aggvKv: /^fbaggv\|/, accStore: 'fbacc', vol: { fba: ['réaction, publication ou autre activité', 'réactions, publications et autres activités'] }, wants, detect, importArchives, aggregateAll, task,
+    rebuiltKv: /^(fbagg|fbcorpus)\|/, aggvKv: /^fbaggv\|/, accStore: 'fbacc', vol: { fba: [$k('réaction, publication ou autre activité'), $k('réactions, publications et autres activités')] }, wants, detect, importArchives, aggregateAll, task,
     api: {
       VERSION, AGG_V, ACC, REACT_FR, TYPE_FR, MARKET_FR, eventFr, detect, wants, fileKind, target, wallOf, codeOf, tmOf, newRead, wantFor, takeItems, takeEnd, union, convert, dateFromName, userHash,
       buildAgg, buildCorpus, chrono, timeline, isEmpty, load, loadCorpus, stale, activity, people, cardRows, dkOf, ymOf, NO_FILE, OTHER,

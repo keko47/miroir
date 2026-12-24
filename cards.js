@@ -6,11 +6,11 @@
  * flouté n'est jamais dessiné. */
 function miroirCards(U) {
   'use strict';
-  const { S, E, $, esc, n, sheet, toast, ICON, PLAT_ICON, PLAT_NAME, mascot, nbspFr } = U;
-  const FORMATS = {
-    story: { id: 'story', name: 'Story', ratio: '9:16', w: 1080, h: 1920, m: 56, top: 190, end: 1734, foot: 1816 }, // le haut et le bas restent libres : les réseaux y posent leurs boutons
-    carre: { id: 'carre', name: 'Carré', ratio: '1:1', w: 1080, h: 1080, m: 48, top: 48, end: 976, foot: 1040 },
-  };
+  const { S, E, $, esc, n, sheet, toast, ICON, PLAT_ICON, PLAT_NAME, mascot, nbspFr, LG, $t, word } = U;
+  const FORMATS = LG.keep(() => ({
+    story: { id: 'story', name: $t('Story'), ratio: '9:16', w: 1080, h: 1920, m: 56, top: 190, end: 1734, foot: 1816 }, // le haut et le bas restent libres : les réseaux y posent leurs boutons
+    carre: { id: 'carre', name: $t('Carré'), ratio: '1:1', w: 1080, h: 1080, m: 48, top: 48, end: 976, foot: 1040 },
+  }));
   // Les couleurs du thème sombre de style.css (un test vérifie qu'elles n'en divergent pas)
   const INK = '#f4f2f7', INK2 = '#b3adc0', INK3 = '#9b95a8', S1 = '#121017', S2 = '#1c1924', S3 = '#28242f', LINE = '#26222e', VIO = '#a77bff', ACC = '#6200ee';
   const TONE = { instagram: ['#ee6fa0', '#331e2c'], youtube: ['#ff8f73', '#332224'], snapchat: ['#f4df66', '#2b2720'], tiktok: ['#45eddf', '#182b2f'], facebook: ['#8ab8ff', '#24293a'], messenger: ['#c47fe6', '#2e2238'], netflix: ['#ff3b47', '#2e1116'], miroir: [VIO, '#251745'] };
@@ -137,7 +137,7 @@ function miroirCards(U) {
       y += (F.end - F.top - mh - 20 - th) / 2;
       D.panel(M, y, W, mh, plat);
       D.badge(plat, M + 40, y + 40, 84);
-      D.put('Une anecdote', M + 148, y + 74, 30, 500, INK2); D.put(name, M + 148, y + 114, 40, 600, INK);
+      D.put($t('Une anecdote'), M + 148, y + 74, 30, 500, INK2); D.put(name, M + 148, y + 114, 40, 600, INK);
       const s = Math.min(530, mh - 170); D.mirror(f.mood, F.w / 2 - (80 * s) / 192, y + mh - s - 28, s);
       y += mh + 20; h = th; text(T, M, y, W, h, 56);
     } else {
@@ -145,7 +145,7 @@ function miroirCards(U) {
       const T = D.wrapFit(runs, 72, 36, 500, W - 104, 560, LH), th = Math.min(640, Math.max(420, T.h + 104)), top = F.end - F.top - th - 18, mw = 344;
       D.panel(M, y, mw, top, plat); const s = Math.min(270, top - 36); D.mirror(f.mood, M + mw / 2 - (80 * s) / 192, y + (top - s) / 2, s);
       D.panel(M + mw + 18, y, W - mw - 18, top); D.ghost(plat, M + mw + 18, y, W - mw - 18, top, Math.min(360, top)); D.badge(plat, M + mw + 58, y + top / 2 - 78, 72);
-      D.put('Une anecdote', M + mw + 58, y + top / 2 + 48, 32, 500, INK2); D.put(name, M + mw + 58, y + top / 2 + 98, 48, 600, INK);
+      D.put($t('Une anecdote'), M + mw + 58, y + top / 2 + 48, 32, 500, INK2); D.put(name, M + mw + 58, y + top / 2 + 98, 48, 600, INK);
       y += top + 18; text(T, M, y, W, th, 52);
     }
     function text(T, x0, y0, w, h0, pad) {
@@ -233,17 +233,17 @@ function miroirCards(U) {
   function drawYear(year, C, fmt, shown = {}) {
     if (C.length === 1) {
       const c = C[0], [h, ...rest] = c.rows;
-      return drawSolo({ plat: c.id, kicker: 'Mon année sur ' + c.label, title: String(year), n: h.n, label: h.label, per: c.period || h.period, tiles: rest.map(r => [r.n, r.label, r.period]),
-        charts: [{ title: 'Mois par mois', note: h.label, list: c.months, marks: MONTHS }] }, fmt);
+      return drawSolo({ plat: c.id, kicker: $t`Mon année sur ${c.label}`, title: String(year), n: h.n, label: h.label, per: c.period || h.period, tiles: rest.map(r => [r.n, r.label, r.period]),
+        charts: [{ title: $t('Mois par mois'), note: h.label, list: c.months, marks: MONTHS }] }, fmt);
     }
     const D = pen(fmt), { F } = D, M = F.m, W = F.w - 2 * M, story = F.id === 'story', many = C.length > 4, G = many ? (story ? 16 : 12) : 20, half = (W - G) / 2;
     // En-tête : l'année en très grand, un peu moins haut quand il y a beaucoup de lignes à loger dessous
     const hh = story ? (many ? 244 : 300) : many ? 126 : 152, p0 = story ? 48 : 34, ms = story ? (many ? 186 : 226) : many ? 104 : 122, mx = F.w - M - p0 - ms * 0.83;
     D.panel(M, F.top, W, hh, 'miroir');
     // Netflix n'est pas un réseau : avec lui, le titre change d'un mot
-    D.put(C.some(c => c.id === 'netflix') ? 'Mon année en ligne' : 'Mon année sur les réseaux', M + p0, F.top + (story ? (many ? 64 : 74) : many ? 42 : 50), story ? 38 : 29, 500, INK2);
+    D.put(C.some(c => c.id === 'netflix') ? $t('Mon année en ligne') : $t('Mon année sur les réseaux'), M + p0, F.top + (story ? (many ? 64 : 74) : many ? 42 : 50), story ? 38 : 29, 500, INK2);
     D.put(String(year), M + p0 - 6, F.top + hh - (story ? (many ? 70 : 78) : many ? 20 : 26), story ? (many ? 128 : 170) : many ? 68 : 92, 600, INK);
-    const legend = ['Une barre par mois,', 'chaque plateforme à son échelle.'];
+    const legend = [$t('Une barre par mois,'), $t('chaque plateforme à son échelle.')];
     if (story) D.put(legend.join(' '), M + p0, F.top + hh - (many ? 28 : 34), 27, 400, INK3); else legend.forEach((t, i) => D.put(t, mx - 26, F.top + hh / 2 - 4 + i * 32, 24, 400, INK3, 'right'));
     D.mirror('fier', mx, F.top + (hh - ms) / 2, ms);
     /* Une carte par plateforme : le premier nombre en grand, les autres dessous, les douze mois en bas. Dans une petite carte, le libellé
@@ -309,15 +309,16 @@ function miroirCards(U) {
     D.sign();
     return D.cv;
   }
-  const drawResume = (R, fmt) => drawSolo({ plat: R.plat, kicker: 'Mon résumé', title: PLAT_NAME[R.plat] || '', n: R.n, label: R.label, per: R.per, tiles: R.tiles, charts: resumeCharts(R) }, fmt);
+  const drawResume = (R, fmt) => drawSolo({ plat: R.plat, kicker: $t('Mon résumé'), title: PLAT_NAME[R.plat] || '', n: R.n, label: R.label, per: R.per, tiles: R.tiles, charts: resumeCharts(R) }, fmt);
   // Le rythme : les heures, puis les douze derniers mois de l'archive
+  const MONTH_YEAR = LG.date({ month: 'short', year: 'numeric' });
   function resumeCharts(R) {
     const L = [], H = R.hours;
-    if (H && H.some(Boolean)) L.push({ title: 'Mon rythme', note: `pic vers ${H.indexOf(Math.max(...H))}\u00a0h`, list: H, marks: HOURS });
+    if (H && H.some(Boolean)) L.push({ title: $t('Mon rythme'), note: $t`pic vers ${H.indexOf(Math.max(...H))}\u00a0h`, list: H, marks: HOURS });
     const ks = Object.keys(R.months || {}).filter(k => R.months[k] > 0).sort();
     if (ks.length > 2) {
-      const [y, m] = ks[ks.length - 1].split('-').map(Number), M = Array.from({ length: 12 }, (_, i) => new Date(y, m - 12 + i, 15)), lab = d => new Intl.DateTimeFormat('fr-FR', { month: 'short', year: 'numeric' }).format(d);
-      L.push({ title: 'Les douze derniers mois', note: '', list: M.map(d => R.months[d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0')] || 0), marks: [[0, lab(M[0])], [11, lab(M[11])]] });
+      const [y, m] = ks[ks.length - 1].split('-').map(Number), M = Array.from({ length: 12 }, (_, i) => new Date(y, m - 12 + i, 15)), lab = d => MONTH_YEAR.format(d);
+      L.push({ title: $t('Les douze derniers mois'), note: '', list: M.map(d => R.months[d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0')] || 0), marks: [[0, lab(M[0])], [11, lab(M[11])]] });
     }
     return L;
   }
@@ -328,7 +329,7 @@ function miroirCards(U) {
   async function studio(o) {
     const sh = sheet(o.title), st = { fmt: FORMATS[S.ui.cardFmt] ? S.ui.cardFmt : 'story', blob: null, url: '', turn: 0 };
     sh.lockClose = true;
-    sh.body.innerHTML = '<p class="hint">Dessin de l\'image…</p>';
+    sh.body.innerHTML = `<p class="hint">${$t`Dessin de l'image…`}</p>`;
     const free = () => { if (st.url) URL.revokeObjectURL(st.url); st.url = ''; st.blob = null; };
     sh.onClose = free;
     const draw = async () => {
@@ -338,11 +339,11 @@ function miroirCards(U) {
       const blob = await new Promise(ok => r.cv.toBlob(ok, 'image/png'));
       if (sh.closed || turn !== st.turn) return;
       free();
-      if (!blob) { sh.body.innerHTML = '<p class="empty">Impossible de créer l\'image sur ce navigateur.</p>'; return; }
+      if (!blob) { sh.body.innerHTML = `<p class="empty">${$t`Impossible de créer l'image sur ce navigateur.`}</p>`; return; }
       st.blob = blob; st.url = URL.createObjectURL(blob);
-      sh.body.innerHTML = `<div class="seg2 fmt" role="group" aria-label="Format de l'image">${Object.values(FORMATS).map(f => `<button class="${f.id === st.fmt ? 'on' : ''}" data-cfmt="${f.id}" aria-pressed="${f.id === st.fmt}"><i class="fi ${f.id}" aria-hidden="true"></i>${f.name} (${f.ratio})</button>`).join('')}</div>${r.top || ''}
+      sh.body.innerHTML = `<div class="seg2 fmt" role="group" aria-label="${$t`Format de l'image`}">${Object.values(FORMATS).map(f => `<button class="${f.id === st.fmt ? 'on' : ''}" data-cfmt="${f.id}" aria-pressed="${f.id === st.fmt}"><i class="fi ${f.id}" aria-hidden="true"></i>${f.name} (${f.ratio})</button>`).join('')}</div>${r.top || ''}
         <img class="yearimg ${st.fmt}" width="${FORMATS[st.fmt].w}" height="${FORMATS[st.fmt].h}" alt="${esc(r.alt)}">
-        <div class="actions"><button class="btn pri" data-cshare>${ICON.share}Partager</button><button class="btn" data-csave>${ICON.save}Enregistrer</button></div>${r.notes || ''}`;
+        <div class="actions"><button class="btn pri" data-cshare>${ICON.share}${$t`Partager`}</button><button class="btn" data-csave>${ICON.save}${$t`Enregistrer`}</button></div>${r.notes || ''}`;
       $('.yearimg', sh.body).src = st.url;
     };
     sh.body.addEventListener('click', async e => {
@@ -351,8 +352,8 @@ function miroirCards(U) {
       if (o.click && o.click(e, st)) return draw();
       if (!st.blob) return;
       const name = `${o.file(st)}-${st.fmt}.png`;
-      if (e.target.closest('[data-csave]')) { U.saveImage(st.blob, name); return toast('Image enregistrée : ' + name); }
-      if (e.target.closest('[data-cshare]') && (await sendImage(st.blob, name, o.share(st))) === 'fichier') toast('Image enregistrée : ' + name);
+      if (e.target.closest('[data-csave]')) { U.saveImage(st.blob, name); return toast($t`Image enregistrée : ${name}`); }
+      if (e.target.closest('[data-cshare]') && (await sendImage(st.blob, name, o.share(st))) === 'fichier') toast($t`Image enregistrée : ${name}`);
     });
     return draw();
   }
@@ -370,34 +371,34 @@ function miroirCards(U) {
   /* ---------- Une anecdote ---------- */
   function shareFact(f) {
     const named = !!(f.hide && f.hide.length), st0 = { blur: !!S.ui.discreet }, plat = S.plat || 'instagram';
-    return studio({ title: 'Partager une anecdote', share: () => 'Une anecdote Miroir', file: () => 'miroir-anecdote-' + f.id,
+    return studio({ title: $t('Partager une anecdote'), share: () => $t('Une anecdote Miroir'), file: () => 'miroir-anecdote-' + f.id,
       click: e => { const b = e.target.closest('[data-cblur]'); if (!b || S.ui.discreet) return false; st0.blur = !st0.blur; return true; },
       paint: async st => {
         const blur = st0.blur || !!S.ui.discreet;
-        return { cv: drawFact(f, plat, blur, st.fmt), alt: named && blur ? 'Une anecdote Miroir, noms floutés.' : 'Une anecdote Miroir : ' + f.text,
-          top: named && !S.ui.discreet ? `<label class="switch"><input type="checkbox" data-cblur${blur ? ' checked' : ''}><span>Flouter les noms</span></label>` : '',
-          notes: `<p class="faint">${!named ? 'Aucun nom sur cette image.' : S.ui.discreet ? 'Mode discret : les noms sont floutés.' : blur ? 'Les noms sont remplacés par des taches floues : ils ne sont pas dans l\'image.' : 'Les noms sont lisibles sur cette image.'}</p>` };
+        return { cv: drawFact(f, plat, blur, st.fmt), alt: named && blur ? $t('Une anecdote Miroir, noms floutés.') : $t`Une anecdote Miroir : ${f.text}`,
+          top: named && !S.ui.discreet ? `<label class="switch"><input type="checkbox" data-cblur${blur ? ' checked' : ''}><span>${$t`Flouter les noms`}</span></label>` : '',
+          notes: `<p class="faint">${!named ? $t('Aucun nom sur cette image.') : S.ui.discreet ? $t('Mode discret : les noms sont floutés.') : blur ? $t('Les noms sont remplacés par des taches floues : ils ne sont pas dans l\'image.') : $t('Les noms sont lisibles sur cette image.')}</p>` };
       } });
   }
 
   /* ---------- Le résumé de la plateforme affichée ---------- */
   function openResume() {
     const plat = S.plat || 'instagram', R0 = U.resumeOf(plat);
-    if (!R0 || !R0.n) return toast('Pas encore assez de données pour un résumé.');
-    const R = { ...R0, plat, tiles: R0.tiles.filter(t => t && t[0] > 0).map(([k, one, many]) => [k, k > 1 ? many : one]) };
-    return studio({ title: 'Mon résumé ' + PLAT_NAME[plat], share: () => 'Mon résumé ' + PLAT_NAME[plat], file: () => 'miroir-resume-' + plat,
-      paint: async st => ({ cv: drawResume(R, st.fmt), alt: `Mon résumé ${PLAT_NAME[plat]}. ${n(R.n)} ${R.label}${R.per ? ', ' + R.per : ''}. ${R.tiles.map(t => `${n(t[0])} ${t[1]}`).join(', ')}.`,
-        notes: `<p class="faint">Seulement des nombres et des dates : aucun nom, pseudo, mot, titre ni recherche n'est écrit sur l'image.${R.note ? ' ' + esc(R.note) : ''}</p>` }) });
+    if (!R0 || !R0.n) return toast($t('Pas encore assez de données pour un résumé.'));
+    const R = { ...R0, plat, tiles: R0.tiles.filter(t => t && t[0] > 0).map(([k, one, many]) => [k, word(k, one, many)]) };
+    return studio({ title: $t`Mon résumé ${PLAT_NAME[plat]}`, share: () => $t`Mon résumé ${PLAT_NAME[plat]}`, file: () => 'miroir-resume-' + plat,
+      paint: async st => ({ cv: drawResume(R, st.fmt), alt: $t`Mon résumé ${PLAT_NAME[plat]}. ${n(R.n)} ${R.label}${R.per ? ', ' + R.per : ''}. ${R.tiles.map(t => `${n(t[0])} ${t[1]}`).join(', ')}.`,
+        notes: `<p class="faint">${$t`Seulement des nombres et des dates : aucun nom, pseudo, mot, titre ni recherche n'est écrit sur l'image.`}${R.note ? ' ' + esc(R.note) : ''}</p>` }) });
   }
 
   /* ---------- Le bilan d'une année ---------- */
-  const cardAlt = (year, C) => `Mon année ${year}. ` + C.map(c => `${c.label}${c.period ? ', ' + c.period : ''} : ${c.rows.map(r => `${n(r.n)} ${r.label}${r.period ? ` (${r.period})` : ''}`).join(', ')}.`).join(' ');
+  const cardAlt = (year, C) => `${$t`Mon année ${year}.`} ` + C.map(c => $t`${`${c.label}${c.period ? ', ' + c.period : ''}`} : ${c.rows.map(r => `${n(r.n)} ${r.label}${r.period ? ` (${r.period})` : ''}`).join(', ')}.`).join(' ');
   async function openYear(year0) {
     const plats = U.platsWithData();
-    if (!plats.length) return toast("Pas encore d'activité importée.");
+    if (!plats.length) return toast($t("Pas encore d'activité importée."));
     const label = Object.fromEntries(E.platforms().map(p => [p.id, p.short])), off = new Set();
     let years = null, year = 0;
-    return studio({ title: 'Ton année en image', share: () => 'Mon année ' + year, file: () => 'miroir-bilan-' + year,
+    return studio({ title: $t('Ton année en image'), share: () => $t`Mon année ${year}`, file: () => 'miroir-bilan-' + year,
       click: e => {
         const y = e.target.closest('[data-cyear]'), p = e.target.closest('[data-cplat]');
         if (y) { year = +y.dataset.cyear; return true; }
@@ -408,7 +409,7 @@ function miroirCards(U) {
       },
       paint: async st => {
         if (!years) { const ys = new Set(); for (const id of plats) for (const y of E.cardYears(await U.cardRowsOf(id, 0))) ys.add(y); years = [...ys].sort((a, b) => b - a); year = years.includes(year0) ? year0 : years[0]; }
-        if (!years.length) return { empty: 'Aucune activité datée dans tes exports.' };
+        if (!years.length) return { empty: $t('Aucune activité datée dans tes exports.') };
         const all = [];
         for (const id of plats) { const c = E.yearCard(id, label[id] || id, await U.cardRowsOf(id, year), year); if (c) all.push(c); }
         // Au moins une plateforme reste choisie ; toutes le sont d'abord
@@ -416,14 +417,14 @@ function miroirCards(U) {
         if (!C.length) { off.clear(); C = all; }
         const ig = C.some(c => c.id === 'instagram') && S.accounts.length > 1, shown = {}, cv = drawYear(year, C, st.fmt, shown), seen = C.map(c => ({ ...c, rows: c.rows.slice(0, shown[c.id] || c.rows.length) }));
         return { cv, alt: cardAlt(year, seen),
-          top: `<div class="chips small" role="group" aria-label="Année">${years.map(y => `<button class="chip${y === year ? ' on' : ''}" data-cyear="${y}" aria-pressed="${y === year}">${y}</button>`).join('')}</div>
-            ${all.length > 1 ? `<div class="chips small" role="group" aria-label="Plateformes sur l'image">${all.map(c => { const k = C.includes(c); return `<button class="chip${k ? ' on' : ''}" data-cplat="${esc(c.id)}" aria-pressed="${k}">${esc(c.label)}</button>`; }).join('')}</div>` : ''}`,
-          notes: `<p class="faint">Seulement des totaux et des dates : aucun nom, pseudo, mot, titre ni recherche n'est écrit sur l'image.${all.length > 1 ? ' Touche une plateforme pour la retirer.' : ''}${seen.some((c, i) => c.rows.length < C[i].rows.length) ? ' Faute de place, certaines n\'y gardent que leurs premiers nombres : avec quatre plateformes ou moins, ils y sont tous.' : ''}${ig ? ` Instagram : ${S.sel === 'all' ? 'tes comptes réunis' : `compte <span class="pii">${esc(U.accLabel(S.sel))}</span> seulement`}, comme en haut de l'écran.` : ''}</p>
-            <p class="faint">Les dates sont celles de tes archives : une plateforme qui n'a gardé que quelques mois l'affiche.${C.some(c => c.id === 'snapchat') ? ' Snapchat n\'exporte presque aucun snap envoyé : seuls les reçus sont comptés.' : ''}${C.some(c => c.id === 'tiktok') ? ' TikTok compte une vidéo dès qu\'elle s\'affiche, même une seconde.' : ''}</p>` };
+          top: `<div class="chips small" role="group" aria-label="${$t`Année`}">${years.map(y => `<button class="chip${y === year ? ' on' : ''}" data-cyear="${y}" aria-pressed="${y === year}">${y}</button>`).join('')}</div>
+            ${all.length > 1 ? `<div class="chips small" role="group" aria-label="${$t`Plateformes sur l'image`}">${all.map(c => { const k = C.includes(c); return `<button class="chip${k ? ' on' : ''}" data-cplat="${esc(c.id)}" aria-pressed="${k}">${esc(c.label)}</button>`; }).join('')}</div>` : ''}`,
+          notes: `<p class="faint">${$t`Seulement des totaux et des dates : aucun nom, pseudo, mot, titre ni recherche n'est écrit sur l'image.`}${all.length > 1 ? $t(' Touche une plateforme pour la retirer.') : ''}${seen.some((c, i) => c.rows.length < C[i].rows.length) ? $t(' Faute de place, certaines n\'y gardent que leurs premiers nombres : avec quatre plateformes ou moins, ils y sont tous.') : ''}${ig ? ` ${$t`Instagram : ${S.sel === 'all' ? $t('tes comptes réunis') : `${$t`compte`} <span class="pii">${esc(U.accLabel(S.sel))}</span> ${$t`seulement`}`}, comme en haut de l'écran.`}` : ''}</p>
+            <p class="faint">${$t`Les dates sont celles de tes archives : une plateforme qui n'a gardé que quelques mois l'affiche.`}${C.some(c => c.id === 'snapchat') ? $t(' Snapchat n\'exporte presque aucun snap envoyé : seuls les reçus sont comptés.') : ''}${C.some(c => c.id === 'tiktok') ? $t(' TikTok compte une vidéo dès qu\'elle s\'affiche, même une seconde.') : ''}</p>` };
       } });
   }
   // Les deux tuiles « à partager » d'un accueil
-  const tiles = () => `<div class="row2"><button class="tile x2" data-act="resume-img"><span class="l">À partager</span><span class="v vt">Mon résumé ${esc(PLAT_NAME[S.plat || 'instagram'])}</span><span class="d">Chiffres clés et rythme, sans aucun nom</span></button><button class="tile x2" data-act="bilan-img"><span class="l">Bilan annuel</span><span class="v vt">Ton année en image</span><span class="d">Toutes plateformes réunies, sans aucun nom</span></button></div>`;
+  const tiles = () => `<div class="row2"><button class="tile x2" data-act="resume-img"><span class="l">${$t`À partager`}</span><span class="v vt">${$t`Mon résumé ${esc(PLAT_NAME[S.plat || 'instagram'])}`}</span><span class="d">${$t`Chiffres clés et rythme, sans aucun nom`}</span></button><button class="tile x2" data-act="bilan-img"><span class="l">${$t`Bilan annuel`}</span><span class="v vt">${$t`Ton année en image`}</span><span class="d">${$t`Toutes plateformes réunies, sans aucun nom`}</span></button></div>`;
 
   return { shareFact, openResume, openYear, tiles, draw: { fact: drawFact, year: drawYear, resume: drawResume }, FORMATS, TONE };
 }

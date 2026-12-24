@@ -31,7 +31,7 @@ function snapchatEngine(core) {
     scfr: { keyPath: ['a', 'date'], types: { F: 'a', lists: 'o', at: 'n' } },                                       // instantanés de la liste d'amis, un par export
     scacc: { keyPath: 'u', types: { user: 's', name: 's', created: 'n', imports: 'a' } },                                                // profil Snapchat et historique des imports
   };
-  const { normText, h53, pathKey } = core;
+  const { normText, h53, pathKey, LG, $t, $k, pl } = core;
   const pad = x => String(x).padStart(2, '0');
   const dkOf = tm => { const d = new Date(tm); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); };
   const ymOf = tm => { const d = new Date(tm); return d.getFullYear() + '-' + pad(d.getMonth() + 1); };
@@ -89,7 +89,7 @@ function snapchatEngine(core) {
     return 'O';
   }
   const isMsgFam = f => f !== 'X' && f !== 'E' && f !== 'Z' && f !== 'C';
-  const FAM_FR = { T: 'textes', N: 'notes vocales', M: 'photos et vidéos', K: 'autocollants', S: 'partages', L: 'positions', O: 'autres' };
+  const FAM_FR = LG.keep(() => ({ T: $t('textes'), N: $t('notes vocales'), M: $t('photos et vidéos'), K: $t('autocollants'), S: $t('partages'), L: $t('positions'), O: $t('autres') }));
   const isVideo = ty => /VIDEO/i.test(String(ty || ''));
   // Conversations qui ne sont pas des amis : My AI, Team Snapchat
   const SYS_CONV = /^(my_?ai|myai|team_?snapchat|teamsnapchat)$/i;
@@ -149,21 +149,21 @@ function snapchatEngine(core) {
     return out;
   }
   // Valeurs anglaises (compte en anglais) et françaises (compte en français) : même libellé dans Miroir
-  const SOURCES = [[/added me back|added you back|\bback\b|en retour|m.a ajout[ée]/i, 'Ajouté en retour'], [/quick ?add|suggest|ajout rapide/i, 'Ajout rapide'], [/snapcode|scan|qr|code snap/i, 'Snapcode'],
-    [/phone|contact|address|r[ée]pertoire|t[ée]l[ée]phone/i, 'Contacts du téléphone'], [/group|groupe/i, 'Discussion de groupe'], [/mention/i, 'Mention'], [/story|spotlight|discover|subscription|d[ée]couvrir|abonnement/i, 'Story ou Spotlight'],
-    [/nearby|community|school|club|communaut|[ée]cole|[àa] proximit/i, 'Communauté'], [/link|share|invite|url|deep|lien|partag|invitation/i, 'Lien partagé'], [/search|username|name|recherche|pseudo|nom d.utilisateur/i, 'Recherche du pseudo']];
+  const SOURCES = [[/added me back|added you back|\bback\b|en retour|m.a ajout[ée]/i, $k('Ajouté en retour')], [/quick ?add|suggest|ajout rapide/i, $k('Ajout rapide')], [/snapcode|scan|qr|code snap/i, $k('Snapcode')],
+    [/phone|contact|address|r[ée]pertoire|t[ée]l[ée]phone/i, $k('Contacts du téléphone')], [/group|groupe/i, $k('Discussion de groupe')], [/mention/i, $k('Mention')], [/story|spotlight|discover|subscription|d[ée]couvrir|abonnement/i, $k('Story ou Spotlight')],
+    [/nearby|community|school|club|communaut|[ée]cole|[àa] proximit/i, $k('Communauté')], [/link|share|invite|url|deep|lien|partag|invitation/i, $k('Lien partagé')], [/search|username|name|recherche|pseudo|nom d.utilisateur/i, $k('Recherche du pseudo')]];
   // Comment l'ami a été ajouté, en français (« added by added me back » → « Ajouté en retour » ; « Ajouté par Ajout rapide » aussi)
   function srcLabel(s) {
     s = String(s || '').replace(/^(?:added by|ajout[ée]e?s?\s+(?:par|via))\s*/i, '').trim();
-    if (!s) return 'Inconnue';
+    if (!s) return $k('Inconnue');
     const m = SOURCES.find(([re]) => re.test(s));
     return m ? m[1] : s.charAt(0).toUpperCase() + s.slice(1);
   }
   // Profil : seulement le pseudo, le nom, la date de création, le Score Snap, l'engagement et les centres d'intérêt
   // (jamais l'e-mail, le téléphone, la date de naissance ni les adresses IP)
-  const ENG_FR = { __proto__: null, 'application opens': "ouvertures de l'appli", 'story views': 'stories regardées', 'snaps sent': 'snaps envoyés', 'snaps received': 'snaps reçus',
-    'snaps viewed in a story': 'snaps regardés en story', 'discover editions viewed': 'éditions Discover vues', 'discover snap views': 'snaps Discover vus', 'lens swipes': 'filtres essayés',
-    'geofilter swipes': 'géofiltres essayés', 'snap map opens': 'ouvertures de la Snap Map', 'chats sent': 'messages envoyés', 'spotlight views': 'vidéos Spotlight vues' };
+  const ENG_FR = { __proto__: null, 'application opens': $k("ouvertures de l'appli"), 'story views': $k('stories regardées'), 'snaps sent': $k('snaps envoyés'), 'snaps received': $k('snaps reçus'),
+    'snaps viewed in a story': $k('snaps regardés en story'), 'discover editions viewed': $k('éditions Discover vues'), 'discover snap views': $k('snaps Discover vus'), 'lens swipes': $k('filtres essayés'),
+    'geofilter swipes': $k('géofiltres essayés'), 'snap map opens': $k('ouvertures de la Snap Map'), 'chats sent': $k('messages envoyés'), 'spotlight views': $k('vidéos Spotlight vues') };
   // Score Snap (5.1.2) : ranking.json l'écrit en nombre décimal (« 59307.0 ») ; garder tous les chiffres donnait 593 070.
   // Lu comme un nombre : « 59307.0 », 59307, « 59 307 », « 59,307 » (anglais), « 59.307 » (groupes de 3) → 59307.
   function scoreNum(v) {
@@ -340,8 +340,8 @@ function snapchatEngine(core) {
       }
     }
     if (!files.size) {
-      throw new Error(html ? "Archive Snapchat au format HTML seulement : Miroir lit le format JSON. Dans Snapchat › Paramètres › Mes données, active « Exporter des fichiers JSON », puis refais la demande. Rien n'a été importé."
-        : "Aucun fichier Snapchat utile dans cette archive (discussions, snaps, amis, Souvenirs). Rien n'a été importé.");
+      throw new Error(html ? $t("Archive Snapchat au format HTML seulement : Miroir lit le format JSON. Dans Snapchat › Paramètres › Mes données, active « Exporter des fichiers JSON », puis refais la demande. Rien n'a été importé.")
+        : $t("Aucun fichier Snapchat utile dans cette archive (discussions, snaps, amis, Souvenirs). Rien n'a été importé."));
     }
     const list = [...files.values()];
     const kinds = {};
@@ -353,13 +353,13 @@ function snapchatEngine(core) {
       try {
         const j = JSON.parse((await core.entryText(x.z.file, x.e)).replace(/^\uFEFF/, ''));
         if (x.c.kind === 'profile') prof = readProfile(j, prof);
-        else { fr = readFriends(j); if (!fr.known) { fr = null; throw new Error('liste d\'amis absente du fichier'); } } // sinon tous tes amis passeraient pour partis
+        else { fr = readFriends(j); if (!fr.known) { fr = null; throw new Error($t('liste d\'amis absente du fichier')); } } // sinon tous tes amis passeraient pour partis
       } catch (e) { errors.push(x.c.rel + ' : ' + core.why(e)); }
     }
     const prevAcc = (await core.getOne(db, 'scacc', a)) || null;
     // Un seul compte Snapchat par téléphone : une archive d'un autre compte n'est jamais mêlée à la base
     if (prevAcc && prevAcc.user && prof && prof.user && prof.user.toLowerCase() !== prevAcc.user.toLowerCase()) {
-      throw new Error(`Cette archive est celle de @${prof.user}, mais Miroir contient déjà le Snapchat de @${prevAcc.user}. Pour changer de compte, efface d'abord Snapchat dans les Réglages. Rien n'a été importé.`);
+      throw new Error($t`Cette archive est celle de @${prof.user}, mais Miroir contient déjà le Snapchat de @${prevAcc.user}. Pour changer de compte, efface d'abord Snapchat dans les Réglages. Rien n'a été importé.`);
     }
     let me = (prof && prof.user) || (prevAcc && prevAcc.user) || '';
     const nameDate = zips.map(z => dateFromName(z.name)).filter(Boolean).sort().pop() || '';
@@ -372,7 +372,7 @@ function snapchatEngine(core) {
     const totalBytes = streamed.reduce((t, x) => t + (x.e.csize || 0), 0) || 1;
     let bytes = 0, lastPost = 0;
     const post = (text, force) => { const now = Date.now(); if (force || now - lastPost > 120) { lastPost = now; io.progress({ phase: 'mod', label: 'Snapchat', text, done: seen.m + seen.s + seen.mem, total: 0, bytes, totalBytes }); } };
-    post('Lecture des amis et du profil…', true);
+    post($t('Lecture des amis et du profil…'), true);
     // Date de l'export : celle du nom de l'archive ; sinon le dernier élément daté ; sinon aujourd'hui (connue après lecture)
     const older0 = !!prevMax && !!nameDate && nameDate < prevMax;
     // Ordre : discussions (qui disent aussi qui est « moi »), puis snaps, puis Souvenirs
@@ -398,7 +398,7 @@ function snapchatEngine(core) {
           if (kind === 'chat') { seen.m += recs.length; await mergeMsgs(db, recs, older0); }
           else if (kind === 'snap') { seen.s += recs.length; await addBatch(db, 'scs', recs); }
           else { seen.mem += recs.length; await addBatch(db, 'scmem', recs); }
-          post((kind === 'chat' ? 'Discussions : ' : kind === 'snap' ? 'Snaps : ' : 'Souvenirs : ') + x.c.rel);
+          post((kind === 'chat' ? $t('Discussions : ') : kind === 'snap' ? $t('Snaps : ') : $t('Souvenirs : ')) + x.c.rel);
         });
       } catch (e) { errors.push(x.c.rel + ' : ' + core.why(e)); }
       // Sans profil : « moi » = l'auteur de tes messages (IsSender)
@@ -406,7 +406,7 @@ function snapchatEngine(core) {
     }
     const date = nameDate || (latest ? dkOf(latest) : core.ymd(at / 1000));
     const older = !!prevMax && date < prevMax;
-    post('Amis et profil…', true);
+    post($t('Amis et profil…'), true);
     // Liste d'amis : un instantané daté par export (arrivées et départs calculés entre deux)
     if (fr) await core.putOne(db, 'scfr', { a, date, at, F: fr.F, lists: fr.lists });
     // Titres des conversations de groupe : le plus récent l'emporte, un export plus ancien ne remplace rien
@@ -707,7 +707,7 @@ function snapchatEngine(core) {
   }
   async function aggregate(db, a, io) {
     a = a || ACC;
-    io && io.progress({ phase: 'final', text: 'Statistiques Snapchat et texte de recherche…', done: 0, total: 1, bytes: 0, totalBytes: 1 });
+    io && io.progress({ phase: 'final', text: $t('Statistiques Snapchat et texte de recherche…'), done: 0, total: 1, bytes: 0, totalBytes: 1 });
     const bySec = (x, y) => x.tm - y.tm || (x.ms || 0) - (y.ms || 0);
     const M = (await core.getAll(db, 'scm', core.prefix(a))).sort(bySec);
     const Sn = (await core.getAll(db, 'scs', core.prefix(a))).sort(bySec);
@@ -734,7 +734,7 @@ function snapchatEngine(core) {
   // Association d'un ancien pseudo à un ami (to vide : dissocier). Gardée dans kv (scalias|), donc dans les sauvegardes.
   async function setAlias(db, from, to, a) {
     a = a || ACC;
-    if (typeof from !== 'string' || !from) throw new Error('pseudo manquant');
+    if (typeof from !== 'string' || !from) throw new Error($t('pseudo manquant'));
     const cur = Object.assign(core.dict(), (await core.kvGet(db, 'scalias|' + a)) || {});
     if (to && typeof to === 'string' && cur[to]) to = cur[to]; // l'ami visé a lui-même été associé : on suit
     if (to && typeof to === 'string' && to !== from) cur[from] = to; else delete cur[from];
@@ -749,7 +749,7 @@ function snapchatEngine(core) {
       if (d.op === 'aggregate') { await aggregateAll(db, io); return { ok: true }; }
       if (d.op === 'wipe') { await wipe(db, d.a); return { ok: true }; }
       if (d.op === 'alias') { await setAlias(db, d.from, d.to, d.a); await aggregate(db, d.a || ACC, io); return { ok: true }; }
-      throw new Error('opération inconnue');
+      throw new Error($t('opération inconnue'));
     } finally { db.close(); }
   }
 
@@ -791,53 +791,53 @@ function snapchatEngine(core) {
     if (!agg || !agg.B) return F;
     mode = mode || 'all';
     const B = agg.B[mode], nf = x => core.NF0.format(Math.round(x || 0)), snaps = mode === 'snaps', msgs = mode === 'msgs';
-    const what = snaps ? 'snaps' : msgs ? 'messages' : 'snaps et messages';
+    const what = snaps ? $t('snaps') : msgs ? $t('messages') : $t('snaps et messages');
     const fdl = tm => core.fdl(tm / 1000);
-    if (B && B.ranks[0] && B.ranks[0][2] >= 5) { const r = B.ranks[0]; add('ami1', 'fier', `Ton n° 1 sur Snapchat${snaps ? ' (snaps)' : msgs ? ' (messages)' : ''} : ${r[1]}, ${nf(r[2])} ${what} échangés.`, [r[1]], { person: r[0] }); }
+    if (B && B.ranks[0] && B.ranks[0][2] >= 5) { const r = B.ranks[0]; add('ami1', 'fier', $t`Ton n° 1 sur Snapchat${snaps ? ' (snaps)' : msgs ? ' (messages)' : ''} : ${r[1]}, ${nf(r[2])} ${what} échangés.`, [r[1]], { person: r[0] }); }
     const sr = agg.series && agg.series[0];
     const live = sr && sr[5] && sr[5] >= sr[2]; // le record est la série en cours : dit une fois
-    if (sr && sr[2] >= 3) add('serie-ami', 'fier', live ? `Ta plus longue série d'échanges : ${nf(sr[2])} jours de suite avec ${sr[1]}, depuis le ${core.fdk(sr[3])}, toujours en cours à ton dernier export.${core.quipLine('serie', { n: sr[2] })}` : `Ta plus longue série d'échanges : ${nf(sr[2])} jours de suite avec ${sr[1]}, du ${core.fdk(sr[3])} au ${core.fdk(sr[4])}.${core.quipLine('serie', { n: sr[2] })}`, [sr[1]], { person: sr[0] });
+    if (sr && sr[2] >= 3) add('serie-ami', 'fier', live ? `${$t`Ta plus longue série d'échanges : ${nf(sr[2])} jours de suite avec ${sr[1]}, depuis le ${core.fdk(sr[3])}, toujours en cours à ton dernier export.`}${core.quipLine('serie', { n: sr[2] })}` : `${$t`Ta plus longue série d'échanges : ${nf(sr[2])} jours de suite avec ${sr[1]}, du ${core.fdk(sr[3])} au ${core.fdk(sr[4])}.`}${core.quipLine('serie', { n: sr[2] })}`, [sr[1]], { person: sr[0] });
     const cur = (agg.series || []).filter(f => f[5] >= 3 && !(live && f === sr)).sort((x, y) => y[5] - x[5])[0];
-    if (cur) add('serie-cours', 'content', `Série en cours à la date de ton dernier export : ${nf(cur[5])} jours d'échanges de suite avec ${cur[1]}.`, [cur[1]], { person: cur[0] });
+    if (cur) add('serie-cours', 'content', $t`Série en cours à la date de ton dernier export : ${nf(cur[5])} jours d'échanges de suite avec ${cur[1]}.`, [cur[1]], { person: cur[0] });
     const nb = agg.balance && agg.balance.noBack;
-    if (!msgs && nb && nb[0]) add('sans-retour', 'pensif', `${nb[0][1]} a reçu ${nf(nb[0][2])} snaps de toi sans t'en renvoyer un seul${nb.length > 1 ? ` ; ${nf(nb.length - 1)} autre${nb.length > 2 ? 's' : ''} dans ce cas` : ''}, sur la période de tes exports.`, [nb[0][1]], { list: 'noBack' });
+    if (!msgs && nb && nb[0]) add('sans-retour', 'pensif', $t`${nb[0][1]} a reçu ${nf(nb[0][2])} snaps de toi sans t'en renvoyer un seul${nb.length > 1 ? ` ${$t`; ${pl(nb.length - 1, 'autre', 'autres')} dans ce cas`}` : ''}, sur la période de tes exports.`, [nb[0][1]], { list: 'noBack' });
     const s = agg.snaps;
-    if (!msgs && s && s.sentI + s.sentV >= 10) add('photo-video', 'content', `${nf((100 * s.sentI) / (s.sentI + s.sentV))} % de tes snaps envoyés sont des photos, ${nf((100 * s.sentV) / (s.sentI + s.sentV))} % des vidéos.`, [], { tab: 'snaps' });
-    if (B && B.bestDay && B.bestDay.n >= 10) add('journee', 'surpris', `Le ${core.fdk(B.bestDay.dk)}, ${nf(B.bestDay.n)} ${what} en une seule journée${B.bestDay.u ? `, surtout avec ${(agg.P[B.bestDay.u] || {}).name || B.bestDay.u}` : ''}. Ton record.${core.quipLine('rafale', { n: B.bestDay.n, quoi: what })}`, [B.bestDay.u && ((agg.P[B.bestDay.u] || {}).name || B.bestDay.u)], { day: B.bestDay.dk });
-    if (B && B.night >= 5 && B.n) add('nuit', 'nuit', `${nf(B.night)} ${what} entre minuit et 5 h, soit ${nf((100 * B.night) / B.n)} % du total.${core.quipLine('nuit', { n: B.night, tot: B.n, quoi: what })}${B.nightTop ? ` Ton complice de nuit : ${B.nightTop[1]}.` : ''}`, [B.nightTop && B.nightTop[1]], B.nightTop ? { person: B.nightTop[0] } : { tab: 'horloge' });
-    if (B && B.streak && B.streak.n >= 5) add('serie', 'fier', `${nf(B.streak.n)} jours de suite avec au moins un ${snaps ? 'snap' : msgs ? 'message' : 'snap ou message'}, du ${core.fdk(B.streak.from)} au ${core.fdk(B.streak.to)}.`, [], { day: B.streak.from });
+    if (!msgs && s && s.sentI + s.sentV >= 10) add('photo-video', 'content', $t`${nf((100 * s.sentI) / (s.sentI + s.sentV))} % de tes snaps envoyés sont des photos, ${nf((100 * s.sentV) / (s.sentI + s.sentV))} % des vidéos.`, [], { tab: 'snaps' });
+    if (B && B.bestDay && B.bestDay.n >= 10) add('journee', 'surpris', `${$t`Le ${core.fdk(B.bestDay.dk)}, ${nf(B.bestDay.n)} ${what} en une seule journée${B.bestDay.u ? $t`, surtout avec ${(agg.P[B.bestDay.u] || {}).name || B.bestDay.u}` : ''}. Ton record.`}${core.quipLine('rafale', { n: B.bestDay.n, quoi: what })}`, [B.bestDay.u && ((agg.P[B.bestDay.u] || {}).name || B.bestDay.u)], { day: B.bestDay.dk });
+    if (B && B.night >= 5 && B.n) add('nuit', 'nuit', `${$t`${nf(B.night)} ${what} entre minuit et 5 h, soit ${nf((100 * B.night) / B.n)} % du total.`}${core.quipLine('nuit', { n: B.night, tot: B.n, quoi: what })}${B.nightTop ? ` ${$t`Ton complice de nuit : ${B.nightTop[1]}.`}` : ''}`, [B.nightTop && B.nightTop[1]], B.nightTop ? { person: B.nightTop[0] } : { tab: 'horloge' });
+    if (B && B.streak && B.streak.n >= 5) add('serie', 'fier', $t`${nf(B.streak.n)} jours de suite avec au moins un ${snaps ? $t('snap') : msgs ? $t('message') : $t('snap ou message')}, du ${core.fdk(B.streak.from)} au ${core.fdk(B.streak.to)}.`, [], { day: B.streak.from });
     const Fr = agg.friends;
-    if (Fr && Fr.oldest[0] && Fr.oldest[0][2]) { const o = Fr.oldest[0]; add('ancien-ami', 'nostalgique', `Ton plus ancien ami Snapchat : ${o[1]}, ajouté le ${fdl(o[2])}.`, [o[1]], { person: o[0] }); }
-    if (Fr && Fr.n >= 5 && Fr.bySrc[0]) add('source', 'pensif', `Ta façon la plus fréquente de te faire des amis sur Snapchat : « ${Fr.bySrc[0][0]} », pour ${nf((100 * Fr.bySrc[0][1]) / Fr.n)} % d'entre eux.`, [], { tab: 'amis' });
-    if (Fr && Fr.silent.length >= 3 && agg.B.all.n) add('silencieux', 'pensif', `${nf(Fr.silent.length)} de tes ${nf(Fr.n)} amis n'apparaissent dans aucun snap ni message de tes exports.`, [], { list: 'silent' });
+    if (Fr && Fr.oldest[0] && Fr.oldest[0][2]) { const o = Fr.oldest[0]; add('ancien-ami', 'nostalgique', $t`Ton plus ancien ami Snapchat : ${o[1]}, ajouté le ${fdl(o[2])}.`, [o[1]], { person: o[0] }); }
+    if (Fr && Fr.n >= 5 && Fr.bySrc[0]) add('source', 'pensif', $t`Ta façon la plus fréquente de te faire des amis sur Snapchat : « ${LG.$x(Fr.bySrc[0][0])} », pour ${nf((100 * Fr.bySrc[0][1]) / Fr.n)} % d'entre eux.`, [], { tab: 'amis' });
+    if (Fr && Fr.silent.length >= 3 && agg.B.all.n) add('silencieux', 'pensif', $t`${nf(Fr.silent.length)} de tes ${nf(Fr.n)} amis n'apparaissent dans aucun snap ni message de tes exports.`, [], { list: 'silent' });
     const H = Fr && Fr.hist && Fr.hist[Fr.hist.length - 1];
-    if (H && (H.plus.length || H.minus.length)) add('amis-bouge', 'surpris', `Entre le ${core.fdk(H.from)} et le ${core.fdk(H.to)} : ${nf(H.plus.length)} ami${H.plus.length > 1 ? 's' : ''} en plus, ${nf(H.minus.length)} en moins.`, [], { list: 'hist' });
+    if (H && (H.plus.length || H.minus.length)) add('amis-bouge', 'surpris', $t`Entre le ${core.fdk(H.from)} et le ${core.fdk(H.to)} : ${pl(H.plus.length, 'ami', 'amis')} en plus, ${nf(H.minus.length)} en moins.`, [], { list: 'hist' });
     const Mm = agg.mem;
-    if (Mm && Mm.n >= 3) add('souvenirs', 'content', `${nf(Mm.n)} Souvenirs enregistrés depuis le ${fdl(Mm.first)}, dont ${nf(Mm.vid)} vidéo${Mm.vid > 1 ? 's' : ''}.`, [], { tab: 'souvenirs' });
-    if (Mm && Mm.far[0] && Mm.far[0][3] >= 20) add('loin', 'surpris', `Ton Souvenir le plus lointain a été pris à ${nf(Mm.far[0][3])} km de ton lieu habituel, le ${fdl(Mm.far[0][4])}.`, [], { tab: 'lieux' });
-    if (Mm && Mm.bestDay && Mm.bestDay.n >= 5) add('souvenirs-jour', 'surpris', `Le ${core.fdk(Mm.bestDay.dk)}, ${nf(Mm.bestDay.n)} Souvenirs enregistrés en une seule journée.`, [], { day: Mm.bestDay.dk });
-    if (Mm && Mm.nTrips >= 2) add('escapades', 'fier', `${nf(Mm.nTrips)} escapades à plus de 50 km de ton lieu habituel, d'après tes Souvenirs.`, [], { tab: 'lieux' });
+    if (Mm && Mm.n >= 3) add('souvenirs', 'content', $t`${nf(Mm.n)} Souvenirs enregistrés depuis le ${fdl(Mm.first)}, dont ${pl(Mm.vid, 'vidéo', 'vidéos')}.`, [], { tab: 'souvenirs' });
+    if (Mm && Mm.far[0] && Mm.far[0][3] >= 20) add('loin', 'surpris', $t`Ton Souvenir le plus lointain a été pris à ${nf(Mm.far[0][3])} km de ton lieu habituel, le ${fdl(Mm.far[0][4])}.`, [], { tab: 'lieux' });
+    if (Mm && Mm.bestDay && Mm.bestDay.n >= 5) add('souvenirs-jour', 'surpris', $t`Le ${core.fdk(Mm.bestDay.dk)}, ${nf(Mm.bestDay.n)} Souvenirs enregistrés en une seule journée.`, [], { day: Mm.bestDay.dk });
+    if (Mm && Mm.nTrips >= 2) add('escapades', 'fier', $t`${nf(Mm.nTrips)} escapades à plus de 50 km de ton lieu habituel, d'après tes Souvenirs.`, [], { tab: 'lieux' });
     const G = agg.msgs;
-    if (!snaps && G && (G.fam.N || 0) >= 3) add('vocaux', 'content', `${nf(G.fam.N)} notes vocales échangées, dont ${nf(G.famMe.N || 0)} de toi.`, [], { tab: 'messages' });
-    if (!snaps && G && G.saved >= 5) add('enregistres', 'nostalgique', `${nf(G.saved)} messages enregistrés dans tes discussions : gardés au lieu de disparaître.`, [], { tab: 'messages' });
-    if (!snaps && G && G.shots[0] && G.shots[0][2] >= 2) add('captures', 'surpris', `${G.shots[0][1]} a fait ${nf(G.shots[0][2])} captures d'écran de vos discussions.`, [G.shots[0][1]], { person: G.shots[0][0] });
+    if (!snaps && G && (G.fam.N || 0) >= 3) add('vocaux', 'content', $t`${nf(G.fam.N)} notes vocales échangées, dont ${nf(G.famMe.N || 0)} de toi.`, [], { tab: 'messages' });
+    if (!snaps && G && G.saved >= 5) add('enregistres', 'nostalgique', $t`${nf(G.saved)} messages enregistrés dans tes discussions : gardés au lieu de disparaître.`, [], { tab: 'messages' });
+    if (!snaps && G && G.shots[0] && G.shots[0][2] >= 2) add('captures', 'surpris', $t`${G.shots[0][1]} a fait ${nf(G.shots[0][2])} captures d'écran de vos discussions.`, [G.shots[0][1]], { person: G.shots[0][0] });
     const g0 = agg.groups && agg.groups[0];
-    if (!snaps && g0 && g0[2] >= 10) add('groupe', 'rieur', `Ton groupe le plus bavard : « ${g0[1] || 'sans nom'} », ${nf(g0[2])} messages, dont ${nf(g0[3])} de toi.`, [g0[1]], { group: g0[0] });
-    if (!snaps && G && G.words[0] && G.words[0][1] >= 3) add('mot', 'content', `Ton mot fétiche sur Snapchat : « ${G.words[0][0]} », écrit ${nf(G.words[0][1])} fois.`, [G.words[0][0]], { search: G.words[0][0] });
-    if (!snaps && G && G.emos[0] && G.emos[0][1] >= 3) add('emoji', 'rieur', `Ton émoji fétiche sur Snapchat : ${G.emos[0][0]}, envoyé ${nf(G.emos[0][1])} fois.`, [], { tab: 'messages' });
-    if (B && B.heat) { let pi = 0; B.heat.forEach((v, i) => { if (v > B.heat[pi]) pi = i; }); if (B.heat[pi] >= 5) add('heure', 'content', `Ton heure de pointe sur Snapchat : le ${core.DAYS_FR[Math.floor(pi / 24)]} vers ${pi % 24} h.`, [], { tab: 'horloge' }); }
-    if (agg.created) { const y = (Date.now() - agg.created) / (365.25 * DAY); if (y >= 1) add('anciennete', 'nostalgique', `Sur Snapchat depuis le ${fdl(agg.created)} : ${nf(Math.floor(y))} an${y >= 2 ? 's' : ''}.`, [], { tab: 'profil' }); }
-    if (agg.profile && agg.profile.score != null && agg.profile.score > 0) add('score', 'fier', `Ton Score Snap d'après ton dernier export : ${nf(agg.profile.score)}.`, [], { tab: 'profil' });
+    if (!snaps && g0 && g0[2] >= 10) add('groupe', 'rieur', $t`Ton groupe le plus bavard : « ${g0[1] || $t('sans nom')} », ${nf(g0[2])} messages, dont ${nf(g0[3])} de toi.`, [g0[1]], { group: g0[0] });
+    if (!snaps && G && G.words[0] && G.words[0][1] >= 3) add('mot', 'content', $t`Ton mot fétiche sur Snapchat : « ${G.words[0][0]} », écrit ${nf(G.words[0][1])} fois.`, [G.words[0][0]], { search: G.words[0][0] });
+    if (!snaps && G && G.emos[0] && G.emos[0][1] >= 3) add('emoji', 'rieur', $t`Ton émoji fétiche sur Snapchat : ${G.emos[0][0]}, envoyé ${nf(G.emos[0][1])} fois.`, [], { tab: 'messages' });
+    if (B && B.heat) { let pi = 0; B.heat.forEach((v, i) => { if (v > B.heat[pi]) pi = i; }); if (B.heat[pi] >= 5) add('heure', 'content', $t`Ton heure de pointe sur Snapchat : le ${core.DAYS_FR[Math.floor(pi / 24)]} vers ${pi % 24} h.`, [], { tab: 'horloge' }); }
+    if (agg.created) { const y = (Date.now() - agg.created) / (365.25 * DAY); if (y >= 1) add('anciennete', 'nostalgique', $t`Sur Snapchat depuis le ${fdl(agg.created)} : ${pl(Math.floor(y), 'an', 'ans')}.`, [], { tab: 'profil' }); }
+    if (agg.profile && agg.profile.score != null && agg.profile.score > 0) add('score', 'fier', $t`Ton Score Snap d'après ton dernier export : ${nf(agg.profile.score)}.`, [], { tab: 'profil' });
     return F;
   }
 
   // Socle commun pour croiser les plateformes (voir engine.js) : activité par mois et par jour, et les vraies personnes
   function activity(agg) {
     const B = agg && agg.B && agg.B.all;
-    if (!B) return { unit: 'snaps et messages', months: {}, days: {} };
+    if (!B) return { unit: $t('snaps et messages'), months: {}, days: {} };
     const days = {};
     for (const [k, v] of Object.entries(B.days || {})) days[k] = v[0];
-    return { unit: 'snaps et messages', months: Object.assign({}, B.months), days };
+    return { unit: $t('snaps et messages'), months: Object.assign({}, B.months), days };
   }
   function people(agg) {
     return Object.entries((agg && agg.P) || {}).map(([u, p]) => ({ id: u, name: p.name || u, n: p.sS + p.sR + p.mS + p.mR, first: p.first, last: p.last })).sort((x, y) => y.n - x.n);
@@ -848,12 +848,12 @@ function snapchatEngine(core) {
     const B = (agg && agg.B) || {};
     const by = (b, i) => { const m = {}; for (const [dk, v] of Object.entries((b && b.days) || {})) if (v[i]) { const k = dk.slice(0, 7); m[k] = (m[k] || 0) + v[i]; } return m; };
     const row = (k, one, many, b, i) => ({ k, one, many, months: by(b, i), first: (b && b.first) || 0, last: (b && b.last) || 0 });
-    return [row('snapR', 'snap reçu', 'snaps reçus', B.snaps, 2), row('msgS', 'message envoyé', 'messages envoyés', B.msgs, 1), row('msgR', 'message reçu', 'messages reçus', B.msgs, 2)];
+    return [row('snapR', $k('snap reçu'), $k('snaps reçus'), B.snaps, 2), row('msgS', $k('message envoyé'), $k('messages envoyés'), B.msgs, 1), row('msgR', $k('message reçu'), $k('messages reçus'), B.msgs, 2)];
   }
 
   return {
     id: 'snapchat', label: 'Snapchat', short: 'Snapchat', VERSION, AGG_V, ACC, stores: STORES,
-    rebuiltKv: /^(scagg|sccorpus)\|/, aggvKv: /^scaggv\|/, accStore: 'scacc', vol: { scm: ['message', 'messages'], scs: ['snap', 'snaps'], scmem: ['Souvenir', 'Souvenirs'] }, wants: (e, z) => { const c = z.single ? classifySingle(z.name, z.head) : classify(e.name); return !!c && c.kind !== 'html' && c.kind !== 'other'; }, detect, importArchives, aggregateAll, task,
+    rebuiltKv: /^(scagg|sccorpus)\|/, aggvKv: /^scaggv\|/, accStore: 'scacc', vol: { scm: [$k('message'), $k('messages')], scs: [$k('snap'), $k('snaps')], scmem: [$k('Souvenir'), $k('Souvenirs')] }, wants: (e, z) => { const c = z.single ? classifySingle(z.name, z.head) : classify(e.name); return !!c && c.kind !== 'html' && c.kind !== 'other'; }, detect, importArchives, aggregateAll, task,
     api: {
       VERSION, AGG_V, ACC, fld, snapTime, numTime, whenOf, msgFam, isMsgFam, FAM_FR, classify, classifySingle, readFriends, readProfile, scoreNum, fixLegacyScore, srcLabel, latLon,
       convRec, memRec, newRead, mergeMsgs, buildAgg, buildCorpus, runs, day4, ALIAS_WIN, setAlias, otdItems, anecdotes, activity, people, cardRows, convRecords, dayRecords, load, loadCorpus, stale, dkOf, ymOf, KM,

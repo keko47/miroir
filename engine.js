@@ -3885,7 +3885,7 @@ function engineMain(platformModules) {
     if (!from || !to) return '';
     const a = new Date(from), b = new Date(to), f = d => (!LG.fr() ? CARD_DAY.format(d) : (d.getDate() === 1 ? '1er' : d.getDate()) + ' ' + CARD_MONTHS[d.getMonth()]), is = (d, m, j) => d.getMonth() === m && d.getDate() === j;
     if (is(a, 0, 1) && is(b, 11, 31)) return $t('année entière');
-    return f(a) === f(b) ? `le ${f(a)}` : `du ${f(a)} au ${f(b)}`;
+    return f(a) === f(b) ? $t`le ${f(a)}` : $t`du ${f(a)} au ${f(b)}`;
   }
   // Les 3 premières lignes non vides de l'année. La première donne aussi les 12 cases (une par mois).
   // Une seule période si toutes les lignes couvrent la même ; sinon chaque nombre porte la sienne.

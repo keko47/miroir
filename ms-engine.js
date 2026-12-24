@@ -25,7 +25,7 @@ function messengerEngine(core) {
     msc: { keyPath: ['a', 'c'], types: { t: 's', p: 'a', b: 'a', g: 'n', s: 'n' } },                                              // discussions : titre, participants, dossiers
     msacc: { keyPath: 'u', types: { me: 'a', since: 'n', imports: 'a' } },                                                       // compte et historique des imports
   };
-  const { h53, pathKey, nameExact, nameKey } = core;
+  const { h53, pathKey, nameExact, nameKey, LG, $t, $k } = core;
   const pad = x => String(x).padStart(2, '0');
   const dkOf = tm => { const d = new Date(tm); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); };
   const ymOf = tm => dkOf(tm).slice(0, 7);
@@ -42,7 +42,7 @@ function messengerEngine(core) {
   }
 
   /* ---------- Reconnaissance ---------- */
-  const BOX_FR = { __proto__: null, inbox: 'Boîte de réception', e2ee_cutover: 'Avant le chiffrement de bout en bout', archived_threads: 'Archivées', filtered_threads: 'Filtrées', message_requests: 'Demandes de messages', e2ee: 'Discussions chiffrées' };
+  const BOX_FR = LG.keep(() => ({ __proto__: null, inbox: $t('Boîte de réception'), e2ee_cutover: $t('Avant le chiffrement de bout en bout'), archived_threads: $t('Archivées'), filtered_threads: $t('Filtrées'), message_requests: $t('Demandes de messages'), e2ee: $t('Discussions chiffrées') }));
   const THREAD = /(^|\/)messages\/(inbox|e2ee_cutover|archived_threads|filtered_threads|message_requests)\/([^/]+)\/message_(\d{1,6})\.json$/;
   const THREAD_ANY = /(^|\/)messages\/(?:inbox|e2ee_cutover|archived_threads|filtered_threads|message_requests)\/[^/]+\/[^/]/;
   const FLAT = /^(?:[^/]+\/)?([^/]+)_(\d{1,6})\.json$/;
@@ -110,7 +110,7 @@ function messengerEngine(core) {
     const u = String((f && f.uri) || ''), k = EXT_KIND.find(([re]) => re.test(u));
     return k ? k[1] : 'fichier';
   }
-  const KIND_FR = { __proto__: null, texte: 'messages écrits', photo: 'photos', video: 'vidéos', audio: 'messages vocaux', partage: 'liens et publications', sticker: 'autocollants', gif: 'GIF', fichier: 'fichiers', appel: 'appels', lieu: 'positions partagées', argent: 'paiements', retire: 'messages retirés', autre: 'autres' };
+  const KIND_FR = LG.keep(() => ({ __proto__: null, texte: $t('messages écrits'), photo: $t('photos'), video: $t('vidéos'), audio: $t('messages vocaux'), partage: $t('liens et publications'), sticker: $t('autocollants'), gif: $t('GIF'), fichier: $t('fichiers'), appel: $t('appels'), lieu: $t('positions partagées'), argent: $t('paiements'), retire: $t('messages retirés'), autre: $t('autres') }));
   // Texte réellement écrit par une personne, sinon la classe du message (appel, systeme, partage)
   function textClass(x) {
     if (URL_ONLY.test(x)) return isMap(x) ? 'lieu' : 'partage';
@@ -193,8 +193,8 @@ function messengerEngine(core) {
     await core.jsonDeep(await core.entryStream(x.z.file, x.e), items => { takeItems(items, R, ACC, x.c); }, (p, t) => (p[0] === 'messages' ? 0 : w(p, t)), 500, core.fixMoji).catch(() => { /* fichier abîmé : ce qui a été lu suffit */ });
     return R.parts;
   }
-  const NO_FILE = 'Aucune discussion Messenger au format JSON (message_1.json) dans cette archive : seulement leurs photos, vidéos ou vocaux, que Miroir n\'ouvre pas. Importe aussi la partie qui contient les données.';
-  const OTHER = "Cette archive vient d'un autre compte que le Messenger déjà importé. Pour changer de compte, efface d'abord Messenger dans les Réglages. Rien n'en a été importé.";
+  const NO_FILE = $k('Aucune discussion Messenger au format JSON (message_1.json) dans cette archive : seulement leurs photos, vidéos ou vocaux, que Miroir n\'ouvre pas. Importe aussi la partie qui contient les données.');
+  const OTHER = $k("Cette archive vient d'un autre compte que le Messenger déjà importé. Pour changer de compte, efface d'abord Messenger dans les Réglages. Rien n'en a été importé.");
   async function importArchives(db, zips, io) {
     const a = ACC, at = Date.now(), files = [], boxes = {};
     let media = 0, mediaSize = 0, size = 0;
@@ -231,11 +231,11 @@ function messengerEngine(core) {
     const isOld = d => !!prevMax && !!d && d < prevMax;
     const flush = async old => { const B = M; M = []; const ad = await core.addFresh(db, 'msm', B, 'c', old ? null : r => !!(r.r || r.u)); for (const v of Object.values(ad)) added += v; };
     for (const [i, x] of files.entries()) {
-      const R = newRead(), old = isOld(x.date), text = `Discussion ${ids.size > 1 ? (i + 1) + ' sur ' + files.length : ''}`.trim();
+      const R = newRead(), old = isOld(x.date), text = ids.size > 1 ? $t`Discussion ${i + 1} sur ${files.length}` : $t('Discussion');
       post(text, i === 0);
       try {
         await core.jsonDeep(await core.entryStream(x.z.file, x.e, nb => { bytes += nb; }), async items => { const L = takeItems(items, R, a, x.c); for (const r of L) { M.push(r); if (!first || r.tm < first) first = r.tm; } if (M.length >= 4000) await flush(old); post(text); }, wantFor(R), 2000, core.fixMoji);
-      } catch (e) { errors.push(`fichier ${x.n} d'une discussion (${BOX_FR[x.box]}) : ${core.why(e)}`); }
+      } catch (e) { errors.push($t`fichier ${x.n} d'une discussion (${BOX_FR[x.box]}) : ${core.why(e)}`); }
       seen += R.seen; undated += R.undated; if (R.latest > latest) latest = R.latest;
       if (x.date > date) date = x.date;
       let C = conv.get(x.c);
@@ -291,11 +291,11 @@ function messengerEngine(core) {
   // Discussion → { grp, name, self } : à deux, groupe, ou avec toi-même
   function kindOf(C, selfs) {
     const p = list(C.p).filter(x => typeof x === 'string'), others = p.filter(x => !selfs.has(x)), t = typeof C.t === 'string' ? C.t : '';
-    if (C.g || others.length > (selfs.size ? 1 : 2)) return { grp: true, name: t || others.slice(0, 3).join(', ') || 'Groupe sans nom' };
-    if (!others.length) return p.length && (!t || selfs.has(t)) ? { grp: false, self: true, name: t || p[0] } : t && !GONE.test(t) ? { grp: p.length > 0, name: t } : { grp: false, name: 'Compte supprimé', gone: true };
+    if (C.g || others.length > (selfs.size ? 1 : 2)) return { grp: true, name: t || others.slice(0, 3).join(', ') || $k('Groupe sans nom') };
+    if (!others.length) return p.length && (!t || selfs.has(t)) ? { grp: false, self: true, name: t || p[0] } : t && !GONE.test(t) ? { grp: p.length > 0, name: t } : { grp: false, name: $k('Compte supprimé'), gone: true };
     if (selfs.size && t && nameKey(t) !== nameKey(others[0]) && !GONE.test(others[0]) && !GONE.test(t)) return { grp: true, name: t };
     const who = others.includes(t) ? t : others[0]; // ton nom inconnu : le titre d'une discussion à deux est le nom de l'autre
-    return { grp: false, name: GONE.test(who) ? 'Compte supprimé' : who, gone: GONE.test(who) };
+    return { grp: false, name: GONE.test(who) ? $k('Compte supprimé') : who, gone: GONE.test(who) };
   }
   // Même message rangé dans deux discussions de la même personne (boîte de réception et historique d'avant chiffrement)
   function dedupe(L) {
@@ -443,7 +443,7 @@ function messengerEngine(core) {
   }
   async function aggregate(db, a, io) {
     a = a || ACC;
-    io && io.progress({ phase: 'final', text: 'Statistiques Messenger et texte de recherche…', done: 0, total: 1, bytes: 0, totalBytes: 1 });
+    io && io.progress({ phase: 'final', text: $t('Statistiques Messenger et texte de recherche…'), done: 0, total: 1, bytes: 0, totalBytes: 1 });
     const M = (await core.getAll(db, 'msm', core.prefix(a))).sort(bySec), C = await core.getAll(db, 'msc', core.prefix(a)), acc = (await core.getOne(db, 'msacc', a)) || {};
     const agg = buildAgg(M, C, { me: acc.me, since: acc.since });
     await core.kvSet(db, 'msagg|' + a, agg);
@@ -464,7 +464,7 @@ function messengerEngine(core) {
     try {
       if (d.op === 'aggregate') { await aggregateAll(db, io); return { ok: true }; }
       if (d.op === 'wipe') { await wipe(db, d.a); return { ok: true }; }
-      throw new Error('opération inconnue');
+      throw new Error($t('opération inconnue'));
     } finally { db.close(); }
   }
 
@@ -495,15 +495,15 @@ function messengerEngine(core) {
   function cardRows(agg) {
     if (!agg || !agg.n) return [];
     const col = i => { const m = {}; for (const [k, v] of Object.entries(agg.clock.months)) if (v[i]) m[k] = v[i]; return m; }, L = [], span = { first: agg.first, last: agg.last };
-    if (agg.meKnown) L.push(Object.assign({ k: 'sent', one: 'message envoyé', many: 'messages envoyés', months: col(0) }, span), Object.assign({ k: 'recv', one: 'message reçu', many: 'messages reçus', months: col(1) }, span));
-    else L.push(Object.assign({ k: 'msgs', one: 'message', many: 'messages', months: activity(agg).months }, span));
-    if (agg.calls.n) L.push(Object.assign({ k: 'calls', one: 'appel', many: 'appels', months: agg.calls.months }, span));
+    if (agg.meKnown) L.push(Object.assign({ k: 'sent', one: $k('message envoyé'), many: $k('messages envoyés'), months: col(0) }, span), Object.assign({ k: 'recv', one: $k('message reçu'), many: $k('messages reçus'), months: col(1) }, span));
+    else L.push(Object.assign({ k: 'msgs', one: $k('message'), many: $k('messages'), months: activity(agg).months }, span));
+    if (agg.calls.n) L.push(Object.assign({ k: 'calls', one: $k('appel'), many: $k('appels'), months: agg.calls.months }, span));
     return L;
   }
 
   return {
     id: 'messenger', label: 'Messenger', short: 'Messenger', family: 'meta', VERSION, AGG_V, ACC, stores: STORES,
-    rebuiltKv: /^(msagg|mscorpus)\|/, aggvKv: /^msaggv\|/, accStore: 'msacc', vol: { msm: ['message', 'messages'], msc: ['discussion', 'discussions'] }, wants: (e, z) => !!threadOf(e, z) || (!z.single && core.META_PROFILE.test(pathKey(e.name))), detect, importArchives, aggregateAll, task,
+    rebuiltKv: /^(msagg|mscorpus)\|/, aggvKv: /^msaggv\|/, accStore: 'msacc', vol: { msm: [$k('message'), $k('messages')], msc: [$k('discussion'), $k('discussions')] }, wants: (e, z) => !!threadOf(e, z) || (!z.single && core.META_PROFILE.test(pathKey(e.name))), detect, importArchives, aggregateAll, task,
     api: {
       VERSION, AGG_V, ACC, KIND_FR, BOX_FR, detect, isFlat, threadKey, threadOf, textClass, msgRec, newRead, wantFor, takeItems, guessMe, dateFromName, hostOf, isMap, scrubMaps, kindOf, dedupe,
       buildAgg, buildCorpus, chrono, convRecords, load, loadCorpus, stale, activity, people, cardRows, dkOf, ymOf, NO_FILE, OTHER,

@@ -22,7 +22,7 @@ function youtubeEngine(core) {
     ytc: { keyPath: ['a', 'id'], types: { x: 's', v: 's', p: 'n', post: 'n' } },                                    // commentaires
     ytacc: { keyPath: 'u', types: { name: 's', cid: 's', imports: 'a' } },                                          // profil YouTube et historique de ses imports
   };
-  const { normText, h53, pathKey } = core;
+  const { normText, h53, pathKey, $t, $k, pl } = core;
   const pad = x => String(x).padStart(2, '0');
   const dkOf = tm => { const d = new Date(tm); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); };
   const ymOf = tm => { const d = new Date(tm); return d.getFullYear() + '-' + pad(d.getMonth() + 1); };
@@ -330,8 +330,8 @@ function youtubeEngine(core) {
   function playlistName(base) {
     let s = String(base || '').normalize('NFC').replace(/^vid[ée]os de\s+/i, '').replace(/(?<![-_ ])[-_ ]+vid[ée]os$/i, '').trim();
     const wl = WL.test(pathKey(s));
-    if (wl) s = 'À regarder plus tard';
-    return { name: s || 'Playlist', wl };
+    if (wl) s = $k('À regarder plus tard');
+    return { name: s || $k('Playlist'), wl };
   }
   function readPlaylist(text, base) {
     const tables = core.csvTables(text), out = { items: [], title: '' };
@@ -435,7 +435,7 @@ function youtubeEngine(core) {
         files.set(c.rel, it);
       }
     }
-    if (!files.size) throw new Error("Aucun fichier YouTube utile dans cette archive (historique, abonnements, commentaires, playlists).");
+    if (!files.size) throw new Error($t("Aucun fichier YouTube utile dans cette archive (historique, abonnements, commentaires, playlists)."));
     // Même historique en JSON et en pages web : le JSON, plus précis, suffit (la page n'est pas ouverte)
     let htmlDup = 0;
     for (const kind of ['watch', 'search']) {
@@ -458,7 +458,7 @@ function youtubeEngine(core) {
     const totalBytes = streamed.reduce((t, x) => t + (x.e.csize || 0), 0) || 1;
     let bytes = 0, lastPost = 0;
     const post = (text, force) => { const now = Date.now(); if (force || now - lastPost > 120) { lastPost = now; io.progress({ phase: 'yt', text, done: seen.w + seen.s, total: 0, bytes, totalBytes }); } };
-    post('Lecture des tableaux (abonnements, commentaires, playlists)…', true);
+    post($t('Lecture des tableaux (abonnements, commentaires, playlists)…'), true);
     // Petits fichiers d'abord : chaîne, abonnements, playlists, bibliothèque, commentaires
     let profile = null, subs = null, lib = null;
     const pls = [], comments = [];
@@ -466,14 +466,14 @@ function youtubeEngine(core) {
       try {
         const text = await core.entryText(x.z.file, x.e);
         // Un tableau vide ou remplacé par une page web n'efface jamais ce qui était connu
-        if (!text.replace(/^\uFEFF/, '').trim()) throw new Error('fichier vide');
-        if (/^\uFEFF?\s*</.test(text)) throw new Error('page web à la place des données');
+        if (!text.replace(/^\uFEFF/, '').trim()) throw new Error($t('fichier vide'));
+        if (/^\uFEFF?\s*</.test(text)) throw new Error($t('page web à la place des données'));
         if (x.c.kind === 'channel') profile = readChannel(text) || profile;
         else if (x.c.kind === 'subs') {
           const L = readSubs(text);
           // Un tableau abîmé ne remplace pas la liste connue : les absents passeraient pour des désabonnements
-          if (!L.known) throw new Error('contenu inattendu');
-          if (L.cut) throw new Error('tableau incomplet, la fin manque : liste d\'abonnements inchangée');
+          if (!L.known) throw new Error($t('contenu inattendu'));
+          if (L.cut) throw new Error($t('tableau incomplet, la fin manque : liste d\'abonnements inchangée'));
           subs = (subs || []).concat(L);
         }
         else if (x.c.kind === 'library') lib = (lib || []).concat(readLibrary(text));
@@ -514,7 +514,7 @@ function youtubeEngine(core) {
         await mergeBatch(db, store, recs, st);
         if (st.html && st.delta) H.shift = st.delta;
         if (st.html && st.local) H.local = true;
-        post((x.c.kind === 'watch' ? 'Historique des vidéos : ' : 'Recherches : ') + x.c.rel);
+        post((x.c.kind === 'watch' ? $t('Historique des vidéos : ') : $t('Recherches : ')) + x.c.rel);
       };
       try {
         const s = await core.entryStream(x.z.file, x.e, nb => { bytes += nb; });
@@ -523,7 +523,7 @@ function youtubeEngine(core) {
       } catch (e) { errors.push(x.c.rel + ' : ' + core.why(e)); }
       H.up += st.up;
     }
-    post('Calcul des statistiques YouTube…', true);
+    post($t('Calcul des statistiques YouTube…'), true);
     const after = await count();
     const added = { w: after.w - before.w, s: after.s - before.s, c: after.c - before.c };
     const acct = Object.assign({ u: a, name: '', imports: [] }, prevAcc);
@@ -540,7 +540,7 @@ function youtubeEngine(core) {
    * Calcul pur (testable sans navigateur) sur toute la réserve, trois vues : « all » (les deux), « video », « music ». */
   const MODES = ['all', 'video', 'music'];
   const TOP = 300;
-  const OBS = { music: { min: 10, label: 'écoutes' }, video: { min: 15, label: 'vidéos' } };
+  const OBS = { music: { min: 10, label: $k('écoutes') }, video: { min: 15, label: $k('vidéos') } };
   const itemKey = r => (r.m ? 'm|' + r.k + '|' + normText(r.t) : 'v|' + (r.v || normText(r.t)));
   // Phases d'obsession : la fenêtre de 7 jours la plus chargée de chaque morceau (musique) ou chaîne (vidéo)
   function obsessions(byKey, all, minN, info) {
@@ -626,7 +626,7 @@ function youtubeEngine(core) {
         return { y: +y, n: b.years[y], ent: te ? [te[0], b.ents.get(te[0]).name, te[1]] : null, item: it ? [it.t, it.c, ti[1], it.k] : null };
       });
       const ob = name === 'music' ? obsessions(obsM, allTs.music, OBS.music.min, k => { const it = b.items.get(k); return { t: it.t, c: it.c, k: it.k, kind: 'morceau' }; })
-        : name === 'video' ? obsessions(obsV, allTs.video, OBS.video.min, k => { const e = b.ents.get(k); return { t: '', c: e ? e.name : k, k, kind: 'chaîne' }; })
+        : name === 'video' ? obsessions(obsV, allTs.video, OBS.video.min, k => { const e = b.ents.get(k); return { t: '', c: e ? e.name : k, k, kind: $k('chaîne') }; })
           : null;
       // « Les deux » : obsessions des deux sortes, les plus fortes d'abord
       out.B[name] = {
@@ -732,7 +732,7 @@ function youtubeEngine(core) {
   }
   async function aggregate(db, a, io) {
     a = a || ACC;
-    io && io.progress({ phase: 'final', text: 'Statistiques YouTube et texte de recherche…', done: 0, total: 1, bytes: 0, totalBytes: 1 });
+    io && io.progress({ phase: 'final', text: $t('Statistiques YouTube et texte de recherche…'), done: 0, total: 1, bytes: 0, totalBytes: 1 });
     const W = await core.getAll(db, 'ytw', core.prefix(a));
     const X = {
       searches: await core.getAll(db, 'yts', core.prefix(a)), comments: await core.getAll(db, 'ytc', core.prefix(a)),
@@ -761,7 +761,7 @@ function youtubeEngine(core) {
     try {
       if (d.op === 'aggregate') { await aggregateAll(db, io); return { ok: true }; }
       if (d.op === 'wipe') { await wipe(db, d.a); return { ok: true }; }
-      throw new Error('opération inconnue');
+      throw new Error($t('opération inconnue'));
     } finally { db.close(); }
   }
 
@@ -824,61 +824,61 @@ function youtubeEngine(core) {
     mode = mode || 'all';
     const B = agg.B[mode], nf = x => core.NF0.format(Math.round(x || 0)), music = mode === 'music', video = mode === 'video';
     if (!B || !B.n) return F;
-    const what = music ? 'écoutes' : video ? 'vidéos' : 'vidéos et morceaux';
-    const q = s => `« ${s} »`;
-    if (B.oldest && B.oldest.t) add('plus-vieux', 'nostalgique', `${B.oldest.m ? 'Le plus vieux morceau' : 'La plus vieille vidéo'} de ton archive : ${q(B.oldest.t)}${B.oldest.c ? `, de ${B.oldest.c}` : ''}, le ${core.fdl(B.oldest.tm / 1000)}.`, [B.oldest.t, B.oldest.c], { day: dkOf(B.oldest.tm) });
+    const what = music ? $t('écoutes') : video ? $t('vidéos') : $t('vidéos et morceaux');
+    const q = s => $t`« ${s} »`;
+    if (B.oldest && B.oldest.t) add('plus-vieux', 'nostalgique', $t`${B.oldest.m ? $t('Le plus vieux morceau') : $t('La plus vieille vidéo')} de ton archive : ${q(B.oldest.t)}${B.oldest.c ? $t`, de ${B.oldest.c}` : ''}, le ${core.fdl(B.oldest.tm / 1000)}.`, [B.oldest.t, B.oldest.c], { day: dkOf(B.oldest.tm) });
     const tracks = B.items.filter(i => i[4]), vids = B.items.filter(i => !i[4]);
-    if (!video && tracks[0] && tracks[0][5] >= 3) add('rejoue', 'rieur', `${q(tracks[0][0])}${tracks[0][1] ? ` de ${tracks[0][1]}` : ''} : ton morceau le plus rejoué, ${nf(tracks[0][5])} écoutes.${core.quipLine('boucle', { n: tracks[0][5] })}`, [tracks[0][0], tracks[0][1]], { track: [tracks[0][2], tracks[0][0]] });
-    if (!music && vids[0] && vids[0][5] >= 3) add('revue', 'surpris', `La vidéo que tu as le plus revue : ${q(vids[0][0])}, ${nf(vids[0][5])} fois.`, [vids[0][0]], vids[0][2] ? { ent: vids[0][2] } : null);
-    if (B.bestDay && B.bestDay.n >= 10) add('journee', 'surpris', `Le ${core.fdk(B.bestDay.dk)}, ${nf(B.bestDay.n)} ${what} en une seule journée. Ton record.`, [], { day: B.bestDay.dk });
-    if (B.night && B.night[2] >= 5) add('nuit', 'nuit', `Ta bande-son de nuit (entre minuit et 5 h) : ${B.night[1]}, ${nf(B.night[2])} ${music ? 'écoutes' : 'lectures'} à ces heures-là.`, [B.night[1]], { ent: B.night[0] });
-    if (B.earliest && B.ents.length >= 3) add('decouvert', 'fier', `${B.earliest[1]} est dans ${music ? 'ton top 10 des artistes' : video ? 'ton top 10 des chaînes' : 'ton top 10'} depuis le plus longtemps : première lecture le ${core.fdl(B.earliest[2] / 1000)}.`, [B.earliest[1]], { ent: B.earliest[0] });
+    if (!video && tracks[0] && tracks[0][5] >= 3) add('rejoue', 'rieur', `${q(tracks[0][0])}${$t`${tracks[0][1] ? ` ${$t`de ${tracks[0][1]}`}` : ''} : ton morceau le plus rejoué, ${nf(tracks[0][5])} écoutes.`}${core.quipLine('boucle', { n: tracks[0][5] })}`, [tracks[0][0], tracks[0][1]], { track: [tracks[0][2], tracks[0][0]] });
+    if (!music && vids[0] && vids[0][5] >= 3) add('revue', 'surpris', $t`La vidéo que tu as le plus revue : ${q(vids[0][0])}, ${nf(vids[0][5])} fois.`, [vids[0][0]], vids[0][2] ? { ent: vids[0][2] } : null);
+    if (B.bestDay && B.bestDay.n >= 10) add('journee', 'surpris', $t`Le ${core.fdk(B.bestDay.dk)}, ${nf(B.bestDay.n)} ${what} en une seule journée. Ton record.`, [], { day: B.bestDay.dk });
+    if (B.night && B.night[2] >= 5) add('nuit', 'nuit', $t`Ta bande-son de nuit (entre minuit et 5 h) : ${B.night[1]}, ${nf(B.night[2])} ${music ? $t('écoutes') : $t('lectures')} à ces heures-là.`, [B.night[1]], { ent: B.night[0] });
+    if (B.earliest && B.ents.length >= 3) add('decouvert', 'fier', $t`${B.earliest[1]} est dans ${music ? $t('ton top 10 des artistes') : video ? $t('ton top 10 des chaînes') : $t('ton top 10')} depuis le plus longtemps : première lecture le ${core.fdl(B.earliest[2] / 1000)}.`, [B.earliest[1]], { ent: B.earliest[0] });
     const ob = B.obs && B.obs[0];
-    if (ob) add('obsession', 'rieur', ob.kind === 'morceau' ? `Du ${core.fdl(ob.from / 1000)} au ${core.fdl(ob.to / 1000)}, ${q(ob.t)} en boucle : ${nf(ob.n)} écoutes en 7 jours.` : `Du ${core.fdl(ob.from / 1000)} au ${core.fdl(ob.to / 1000)}, ${ob.c} en boucle : ${nf(ob.n)} vidéos en 7 jours.`, [ob.t, ob.c], { obs: 1 });
-    if (B.streak && B.streak.n >= 5) add('serie', 'fier', `${nf(B.streak.n)} jours de suite avec au moins ${music ? 'un morceau' : video ? 'une vidéo' : 'une vidéo ou un morceau'}, du ${core.fdk(B.streak.from)} au ${core.fdk(B.streak.to)}.${core.quipLine('serie', { n: B.streak.n })}`, [], { day: B.streak.from });
-    if (B.loyal && B.loyal[2] >= 3) add('fidele', 'content', `${B.loyal[1]} t'accompagne depuis ${nf(B.loyal[2])} années différentes, ${nf(B.loyal[3])} ${music ? 'écoutes' : 'lectures'} au total.`, [B.loyal[1]], { ent: B.loyal[0] });
+    if (ob) add('obsession', 'rieur', ob.kind === 'morceau' ? $t`Du ${core.fdl(ob.from / 1000)} au ${core.fdl(ob.to / 1000)}, ${q(ob.t)} en boucle : ${nf(ob.n)} écoutes en 7 jours.` : $t`Du ${core.fdl(ob.from / 1000)} au ${core.fdl(ob.to / 1000)}, ${ob.c} en boucle : ${nf(ob.n)} vidéos en 7 jours.`, [ob.t, ob.c], { obs: 1 });
+    if (B.streak && B.streak.n >= 5) add('serie', 'fier', `${$t`${nf(B.streak.n)} jours de suite avec au moins ${music ? $t('un morceau') : video ? $t('une vidéo') : $t('une vidéo ou un morceau')}, du ${core.fdk(B.streak.from)} au ${core.fdk(B.streak.to)}.`}${core.quipLine('serie', { n: B.streak.n })}`, [], { day: B.streak.from });
+    if (B.loyal && B.loyal[2] >= 3) add('fidele', 'content', $t`${B.loyal[1]} t'accompagne depuis ${nf(B.loyal[2])} années différentes, ${nf(B.loyal[3])} ${music ? $t('écoutes') : $t('lectures')} au total.`, [B.loyal[1]], { ent: B.loyal[0] });
     const t1 = B.ents[0];
-    if (t1 && t1[2] >= 5) add(music ? 'artiste1' : video ? 'chaine1' : 'numero1', 'fier', `${music ? 'Ton artiste n° 1' : video ? 'Ta chaîne n° 1' : 'Ton n° 1, toutes catégories'} : ${t1[1]}, ${nf(t1[2])} ${music ? 'écoutes' : video ? 'vidéos' : 'lectures'}.`, [t1[1]], { ent: t1[0] });
+    if (t1 && t1[2] >= 5) add(music ? 'artiste1' : video ? 'chaine1' : 'numero1', 'fier', $t`${music ? $t('Ton artiste n° 1') : video ? $t('Ta chaîne n° 1') : $t('Ton n° 1, toutes catégories')} : ${t1[1]}, ${nf(t1[2])} ${music ? $t('écoutes') : video ? $t('vidéos') : $t('lectures')}.`, [t1[1]], { ent: t1[0] });
     let pi = 0;
     B.heat.forEach((v, i) => { if (v > B.heat[pi]) pi = i; });
-    if (B.heat[pi] >= 5) add('heure', 'content', `Ton heure de pointe sur ${music ? 'YouTube Music' : 'YouTube'} : le ${core.DAYS_FR[Math.floor(pi / 24)]} vers ${pi % 24} h.`, [], { tab: 'horloge' });
-    if (B.bestMonth && Object.keys(B.months).length >= 3) add('mois', 'surpris', `Ton mois le plus chargé : ${core.MFL.format(new Date(B.bestMonth.ym + '-15T12:00:00'))}, avec ${nf(B.bestMonth.n)} ${what}.`, [], { tab: 'annees' });
-    if (mode === 'all' && agg.B.music.n && agg.B.video.n) { const p = (100 * agg.B.music.n) / agg.B.all.n; add('part', 'pensif', `${nf(p)} % de ton historique, c'est de la musique (${nf(agg.B.music.n)} écoutes) ; le reste, ${nf(agg.B.video.n)} vidéos.`, [], { tab: 'annees' }); }
-    if (!music && agg.subs && agg.subs.never + agg.subs.old >= 1) add('fantomes', 'pensif', `${nf(agg.subs.never + agg.subs.old)} abonnement${agg.subs.never + agg.subs.old > 1 ? 's' : ''} fantôme${agg.subs.never + agg.subs.old > 1 ? 's' : ''} : ${agg.subs.never ? `${nf(agg.subs.never)} jamais regardé${agg.subs.never > 1 ? 's' : ''}` : ''}${agg.subs.never && agg.subs.old ? ', ' : ''}${agg.subs.old ? `${nf(agg.subs.old)} plus regardé${agg.subs.old > 1 ? 's' : ''} depuis un an` : ''}, sur ${nf(agg.subs.n)} chaînes suivies.`, [], { ghosts: 1 });
-    if (agg.search && agg.search.top[0] && agg.search.top[0][1] >= 2) add('recherche', 'pensif', `Ta recherche la plus fréquente : ${q(agg.search.top[0][0])}, tapée ${nf(agg.search.top[0][1])} fois.`, [agg.search.top[0][0]], { search: agg.search.top[0][0] });
-    if (agg.search && agg.search.n >= 10) add('recherches', 'content', `${nf(agg.search.n)} recherches depuis le ${core.fdl(agg.search.first[1] / 1000)}, dont ${nf(agg.search.distinct)} différentes.`, [], { tab: 'recherches' });
-    if (agg.comments && agg.comments.n >= 1) add('commentaires', 'content', `${nf(agg.comments.n)} commentaire${agg.comments.n > 1 ? 's' : ''} écrit${agg.comments.n > 1 ? 's' : ''}${agg.comments.first ? `, le premier le ${core.fdl(agg.comments.first.tm / 1000)}` : ''}${agg.comments.chans[0] ? `. Ta chaîne la plus commentée : ${agg.comments.chans[0][1]}` : ''}.`, [agg.comments.chans[0] && agg.comments.chans[0][1]], { tab: 'commentaires' });
-    if (!music && agg.ads && agg.ads.n >= 5) add('pubs', 'surpris', `${nf(agg.ads.n)} publicités vues d'après ton historique, depuis le ${core.fdl(agg.ads.first / 1000)}. Elles ne comptent dans aucun classement.`, [], { tab: 'annees' });
+    if (B.heat[pi] >= 5) add('heure', 'content', $t`Ton heure de pointe sur ${music ? 'YouTube Music' : 'YouTube'} : le ${core.DAYS_FR[Math.floor(pi / 24)]} vers ${pi % 24} h.`, [], { tab: 'horloge' });
+    if (B.bestMonth && Object.keys(B.months).length >= 3) add('mois', 'surpris', $t`Ton mois le plus chargé : ${core.MFL.format(new Date(B.bestMonth.ym + '-15T12:00:00'))}, avec ${nf(B.bestMonth.n)} ${what}.`, [], { tab: 'annees' });
+    if (mode === 'all' && agg.B.music.n && agg.B.video.n) { const p = (100 * agg.B.music.n) / agg.B.all.n; add('part', 'pensif', $t`${nf(p)} % de ton historique, c'est de la musique (${nf(agg.B.music.n)} écoutes) ; le reste, ${nf(agg.B.video.n)} vidéos.`, [], { tab: 'annees' }); }
+    if (!music && agg.subs && agg.subs.never + agg.subs.old >= 1) add('fantomes', 'pensif', $t`${pl(agg.subs.never + agg.subs.old, 'abonnement fantôme', 'abonnements fantômes')} : ${[agg.subs.never && pl(agg.subs.never, 'jamais regardé', 'jamais regardés'), agg.subs.old && pl(agg.subs.old, 'plus regardé depuis un an', 'plus regardés depuis un an')].filter(Boolean).join(', ')}, sur ${nf(agg.subs.n)} chaînes suivies.`, [], { ghosts: 1 });
+    if (agg.search && agg.search.top[0] && agg.search.top[0][1] >= 2) add('recherche', 'pensif', $t`Ta recherche la plus fréquente : ${q(agg.search.top[0][0])}, tapée ${nf(agg.search.top[0][1])} fois.`, [agg.search.top[0][0]], { search: agg.search.top[0][0] });
+    if (agg.search && agg.search.n >= 10) add('recherches', 'content', $t`${nf(agg.search.n)} recherches depuis le ${core.fdl(agg.search.first[1] / 1000)}, dont ${nf(agg.search.distinct)} différentes.`, [], { tab: 'recherches' });
+    if (agg.comments && agg.comments.n >= 1) add('commentaires', 'content', `${pl(agg.comments.n, 'commentaire écrit', 'commentaires écrits')}${agg.comments.first ? $t`, le premier le ${core.fdl(agg.comments.first.tm / 1000)}` : ''}${agg.comments.chans[0] ? $t`. Ta chaîne la plus commentée : ${agg.comments.chans[0][1]}` : ''}.`, [agg.comments.chans[0] && agg.comments.chans[0][1]], { tab: 'commentaires' });
+    if (!music && agg.ads && agg.ads.n >= 5) add('pubs', 'surpris', $t`${nf(agg.ads.n)} publicités vues d'après ton historique, depuis le ${core.fdl(agg.ads.first / 1000)}. Elles ne comptent dans aucun classement.`, [], { tab: 'annees' });
     const wl = (agg.pl || []).find(p => p.wl);
-    if (!music && wl && wl.n >= 3) add('plus-tard', 'pensif', `${nf(wl.n)} vidéos attendent toujours dans « À regarder plus tard ».${core.quipLine('plustard', { n: wl.n })}`, [], { pl: wl.name });
-    if (!video && agg.lib && agg.lib.n >= 5) add('bibliotheque', 'fier', `${nf(agg.lib.n)} titres dans ta bibliothèque YouTube Music, de ${nf(agg.lib.artists)} artistes.`, [], { tab: 'annees' });
+    if (!music && wl && wl.n >= 3) add('plus-tard', 'pensif', `${$t`${nf(wl.n)} vidéos attendent toujours dans « À regarder plus tard ».`}${core.quipLine('plustard', { n: wl.n })}`, [], { pl: wl.name });
+    if (!video && agg.lib && agg.lib.n >= 5) add('bibliotheque', 'fier', $t`${nf(agg.lib.n)} titres dans ta bibliothèque YouTube Music, de ${nf(agg.lib.artists)} artistes.`, [], { tab: 'annees' });
     return F;
   }
 
   // Socle commun pour croiser les plateformes (voir engine.js) : activité par mois et par jour ; pas de personnes ici
   function activity(agg) {
     const B = agg && agg.B && agg.B.all;
-    if (!B) return { unit: 'vidéos et morceaux', months: {}, days: {} };
+    if (!B) return { unit: $t('vidéos et morceaux'), months: {}, days: {} };
     const days = {};
     for (const [k, v] of Object.entries(B.days || {})) days[k] = v[0];
-    return { unit: 'vidéos et morceaux', months: Object.assign({}, B.months), days };
+    return { unit: $t('vidéos et morceaux'), months: Object.assign({}, B.months), days };
   }
   const people = () => [];
   // Bilan en image (5.2.1, voir engine.js) : des nombres et des dates, jamais une chaîne, un artiste, un titre ni une recherche
   function cardRows(agg, year) {
     const B = (agg && agg.B) || {}, L = [], Q = agg && agg.search;
     const inY = b => Object.entries((b && b.months) || {}).reduce((t, [k, v]) => t + (k.startsWith(year + '-') ? v : 0), 0);
-    if (B.video && B.video.n) L.push({ k: 'video', one: 'vidéo regardée', many: 'vidéos regardées', months: B.video.months, first: B.video.first, last: B.video.last });
-    if (B.music && B.music.n) L.push({ k: 'music', one: 'écoute musicale', many: 'écoutes musicales', months: B.music.months, first: B.music.first, last: B.music.last });
+    if (B.video && B.video.n) L.push({ k: 'video', one: $k('vidéo regardée'), many: $k('vidéos regardées'), months: B.video.months, first: B.video.first, last: B.video.last });
+    if (B.music && B.music.n) L.push({ k: 'music', one: $k('écoute musicale'), many: $k('écoutes musicales'), months: B.music.months, first: B.music.first, last: B.music.last });
     // Ce que tu fais le plus cette année-là en premier
     if (L.length === 2 && inY(B.music) > inY(B.video)) L.reverse();
-    if (Q && Q.n) L.push({ k: 'search', one: 'recherche', many: 'recherches', months: Q.months || {}, first: Q.first[1], last: Q.last[1] });
+    if (Q && Q.n) L.push({ k: 'search', one: $k('recherche'), many: $k('recherches'), months: Q.months || {}, first: Q.first[1], last: Q.last[1] });
     return L;
   }
 
   return {
     id: 'youtube', label: 'YouTube & YouTube Music', short: 'YouTube', VERSION, AGG_V, ACC, stores: STORES,
-    rebuiltKv: /^(ytagg|ytcorpus)\|/, aggvKv: /^ytaggv\|/, accStore: 'ytacc', vol: { ytw: ['vidéo ou écoute', 'vidéos et écoutes'], yts: ['recherche', 'recherches'], ytc: ['commentaire', 'commentaires'] }, wants: (e, z) => !!(z.single ? classifySingle(z.name, z.head) : classify(e.name)), detect, importArchives, aggregateAll, task,
+    rebuiltKv: /^(ytagg|ytcorpus)\|/, aggvKv: /^ytaggv\|/, accStore: 'ytacc', vol: { ytw: [$k('vidéo ou écoute'), $k('vidéos et écoutes')], yts: [$k('recherche'), $k('recherches')], ytc: [$k('commentaire'), $k('commentaires')] }, wants: (e, z) => !!(z.single ? classifySingle(z.name, z.head) : classify(e.name)), detect, importArchives, aggregateAll, task,
     api: {
       VERSION, AGG_V, ACC, cleanTitle, cleanArtist, keyOf, videoId, channelId, watchEntry, searchEntry, commentText, parseTime, classify, classifySingle,
       takeoutTime, htmlCell, htmlItems, tzShift, tzo, mergeBatch, activity, people, cardRows,
