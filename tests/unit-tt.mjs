@@ -296,7 +296,7 @@ export async function run({ E, Tt, Y, Sc, ctx, vm, ok, eq, assert, chunked, read
     const before = { accounts: 'u', imports: 'id', snaps: 'id', rels: 's,c,u', relx: 'a,c,u', act: 'a,id', convs: 'a,c', msg: 'a,c,ts,o', ev: 'a,f,id', inv: 's,p', rawx: 'a,p', links: 'k', tags: 'k', dir: 'k', kv: 'k',
       ytw: 'a,tm,h', yts: 'a,tm,h', ytc: 'a,id', ytacc: 'u', scm: 'a,c,tm,h', scs: 'a,c,tm,h', scmem: 'a,tm,h', scfr: 'a,date', scacc: 'u' };
     for (const [s0, kp] of Object.entries(before)) eq([s0, String(E.STORES[s0] && E.STORES[s0].keyPath)], [s0, kp]);
-    eq(Object.keys(E.STORES).filter(s0 => !before[s0]).sort(), ['fba', 'fbacc', 'fbn', 'msacc', 'msc', 'msm', 'tta', 'ttacc', 'ttm', 'ttn']);
+    eq(Object.keys(E.STORES).filter(s0 => !before[s0]).sort(), ['fba', 'fbacc', 'fbn', 'msacc', 'msc', 'msm', 'nfacc', 'nfl', 'nfr', 'nfs', 'nfw', 'tta', 'ttacc', 'ttm', 'ttn']);
     for (const [s0, kp] of Object.entries({ tta: 'a,k,tm,h', ttm: 'a,c,tm,h', ttn: 'a,date', ttacc: 'u' })) eq([s0, String(E.STORES[s0].keyPath)], [s0, kp]);
     // 5.3.0 : la base passe en v7 pour les seuls magasins de Facebook et Messenger ; schéma et versions de calcul inchangés, donc rien à recalculer
     eq([E.DB_VERSION, E.SCHEMA, E.AGG_V, Y.AGG_V, Sc.AGG_V, Tt.AGG_V], [7, 5, 5, 1, 3, 1]);

@@ -161,11 +161,11 @@ function engineMain(platformModules) {
   const readErr = e => (e && (e.guard || e.said) ? e : Object.assign(new Error(e && GONE_FILE.test(e.name) ? MOVED : 'données compressées abîmées'), { said: true }));
   const why = e => (!e ? 'erreur inconnue' : e.guard || e.said || (e.name === 'Error' && !e.code) ? e.message : GONE_FILE.test(e.name) ? MOVED : e.name === 'SyntaxError' ? 'JSON abîmé' : /^(QuotaExceededError)$/.test(e.name) ? "plus assez d'espace de stockage" : 'contenu inattendu');
   // Fin d'une lecture en flux : ce qui était lisible a déjà été remis ; ce qui manque est dit, jamais passé sous silence
-  function streamEnd(r) {
+  function streamEnd(r, words) {
     if (r.first == null) throw new Error('fichier vide');
     if (!r.root) throw new Error(r.first === '<' ? 'page web à la place des données' : 'contenu inattendu');
     const L = [];
-    if (r.bad) L.push(r.bad > 1 ? `${r.bad} éléments abîmés ignorés` : 'un élément abîmé ignoré');
+    if (r.bad) L.push(r.bad > 1 ? `${r.bad} ${words ? words[1] : 'éléments abîmés ignorés'}` : words ? words[0] : 'un élément abîmé ignoré');
     if (r.odd) L.push('texte mal formé');
     if (!r.closed) L.push('fichier incomplet, la fin manque');
     if (L.length) throw Object.assign(new Error('lu en partie (' + L.join(' ; ') + ')'), { part: true });
@@ -241,6 +241,7 @@ function engineMain(platformModules) {
     while (p + 46 <= cd.byteLength && u32(cd, p) === 0x02014b50) {
       const flags = u16(cd, p + 8), method = u16(cd, p + 10);
       let csize = u32(cd, p + 20), usize = u32(cd, p + 24), off = u32(cd, p + 42);
+      const crc = u32(cd, p + 16);
       const nlen = u16(cd, p + 28), elen = u16(cd, p + 30), clen = u16(cd, p + 32);
       let name = UTF8.decode(new Uint8Array(cd.buffer, p + 46, nlen));
       let e = p + 46 + nlen;
@@ -257,7 +258,7 @@ function engineMain(platformModules) {
       }
       if (name.includes('\\') && !name.includes('/')) name = name.replace(/\\/g, '/'); // ZIP refait sous Windows
       packed += csize;
-      if (!name.endsWith('/')) { if (unsafePath(name)) odd++; else entries.push({ name, method, csize, usize, off, enc: !!(flags & 1) }); }
+      if (!name.endsWith('/')) { if (unsafePath(name)) odd++; else entries.push({ name, method, csize, usize, off, crc, enc: !!(flags & 1) }); }
       p += 46 + nlen + elen + clen;
     }
     if (!entries.length && !odd) throw new Error(!count ? 'Ce ZIP est vide : il ne contient aucun fichier.' : p ? 'Ce ZIP ne contient que des dossiers vides.' : 'Sommaire ZIP illisible : archive abîmée. Retélécharge-la.');
@@ -316,7 +317,7 @@ function engineMain(platformModules) {
       const json = /\.json$/i.test(e.name) || (e.method === SINGLE && /^[\s\uFEFF]*[[{]/.test(z.head || ''));
       if (e.method === SINGLE && !json) { if (z.head && z.head.trim()) { R.n++; R.ok++; } else fail(e, 'fichier vide'); continue; }
       let s;
-      try { s = await entryStream(z.file, e, nb => { read += nb; if (tick) tick(read, all); }); } catch (err) { fail(e, why(err)); continue; }
+      try { s = await entryStream(z.file, e, nb => { read += nb; if (tick) tick(read, all); }); if (/\.csv$/i.test(e.name)) s = checked(s, e); } catch (err) { fail(e, why(err)); continue; }
       const rd = s.getReader(), dec = new TextDecoder('latin1');
       let tail = '', first = '';
       try {
@@ -625,6 +626,126 @@ function engineMain(platformModules) {
       if (!cur) { cur = { head: r.map(h => h.trim()), rows: [] }; out.push(cur); } else cur.rows.push(r);
     }
     return out;
+  }
+
+  /* ---------- Lecture en flux d'un tableau CSV (5.5) ----------
+   * Un historique de 8 Mo et 40 000 lignes (Netflix) est lu morceau par morceau, selon la RFC 4180 : guillemets, guillemets doublés, virgules
+   * et retours à la ligne dans un champ, marque BOM, fins de ligne de Windows ; séparateur deviné sur la ligne de titres. Un fichier abîmé
+   * rend tout ce qui est lisible : une ligne qui n'a pas le bon nombre de champs est écartée et comptée, et un guillemet jamais refermé ne
+   * coûte que sa propre ligne, pas la suite du fichier. o.head(titres) dit si les colonnes conviennent ; onBatch reçoit chaque paquet de
+   * lignes et les titres. Comme les lecteurs JSON : tout ce qui était lisible est remis, puis ce qui manque est dit (streamEnd). */
+  const CSV_LINES = 20, CSV_MAX = 5e6; // retours à la ligne admis dans un champ ; longueur au-delà de laquelle une ligne sans fin est lâchée
+  /* Lettres d'un tableau : UTF-8, ou le jeu de Windows quand un tableur a réenregistré le fichier (il n'a alors aucune lettre accentuée
+     valable en UTF-8). Une lettre coupée en deux par le découpage du fichier attend le morceau suivant. */
+  function csvDecoder() {
+    const strict = new TextDecoder('utf-8', { fatal: true });
+    let loose = null, accents = false, rest = new Uint8Array(0);
+    return (b, end) => {
+      if (rest.length) { const j = new Uint8Array(rest.length + b.length); j.set(rest); j.set(b, rest.length); b = j; }
+      let n = b.length;
+      if (!end) for (let k = 1; k <= 3 && k <= b.length; k++) { const c = b[b.length - k]; if (c < 0x80) break; if (c >= 0xc0) { if ((c >= 0xf0 ? 4 : c >= 0xe0 ? 3 : 2) > k) n -= k; break; } }
+      rest = b.slice(n); b = b.subarray(0, n);
+      if (!loose) {
+        try { const t = strict.decode(b); accents = accents || /[^\u0000-\u007f\ufeff]/.test(t); return t; }
+        catch (_) { loose = new TextDecoder(accents || /[^\u0000-\u007f\ufffd\ufeff]/.test(UTF8.decode(b)) ? 'utf-8' : 'windows-1252'); }
+      }
+      return loose.decode(b);
+    };
+  }
+  async function csvRows(stream, onBatch, o) {
+    const batch = (o && o.batch) || 2000, reader = stream.getReader(), text = csvDecoder(), NONE = new Uint8Array(0);
+    const R = { first: null, root: false, closed: true, bad: 0, n: 0 };
+    let buf = '', head = null, twin = '', sep = 44, rows = [], F = [], stray = false, lines = 0, skip = false;
+    const flush = async () => { if (rows.length) { const b = rows; rows = []; R.n += b.length; await onBatch(b, head); } };
+    // Une ligne du tableau à partir de i, champs rangés dans F. Rend l'indice de la suivante ; -1 : il manque la fin ; -2 : guillemet jamais refermé
+    const record = (s, i, eof) => {
+      const L = s.length;
+      F = []; stray = false; lines = 0;
+      for (;;) {
+        let v = '';
+        if (s.charCodeAt(i) === 34) {
+          let from = i + 1, nl = s.indexOf('\n', from);
+          for (;;) {
+            const q = s.indexOf('"', from), to = q < 0 ? L : q;
+            while (nl >= 0 && nl < to) { if (++lines > CSV_LINES) return -2; nl = s.indexOf('\n', nl + 1); }
+            if (q < 0 || (q + 1 >= L && !eof)) return -1;
+            if (s.charCodeAt(q + 1) === 34) { v += s.slice(from, q + 1); from = q + 2; continue; }
+            let j = q + 1; while (s.charCodeAt(j) === 32) j++;
+            const c = j < L ? s.charCodeAt(j) : 10;
+            v += s.slice(from, q);
+            if (c === sep || c === 10 || c === 13) { i = j; break; }
+            v += '"'; stray = true; from = q + 1; // guillemet oublié au milieu d'un texte : gardé tel quel
+          }
+        } else {
+          let j = i;
+          for (; j < L; j++) { const c = s.charCodeAt(j); if (c === sep || c === 10 || c === 13) break; }
+          if (j >= L && !eof) return -1;
+          v = s.slice(i, j); i = j;
+        }
+        F.push(v);
+        if (i >= L) return eof ? L : -1;
+        const c = s.charCodeAt(i);
+        if (c === sep) { if (++i >= L) { if (!eof) return -1; F.push(''); return L; } continue; }
+        if (c === 13) { if (i + 1 >= L && !eof) return -1; if (s.charCodeAt(i + 1) === 10) i++; }
+        return i + 1;
+      }
+    };
+    const blank = () => F.length === 1 && !F[0].trim(), title = () => F.map(h => h.trim());
+    try {
+      for (let eof = false; !eof;) {
+        const { value, done } = await chunk(reader);
+        eof = done;
+        let s = buf + text(done ? NONE : value, done), i = 0;
+        if (R.first == null) {
+          s = s.replace(/^\uFEFF/, '');
+          const t = s.trimStart(); if (t) R.first = t[0];
+          if (R.first === '<') break;
+        }
+        while (i < s.length) {
+          if (skip) { const k = s.indexOf('\n', i); if (k < 0) { i = s.length; break; } i = k + 1; skip = false; continue; }
+          if (!head) { // ligne de titres : elle doit être là en entier pour choisir le séparateur
+            const k = s.indexOf('\n', i); if (k < 0 && !eof && s.length < CSV_MAX) break;
+            const first = s.slice(i, k < 0 ? s.length : k).replace(/"[^"]*"/g, ''), cnt = ch => first.split(ch).length - 1;
+            sep = cnt(';') > cnt(',') && cnt(';') >= cnt('\t') ? 59 : cnt('\t') > cnt(',') ? 9 : 44;
+          }
+          const j = record(s, i, eof);
+          if (!head) {
+            if (j < 0) { eof = true; break; }
+            i = j; if (blank()) continue;
+            head = title(); twin = head.join('\u0001');
+            if (o && o.head && !o.head(head)) { head = null; eof = true; break; }
+            R.root = true; continue;
+          }
+          if (j === -1 && !eof) { if (s.length - i > CSV_MAX) { R.bad++; skip = true; continue; } break; }
+          if (j >= 0 && F.length === head.length && !(stray && lines)) {
+            i = j;
+            if (F[0].trim() === head[0] && title().join('\u0001') === twin) continue; // titres répétés : deux copies collées bout à bout
+            rows.push(F); if (rows.length >= batch) await flush();
+            continue;
+          }
+          if (j >= 0 && blank()) { i = j; continue; }
+          // Ligne abîmée : seule sa première ligne écrite est perdue, la lecture reprend juste après. Au bout du fichier, c'est la fin qui manque
+          const k = s.indexOf('\n', i);
+          if (k < 0 && (j < 0 || F.length < head.length)) R.closed = false; else R.bad++;
+          i = j >= 0 && !lines ? j : k < 0 ? s.length : k + 1;
+        }
+        buf = eof ? '' : s.slice(i);
+      }
+    } finally { reader.cancel().catch(() => { /* déjà fini */ }); }
+    await flush();
+    streamEnd(R, ['une ligne abîmée ignorée', 'lignes abîmées ignorées']);
+    return R;
+  }
+  /* Somme de contrôle du ZIP (CRC-32). Un JSON abîmé se voit à la lecture ; un tableau, lui, resterait lisible avec des titres ou des dates
+     faux. Un tableau dont la somme ne correspond pas est donc refusé, au lieu de rendre des lignes inventées. */
+  const CRC_T = new Int32Array(256).map((_, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? 0xedb88320 ^ (n >>> 1) : n >>> 1; return n; });
+  function checked(stream, e) {
+    if (e.method === SINGLE || !e.crc) return stream;
+    let c = -1;
+    return stream.pipeThrough(new TransformStream({
+      transform(ch, k) { for (let i = 0; i < ch.length; i++) c = CRC_T[(c ^ ch[i]) & 255] ^ (c >>> 8); k.enqueue(ch); },
+      flush(k) { if ((c ^ -1) >>> 0 !== e.crc) k.error(readErr(null)); },
+    }));
   }
 
   /* ---------- Réparation de l'encodage Meta ---------- */
@@ -3486,6 +3607,12 @@ function engineMain(platformModules) {
     likes: d => (d.n >= 5000 ? [`${nfq(d.n)} likes donnés.`, `À une seconde pièce, ça fait ${durFr(d.n)} de pouce.`] : null),
     plustard: d => (d.n >= 30 ? [`${nfq(d.n)} vidéos dans « À regarder plus tard ».`, `À une par jour, la liste sera vide dans ${durFr(d.n * 86400)}. À condition de ne plus rien y ajouter.`] : null),
     boucle: d => (d.n >= 50 ? [`${nfq(d.n)} écoutes pour ton morceau le plus rejoué.`, "À ce stade, c'est lui qui te connaît par cœur."] : null),
+    // Netflix (5.5) : { sec } de visionnage ; { n } épisodes d'affilée ; { n } titres de Ma liste jamais lancés ; { sec } de bandes-annonces ; { n } lancés tout seuls
+    heures: d => (d.sec >= 360000 ? [`${nfq(d.sec / 3600)} heures de visionnage.`, `À 35 heures par semaine, c'est ${nfq(Math.floor(d.sec / 126000))} semaines de travail. Congés non compris.`] : null),
+    marathon: d => (d.n >= 6 ? [`${nfq(d.n)} épisodes d'affilée.`, d.n >= 15 ? '« Encore un » a fini par vouloir dire « tous ».' : '« Encore un, et au lit. »'] : null),
+    cimetiere: d => (d.n >= 20 ? [`${nfq(d.n)} titres de Ma liste jamais lancés.`, `À un par soir, il faudrait ${durFr(d.n * 86400)} pour en venir à bout.`] : null),
+    annonces: d => (d.sec >= 3600 ? [`${durFr(d.sec)} d'aperçus et de bandes-annonces.`, 'De la réclame pour un service déjà payé.'] : null),
+    toutseul: d => (d.n >= 100 ? [`${nfq(d.n)} visionnages lancés tout seuls.`, 'La télécommande a connu des périodes calmes.'] : null),
   };
   function quip(kind, d) {
     const r = d && Object.prototype.hasOwnProperty.call(QUIPS, kind) ? QUIPS[kind](d) : null;
@@ -3759,7 +3886,7 @@ function engineMain(platformModules) {
    * n'empêche pas Instagram de fonctionner : il est simplement absent (l'interface le signale). */
   const core = {
     VERSION, IS_WORKER, openDB, getAll, getOne, putOne, putMany, delKeys, countOf, kvGet, kvSet, prefix, reqP, txDone,
-    readEntryText, entryText, entryStream, jsonItems, jsonGroups, jsonDeep, why, parseCSV, csvTables, peekText, pathKey, h53, norm, normText, eachWord, eachEmoji,
+    readEntryText, entryText, entryStream, jsonItems, jsonGroups, jsonDeep, why, parseCSV, csvTables, csvRows, checked, peekText, pathKey, h53, norm, normText, eachWord, eachEmoji,
     nameKey, searchPlan, searchIn, buildVocab, hlRanges, onThisDay, ymd, median, longestStreak, dayNum, pool, durFr, fdl, fdk, NF0, DAYS_FR, MFL, quip, quipLine,
     dict, bare, MAX_TS, lastTs, txt, // 5.2.3 : dictionnaires sans prototype, date maximale plausible
     // 5.3 : lecture des archives Facebook et Messenger, et analyse fine des conversations partagée avec Instagram
@@ -3785,7 +3912,7 @@ function engineMain(platformModules) {
 
   return {
     MODULES, platforms, platOf: id => { const p = platOf(id); return p ? { id: p.id, label: p.label, ready: !!p.ready } : null; }, detectPlatform: z => (detectPlatform(z) || {}).id || null,
-    parseCSV, csvTables, jsonItems, jsonGroups, jsonDeep, entryStream, entryText, singleEntry, pathKey, DB_VERSION,
+    parseCSV, csvTables, csvRows, checked, jsonItems, jsonGroups, jsonDeep, entryStream, entryText, singleEntry, pathKey, DB_VERSION,
     crossActivity, crossPeople, igActivity, igPeople, cardSpan, yearCard, cardYears, igCardRows,
     openDB, getAll, getOne, putOne, putMany, delKeys, countOf, kvGet, kvSet, prefix, snapRange, reqP, txDone,
     deleteImport, clearActivity, deleteAccount, readHeader,
