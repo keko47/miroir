@@ -20,14 +20,16 @@
 <meta property="og:image:type" content="image/png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="Le logo de Miroir, un ovale violet, à côté de la phrase : vois ce que les réseaux sociaux savent de toi.">
+<meta property="og:image:alt" content="L'ovale violet de Miroir et les icônes de six plateformes, à côté de la phrase : vois ce que les réseaux sociaux savent de toi.">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="icon-192.png" type="image/png">
 <link rel="apple-touch-icon" href="icon-192.png">
 <!-- Manifeste de l'appli, pas du site : « Installer » depuis cette page installe Miroir lui-même. -->
 <link rel="manifest" href="../manifest.webmanifest">
-<link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="demo.css">
+<link rel="stylesheet" href="style.css">
+<script src="kit.js" defer></script>
+<script src="geste.js" defer></script>
 <script src="demo.js" defer></script>
 <script src="site.js" defer></script>
 <!-- Copie figée du script officiel de GoatCounter : aucun code extérieur ne s'exécute à l'adresse que le site partage avec l'appli. -->
@@ -65,49 +67,56 @@
   <h2>Ce que Miroir te montre</h2>
   <p class="lead">Les plateformes gardent la trace de ce que tu fais. Miroir trie ces fichiers illisibles et en tire des réponses.</p>
   <div class="plats">
-    <article class="plat">
-      <div><h3>Instagram</h3>
+    <article class="plat big p-instagram">
+      <div class="plat-t"><h3><span class="pic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.2" cy="6.8" r=".6" fill="currentColor"/></svg></span>Instagram</h3>
         <ul><li>Qui est parti entre deux archives, et qui ne te suit pas en retour.</li><li>Avec qui tu échanges vraiment, et à quelles heures.</li><li>Les annonceurs qui te ciblent et les centres d'intérêt qu'on t'attribue.</li></ul>
         <button class="b b-sm" type="button" data-demo="instagram">Voir Instagram dans la démo</button></div>
       <div class="extract mi" data-extract="instagram" inert></div>
     </article>
-    <article class="plat">
-      <div><h3>YouTube et YouTube Music</h3>
+    <article class="plat p-youtube">
+      <div class="plat-t"><h3><span class="pic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="5.5" width="19" height="13" rx="4"/><path d="M10 9.200v5.600l4.8-2.800z" fill="currentColor"/></svg></span>YouTube et YouTube Music</h3>
         <ul><li>Tes chaînes, tes artistes et tes morceaux, année par année.</li><li>Tes phases d'obsession : le même titre en boucle pendant une semaine.</li><li>Tes abonnements fantômes, jamais regardés ou oubliés depuis un an.</li></ul>
         <button class="b b-sm" type="button" data-demo="youtube">Voir YouTube dans la démo</button></div>
       <div class="extract mi" data-extract="youtube" inert></div>
     </article>
-    <article class="plat">
-      <div><h3>Snapchat</h3>
+    <article class="plat p-snapchat">
+      <div class="plat-t"><h3><span class="pic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.500c3 0 4.8 2.2 4.8 5v2.200l2.2-.6-.6 1.6-1.9.8c.5 1.6 1.9 2.8 3.5 3.3-.6.8-1.9 1-2.9 1.100l-.4 1.300c-1.2-.2-2.4.1-3.4.8-.6.4-1.1.6-1.3.6s-.7-.2-1.3-.6c-1-.7-2.2-1-3.4-.8l-.4-1.300c-1-.1-2.3-.3-2.9-1.1 1.6-.5 3-1.7 3.5-3.300l-1.9-.8-.6-1.6 2.2.6V8.500c0-2.8 1.8-5 4.8-5z"/></svg></span>Snapchat</h3>
         <ul><li>Tes meilleurs amis, et qui écrit le plus à qui.</li><li>Tes plus longues séries d'échanges, jour après jour.</li><li>Les lieux de tes Souvenirs, et leur distance de chez toi.</li></ul>
         <button class="b b-sm" type="button" data-demo="snapchat">Voir Snapchat dans la démo</button></div>
       <div class="extract mi" data-extract="snapchat" inert></div>
     </article>
-    <article class="plat">
-      <div><h3>TikTok</h3>
+    <article class="plat big p-tiktok">
+      <div class="plat-t"><h3><span class="pic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3v11.500a3.5 3.5 0 1 1-3.5-3.5"/><path d="M14 3c.4 2.7 2.3 4.6 5 5"/></svg></span>TikTok</h3>
         <ul><li>Combien de vidéos tu ouvres, en combien de sessions, jusqu'à quelle heure.</li><li>Ce que d'autres applis et sites racontent sur toi à TikTok.</li><li>Les vidéos reçues en message que tu as fini par aimer.</li></ul>
         <button class="b b-sm" type="button" data-demo="tiktok">Voir TikTok dans la démo</button></div>
       <div class="extract mi" data-extract="tiktok" inert></div>
     </article>
-    <article class="plat">
-      <div><h3>Facebook</h3>
+    <article class="plat p-facebook">
+      <div class="plat-t"><h3><span class="pic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12.2 20.4v-9.2c0-1.9 1-2.9 3-2.9M9.5 13h5"/></svg></span>Facebook</h3>
         <ul><li>À qui vont tes réactions et tes commentaires, année par année.</li><li>Tes amis arrivés et partis entre deux archives.</li><li>Les annonceurs qui ont tes informations, et les sites qui racontent à Facebook ce que tu fais chez eux.</li></ul>
         <button class="b b-sm" type="button" data-demo="facebook">Voir Facebook dans la démo</button></div>
       <div class="extract mi" data-extract="facebook" inert></div>
     </article>
-    <article class="plat">
-      <div><h3>Messenger</h3>
+    <article class="plat p-messenger">
+      <div class="plat-t"><h3><span class="pic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5c5 0 8.7 3.5 8.7 8s-3.7 8-8.7 8c-.9 0-1.8-.1-2.6-.4L6 20.8v-3.3c-1.7-1.5-2.7-3.6-2.7-6 0-4.5 3.7-8 8.7-8z"/><path d="m7.8 13.2 2.7-2.8 3 2 2.7-2.7"/></svg></span>Messenger</h3>
         <ul><li>Tes proches et tes groupes, et qui écrit le plus.</li><li>Tes heures, tes délais de réponse et vos plus longs silences.</li><li>Les appels et les réactions, sans jamais ouvrir une photo.</li></ul>
         <button class="b b-sm" type="button" data-demo="messenger">Voir Messenger dans la démo</button></div>
       <div class="extract mi" data-extract="messenger" inert></div>
     </article>
   </div>
-  <p class="after">Et partout : la recherche dans tes messages, un mode discret qui floute les noms, un code de verrouillage et une sauvegarde que tu peux chiffrer.</p>
+  <h3 class="after">Et partout</h3>
+  <div class="partout">
+    <div class="c geste"><div><h4>Changer de plateforme d'un geste</h4><p>Reste appuyé sur le sélecteur ou sur l'onglet Accueil, glisse jusqu'à une plateforme, relâche.</p><button class="b b-sm" type="button" data-demo>L'essayer</button></div><div class="extract mi" data-extract="geste" inert></div></div>
+    <div class="c"><h4>Recherche</h4><p>Dans tes messages, sans accents ni majuscules.</p></div>
+    <div class="c"><h4>Mode discret</h4><p>Un appui floute les noms et les messages.</p></div>
+    <div class="c"><h4>Code et sauvegarde</h4><p>Un code à l'ouverture, un fichier que tu peux chiffrer.</p></div>
+    <div class="c"><h4>Sombre ou clair</h4><p>Ou automatique, comme ton appareil.</p></div>
+  </div>
 </section>
 
 <section class="w block proof" id="vie-privee">
-  <div class="zero"><div class="zero-n" data-n="0" aria-hidden="true">0</div><p><span class="sr">0 </span>octet de tes archives envoyé sur Internet</p></div>
-  <div>
+  <div class="zero c"><div class="zero-n" aria-hidden="true">0</div><p><span class="sr">0 </span>octet de tes archives envoyé sur Internet</p></div>
+  <div class="c">
     <h2>Coupe Internet et vérifie</h2>
     <p class="lead">Ces archives contiennent tes messages, tes recherches, tes habitudes. Une promesse ne suffit pas, alors voici un test : Miroir fonctionne en mode avion.</p>
     <ol class="steps">
@@ -115,13 +124,13 @@
       <li>Active le mode avion, Wi-Fi coupé.</li>
       <li>Relance Miroir, importe ton archive et parcours tout. Rien ne manque : aucun serveur ne participait.</li>
     </ol>
-    <dl class="facts">
+  </div>
+  <dl class="facts">
       <div><dt>Tout est lu sur place</dt><dd>Ton navigateur ouvre le fichier ZIP et garde les résultats dans son propre stockage. Tu effaces tout quand tu veux depuis les réglages.</dd></div>
       <div><dt>L'envoi est bloqué</dt><dd>L'appli porte une règle de sécurité (<code>connect-src 'none'</code>) : le navigateur lui refuse toute connexion à un serveur. Elle ne télécharge que ses propres fichiers, à la première ouverture et aux mises à jour.</dd></div>
       <div><dt>Le code est public</dt><dd>N'importe qui peut le lire <a href="https://github.com/keko47/miroir" rel="noopener">sur GitHub</a>.</dd></div>
-    </dl>
-    <p class="note">Le fichier ZIP téléchargé reste sensible, lui aussi. Une fois importé, supprime-le ou range-le en lieu sûr.</p>
-  </div>
+  </dl>
+  <p class="note">Le fichier ZIP téléchargé reste sensible, lui aussi. Une fois importé, supprime-le ou range-le en lieu sûr.</p>
 </section>
 
 <section class="w block" id="demarrer">
@@ -143,7 +152,7 @@
   </ol>
 </section>
 
-<section class="w block install" id="installer">
+<section class="w block" id="installer"><div class="install c">
   <div>
     <h2>Installe-le sur ton écran d'accueil</h2>
     <p class="lead">Miroir est une application web : aucun magasin d'applis, rien à payer. Installé, il s'ouvre en plein écran et marche sans réseau.</p>
@@ -157,15 +166,15 @@
     <ol class="steps" data-panel="ios" hidden><li><a data-open href="../">Ouvre Miroir</a> dans Safari.</li><li>Touche Partager (le carré avec une flèche vers le haut, parfois rangé dans le menu •••), puis « Sur l'écran d'accueil ».</li><li>Lance Miroir depuis sa nouvelle icône <b>avant d'importer</b> : sur iPhone, l'appli installée et Safari ne partagent pas leurs données.</li></ol>
     <ol class="steps" data-panel="pc" hidden><li><a data-open href="../">Ouvre Miroir</a> dans Chrome ou Edge.</li><li>Clique sur l'icône d'installation, à droite de la barre d'adresse. Dans Safari sur Mac : Fichier, puis « Ajouter au Dock ».</li><li>Dans Firefox, garde la page en favori : Miroir s'utilise directement dans l'onglet.</li></ol>
   </div>
-</section>
+</div></section>
 
-<section class="w block contact" id="contact">
+<section class="w block" id="contact"><div class="contact c">
   <h2>Un bug, une idée, un retour ?</h2>
   <p class="lead">Écris-moi ce qui coince ou ce qui manque. Une description suffit : n'envoie jamais ton archive, ni une capture où l'on voit des noms.</p>
   <p class="mail" id="mail">contact.miroir@proton.me</p>
   <div class="acts"><button class="b b-pri" type="button" data-copy>Copier l'adresse</button><a class="b" href="mailto:contact.miroir@proton.me?subject=Retour%20sur%20Miroir">Écrire un e-mail</a><a class="b" href="https://github.com/keko47/miroir/issues" target="_blank" rel="noopener">Signaler sur GitHub</a></div>
   <p class="note" id="copy-msg" role="status"></p>
-</section>
+</div></section>
 </main>
 
 <footer class="foot"><div class="w">

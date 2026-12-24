@@ -1,4 +1,5 @@
-/* Démo de Miroir — les écrans de l'appli 5.3.0, remplis avec un profil entièrement inventé.
+/* Démo de Miroir — les écrans de l'appli 5.4.0, remplis avec un profil entièrement inventé.
+ * Cartes, tuiles, barres et horloge viennent de kit.js, le geste du sélecteur de geste.js : les mêmes fichiers que l'appli (maj-demo.mjs).
  * Ce fichier n'ouvre aucune base et ne lit rien de l'appli : le site et Miroir partagent la même adresse (donc le même
  * stockage), et la démo ne doit jamais pouvoir toucher aux vraies données de quelqu'un.
  * Personnes, comptes, chaînes, artistes et marques : tous fictifs. */
@@ -7,7 +8,7 @@
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => [...r.querySelectorAll(s)];
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const NF = new Intl.NumberFormat('fr-FR'), n = x => NF.format(x || 0);
+  const NF = new Intl.NumberFormat('fr-FR'), n = x => NF.format(x || 0).replace(/\u202f/g, '\u00a0');
   const pl = (k, one, many) => `${n(k)} ${k > 1 ? many : one}`;
   const sum = a => a.reduce((x, y) => x + y, 0);
   const norm = s => String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/œ/g, 'oe');
@@ -236,20 +237,22 @@
 
   const hue = s => { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return Math.abs(h) % 12; };
   const avatar = (u, lg) => `<span class="av h${hue(u)}${lg ? ' lg' : ''}" aria-hidden="true">${esc((norm(u).replace(/[^a-z0-9]/g, '').slice(0, 2) || '?').toUpperCase())}</span>`;
-  const big = x => { const t = n(x); return `<div class="big${t.length > 6 ? ' l7' : ''}" data-n="${esc(t)}">${esc(t)}</div>`; };
-  const tile = (l, v, d, go) => `<button class="tile" data-d="${go}"><span class="l">${l}</span><span class="v${typeof v === 'string' ? ' vt' : ''}">${typeof v === 'string' ? v : n(v)}</span><span class="d">${d}</span></button>`;
+  const applyWidths = r => $$('[data-w]', r).forEach(e => { e.style.width = Math.max(0, Math.min(100, +e.dataset.w)) + '%'; });
+  // Les constats de l'appli, avec les chiffres du profil inventé
+  const quip = L => (L && L[0] ? `<p class="quip home">${esc(L.join(' ').replace(/« /g, '«\u00a0').replace(/ »/g, '\u00a0»'))}</p>` : '');
+  const K = miroirKit({ S: { ui: {} }, E: {}, $, $$, esc, n, pl, fd: x => x, fdt: x => x, DAYF: { format: String }, ICON: {}, PLAT_ICON: IC, applyWidths, moreList: L => L.join(''), homeQuip: quip, backupReminder: () => '',
+    bigNum: x => { const t = n(x), l = t.replace(/\s/g, '').length; return `<div class="big${l >= 9 ? ' l9' : l >= 7 ? ' l7' : ''}">${esc(t)}</div>`; } });
+  const { hero, tiles, split, balrow, why } = K, byMonth = L => Object.fromEntries(L);
+  const tile = (l, v, d, go, o) => K.tile(`data-d="${esc(go)}"`, l, typeof v === 'string' ? v : n(v), d, Object.assign({ vt: typeof v === 'string' }, o));
+  const unitOf = (v, u) => `${n(v)} <span class="faint">${u}</span>`;
   const kv = (L, cls) => `<div class="kv${cls ? ' ' + cls : ''}">${L.map(([v, l]) => `<div><b>${typeof v === 'number' ? n(v) : v}</b><span>${l}</span></div>`).join('')}</div>`;
   const card = (id, h, body) => `<div class="card"${id ? ` data-id="${id}"` : ''}><h2>${h}</h2>${body}</div>`;
   const faint = t => `<p class="faint">${t}</p>`;
   const sec = t => `<h3 class="sec">${t}</h3>`;
   const chips = (key, L, cur, small) => `<div class="chips${small ? ' small' : ''}">${L.map(([k, l, c]) => `<button class="chip${cur === k ? ' on' : ''}" aria-pressed="${cur === k}" data-d="t:${key}:${k}">${l}${c != null ? ` <b>${n(c)}</b>` : ''}</button>`).join('')}</div>`;
-  const split = (a, b) => `<span class="split"><i class="me" data-w="${(100 * a) / Math.max(1, a + b)}"></i><i class="th" data-w="${(100 * b) / Math.max(1, a + b)}"></i></span>`;
-  const balrow = (l, a, b) => `<div class="balrow"><span class="l">${l}</span>${split(a, b)}<span class="v num">${n(a)} / ${n(b)}</span></div>`;
-  function hbars(L) { const max = Math.max(1, ...L.map(e => (Array.isArray(e[1]) ? sum(e[1]) : e[1]))); return `<div class="hbars">${L.map(([l, v]) => { const two = Array.isArray(v); return `<div class="hb"><span class="hl">${esc(l)}</span><span class="ht">${two ? `<i data-w="${(100 * v[0]) / max}"></i><i class="mu" data-w="${(100 * v[1]) / max}"></i>` : `<i data-w="${(100 * v) / max}"></i>`}</span><span class="hv num">${n(two ? sum(v) : v)}</span></div>`; }).join('')}</div>`; }
-  function hoursHTML(h) {
-    const max = Math.max(...h), bi = h.indexOf(max);
-    return `<div class="hours" role="img" aria-label="Répartition sur 24 heures, pic vers ${bi} h">${h.map((v, i) => `<span class="hc${i < 6 || i >= 22 ? ' nt' : ''}${i === bi ? ' pk' : ''}"><i data-hh="${(100 * v) / max}"></i></span>`).join('')}</div><div class="hours-ax"><span>0 h</span><span>6 h</span><span>12 h</span><span>18 h</span><span>23 h</span></div>${faint(`Pic vers ${bi} h. ${nightShare(h)} % entre minuit et 5 h.`)}`;
-  }
+  // Une série : celle de l'appli ; deux séries empilées (vidéo et musique) : [libellé, [a, b]]
+  function hbars(L) { if (!Array.isArray(L[0][1])) return K.hbars(L); const max = Math.max(1, ...L.map(e => sum(e[1]))); return `<div class="hbars duo">${L.map(([l, v]) => { return `<div class="hb${sum(v) === max ? ' mx' : ''}"><span class="hl">${esc(l)}</span><span class="ht"><i data-w="${(100 * v[0]) / max}"></i><i class="mu" data-w="${(100 * v[1]) / max}"></i></span><span class="hv num">${n(sum(v))}</span></div>`; }).join('')}</div>`; }
+  const hoursHTML = (h, unit) => K.hoursHTML(h, unit);
   function heatHTML(H, unit) {
     const max = Math.max(...H), bi = H.indexOf(max);
     let c = '';
@@ -262,39 +265,37 @@
     const spec = CHARTS[box.dataset.chart] || [], unit = box.dataset.unit;
     const [kind, pts] = box.dataset.chart === 'scM' ? ['bars', scMonths()] : spec;
     if (!kind) return;
-    const W = box.clientWidth || 320, H = kind === 'line' ? 190 : 170, pr = 46, pt = 14, pb = 24;
+    const W = box.clientWidth || 320, H = kind === 'line' ? 190 : 178, pr = 46, pt = 20, pb = 24;
     const vmax = Math.max(...pts.map(p => p[1])), step = Math.pow(10, Math.floor(Math.log10(vmax))) / (vmax / Math.pow(10, Math.floor(Math.log10(vmax))) < 3 ? 2 : 1), top = Math.ceil(vmax / step) * step;
     const T = k => { const [y, m] = k.split('-').map(Number); return y * 12 + m - 1; };
     const t0 = T(pts[0][0]), t1 = T(pts[pts.length - 1][0]), slot = (W - pr) / pts.length, bw = Math.max(2, Math.min(24, slot - 2));
     const X = i => (kind === 'line' ? 4 + ((T(pts[i][0]) - t0) / (t1 - t0)) * (W - 4 - pr) : i * slot + slot / 2), Y = v => pt + (1 - v / top) * (H - pt - pb);
+    // La colonne la plus haute porte son chiffre, comme dans l'appli
+    const peak = () => { const i = pts.reduce((b, p, k) => (p[1] > pts[b][1] ? k : b), 0), x = X(i), end = x > W - pr - 24; return `<text class="pk" x="${end ? W - pr : Math.max(0, x)}" y="${Y(pts[i][1]) - 5}" text-anchor="${end ? 'end' : x < 24 ? 'start' : 'middle'}">${n(pts[i][1])}</text>`; };
     let g = '';
-    for (const v of [0, top / 2, top]) g += `<line x1="0" x2="${W - pr}" y1="${Y(v)}" y2="${Y(v)}" stroke="#221f2c"/><text x="${W - pr + 8}" y="${Y(v) + 4}">${n(v)}</text>`;
+    for (const v of [0, top / 2, top]) g += `<line x1="0" x2="${W - pr}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--grid)"/><text x="${W - pr + 8}" y="${Y(v) + 4}">${n(v)}</text>`;
     const every = Math.ceil((t1 - t0) / 12 / Math.max(2, Math.floor((W - pr) / 64)));
     for (let y = Math.ceil(t0 / 12), k = 0; y * 12 <= t1; y++, k++) { const x = kind === 'line' ? 4 + ((y * 12 - t0) / (t1 - t0)) * (W - 4 - pr) : (y * 12 - t0) * slot + slot / 2; if (k % Math.max(1, every) === 0 && x > 18 && x < W - pr - 12) g += `<text x="${x.toFixed(1)}" y="${H - 6}" text-anchor="middle">${y}</text>`; }
     if (kind === 'line') {
       const d = pts.map((p, i) => `${i ? 'L' : 'M'}${X(i).toFixed(1)} ${Y(p[1]).toFixed(1)}`).join('');
-      g += `<path d="${d}L${X(pts.length - 1)} ${Y(0)}L${X(0)} ${Y(0)}Z" fill="#a77bff" fill-opacity=".1"/><path d="${d}" fill="none" stroke="#a77bff" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
-      for (const i of [pts.length - 2, pts.length - 1]) g += `<circle cx="${X(i)}" cy="${Y(pts[i][1])}" r="4" fill="#a77bff" stroke="#000" stroke-width="2"/>`;
-    } else g += pts.map((p, i) => `<path class="cb" d="M${(X(i) - bw / 2).toFixed(1)} ${Y(0)}V${Y(p[1]).toFixed(1)}h${bw.toFixed(1)}V${Y(0)}z" fill="#a77bff"/>`).join('');
+      g += `<path d="${d}L${X(pts.length - 1)} ${Y(0)}L${X(0)} ${Y(0)}Z" fill="var(--pa)" fill-opacity=".1"/><path d="${d}" fill="none" stroke="var(--pa)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
+      for (const i of [pts.length - 2, pts.length - 1]) g += `<circle cx="${X(i)}" cy="${Y(pts[i][1])}" r="4" fill="var(--pa)" stroke="var(--s1)" stroke-width="2"/>`;
+    } else g += pts.map((p, i) => `<path class="cb" d="M${(X(i) - bw / 2).toFixed(1)} ${Y(0)}V${Y(p[1]).toFixed(1)}h${bw.toFixed(1)}V${Y(0)}z" fill="var(--pf)"/>`).join('') + peak();
     box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" height="${H}" role="img" aria-label="${kind === 'line' ? 'Courbe' : 'Colonnes par mois'} : ${esc(unit)}">${g}</svg><div class="tip"></div>`;
     const tip = box.lastChild;
     box.onpointerdown = box.onpointermove = e => {
       const r = box.getBoundingClientRect(), x = ((e.clientX - r.left) * W) / r.width;
       let b = 0;
       pts.forEach((_, i) => { if (Math.abs(X(i) - x) < Math.abs(X(b) - x)) b = i; });
-      $$('.cb', box).forEach((c, i) => c.setAttribute('fill', i === b ? '#d4c2ff' : '#a77bff'));
+      $$('.cb', box).forEach((c, i) => c.setAttribute('fill', i === b ? 'var(--hl)' : 'var(--pf)'));
       tip.textContent = `${mLabel(pts[b][0])} : ${n(pts[b][1])} ${unit}`;
       tip.style.left = Math.max(80, Math.min(W - 80, X(b))) + 'px'; tip.style.top = '-22px';
       tip.classList.add('on');
     };
-    box.onpointerleave = box.onpointercancel = () => { tip.classList.remove('on'); $$('.cb', box).forEach(c => c.setAttribute('fill', '#a77bff')); };
+    box.onpointerleave = box.onpointercancel = () => { tip.classList.remove('on'); $$('.cb', box).forEach(c => c.setAttribute('fill', 'var(--pf)')); };
   }
   // Largeurs et hauteurs posées en JavaScript : comme dans l'appli, la politique de sécurité interdit les attributs style
-  function fill(root) {
-    $$('[data-w]', root).forEach(e => { e.style.width = Math.max(0, Math.min(100, +e.dataset.w)) + '%'; });
-    $$('[data-hh]', root).forEach(e => { e.style.height = Math.max(0, Math.min(100, +e.dataset.hh)) + '%'; });
-    $$('[data-chart]', root).forEach(drawChart);
-  }
+  function fill(root) { K.fill(root); $$('[data-chart]', root).forEach(drawChart); }
 
   /* ---------- État ---------- */
   const st = { plat: 'instagram', v: 'accueil', f: { youtube: 'all', snapchat: 'all' }, t: { rel: 'notBack', act: 'msg', rank: 'artists', ami: 'top', net: 'notBack', mp: 'people', msp: 'people' }, an: {}, q: '' };
@@ -315,7 +316,7 @@
   const scRanks = () => Object.keys(SC.p).map(k => [k, ...scVal(SC.p[k])]).filter(r => r[1] + r[2]).sort((a, b) => b[1] + b[2] - a[1] - a[2]);
   const scMonths = () => { const m = st.f.snapchat; return m === 'all' ? SC.months.snaps.map(([k, v], i) => [k, v + SC.months.msgs[i][1]]) : SC.months[m]; };
   const scUnit = () => ({ all: 'snaps et messages', snaps: 'snaps', msgs: 'messages' }[st.f.snapchat]);
-  const scRow = ([k, a, b], i) => `<button class="prow rk" data-d="p:${k}"><span class="rkn num">${i + 1}</span><div class="main"><div class="t">${P(NAMES[k])}</div><div class="s">${n(a + b)} ${scUnit()}, ${n(a)} de toi, ${n(b)} reçus</div>${split(a, b)}</div></button>`;
+  const scRow = ([k, a, b], i) => `<button class="prow rk" data-d="p:${k}"><span class="rkn num">${i + 1}</span><div class="main"><div class="t">${P(NAMES[k])}</div><div class="s">${n(a + b)} ${scUnit()} · ${n(a)} de toi, ${n(b)} reçus</div>${split(a, b)}</div></button>`;
   const rankRow = ([name, k, since], i, max, unit, sub) => `<button class="prow rk" data-d="ent:${esc(name)}"><span class="rkn num">${i + 1}</span><div class="main"><div class="t">${P(name)}</div><div class="s">${sub ? P(sub) + ', ' : ''}${n(k)} ${unit}, depuis le ${since}</div><div class="bar-track"><i data-w="${(100 * k) / max}"></i></div></div></button>`;
   const circle = k => { const [a, b, l, c, s] = IG.p[k]; return `<button class="prow" data-d="p:${k}">${avatar(NAMES[k])}<div class="main"><div class="t">${P(NAMES[k])}</div><div class="s">${n(a + b)} messages, ${n(l)} likes, ${n(c)} commentaires, ${n(s)} réactions</div><div class="bar-track"><i data-w="${IG.score[k]}"></i></div></div><span class="end num">${IG.score[k]}</span></button>`; };
   const offRow = ([s, k, e]) => `<div class="frow"><div class="main"><div class="t">${esc(s)}</div><div class="faint">${Object.entries(e).map(([t, v]) => `${esc(t)} (${n(v)})`).join(', ')}</div></div><div class="end num">${n(k)}</div></div>`;
@@ -327,15 +328,15 @@
 
   const VIEWS = {
     instagram: {
-      accueil: () => `<div class="hero"><div class="who"><span class="pii">@camille.demo</span><span class="faint">Instantané du 12 déc. 2026</span></div>${big(IG.F)}<div class="sub">abonnés · ${n(IG.G)} abonnements</div></div>${igChange}
-        <div class="row2">${tile('Mutuels', IG.mutual, 'vous vous suivez', 'go:relations:rel:mutual')}${tile('Ne te suivent pas en retour', IG.G - IG.mutual, 'tu les suis', 'go:relations:rel:notBack')}${tile('Tu ne les suis pas', IG.F - IG.mutual, 'ils te suivent', 'go:relations:rel:fans')}${tile('Demandes en attente', IG.req, 'envoyées, sans réponse', 'toast:Cette liste n\'est pas dans la démo')}</div>
-        ${card('', 'Tes abonnés au fil du temps', faint('Points : compte exact à chacun de tes instantanés. Avant le premier, seul un minimum est connu.') + chart('igF', 'abonnés'))}
+      accueil: () => `${hero({ plat: 'instagram', badge: 'Instagram', who: '<span class="pii">@camille.demo</span>', n: IG.F, sub: 'abonnés', per: `${n(IG.G)} abonnements · instantané du 12 déc. 2026`, quips: ['318 messages en une seule journée.', 'Environ un toutes les 5 minutes, nuit comprise.'] })}${igChange}
+        ${tiles([tile('Mutuels', IG.mutual, 'vous vous suivez', 'go:relations:rel:mutual'), tile('Ne te suivent pas en retour', IG.G - IG.mutual, 'tu les suis', 'go:relations:rel:notBack'), tile('Tu ne les suis pas', IG.F - IG.mutual, 'ils te suivent', 'go:relations:rel:fans'), tile('Demandes en attente', IG.req, 'envoyées, sans réponse', "toast:Cette liste n'est pas dans la démo")])}
+        ${card('', 'Tes abonnés au fil du temps', chart('igF', 'abonnés') + why('Comment lire cette courbe', 'Points : compte exact à chacun de tes instantanés. Avant le premier, seul un minimum est connu.'))}
         ${card('', 'Ton cercle réel', faint("Les personnes avec qui tu interagis le plus, d'après tes messages, likes, commentaires et réactions.") + `<div class="plist">${Object.keys(IG.p).sort((a, b) => IG.score[b] - IG.score[a]).slice(0, 6).map(circle).join('')}</div>`)}
-        <button class="card tile" data-d="go:activite"><span class="l">Ton activité, tous exports fusionnés</span>${kv([[IG.likes, 'likes donnés'], [IG.comments, 'commentaires'], [IG.stories, 'réactions aux stories'], [IG.convs, 'conversations'], [IG.mine + IG.recv, 'messages'], [IG.saved, 'enregistrements']])}</button>`,
+        <button class="card tile" data-d="go:activite"><span class="l">Ton activité, tous exports fusionnés</span>${kv([[IG.likes, 'likes donnés'], [IG.comments, 'commentaires'], [IG.stories, 'réactions aux stories'], [IG.convs, 'conversations'], [IG.mine + IG.recv, 'messages'], [IG.saved, 'enregistre&shy;ments']])}</button>`,
       relations: () => {
         const [, total, label, L] = IG.lists[st.t.rel], q = norm(st.q), rows = L.filter(r => norm(r[0]).includes(q));
         return `<div class="tools"><label class="search">${IC.search}<input type="search" data-q placeholder="Filtrer par pseudo" aria-label="Filtrer par pseudo" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(st.q)}"></label>${chips('rel', Object.entries(IG.lists).map(([k, x]) => [k, x[0], x[1]]), st.t.rel)}</div>
-          <div class="listbar"><span>${pl(total, 'compte', 'comptes')}</span></div><div class="plist">${rows.map(([u, d, k]) => `<button class="prow" data-d="${k ? 'p:' + k : 'acc:' + u + ':' + st.t.rel + ':' + d}">${avatar(u)}<div class="main"><div class="t">${P('@' + u)}</div><div class="s">${label}${d ? ' ' + d : ''}</div></div></button>`).join('') || '<p class="empty">Personne ici.</p>'}</div>${more(L.length, total, 'comptes')}`;
+          <div class="listbar"><span>${pl(total, 'compte', 'comptes')}</span><span></span></div><div class="plist lbox">${rows.map(([u, d, k]) => `<button class="prow" data-d="${k ? 'p:' + k : 'acc:' + u + ':' + st.t.rel + ':' + d}">${avatar(u)}<div class="main"><div class="t">${P('@' + u)}</div><div class="s">${label}${d ? ' ' + d : ''}</div></div></button>`).join('') || '<p class="empty">Personne ici.</p>'}</div>${more(L.length, total, 'comptes')}`;
       },
       activite: () => {
         const t = st.t.act, tabs = `<div class="seg2">${[['msg', 'Messages'], ['inter', 'Interactions'], ['sait', "Ce qu'Instagram sait"]].map(([k, l]) => `<button class="${t === k ? 'on' : ''}" aria-pressed="${t === k}" data-d="t:act:${k}">${l}</button>`).join('')}</div>`;
@@ -352,9 +353,10 @@
         const T = [];
         if (m !== 'music') T.push(tile('Chaîne n° 1', P(YT.chans[0][0]), `${n(YT.chans[0][1])} vidéos`, 'ent:' + YT.chans[0][0]));
         if (m !== 'video') T.push(tile('Artiste n° 1', P(YT.artists[0][0]), `${n(YT.artists[0][1])} écoutes`, 'ent:' + YT.artists[0][0]), tile('Morceau n° 1', P(YT.tracks[0][0]), `${P(YT.tracks[0][1])}, ${n(YT.tracks[0][2])} écoutes`, 'ent:' + YT.tracks[0][1]));
-        if (m === 'all') T.push(`<button class="tile" data-d="go:activite"><span class="l">Vidéo / Musique</span><span class="v">${n(YT.nV)}</span><span class="d">vidéos, et ${n(YT.nM)} écoutes</span></button>`);
+        if (m === 'all') T.push(tile('Vidéo / Musique', `${n(YT.nV)} <span class="faint">/ ${n(YT.nM)}</span>`, `${Math.round((100 * YT.nM) / (YT.nV + YT.nM))} % de musique`, 'go:activite', { vt: 0, w: 1, bar: split(YT.nV, YT.nM, `${n(YT.nV)} vidéos, ${n(YT.nM)} écoutes`) }));
         if (m === 'video') T.push(tile('Abonnements fantômes', YT.never + YT.old, `sur ${n(YT.subs)}`, 'go:activite'));
-        return `<div class="hero"><div class="who"><span class="badge acc">${{ all: 'YouTube et YouTube Music', video: 'YouTube', music: 'YouTube Music' }[m]}</span>${P(ME)}</div>${big(N)}<div class="sub">${{ all: 'visionnages et écoutes', video: 'vidéos regardées', music: 'écoutes' }[m]} · du 11 avr. 2019 au 14 déc. 2026</div></div><div class="row2">${T.join('')}</div>
+        return `${hero({ plat: 'youtube', badge: { all: 'YouTube et YouTube Music', video: 'YouTube', music: 'YouTube Music' }[m], who: P(ME), n: N, sub: { all: 'visionnages et écoutes', video: 'vidéos regardées', music: 'écoutes' }[m], per: 'du 11 avr. 2019 au 14 déc. 2026', months: byMonth(months(N, 24, m === 'music' ? 23 : 24)),
+          quips: m === 'video' ? null : [`${n(YT.tracks[0][2])} écoutes pour ton morceau le plus rejoué.`, "À ce stade, c'est lui qui te connaît par cœur."] })}${tiles(T)}
           ${card('', 'Année par année', faint('Le total de chaque année, et ton n° 1.') + `<div class="ylist">${YT.Y.map((y, i) => i).reverse().map(i => `<div class="yrow"><span class="yy">${YT.Y[i]}</span><div class="main"><div class="ybar"><i data-w="${(100 * per[i]) / max}"></i></div><div class="s">n° 1 : ${P((m === 'video' ? YT.tops.video : YT.tops.all)[i])}</div></div><span class="end num">${n(per[i])}</span></div>`).join('')}</div>`)}`;
       },
       rangs: () => {
@@ -362,7 +364,7 @@
         if (!ok.some(([k]) => k === st.t.rank)) st.t.rank = ok[0][0];
         const k = st.t.rank, L = YT[k], q = norm(st.q), T = k === 'tracks', max = T ? L[0][2] : L[0][1];
         return `<h1 class="ttl">Chaînes & Artistes</h1><p class="lede">Tes artistes et morceaux, et tes chaînes. Vidéos supprimées et publicités écartées.</p>${chips('rank', ok, k)}<label class="search">${IC.search}<input type="search" data-q placeholder="Filtrer" aria-label="Filtrer la liste" autocomplete="off" spellcheck="false" value="${esc(st.q)}"></label>
-          <div class="plist ranks">${L.map((r, i) => (norm(r[0] + (T ? r[1] : '')).includes(q) ? (T ? `<button class="prow rk" data-d="ent:${esc(r[1])}"><span class="rkn num">${i + 1}</span><div class="main"><div class="t">${P(r[0])}</div><div class="s">${P(r[1])}, ${n(r[2])} écoutes, depuis le ${r[3]}</div><div class="bar-track"><i data-w="${(100 * r[2]) / max}"></i></div></div></button>` : rankRow(r, i, max, k === 'chans' ? 'vidéos' : 'écoutes')) : '')).join('') || '<p class="empty">Rien ici.</p>'}</div>${more(L.length, ok.find(x => x[0] === k)[2], { artists: 'artistes', tracks: 'morceaux', chans: 'chaînes' }[k])}`;
+          <div class="plist ranks lbox">${L.map((r, i) => (norm(r[0] + (T ? r[1] : '')).includes(q) ? (T ? `<button class="prow rk" data-d="ent:${esc(r[1])}"><span class="rkn num">${i + 1}</span><div class="main"><div class="t">${P(r[0])}</div><div class="s">${P(r[1])}, ${n(r[2])} écoutes, depuis le ${r[3]}</div><div class="bar-track"><i data-w="${(100 * r[2]) / max}"></i></div></div></button>` : rankRow(r, i, max, k === 'chans' ? 'vidéos' : 'écoutes')) : '')).join('') || '<p class="empty">Rien ici.</p>'}</div>${more(L.length, ok.find(x => x[0] === k)[2], { artists: 'artistes', tracks: 'morceaux', chans: 'chaînes' }[k])}`;
       },
       activite: () => {
         const m = st.f.youtube, h = m === 'video' ? YT.hV : m === 'music' ? YT.hM : YT.hV.map((v, i) => v + YT.hM[i]);
@@ -377,9 +379,11 @@
     snapchat: {
       accueil: () => {
         const m = st.f.snapchat, N = (m !== 'msgs' ? SC.sS + SC.sR : 0) + (m !== 'snaps' ? SC.mS + SC.mR : 0), R = scRanks();
-        return `<div class="hero"><div class="who"><span class="badge acc">Snapchat</span>${P(ME)}</div>${big(N)}<div class="sub">${scUnit()} échangés · du 4 janv. 2025 au 18 déc. 2026</div></div>
+        return `${hero({ plat: 'snapchat', badge: 'Snapchat', who: P(ME), n: N, sub: `${scUnit()} échangés`, per: 'du 4 janv. 2025 au 18 déc. 2026', months: byMonth(scMonths()), quips: ['Ta plus longue série : 211 jours de suite.', 'Beaucoup de bonnes résolutions ont tenu moins longtemps.'] })}
           <button class="change" data-d="go:amis"><span>Entre le 9 août 2026 et le 18 déc. 2026 : <b class="plus">+${SC.plus}</b> amis, <b class="minus">−${SC.minus}</b></span></button>
-          <div class="row2">${tile('Ami n° 1', P(NAMES[R[0][0]]), `${n(R[0][1] + R[0][2])} ${scUnit()}`, 'p:' + R[0][0])}${tile('Plus longue série', `${SC.p.jade[6]} jours`, `avec ${P('Jade')}, en cours`, 'go:amis:ami:series')}${m !== 'snaps' ? tile('Messages envoyés', SC.mS, `${n(SC.mR)} reçus, ${Math.round((100 * SC.mS) / (SC.mS + SC.mR))} % venus de toi`, 'go:activite') : tile('Snaps reçus', SC.sR, `+ ${n(SC.sS)} envoyés retrouvés`, 'go:activite')}${tile('Amis', SC.friends, 'liste du 18 déc. 2026', 'go:amis')}${tile('Souvenirs', SC.mem, 'depuis le 4 sept. 2018', 'toast:Les Souvenirs ne sont pas dans la démo')}${tile('Score Snap', SC.score, "d'après ton export", 'go:activite')}</div>
+          ${tiles([tile('Ami n° 1', P(NAMES[R[0][0]]), `${n(R[0][1] + R[0][2])} ${scUnit()}`, 'p:' + R[0][0], { bar: split(R[0][1], R[0][2]) }), tile('Plus longue série', unitOf(SC.p.jade[6], 'jours'), `avec ${P('Jade')} · en cours`, 'go:amis:ami:series', { vt: 0 }),
+            m !== 'snaps' ? tile('Messages envoyés / reçus', `${n(SC.mS)} <span class="faint">/ ${n(SC.mR)}</span>`, `${Math.round((100 * SC.mS) / (SC.mS + SC.mR))} % venus de toi`, 'go:activite', { vt: 0, w: 1, bar: split(SC.mS, SC.mR) }) : tile('Snaps reçus', SC.sR, `+ ${n(SC.sS)} envoyés retrouvés`, 'go:activite'),
+            tile('Amis', SC.friends, 'liste du 18 déc. 2026', 'go:amis'), tile('Souvenirs', SC.mem, 'depuis le 4 sept. 2018', 'toast:Les Souvenirs ne sont pas dans la démo'), tile('Score Snap', SC.score, "d'après ton export", 'go:activite')])}
           ${card('', 'Tes meilleurs amis', faint("Échangés dans tes conversations à deux. En violet ce qui vient de toi, en vert ce qui vient de l'autre.") + `<div class="plist">${R.slice(0, 5).map(scRow).join('')}</div>`)}`;
       },
       amis: () => {
@@ -387,22 +391,24 @@
         let h = '';
         if (t === 'series') {
           const row = (k, on) => { const p = SC.p[k], s = !on ? `du ${p[8]} au ${p[9]}` : p[7] >= p[6] ? `depuis le ${p[8]}, <b class="lit">son record</b>` : `depuis le ${p[8]}, record : ${p[6]} jours`; return `<button class="prow" data-d="p:${k}"><span class="pav fl${on ? '' : ' off'}">${IC.flame}</span><div class="main"><div class="t">${P(NAMES[k])}</div><div class="s">${s}</div></div><span class="end num">${on ? p[7] : p[6]} j</span></button>`; };
-          h = sec('En cours') + `<div class="plist">${ser.filter(k => SC.p[k][7]).map(k => row(k, 1)).join('')}</div>` + sec('Terminées') + `<div class="plist">${ser.filter(k => !SC.p[k][7]).map(k => row(k, 0)).join('')}</div>`;
-        } else if (t === 'retour') h = sec('Aucune trace de réponse de ta part') + faint("Snapchat ne garde presque aucun snap envoyé : tu as pu leur répondre par snap sans que ça apparaisse ici.") + `<div class="plist">${nb.map(k => `<button class="prow" data-d="p:${k}">${avatar(NAMES[k])}<div class="main"><div class="t">${P(NAMES[k])}</div><div class="s">${n(SC.p[k][1])} snaps reçus, ${n(SC.p[k][3])} messages reçus</div></div></button>`).join('')}</div>`;
-        else h = `<div class="plist ranks">${scRanks().map(scRow).join('')}</div>${more(scRanks().length, SC.friends, 'amis')}`;
+          h = sec('En cours') + `<div class="plist lbox">${ser.filter(k => SC.p[k][7]).map(k => row(k, 1)).join('')}</div>` + sec('Terminées') + `<div class="plist lbox">${ser.filter(k => !SC.p[k][7]).map(k => row(k, 0)).join('')}</div>`;
+        } else if (t === 'retour') h = sec('Aucune trace de réponse de ta part') + faint("Snapchat ne garde presque aucun snap envoyé : tu as pu leur répondre par snap sans que ça apparaisse ici.") + `<div class="plist lbox">${nb.map(k => `<button class="prow" data-d="p:${k}">${avatar(NAMES[k])}<div class="main"><div class="t">${P(NAMES[k])}</div><div class="s">${n(SC.p[k][1])} snaps reçus, ${n(SC.p[k][3])} messages reçus</div></div></button>`).join('')}</div>`;
+        else h = `<div class="plist ranks lbox">${scRanks().map(scRow).join('')}</div>${more(scRanks().length, SC.friends, 'amis')}`;
         return `<h1 class="ttl">Amis</h1><p class="lede">${{ top: 'Du plus au moins, dans tes conversations à deux.', series: "Jours de suite avec au moins un échange, snap ou message. La journée bascule à 4 h.", retour: "Au moins 5 snaps d'un seul côté." }[t]}</p>${chips('ami', [['top', 'Meilleurs amis', SC.friends], ['series', 'Séries', ser.length], ['retour', 'Sans retour', nb.length]], t)}${h}`;
       },
       activite: () => {
         const m = st.f.snapchat, h = m === 'all' ? SC.hours.snaps.map((v, i) => v + SC.hours.msgs[i]) : SC.hours[m];
         return `<h1 class="ttl">Activité</h1><p class="lede">Tes snaps et tes messages au fil des mois et des heures, et ce que Snapchat sait de toi.</p>
           ${card('', 'Mois par mois', chart('scM', scUnit()))}${card('', 'Ton horloge', faint('Sur 24 heures (heure du téléphone).') + hoursHTML(h))}
-          ${card('', 'Tes snaps', kv([[SC.sR, 'reçus'], [SC.sS, 'envoyés retrouvés'], ['31 %', 'de vidéos']]) + faint("Snapchat exporte tous les snaps reçus, mais presque aucun de ceux que tu envoies : « envoyés retrouvés » n'est qu'un minimum."))}
+          ${card('', 'Tes snaps', kv([[SC.sR, 'reçus'], [SC.sS, 'envoyés retrouvés'], ['31 %', 'de vidéos']]) + why('Pourquoi « envoyés retrouvés »', "Snapchat exporte tous les snaps reçus, mais presque aucun de ceux que tu envoies : « envoyés retrouvés » n'est qu'un minimum."))}
           ${card('', 'Ce que Snapchat sait de toi', kv([[2017 + '', 'compte créé le 12 juin 2017'], [SC.score, 'Score Snap'], [SC.friends, 'amis']]) + sec("Centres d'intérêt qu'il t'attribue") + `<div class="words">${SC.interests.map(x => `<span class="word pub">${esc(x)}</span>`).join('')}</div>`)}`;
       },
     },
     tiktok: {
-      accueil: () => `<div class="hero"><div class="who"><span class="badge acc">TikTok</span>${P(ME)}</div>${big(TT.nW)}<div class="sub">vidéos ouvertes · historique du 28 sept. 2026 au 18 déc. 2026</div><p class="faint tt-honest">TikTok note chaque vidéo qui s'affiche, même un swipe d'une seconde : c'est un nombre de vidéos, pas un temps regardé.</p></div>
-        <div class="row2">${tile("Vues jusqu'au bout", TT.ended, "depuis l'inscription", 'go:activite')}${tile('Sessions de visionnage', TT.sessions, `${TT.per} vidéos par session en médiane`, 'go:activite')}${tile('Abonnés', TT.F, `dont ${TT.mutual} mutuels`, 'go:reseau:net:mutual')}${tile('Abonnements', TT.G, `${TT.G - TT.mutual} sans retour`, 'go:reseau:net:notBack')}${tile("J'aime donnés", TT.likes, 'depuis le 8 févr. 2021', 'go:activite')}${tile('Activité hors TikTok', nOff, `${TT.off.length} sources extérieures`, 'go:activite')}</div>
+      accueil: () => `${hero({ plat: 'tiktok', badge: 'TikTok', who: P(ME), n: TT.nW, sub: 'vidéos ouvertes', per: 'historique de visionnage du 28 sept. 2026 au 18 déc. 2026', note: "TikTok note chaque vidéo qui s'affiche, même un swipe d'une seconde : c'est un nombre de vidéos, pas un temps regardé.",
+          quips: ['412 vidéos dans ta plus longue session.', '« Allez, la dernière » est une notion assez souple.'] })}
+        ${tiles([tile('Sessions de visionnage', TT.sessions, `${TT.per} vidéos par session en médiane`, 'go:activite'), tile("J'aime donnés", TT.likes, 'depuis le 8 févr. 2021', 'go:activite'), tile('Abonnés', TT.F, `dont ${TT.mutual} mutuels`, 'go:reseau:net:mutual'), tile('Abonnements', TT.G, `${TT.G - TT.mutual} sans retour`, 'go:reseau:net:notBack'), tile("J'aime reçus", TT.likesIn, 'sur tes publications', 'go:activite'), tile('Activité hors TikTok', nOff, `${TT.off.length} sources extérieures`, 'go:activite')])}
+        ${card('', "Depuis l'inscription", faint('Compteurs tenus par TikTok depuis la création du compte : ils couvrent bien plus que les listes détaillées de l\'export.') + kv([[TT.ended, "vidéos vues jusqu'au bout"], [TT.comments, 'commentaires']]))}
         ${card('', 'Ton horloge TikTok', faint('Tes vidéos ouvertes, heure du téléphone.') + hoursHTML(TT.hours))}`,
       activite: () => `<h1 class="ttl">Activité</h1><p class="lede">Ce que tu fais sur TikTok, et ce que d'autres applis et sites envoient à TikTok.</p>
         ${card('', 'Visionnage', '<p class="tt-bounds">Historique de visionnage du 28 sept. 2026 au 18 déc. 2026</p>' + kv([[TT.nW, 'vidéos ouvertes'], [TT.sessions, 'sessions'], [TT.per, 'vidéos par session (médiane)']]) + sec('Taille des sessions') + hbars(TT.sizes) + sec('Tes plus longues sessions') + `<div class="plist">${TT.top.map(s => `<div class="frow"><div class="main"><div class="t">${s[0]}</div><div class="faint">de ${s[1]} à ${s[2]}, entre la première et la dernière vidéo</div></div><div class="end num">${s[3]} vidéos</div></div>`).join('')}</div>`)}
@@ -413,35 +419,35 @@
         const t = st.t.mp, R = Object.keys(TT.p).map(k => [k, ...TT.p[k]]).sort((a, b) => b[1] + b[2] + b[3] + b[4] - a[1] - a[2] - a[3] - a[4]);
         const L = t === 'people' ? R.map((r, i) => `<button class="prow rk" data-d="p:${r[0]}"><span class="rkn num">${i + 1}</span><div class="main"><div class="t">${P(at(r[0]))}</div><div class="s">${n(r[1] + r[2])} écrits, ${n(r[3] + r[4])} vidéos</div>${split(r[1] + r[3], r[2] + r[4])}</div></button>`)
           : R.map(r => `<button class="prow" data-d="p:${r[0]}">${avatar(r[0])}<div class="main"><div class="t">${P(at(r[0]))}</div><div class="s">${r[5]} de ses ${n(r[4])} vidéos envoyées, ${r[6]} après réception</div></div><span class="end num">${r[5]}</span></button>`);
-        return `<h1 class="ttl">Messages</h1>${kv([[sum(TT.T), 'messages écrits'], [sum(TT.V), 'vidéos TikTok partagées'], [R.length, 'personnes']])}<div class="bal">${balrow('Écrits', TT.T[0], TT.T[1])}${balrow('Vidéos', TT.V[0], TT.V[1])}</div>
-          <button class="change" data-d="t:mp:back"><span>Vidéos reçues en message qui ont fini dans tes j'aime ou favoris : <b>${n(TT.back)}</b> sur ${n(TT.V[1])} (dont ${n(TT.after)} après réception).</span></button><p class="lede">En violet ce qui vient de toi, en vert ce qui vient de l'autre.</p>${chips('mp', [['people', 'Personnes', R.length], ['back', 'Vidéos aimées', R.length]], t)}<div class="plist ranks">${L.join('')}</div>`;
+        return `<h1 class="ttl">Messages</h1><p class="lede">Tes discussions, et les vidéos qu'on s'y envoie.</p><div class="card">${kv([[sum(TT.T), 'messages écrits'], [sum(TT.V), 'vidéos TikTok partagées'], [R.length, 'personnes']])}<div class="bal">${balrow('Écrits', TT.T[0], TT.T[1])}${balrow('Vidéos', TT.V[0], TT.V[1])}</div></div>
+          <button class="change" data-d="t:mp:back"><span>Vidéos reçues en message qui ont fini dans tes j'aime ou favoris : <b>${n(TT.back)}</b> sur ${n(TT.V[1])} (dont ${n(TT.after)} après réception).</span></button><p class="lede">En violet ce qui vient de toi, en vert ce qui vient de l'autre.</p>${chips('mp', [['people', 'Personnes', R.length], ['back', 'Vidéos aimées', R.length]], t)}<div class="plist ranks lbox">${L.join('')}</div>`;
       },
       reseau: () => {
         const D = { mutual: ['Mutuels', TT.mutual, "Vous vous suivez l'un l'autre.", 'tu le suis depuis le', Object.keys(TT.p).map((k, i) => [at(k), ['3 mars 2022', '19 mai 2022', '7 sept. 2021', '24 janv. 2024', '30 juin 2024', '11 oct. 2025'][i], k])], notBack: ['Sans retour', TT.G - TT.mutual, 'Tu les suis, ils ne te suivent pas.', 'suivi depuis le', [['chats_en_retard', '2 déc. 2026'], ['pates_en_90_secondes', '14 nov. 2026'], ['guitare_facile', '30 août 2026'], ['le_bricoleur_du_soir', '12 mai 2026'], ['histoires_de_trains', '25 janv. 2026']].map(([u, d]) => [at(u), d])], fans: ['Non suivis', TT.F - TT.mutual, 'Ils te suivent, tu ne les suis pas.', 'abonné depuis le', [['user_mystere', '9 déc. 2026'], ['danse_du_lundi', '1 nov. 2026'], ['recettes_volantes', '17 juil. 2026']].map(([u, d]) => [at(u), d])] };
         const [, total, lede, label, L] = D[st.t.net];
-        return `<h1 class="ttl">Réseau</h1>${faint(`${n(TT.F)} abonnés et ${n(TT.G)} abonnements dans la liste du 18 déc. 2026.`)}<p class="lede">${lede}</p>${chips('net', Object.entries(D).map(([k, x]) => [k, x[0], x[1]]), st.t.net)}<div class="plist">${L.map(([u, d, k]) => `<button class="prow" data-d="${k ? 'p:' + k : 'acc:' + u + ':' + st.t.net + ':' + d}">${avatar(u)}<div class="main"><div class="t">${P('@' + u)}</div><div class="s">${label} ${d}</div></div></button>`).join('')}</div>${more(L.length, total, 'comptes')}`;
+        return `<h1 class="ttl">Réseau</h1><p class="lede tight">${n(TT.F)} abonnés et ${n(TT.G)} abonnements dans la liste du 18 déc. 2026.</p><p class="lede">${lede}</p>${chips('net', Object.entries(D).map(([k, x]) => [k, x[0], x[1]]), st.t.net)}<div class="plist lbox">${L.map(([u, d, k]) => `<button class="prow" data-d="${k ? 'p:' + k : 'acc:' + u + ':' + st.t.net + ':' + d}">${avatar(u)}<div class="main"><div class="t">${P('@' + u)}</div><div class="s">${label} ${d}</div></div></button>`).join('')}</div>${more(L.length, total, 'comptes')}`;
       },
     },
     facebook: {
-      accueil: () => `<div class="hero"><div class="who"><span class="badge acc">Facebook</span><span class="faint">inscription le 9 oct. 2016</span></div>${big(FB.react)}<div class="sub">réactions données · du 11 oct. 2016 au 18 déc. 2026</div></div>
-        <div class="row2">${tile('Amis', FB.friends, 'liste du 19 déc. 2026', 'go:amis')}${tile('Commentaires', FB.comments, 'depuis le 2 nov. 2016', 'go:activite')}${tile('Annonceurs', FB.nAdv, 'ont tes informations', 'go:pub')}${tile('Activité hors Facebook', fbOff, `${FB.off.length} sources extérieures`, 'go:pub')}</div>
+      accueil: () => `${hero({ plat: 'facebook', badge: 'Facebook', who: '<span class="faint">inscription le 9 oct. 2016</span>', n: FB.react, sub: 'réactions données', per: 'du 11 oct. 2016 au 18 déc. 2026', months: byMonth(FB.months), quips: [`${n(fbOff)} événements envoyés à Facebook par ${n(FB.off.length)} applis et sites.`, "Aucun n'a eu besoin que tu ouvres Facebook."] })}
+        ${tiles([tile('Amis', FB.friends, 'liste du 19 déc. 2026', 'go:amis'), tile('Commentaires', FB.comments, 'depuis le 2 nov. 2016', 'go:activite'), tile('Annonceurs', FB.nAdv, 'ont tes informations', 'go:pub'), tile('Activité hors Facebook', fbOff, `${FB.off.length} sources extérieures`, 'go:pub')])}
         ${card('', 'Avec qui tu interagis', faint("Tes réactions et commentaires, quand Facebook dit à qui ils s'adressent. Les messages sont à part, dans Messenger.") + `<div class="plist">${Object.keys(FB.p).slice(0, 5).map(fbRow).join('')}</div>`)}${card('', 'Ton horloge Facebook', faint('Réactions et commentaires, heure du téléphone.') + hoursHTML(FB.hours))}`,
       activite: () => `<h1 class="ttl">Activité</h1><p class="lede">Ce que tu fais sur Facebook, liste par liste.</p>${card('', 'Réactions', hbars(FB.codes) + sec('Mois par mois') + chart('fbR', 'réactions'))}
         ${card('', 'Tes commentaires', faint(`${n(FB.comments)} commentaires depuis le 2 nov. 2016.`) + `<div class="plist">${MSG.filter(m => m[0] === 'facebook').map(m => `<div class="frow"><div class="main"><div class="t pii">${esc(m[4])}</div><div class="faint">${m[3]}, chez ${P(NAMES[m[1]])}</div></div></div>`).join('')}</div>`)}
         ${card('', 'Marketplace', faint("Le nom de l'article et la date, rien d'autre.") + `<div class="plist">${FB.market.map(m => `<div class="frow"><div class="main"><div class="t">${P(m[0])}</div><div class="faint">${m[1]}, ${m[2]}</div></div></div>`).join('')}</div>`)}${card('', 'Tes recherches', kv([[FB.searches, 'recherches'], [FB.dist, 'différentes'], [FB.posts, 'publications']]))}`,
       amis: () => `<h1 class="ttl">Amis</h1><p class="lede">Tes amis, et ce qui a changé d'un export à l'autre.</p><button class="change" data-d="toast:La liste des arrivées et des départs n'est pas dans la démo"><span>Entre le 2 juin 2026 et le 19 déc. 2026 : <b class="plus">+${FB.plus}</b> amis, <b class="minus">−${FB.minus}</b></span></button>${kv([[FB.friends, 'amis'], [FB.silent, 'sans interaction de ta part']])}
-        <div class="plist">${Object.keys(FB.p).map(k => `<button class="prow" data-d="p:${k}">${avatar(NAMES[k])}<div class="main"><div class="t">${P(NAMES[k])}</div><div class="s">depuis le ${FB.p[k][2]}</div></div></button>`).join('')}</div>${more(Object.keys(FB.p).length, FB.friends, 'amis')}`,
+        <div class="plist lbox">${Object.keys(FB.p).map(k => `<button class="prow" data-d="p:${k}">${avatar(NAMES[k])}<div class="main"><div class="t">${P(NAMES[k])}</div><div class="s">depuis le ${FB.p[k][2]}</div></div></button>`).join('')}</div>${more(Object.keys(FB.p).length, FB.friends, 'amis')}`,
       pub: () => `<h1 class="ttl">Publicité</h1><p class="lede">Les annonceurs qui ont tes informations, et ce que d'autres applis et sites racontent à Facebook.</p>${card('', `${n(FB.nAdv)} annonceurs ont tes informations`, `<div class="plist">${FB.adv.map(([x, w]) => `<div class="prow">${avatar(x)}<div class="main"><div class="t">${esc(x)}</div><div class="s">${w}</div></div></div>`).join('')}</div>`)}
         ${card('', "Tes centres d'intérêt, selon Facebook", `<div class="words">${FB.topics.map(x => `<span class="word pub">${esc(x)}</span>`).join('')}</div>`)}${card('', 'Activité hors Facebook', faint("Des applis, des sites et des magasins envoient à Meta ce que tu fais chez eux, même quand tu n'es pas sur Facebook.") + kv([[fbOff, 'évènements reçus'], [FB.off.length, 'sources extérieures'], [FB.types.length, "types d'évènement"]]) + `<div class="plist">${FB.off.map(offRow).join('')}</div>` + sec("Types d'évènement") + hbars(FB.types))}`,
     },
     messenger: {
-      accueil: () => `<div class="hero"><div class="who"><span class="badge acc">Messenger</span>${P(ME)}</div>${big(MS.n)}<div class="sub">messages échangés · du 14 janv. 2017 au 17 déc. 2026</div></div>
-        <div class="row2">${tile('Messages envoyés', MS.me, `${n(MS.th)} reçus`, 'go:proches')}${tile('Groupes', MS.g.length, `${n(MS.gN)} messages`, 'go:proches:msp:groups')}${tile('Appels', MS.calls, `${Math.floor(MS.min / 60)} h ${String(MS.min % 60).padStart(2, '0')} au total`, 'go:echanges')}${tile('Réactions', MS.given, `${n(MS.got)} reçues`, 'go:echanges')}</div>
+      accueil: () => `${hero({ plat: 'messenger', badge: 'Messenger', who: P(ME), n: MS.n, sub: 'messages échangés', per: 'du 14 janv. 2017 au 17 déc. 2026', months: byMonth(MS.months), quips: ['411 messages en une seule journée.', 'Environ un toutes les 4 minutes, nuit comprise.'] })}
+        ${tiles([tile('Messages envoyés', MS.me, `${n(MS.th)} reçus`, 'go:proches', { bar: split(MS.me, MS.th) }), tile('Groupes', MS.g.length, `${n(MS.gN)} messages`, 'go:proches:msp:groups'), tile('Appels', MS.calls, `${Math.floor(MS.min / 60)} h ${String(MS.min % 60).padStart(2, '0')} au total`, 'go:echanges'), tile('Réactions', MS.given, `${n(MS.got)} reçues`, 'go:echanges')])}
         ${card('', 'À deux ou en groupe', `<div class="bal">${balrow('À deux', MS.me - MS.gMe, MS.th - MS.gN + MS.gMe)}${balrow('En groupe', MS.gMe, MS.gN - MS.gMe)}</div>` + faint('Violet : toi ; vert : les autres.'))}${card('', 'Tes proches', `<div class="plist">${msKeys().slice(0, 4).map(msRow).join('')}</div>`)}${card('', 'Ton horloge Messenger', faint('Tes messages envoyés, heure du téléphone.') + hoursHTML(MS.hours))}`,
       proches: () => {
         const t = st.t.msp, D = { people: ['Personnes', msKeys().length, "En violet ce qui vient de toi, en vert ce qui vient de l'autre."], groups: ['Groupes', MS.g.length, 'Tes discussions de groupe.'], quiet: ['Perdus de vue', MS.quiet.length, "Beaucoup de messages, puis plus rien depuis un an."] };
         const L = t === 'groups' ? MS.g.map(g => `<div class="prow"><span class="pav">${IC.ppl}</span><div class="main"><div class="t">${P(g[0])}</div><div class="s">${n(g[2])} messages, dont ${n(g[3])} de toi, le plus bavard : ${P(g[4])}</div></div></div>`) : t === 'quiet' ? MS.quiet.map(k => msLine(k, `${n(MS.p[k][0] + MS.p[k][1])} messages, dernier le ${MS.p[k][7]}`)) : msKeys().map(msRow);
-        return `<h1 class="ttl">Proches</h1><p class="lede">${D[t][2]}</p>${chips('msp', Object.entries(D).map(([k, x]) => [k, x[0], x[1]]), t)}<div class="plist ranks">${L.join('')}</div>`;
+        return `<h1 class="ttl">Proches</h1><p class="lede">${D[t][2]}</p>${chips('msp', Object.entries(D).map(([k, x]) => [k, x[0], x[1]]), t)}<div class="plist ranks lbox">${L.join('')}</div>`;
       },
       rythmes: () => `<h1 class="ttl">Rythmes</h1><p class="lede">Quand tu écris, quand ça s'accélère, et quand plus personne n'écrit.</p>${card('', 'Mois par mois', chart('msM', 'messages') + faint(`Journée record : ${MS.best[0].toLowerCase()}, ${n(MS.best[1])} messages.`))}${card('', 'Jour × heure', heatHTML(MS.H, 'messages'))}
         ${card('', 'Les plus longs silences', `<div class="plist">${['hugo', 'sacha', 'malo', 'nora'].map(k => msLine(k, 'entre deux messages', MS.p[k][6])).join('')}</div>`)}${card('', 'Délais de réponse', `<div class="plist">${msKeys().slice(0, 4).map(k => msLine(k, `toi : ${MS.p[k][4]}, l'autre : ${MS.p[k][5]}`)).join('')}</div>`)}`,
@@ -460,7 +466,7 @@
   let root, main;
   function shell(el) {
     root = el;
-    root.innerHTML = `<div class="d-top"><div class="bar"><div class="brand">${LOGO}<span>Miroir</span></div><button class="plat-pill" data-d="plats"></button><button class="icon-btn d-disc" data-d="disc" aria-pressed="false" aria-label="Mode discret : flouter noms, pseudos et messages">${IC.eye}</button><button class="icon-btn" data-d="search:" aria-label="Rechercher">${IC.search}</button></div><div class="d-switch"></div></div><div class="d-main" tabindex="-1"></div><div class="d-nav"></div><div class="d-sheets"></div><div class="d-toast" aria-live="polite"></div>`;
+    root.innerHTML = `<div class="d-top"><div class="bar"><div class="brand">${LOGO}<span>Miroir</span></div><button class="plat-pill" data-d="plats"></button><button class="icon-btn d-disc" data-d="disc" aria-pressed="false" aria-label="Mode discret : flouter noms, pseudos et messages">${IC.eye}</button><button class="icon-btn" data-d="search:" aria-label="Rechercher">${IC.search}</button></div><div class="d-switch"></div></div><div class="d-main" tabindex="-1"></div><div class="d-nav">${NAV.instagram.map(() => '<button><span class="ic"></span><span class="lab"></span></button>').join('')}</div><div class="d-sheets"></div><div class="d-toast" aria-live="polite"></div>`;
     main = $('.d-main', root);
     root.addEventListener('click', onClick);
     root.addEventListener('input', e => { if (!e.target.matches('[data-q]')) return; st.q = e.target.value; const p = e.target.selectionStart; render(true); const i = $('[data-q]', main); i.focus(); try { i.setSelectionRange(p, p); } catch (_) { /* sans importance */ } });
@@ -468,16 +474,37 @@
     let w = 0;
     if (window.ResizeObserver) new ResizeObserver(() => { if (main.clientWidth && main.clientWidth !== w) { w = main.clientWidth; $$('[data-chart]', root).forEach(drawChart); } }).observe(main);
     render();
+    gesture();
+  }
+  // Icône, nom et teinte de la pastille : la plateforme affichée ou, pendant le geste, celle que tu vises
+  function pillFace(id) { const p = $('.plat-pill', root); p.className = `plat-pill pl p-${id}`; p.innerHTML = `<span class="pi">${IC[id]}</span><span>${PLAT[id]}</span>${IC.chev}`; }
+  /* Changer de plateforme d'un geste, comme dans l'appli : depuis la pastille vers le bas, depuis l'onglet Accueil vers le haut.
+   * On arrive sur l'onglet de même sens (les gens, l'activité, les anecdotes), sinon sur l'accueil */
+  const SENS = { instagram: ['relations', 'activite', 'anecdotes'], youtube: ['rangs', 'activite', 'anecdotes'], snapchat: ['amis', 'activite', 'anecdotes'], tiktok: ['reseau', 'activite'], facebook: ['amis', 'activite'], messenger: ['proches', 'rythmes'] };
+  const sameTab = to => { const i = SENS[st.plat].indexOf(st.v); return (i >= 0 && SENS[to][i]) || 'accueil'; };
+  function gesture() {
+    const pill = $('.plat-pill', root);
+    miroirGeste({
+      host: () => root, origins: [[pill, 1, 'pastille'], [$('.d-nav button', root), -1, 'accueil']], vibrate: ms => { try { if (navigator.vibrate) navigator.vibrate(ms); } catch (_) { /* ignoré */ } },
+      ready: () => !sheets.length && !root.inert, items: () => Object.keys(PLAT).map(id => ({ id, name: PLAT[id], icon: IC[id], on: id === st.plat })),
+      show: id => { pillFace(id || st.plat); pill.classList.toggle('aim', !!id); },
+      choose: (id, from) => { if (from === 'accueil') setPlat(id); else if (id !== st.plat) setPlat(id, sameTab(id)); },
+    });
   }
   function render(keep) {
     const pill = $('.plat-pill', root);
-    pill.innerHTML = `<span class="pi">${IC[st.plat]}</span><span>${PLAT[st.plat]}</span>${IC.chev}`;
+    root.dataset.plat = st.plat;
+    pillFace(st.plat);
     pill.setAttribute('aria-label', `Plateforme affichée : ${PLAT[st.plat]}. Changer de plateforme`);
     const F = FILTERS[st.plat], sw = $('.d-switch', root);
     sw.classList.toggle('hidden', !F);
     sw.innerHTML = F ? F.map(([k, l]) => `<button class="${st.f[st.plat] === k ? 'on' : ''}" aria-pressed="${st.f[st.plat] === k}" data-d="f:${k}">${l}</button>`).join('') : '';
     if (!NAV[st.plat].some(x => x[0] === st.v)) st.v = 'accueil';
-    $('.d-nav', root).innerHTML = NAV[st.plat].map(([v, l, ic]) => `<button class="${v === st.v ? 'on' : ''}"${v === st.v ? ' aria-current="page"' : ''} data-d="v:${v}"><span class="ic">${ic}</span><span class="lab">${l}</span></button>`).join('');
+    $$('.d-nav button', root).forEach((b, i) => {
+      const [v, l, ic] = NAV[st.plat][i], on = v === st.v;
+      b.dataset.v = v; b.dataset.d = 'v:' + v; b.classList.toggle('on', on); $('.ic', b).innerHTML = ic; $('.lab', b).textContent = l;
+      if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+    });
     main.innerHTML = `<div class="view">${(VIEWS[st.plat][st.v] || anecdotes)()}</div>`;
     fill(main);
     if (!keep) main.scrollTop = 0;
@@ -580,8 +607,8 @@
     else if (a === 'ent') entity(x);
     else if (a === 'acc') { const [, , c, d] = b.dataset.d.split(':'), L = { notBack: 'Tu le suis, il ne te suit pas', fans: 'Il te suit, tu ne le suis pas', nouveaux: "Nouvel abonné depuis l'instantané précédent", partis: 'Ne te suit plus' }[c]; sheet('@' + x, `<div class="ent-head">${avatar(x, true)}<div><div class="n pii">@${esc(x)}</div></div></div><div class="frow"><div class="main"><div class="t">${L}</div><div class="faint">${d ? `depuis le ${esc(d)}` : 'parti entre le 3 juin 2026 et le 12 déc. 2026'}</div></div></div>${faint('Aucun message échangé avec ce compte.')}`, true); }
     else if (a === 'cell') { $$('.sel', b.parentElement).forEach(c => c.classList.remove('sel')); b.classList.add('sel'); $('.heat-cap', b.closest('.card')).textContent = `Le ${DAYS[+x].toLowerCase()} de ${y} h à ${(+y + 1) % 24} h : ${n(+z)} ${b.dataset.d.split(':')[4]}.`; }
-    else if (a === 'plats') sheet('Plateformes', `<p class="faint">Chaque plateforme a ses propres onglets. Tes données restent séparées et sur ton appareil.</p><div class="plist">${Object.keys(PLAT).map(k => `<button class="prow plat-row${st.plat === k ? ' on' : ''}" data-d="plat:${k}"><span class="pav">${IC[k]}</span><div class="main"><div class="t">${k === 'youtube' ? 'YouTube & YouTube Music' : PLAT[k]}</div><div class="s">${{ instagram: `${n(IG.F)} abonnés, ${n(IG.mine + IG.recv)} messages`, youtube: `${n(YT.nV + YT.nM)} visionnages et écoutes`, snapchat: `${n(SC.friends)} amis, ${n(SC.sS + SC.sR + SC.mS + SC.mR)} snaps et messages`, tiktok: `${n(TT.nW)} vidéos ouvertes`, facebook: `${n(FB.react)} réactions, ${n(FB.friends)} amis`, messenger: `${n(MS.n)} messages` }[k]}</div></div><span class="end">${st.plat === k ? '<span class="badge acc">Affichée</span>' : 'Ouvrir ›'}</span></button>`).join('')}</div>`);
-    else if (a === 'plat') { back(); setPlat(x); }
+    else if (a === 'plats') sheet('Plateformes', `<p class="faint"><b>Plus rapide</b> : reste appuyé sur ce sélecteur ou sur l'onglet Accueil, glisse jusqu'à une plateforme, relâche.</p><div class="plist">${Object.keys(PLAT).map(k => `<button class="prow plat-row${st.plat === k ? ' on' : ''}" data-plat="${k}" data-d="plat:${k}"><span class="pav">${IC[k]}</span><div class="main"><div class="t">${k === 'youtube' ? 'YouTube & YouTube Music' : PLAT[k]}</div><div class="s">${{ instagram: `${n(IG.F)} abonnés, ${n(IG.mine + IG.recv)} messages`, youtube: `${n(YT.nV + YT.nM)} visionnages et écoutes`, snapchat: `${n(SC.friends)} amis, ${n(SC.sS + SC.sR + SC.mS + SC.mR)} snaps et messages`, tiktok: `${n(TT.nW)} vidéos ouvertes`, facebook: `${n(FB.react)} réactions, ${n(FB.friends)} amis`, messenger: `${n(MS.n)} messages` }[k]}</div></div><span class="end">${st.plat === k ? '<span class="badge acc">Affichée</span>' : 'Ouvrir ›'}</span></button>`).join('')}</div>`);
+    else if (a === 'plat') { const v = sameTab(x), same = x === st.plat; back(); if (!same) setPlat(x, v); }
     else if (a === 'disc') { const on = root.classList.toggle('discreet'); b.setAttribute('aria-pressed', on); toast(on ? 'Mode discret : noms et messages floutés' : 'Mode discret désactivé'); }
     else if (a === 'search') search(x);
     else if (a === 'close') back();
@@ -591,18 +618,20 @@
 
   /* Extraits fixes, pour la présentation des plateformes : mêmes chiffres que la démo */
   const EXTRACTS = {
-    instagram: () => `<h2>Tes abonnés au fil du temps</h2>${chart('igF', 'abonnés')}${igChange}`,
-    youtube: () => `<h2>Tes artistes</h2><div class="plist ranks">${YT.artists.slice(0, 4).map((r, i) => rankRow(r, i, YT.artists[0][1], 'écoutes')).join('')}</div>`,
-    snapchat: () => `<h2>Tes meilleurs amis</h2><div class="plist">${scRanks().slice(0, 4).map(scRow).join('')}</div>`,
-    tiktok: () => `<h2>Activité hors TikTok</h2>${faint("Ce que d'autres applis et sites envoient à TikTok sur toi.")}<div class="plist">${TT.off.slice(0, 4).map(offRow).join('')}</div>`,
-    facebook: () => `<h2>Avec qui tu interagis</h2><div class="plist">${Object.keys(FB.p).slice(0, 4).map(fbRow).join('')}</div>`,
-    messenger: () => `<h2>Tes proches</h2><div class="plist ranks">${msKeys().slice(0, 4).map(msRow).join('')}</div>`,
+    instagram: () => `<h4>Tes abonnés au fil du temps</h4>${chart('igF', 'abonnés')}${igChange}`,
+    youtube: () => `<h4>Tes artistes</h4><div class="plist ranks">${YT.artists.slice(0, 4).map((r, i) => rankRow(r, i, YT.artists[0][1], 'écoutes')).join('')}</div>`,
+    snapchat: () => `<h4>Tes meilleurs amis</h4><div class="plist">${scRanks().slice(0, 4).map(scRow).join('')}</div>`,
+    tiktok: () => `<h4>Activité hors TikTok</h4>${faint("Ce que d'autres applis et sites envoient à TikTok sur toi.")}<div class="plist">${TT.off.slice(0, 4).map(offRow).join('')}</div>`,
+    facebook: () => `<h4>Avec qui tu interagis</h4><div class="plist">${Object.keys(FB.p).slice(0, 4).map(fbRow).join('')}</div>`,
+    messenger: () => `<h4>Tes proches</h4><div class="plist ranks">${msKeys().slice(0, 4).map(msRow).join('')}</div>`,
   };
+  // Le geste du sélecteur, au moment où l'on vise Snapchat
+  EXTRACTS.geste = () => `<span class="plat-pill pl p-snapchat aim"><span class="pi">${IC.snapchat}</span><span>Snapchat</span>${IC.chev}</span><div class="qm">${Object.keys(PLAT).map(k => `<div class="qm-r pl p-${k}${k === 'instagram' ? ' on' : ''}${k === 'snapchat' ? ' aim' : ''}"><span class="pav">${IC[k]}</span><b>${PLAT[k]}</b></div>`).join('')}</div>`;
   window.MiroirDemo = {
     mount: shell, setPlat, pop,
     get open() { return sheets.length; },
     setFull(v) { full = v; },
-    extract(el, k) { el.innerHTML = EXTRACTS[k](); fill(el); },
+    extract(el, k) { if (PLAT[k]) el.dataset.plat = k; el.innerHTML = EXTRACTS[k](); fill(el); },
     data: { IG, YT, SC, TT, FB, MS, nOff, fbOff },
   };
 })();

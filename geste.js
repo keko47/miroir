@@ -2,7 +2,7 @@
  * Un appui court ne passe jamais par ici : le clic ordinaire du bouton reste seul, sans attente. Rien n'est retenu ni envoyé.
  * o : ready() le geste est-il permis maintenant ; items() [{ id, name, icon, on }], dans un ordre qui ne change pas ;
  *     show(id ou null) la plateforme visée ; choose(id, from) au relâché ; vibrate(ms) ; origins [[élément, sens, nom]], sens 1 : la
- *     liste descend, -1 : elle monte. Le site de présentation se sert du même fichier pour sa démo. */
+ *     liste descend, -1 : elle monte ; host() l'élément où dessiner la liste, sinon la page entière. La démo du site s'en sert. */
 function miroirGeste(o) {
   'use strict';
   const HOLD = 350, SLIDE = 14, STRAY = 12;
@@ -10,22 +10,23 @@ function miroirGeste(o) {
   const els = o.origins.map(x => x[0]);
 
   function open() {
-    const vw = document.documentElement.clientWidth, box = o.ready() ? miroirGeste.place(a.el.getBoundingClientRect(), a.dir, a.items.length, vw, window.innerHeight) : null;
+    const host = o.host ? o.host() : document.body, H = o.host ? host.getBoundingClientRect() : { left: 0, top: 0, width: document.documentElement.clientWidth, height: window.innerHeight }, r = a.el.getBoundingClientRect();
+    const box = o.ready() ? miroirGeste.place({ left: r.left - H.left, right: r.right - H.left, top: r.top - H.top, bottom: r.bottom - H.top }, a.dir, a.items.length, H.width, H.height) : null;
     clearTimeout(a.timer);
     if (!box) return stop();
-    a.box = box;
+    a.box = box; a.ox = H.left; a.oy = H.top;
     const veil = document.createElement('div'), list = document.createElement('div');
     veil.className = 'qm-veil'; list.className = 'qm' + (a.dir < 0 ? ' up' : '');
     veil.setAttribute('aria-hidden', 'true'); list.setAttribute('aria-hidden', 'true'); // le même choix s'ouvre d'un appui court, en liste ordinaire
     list.innerHTML = a.items.map(p => `<div class="qm-r pl p-${p.id}${p.on ? ' on' : ''}" data-q="${p.id}"><span class="pav">${p.icon}</span><b>${p.name}</b></div>`).join('');
     Object.assign(list.style, { top: box.top + 'px', left: box.left + 'px', width: box.width + 'px', height: box.height + 'px' });
     for (const r of list.children) r.style.height = box.row + 'px';
-    document.body.append(veil, list); // enfants de la page : rien au-dessus ne peut les rogner ni les décaler
+    host.append(veil, list); // enfants directs de la page : rien au-dessus ne peut les rogner ni les décaler
     a.nodes = [veil, list]; a.rows = [...list.children];
     o.vibrate(10);
   }
   function aim(x, y) {
-    const i = miroirGeste.aim(a.box, x, y, a.aim);
+    const i = miroirGeste.aim(a.box, x - a.ox, y - a.oy, a.aim);
     if (i === a.aim) return;
     if (a.rows[a.aim]) a.rows[a.aim].classList.remove('aim');
     a.aim = i;

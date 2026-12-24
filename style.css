@@ -150,7 +150,7 @@ body.discreet #btn-discreet .eye-off { display: block; }
 .tile::after { content: ""; position: absolute; right: 16px; top: 20px; width: 7px; height: 7px; border-right: 2px solid var(--ink3); border-top: 2px solid var(--ink3); transform: rotate(45deg); }
 .tile .l { font-size: 14px; color: var(--ink2); line-height: 1.3; padding-right: 14px; }
 .tile .v { font-size: 28px; line-height: 1.2; font-weight: 600; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
-.tile .v .faint { font-size: 16px; font-weight: 400; letter-spacing: 0; }
+.tile .v .faint { display: inline-block; font-size: 16px; font-weight: 400; letter-spacing: 0; white-space: nowrap; }
 .tile .d { font-size: 13px; color: var(--ink3); line-height: 1.4; }
 .tile .one, .tile .l > .pii { display: block; }
 .tile .l > .pii { font-size: 13px; color: var(--ink3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -311,6 +311,7 @@ body.discreet #btn-discreet .eye-off { display: block; }
 .sheet .body > .plist, .sheet .body > .bal { background: var(--s1); box-shadow: var(--elev); border-radius: var(--r); padding: 6px 16px; margin: 10px 0 var(--gap); }
 .sheet .body > .bal { padding: 14px 16px; }
 .sheet .body > .plist:empty { display: none; }
+.sheet .body > .status { margin-bottom: 12px; }
 .sheet .body > .card, .sheet .body > .kv { margin-bottom: var(--gap); }
 .sheet .body > p.faint, .sheet .body > .lede { margin-left: 4px; margin-right: 4px; }
 .pers-head { display: flex; gap: 16px; align-items: center; padding: 6px 4px 12px; }
