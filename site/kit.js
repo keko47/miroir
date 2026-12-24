@@ -1,4 +1,4 @@
-/* Miroir 5.4.0 — pièces communes aux six plateformes : carte d'ouverture, tuiles, barres, horloge, « Ce jour-là », anecdotes, recherche.
+/* Miroir 5.4.1 — pièces communes aux six plateformes : carte d'ouverture, tuiles, barres, horloge, « Ce jour-là », anecdotes, recherche.
  * Avant, chaque module en avait sa copie. Une nouvelle plateforme les reçoit toutes par la boîte à outils (U.K).
  * Rien ici ne lit ni n'écrit la base. Tout texte venu d'une archive arrive déjà échappé, ou passe par P() ou esc().
  * Largeurs et hauteurs : des attributs data-w et data-hh, posés en JavaScript (la politique de sécurité interdit les attributs style). */
@@ -141,6 +141,7 @@ function miroirKit(U) {
     const sec = $('#anec .anec');
     if (!A || !sec || !A.facts.length) return;
     A.pos = (A.pos + 1) % A.facts.length;
+    if (!A.pos && A.facts.length > 4 && U.tour) U.tour(); // toutes vues, la première revient
     sec.innerHTML = factHTML(A, o);
     const m = $('.mascot', sec), b = $('.bubble', sec);
     if (m) m.classList.add('pop');
@@ -198,4 +199,4 @@ function miroirKit(U) {
 
   return { P, fdm, fdtm, fdk, HM, DMF, MSF, cap, dayName, dayTitle, range, ext, kvn, shuffle, applyHeights, box, rows, fill, podium, why, hero, tile, tiles, cover, coverRow, split, balrow, hbars, hoursHTML, spark, imports, otdHTML, factOf, factHTML, nextFact, hlText, group, search, toast };
 }
-miroirKit.VERSION = '5.4.0';
+miroirKit.VERSION = '5.4.1';

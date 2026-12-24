@@ -2,17 +2,17 @@
  * 5.0 : plusieurs plateformes. Instagram vit ici ; chaque autre plateforme apporte son module moteur (yt-engine.js, snap-engine.js) et son interface
  * (yt-app.js, snap-app.js), branchés au lancement : sélecteur de plateforme en haut, 4 onglets en bas au vocabulaire de la plateforme active.
  * 5.1 : Snapchat. 5.2 : TikTok (tt-engine.js, tt-app.js), export JSON seulement. 5.2.2 : alerte de format, constats, partage et QR code (qr.js).
- * 5.2.3 : garde-fous contre les fichiers piégés, rapport de structure anonyme, parties manquantes, clins d'œil (eggs.js).
+ * 5.2.3 : garde-fous contre les fichiers piégés, rapport de structure anonyme, parties manquantes, clins d'œil (eggs.js, secrets.js).
  * 5.3 : Facebook (fb-engine.js, fb-app.js) et Messenger (ms-engine.js, ms-app.js), lus ensemble ou séparément dans le ZIP de Meta.
  * 5.3.1 : thème clair ou automatique (theme.js, jetons de style.css), dépôt de fichiers sur ordinateur, nouveaux clins d'œil.
- * 5.4.0 : cartes « Bento », teinte par plateforme, pièces communes (kit.js), changement rapide de plateforme au glisser-relâcher.) */
+ * 5.4.0 : cartes « Bento », teinte par plateforme, pièces communes (kit.js), changement rapide de plateforme au glisser-relâcher.
+ * 5.4.1 : images à partager en deux formats (cards.js), chasse aux secrets (secrets.js), aperçu avant restauration, archives abîmées dites en clair.) */
 (() => {
   'use strict';
-  const APP_VERSION = '5.4.0';
+  const APP_VERSION = '5.4.1';
   // Modules de plateforme chargés par la page (moteur) : passés au moteur ici et au fil d'arrière-plan à chaque tâche
   const MODS = (typeof self !== 'undefined' && self.MIROIR_MODULES) || [];
   const E = engineMain(MODS);
-  const EGG = typeof miroirEggs === 'function' ? miroirEggs() : null; // clins d'œil : l'appli marche pareil sans eux
   const THEME = self.miroirTheme || null; // thème : sans ce fichier, l'appli reste sombre
   // Dictionnaires sans prototype pour tout ce qui est rangé par pseudo ou par clé venue des archives (« constructor » est un pseudo
   // possible). Définis ici, pas pris au moteur : la page doit démarrer même face à un moteur d'une autre version, pour se réparer.
@@ -108,6 +108,8 @@
     booting: true, // 5.3.1 : jusqu'au premier affichage
   };
   let K = null; // pièces communes (kit.js), créées avec les interfaces des modules
+  let CARDS = null; // images à partager (cards.js)
+  let SEC = null; // les 42 secrets (secrets.js, eggs.js) : l'appli marche pareil sans eux
   // Interfaces des modules de plateforme (yt-app.js…), créées au lancement avec la boîte à outils commune
   const UIS = {};
   const PLAT_ORDER = ['instagram', 'youtube', 'snapchat', 'tiktok', 'facebook', 'messenger'];
@@ -207,6 +209,8 @@
   const scope = () => (S.sel === 'all' ? S.accounts.map(a => S.A[a.u]) : S.sel ? [S.A[S.sel]] : []);
   const accLabel = acc => { const a = S.A[acc] && S.A[acc].a; return a ? (a.label || '@' + a.u) : '@' + acc; };
   const ownNames = () => new Set(S.accounts.map(a => a.u));
+  // Tes propres noms et pseudos, toutes plateformes (secret « Narcisse » : comparés à ce que tu tapes, jamais affichés)
+  const ownSelf = () => [...S.accounts.flatMap(a => [a.u, a.name, ...(a.selfNames || [])]), ...Object.values(UIS).flatMap(u => (u.me && u.hasData() ? u.me() : []))].filter(Boolean);
   const multi = () => S.accounts.length > 1 && S.sel === 'all';
 
   /* ================= Relations ================= */
@@ -394,6 +398,7 @@
       ready: () => !S.locked && !S.booting && !document.body.classList.contains('roll') && !$('.sheet.on, .modal-wrap, #sas, #guide'),
       items: () => { const av = platsWithData(); return PLAT_ORDER.filter(id => av.includes(id)).map(id => ({ id, name: esc(PLAT_NAME[id]), icon: PLAT_ICON[id], on: id === S.plat })); },
       show: id => { renderPlat(); if (id) pillFace(id); pill.classList.toggle('aim', !!id); },
+      out: (path, k) => { if (SEC) SEC.ride(path, k); },
       choose: (id, from) => { if (from === 'accueil') setPlat(id, 'accueil'); else if (id !== S.plat) setPlat(id, sameTab(id)); },
     });
   }
@@ -410,7 +415,7 @@
   }
   function render() {
     bigShown = null;
-    if (EGG) document.body.classList.toggle('avril', EGG.april(new Date()));
+    if (SEC) SEC.day();
     renderView();
     shellCheck();
   }
@@ -473,7 +478,7 @@
    * juste sous le chiffre qu'elles commentent. */
   const quipP = q => (q ? `<p class="quip" data-quip="${q.kind}">${esc(nbspFr(q.line))}</p>` : '');
   function homeQuip(list) {
-    const t = new Date(), m = EGG && EGG.moment(t, bigShown); // 5.3.1 : nuit blanche, vendredi 13 ou compte rond passent devant
+    const t = new Date(), m = SEC && SEC.moment(bigShown); // 5.3.1 : nuit blanche, vendredi 13 ou compte rond passent devant
     if (m) return `<p class="quip home" data-quip="${m.id}">${esc(nbspFr(m.line))}</p>`;
     const q = E.dayQuip(list, Math.floor(Date.UTC(t.getFullYear(), t.getMonth(), t.getDate()) / 864e5));
     return q ? `<p class="quip home" data-quip="${q.kind}">${esc(nbspFr(`${q.fact} ${q.line}`))}</p>` : '';
@@ -491,18 +496,19 @@
   }
   function viewHome() {
     if (!S.accounts.length) {
-      main.innerHTML = `<div class="view welcome">
-        <h1>Tes données Instagram, YouTube, Snapchat, TikTok, Facebook et Messenger, lues sur ton téléphone.</h1>
-        ${MIRROR_SVG}
-        <p class="muted">Importe l'export officiel d'Instagram, de Google (YouTube et YouTube Music), de Snapchat, de TikTok ou de Facebook (Messenger compris). Tout est analysé ici, rien ne sort de l'appareil.</p>
-        <ol class="steps">
-          <li>Télécharge l'archive ZIP reçue (Instagram, Snapchat, TikTok ou Facebook en JSON, ou Google Takeout), sans l'ouvrir.</li>
+      main.innerHTML = nbspFr(`<div class="view welcome">
+        <section class="wel-hero"><div class="wel-h"><h1>Tes données, lues sur ton téléphone.</h1>${MIRROR_SVG}</div>
+          <p>Importe l'archive officielle d'une plateforme, telle que tu l'as reçue. Tout est analysé ici, rien ne sort de l'appareil.</p>
+          <button class="btn pri full" data-act="pick">${ICON.upload}Importer mes archives</button></section>
+        <h2 class="wel-t">Comment obtenir mon archive ?</h2>
+        <div class="wel-p">${PLAT_ORDER.filter(id => id === 'instagram' || UIS[id]).map(id => `<button class="tile p-${id}" data-how="${id}"><span class="pav">${PLAT_ICON[id]}</span><span class="l">${PLAT_NAME[id]}</span></button>`).join('')}</div>
+        <section class="wel-c"><h2>Ensuite, trois gestes</h2><ol class="steps">
+          <li>Télécharge le fichier reçu sans l'ouvrir : un ZIP en JSON, ou un ZIP Google Takeout pour YouTube.</li>
           <li>Appuie sur « Importer » et sélectionne toutes les parties d'un coup : la plateforme est reconnue toute seule.</li>
           <li>Réimporte quand tu veux : seules les nouveautés sont ajoutées.</li>
-        </ol>
-        <button class="btn pri full" data-act="pick">${ICON.upload}Importer mes archives</button>
-        <button class="btn full" data-act="guide">Comment obtenir mon archive ?</button>
-      </div>`;
+        </ol></section>
+        <button class="change" data-act="restore"><span>Tu as déjà une sauvegarde de Miroir ?</span><b>Restaurer ›</b></button>
+      </div>`);
       return;
     }
     const sc = scope(), Q = igQuips(sc);
@@ -538,7 +544,7 @@
     }
     h += circleCard();
     h += activityCard(sc);
-    h += bilanCard(sc) || (platsWithData().length > 1 ? yearTile() : '');
+    h += bilanCard(sc) + CARDS.tiles();
     h += '</div>';
     main.innerHTML = h;
     K.fill(main);
@@ -580,8 +586,8 @@
     const t = sumTotals(sc);
     if (!t.like && !t.comment && !t.msgs && !t.story) return `<div class="card"><h2>Activité</h2><p class="faint">Aucune activité importée pour l'instant. Un export complet ou partiel ajoutera likes, commentaires et messages.</p></div>`;
     return `<button class="card tile" data-goto="activite"><span class="l">Ton activité, tous exports fusionnés</span>
-      <div class="kv"><div><b>${n(t.like)}</b><span>likes donnés</span></div><div><b>${n(t.comment)}</b><span>commentaires</span></div><div><b>${n(t.story)}</b><span>réactions aux stories</span></div>
-      <div><b>${n(t.threads)}</b><span>conversations</span></div><div><b>${n(t.msgs)}</b><span>messages</span></div><div><b>${n(t.saved)}</b><span>enregistre&shy;ments</span></div></div></button>`;
+      <div class="kv two"><div><b>${n(t.like)}</b><span>likes donnés</span></div><div><b>${n(t.comment)}</b><span>commentaires</span></div><div><b>${n(t.story)}</b><span>réactions aux stories</span></div>
+      <div><b>${n(t.threads)}</b><span>conversations</span></div><div><b>${n(t.msgs)}</b><span>messages</span></div><div><b>${n(t.saved)}</b><span>enregistrements</span></div></div></button>`;
   }
 
   /* ================= Graphiques ================= */
@@ -953,6 +959,7 @@
   let sw = null, swallowClick = 0;
   main.addEventListener('pointerdown', e => {
     const row = e.target.closest('.vrow');
+    if (!e.isPrimary) { dropSwipe(); return; } // un second doigt : c'est un zoom, pas un balayage
     if (!row || row._i < 0) return;
     sw = { row, x: e.clientX, y: e.clientY, id: e.pointerId, dx: 0, lock: null, inner: row.querySelector('.in'), buzzed: false };
   });
@@ -973,16 +980,21 @@
     if (a > 90 && !sw.buzzed) { sw.buzzed = true; vibrate(8); }
     if (a <= 90) sw.buzzed = false;
   });
-  const endSwipe = async e => {
-    if (!sw || e.pointerId !== sw.id) return;
+  // La ligne revient en place ; rend le balayage en cours s'il était engagé
+  function dropSwipe() {
     const s = sw; sw = null;
-    if (s.lock !== 'h') return;
+    if (!s || s.lock !== 'h') return null;
     swallowClick = Date.now();
     s.inner.classList.add('anim');
     s.inner.style.transform = '';
     s.row.querySelector('.bgk').style.opacity = 0;
     s.row.querySelector('.bgd').style.opacity = 0;
-    if (Math.abs(s.dx) > 90 && S.vl) {
+    return s;
+  }
+  const endSwipe = async e => {
+    if (!sw || e.pointerId !== sw.id) return;
+    const s = dropSwipe();
+    if (s && Math.abs(s.dx) > 90 && S.vl) {
       const it = S.vl.items[s.row._i];
       if (!it) return;
       const next = await setTag(it.accs, it.u, s.dx > 0 ? 'keep' : 'drop');
@@ -991,7 +1003,7 @@
     }
   };
   main.addEventListener('pointerup', endSwipe);
-  main.addEventListener('pointercancel', e => { if (sw && sw.lock === 'h') endSwipe(e); else sw = null; });
+  main.addEventListener('pointercancel', dropSwipe); // geste repris par le téléphone : rien n'est étiqueté
 
   /* ================= Historique entre exports ================= */
   // Tous les instantanés d'un compte (abonnés, abonnements, désabonnements notés par Instagram), lus à la demande
@@ -1321,11 +1333,14 @@
     return api;
   }
   window.addEventListener('popstate', () => { if (ignorePop > 0) { ignorePop--; return; } const top = sheets[sheets.length - 1]; if (top) top.close(true); });
-  function dialog({ title, text, buttons, input, password, top }) {
+  // html : contenu déjà échappé, à la place du texte ; err : message d'erreur au-dessus du champ
+  function dialog({ title, text, html, err, buttons, input, password, top }) {
     return new Promise(res => {
       const w = document.createElement('div'); w.className = 'modal-wrap' + (top ? ' over-lock' : '');
-      w.innerHTML = `<div class="modal" role="alertdialog" aria-modal="true"><h2>${esc(title)}</h2>${text ? `<p>${esc(text)}</p>` : ''}${input ? `<input id="dlg-in" type="${password ? 'password' : 'text'}" placeholder="${esc(input)}" autocapitalize="off" autocomplete="${password ? 'new-password' : 'off'}" spellcheck="false">` : ''}<div class="btns">${buttons.map((b, i) => `<button class="btn ${b.cls || ''}" data-i="${i}">${esc(b.label)}</button>`).join('')}</div></div>`;
+      w.innerHTML = `<div class="modal${html ? ' wide' : ''}" role="alertdialog" aria-modal="true" aria-label="${esc(title)}"><h2>${esc(title)}</h2>${text ? `<p>${esc(text)}</p>` : ''}${html || ''}${err ? `<p class="modal-err" role="alert">${esc(err)}</p>` : ''}${input ? `<input id="dlg-in" type="${password ? 'password' : 'text'}" placeholder="${esc(input)}" autocapitalize="off" autocomplete="${password ? 'new-password' : 'off'}" spellcheck="false">` : ''}<div class="btns">${buttons.map((b, i) => `<button class="btn ${b.cls || ''}" data-i="${i}">${esc(b.label)}</button>`).join('')}</div></div>`;
       document.body.appendChild(w);
+      const l = $('.bk-l', w), cue = () => l.classList.toggle('bk-fade', l.scrollHeight - l.clientHeight - l.scrollTop > 4); // la suite de la liste se devine
+      if (l) { cue(); l.addEventListener('scroll', cue, { passive: true }); new ResizeObserver(cue).observe(l); }
       w.addEventListener('click', e => {
         const b = e.target.closest('[data-i]');
         if (!b) return;
@@ -2568,7 +2583,7 @@
     }, true);
     // Balayage de la carte
     let g = null;
-    sh.body.addEventListener('pointerdown', e => { const card = e.target.closest('#tri-card'); if (!card || e.target.closest('button, summary, a, input')) return; g = { card, x: e.clientX, y: e.clientY, id: e.pointerId, dx: 0, lock: null, inner: card.querySelector('.in') }; });
+    sh.body.addEventListener('pointerdown', e => { const card = e.target.closest('#tri-card'); if (!e.isPrimary) return stop(); if (!card || e.target.closest('button, summary, a, input')) return; g = { card, x: e.clientX, y: e.clientY, id: e.pointerId, dx: 0, lock: null, inner: card.querySelector('.in') }; });
     sh.body.addEventListener('pointermove', e => {
       if (!g || e.pointerId !== g.id) return;
       const dx = e.clientX - g.x, dy = e.clientY - g.y;
@@ -2578,17 +2593,22 @@
       g.card.querySelector('.bgk').style.opacity = dx > 0 ? Math.min(1, dx / 100) : 0;
       g.card.querySelector('.bgd').style.opacity = dx < 0 ? Math.min(1, -dx / 100) : 0;
     });
-    const end = async e => {
-      if (!g || e.pointerId !== g.id) return;
+    const stop = () => {
       const s = g; g = null;
-      if (s.lock !== 'h') return;
+      if (!s || s.lock !== 'h') return null;
       s.inner.classList.add('anim'); s.inner.style.transform = '';
       s.card.querySelector('.bgk').style.opacity = 0; s.card.querySelector('.bgd').style.opacity = 0;
+      return s;
+    };
+    const end = async e => {
+      if (!g || e.pointerId !== g.id) return;
+      const s = stop();
+      if (!s) return;
       if (s.dx > 100) { vibrate(8); const top = (cur.c.sugg || []).find(x => !x.ev.includes('pris')); if (top) await act('pick', top.u); else { const { acc, c } = cur; pickUser(acc, c, draw); } }
       else if (s.dx < -100) { vibrate(8); await act('none'); }
     };
     sh.body.addEventListener('pointerup', end);
-    sh.body.addEventListener('pointercancel', end);
+    sh.body.addEventListener('pointercancel', stop);
     draw();
   }
 
@@ -2763,7 +2783,7 @@
       <div class="actions"><button class="btn sm" data-act="upd-check">Rechercher des mises à jour</button></div><div class="upd-res" id="upd-res" aria-live="polite"></div></div>`;
     if (S.installEvt) h += `<div class="card"><h2>Installer Miroir</h2><p class="faint">Ajoute l'appli à l'écran d'accueil : plein écran, hors ligne.</p><div class="actions"><button class="btn pri sm" data-act="install">Installer</button></div></div>`;
     h += `<div class="card" id="guide-card"><h2>Guide de démarrage</h2><p class="faint">Demander ton archive, les bons réglages et l'import, en 4 écrans.</p><div class="actions"><button class="btn sm" data-act="guide">Revoir le guide</button></div></div>`;
-    h += shareCard();
+    h += shareCard() + (SEC ? SEC.card() : '');
     h += grp('outils', 'Dépannage et outils') + structureCard() + dirCard() + advancedCard();
     if (S.ui.advanced) {
       for (const x of S.accounts.map(a => S.A[a.u])) h += await techHTML(x);
@@ -2771,7 +2791,7 @@
     }
     h += `<div class="card" id="wipe-card"><h2>Tout effacer</h2><p class="faint">Supprime toutes les données, étiquettes et liens de cet appareil.</p><div class="actions"><button class="btn sm danger" data-act="wipe">Tout effacer</button></div></div>
       <p class="hint" data-egg="version">Miroir ${APP_VERSION}</p>
-      ${EGG ? '<div class="no-touch"><button class="btn sm" data-egg="non">Ne pas cliquer</button><p class="quip" role="status"></p></div>' : ''}</div>`;
+      ${SEC ? '<div class="no-touch"><button class="btn sm" data-egg="non">Ne pas cliquer</button><p class="quip" role="status"></p></div>' : ''}</div>`;
     if (S.view !== 'reglages') return;
     // Un bloc déplié le reste quand la page se redessine (fin d'un import, plateforme effacée)
     const open = $$('#settings details[id][open]').map(d => d.id);
@@ -2791,8 +2811,7 @@
   function pickTheme(v) {
     const was = THEME.now();
     THEME.set(v);
-    const line = EGG ? EGG.theme(was, THEME.now(), v, new Date().getHours()) : '';
-    if (line) toast(line, 4500);
+    if (SEC) SEC.theme(was, v);
   }
 
   /* ---------- Rapport de structure anonyme (5.2.3) ----------
@@ -2921,6 +2940,17 @@
       <div class="faint">${p.phase === 'import' ? `${n(p.done)} / ${n(p.total)} fichiers de données · ${size(p.bytes)} sur ${size(p.totalBytes)}` : flow ? `${n(p.done)} entrées lues · ${size(p.bytes)} sur ${size(p.totalBytes)} de données` : esc(p.text || '')}</div>
       ${p.phase === 'import' || flow ? `<div class="file">${esc(p.text || '')}</div>` : ''}${wait ? `<p class="quip">${esc(wait)}</p>` : ''}<p class="faint">Garde l'appli ouverte pendant l'opération.</p></div>`;
   }
+  // Ce qui n'a pas pu être lu, dit partout de la même façon (5.4.1) : éléments sans date, fichiers abîmés, regroupés par raison ;
+  // le nom du fichier seulement, jamais celui de son dossier (il porte souvent un pseudo)
+  function badLines(r) {
+    const L = r.undated ? [pl(r.undated, 'élément sans date lisible, écarté', 'éléments sans date lisible, écartés')] : [], by = new Map(), all = r.bad || (Array.isArray(r.errors) ? r.errors : []);
+    for (const e of all) { const i = e.indexOf(' : '), k = (i < 0 ? e : e.slice(0, i).split('/').pop() + e.slice(i)); by.set(k, (by.get(k) || 0) + 1); }
+    const G = [...by], more = (r.bad ? r.errors : all.length) - G.slice(0, 8).reduce((t, g) => t + g[1], 0);
+    for (const [k, c] of G.slice(0, 8)) L.push(`${/ : lu en partie/.test(k) ? 'Abîmé' : 'Illisible'} : ${k}${c > 1 ? ` (${n(c)} fichiers)` : ''}`);
+    if (more > 0) L.push(`et ${pl(more, 'autre fichier abîmé', 'autres fichiers abîmés')}`);
+    if (r.relBad) L.push("Liste d'abonnés ou d'abonnements abîmée : pas d'instantané cette fois, pour ne compter aucun faux départ. Réimporte une archive complète.");
+    return L;
+  }
   function resultsHTML(r) {
     let h = '';
     if (r.cancelled) h += '<div class="res">Import annulé : rien n\'a été modifié.</div>';
@@ -2935,8 +2965,8 @@
       if (x.moved) lines.push(`${pl(x.moved, 'entrée déplacée', 'entrées déplacées')} des historiques vers l'activité ou les relations (rien de perdu)`);
       const an = Object.values(x.anon || {}).reduce((t2, v) => t2 + v, 0);
       if (an) lines.push(`${pl(an, 'élément gardé', 'éléments gardés')} sans pseudo (auteur inconnu) : détail dans le rapport de lecture (Réglages, mode avancé)`);
-      if (x.errors) lines.push(pl(x.errors, 'fichier illisible', 'fichiers illisibles'));
-      h += `<div class="res"><b><span class="pii">@${esc(x.acc)}</span></b> · export du ${fday(x.date)} · ${pl(x.parts, 'partie', 'parties')} · ${esc(MODE_TXT[x.mode] || '')}<br><span class="faint">${lines.map(esc).join('<br>')}</span></div>`;
+      if (x.errors) lines.push(pl(x.errors, 'fichier illisible', 'fichiers illisibles') + ', le reste est importé', ...badLines(x));
+      h += `<div class="res"><b><span class="pii">@${esc(x.acc)}</span></b> · export du ${fday(x.date)} · ${pl(x.parts, 'partie', 'parties')} · ${esc(MODE_TXT[x.mode] || '')}<br><span class="faint">${lines.map(l => esc(nbspFr(l))).join('<br>')}</span></div>`;
     }
     if (r.links && r.results && r.results.length) { const L = r.links; h += `<div class="res">Conversations : ${n(L.sur + L.moi)} reliées automatiquement, ${n(L.probable)} liens probables, ${n(L.ambigu)} à plusieurs pistes, ${n(L.supprime)} comptes supprimés.</div>`; }
     for (const m of r.mods || []) h += UIS[m.plat] ? UIS[m.plat].resultHTML(m) : `<div class="res"><b>${esc(m.label || m.plat)}</b> importé.</div>`;
@@ -2944,7 +2974,7 @@
     if (r.odd) h += `<div class="res">${pl(r.odd, 'fichier au chemin anormal (« ../ ») a été ignoré', 'fichiers aux chemins anormaux (« ../ ») ont été ignorés')}.</div>`;
     // Un @pseudo dans un message d'erreur (archive d'un autre compte…) est flouté en mode discret, comme ailleurs
     let abyme = false; // plusieurs fichiers de Miroir d'un coup : la phrase une seule fois
-    const trapLine = g => { if (!g || !EGG || (g === 'miroir' && abyme)) return ''; if (g === 'miroir') abyme = true; return `<p class="quip">${esc(EGG.trap(g))}</p>`; };
+    const trapLine = g => { if (!g || !SEC || (g === 'miroir' && abyme)) return ''; if (g === 'miroir') abyme = true; return `<p class="quip">${esc(SEC.trap(g))}</p>`; };
     for (const e of r.errors || []) h += `<div class="res err"><b>${esc(e.name)}</b> : ${esc(e.err).replace(/@[\w.~-]+/g, m => `<span class="pii">${m}</span>`)}${trapLine(e.guard)}</div>`;
     if ((r.errors || []).some(e => e.guard !== 'miroir')) h += '<p class="faint"><button class="lnk" data-act="structure">Générer un rapport de structure (anonyme)</button> pour signaler le problème sans rien montrer de tes données.</p>';
     return h;
@@ -3012,7 +3042,7 @@
           const now = Date.now();
           if (now - progT > 150) { progT = now; const box = $('#progress') || $('#mig'); if (box) { box.innerHTML = progressHTML(S.busy); applyWidths(box); } }
         } else if (d.type === 'ask') {
-          worker.postMessage({ type: 'answer', id: d.id, value: await (d.q.kind === 'plan' ? askPlan(d.q.groups) : d.q.kind === 'parts' ? askParts(d.q.gaps) : d.q.kind === 'format' ? formatAlert(d.q) : askAccount(d.q)) });
+          worker.postMessage({ type: 'answer', id: d.id, value: await (d.q.kind === 'plan' ? askPlan(d.q.groups) : d.q.kind === 'parts' ? askParts(d.q.gaps) : d.q.kind === 'format' ? formatAlert(d.q) : d.q.kind === 'restore' ? askRestore(d.q) : askAccount(d.q)) });
         } else if (d.type === 'done') { await end(); resolve({ res: d.res }); }
         else if (d.type === 'error') { await end(); resolve({ error: d.message, guard: d.guard }); }
       };
@@ -3162,7 +3192,9 @@
     const none = r.res && !r.res.cancelled && !(r.res.results || []).length && !(r.res.mods || []).length && (r.res.errors || []).length;
     // Rien d'autre que du HTML (ou du TXT) dans la sélection : l'alerte s'ouvre maintenant, la tâche est déjà finie et la base intacte
     if (none && r.res.format && r.res.format.length) { await formatAlert({ files: r.res.format, rest: [] }); return; }
-    toast(r.error ? 'Import interrompu' : r.res.cancelled ? 'Import annulé' : none ? "Rien n'a été importé : voir le détail" : 'Import terminé : Miroir est à jour');
+    // Des fichiers abîmés dans une archive par ailleurs lisible : le message ne dit pas que tout va bien
+    const hurt = !r.error && [...(r.res.results || []), ...(r.res.mods || [])].some(x => (Array.isArray(x.errors) ? x.errors.length : x.errors));
+    toast(r.error ? 'Import interrompu' : r.res.cancelled ? 'Import annulé' : none ? "Rien n'a été importé : voir le détail" : hurt ? 'Import terminé, sauf des fichiers abîmés : voir le détail' : 'Import terminé : Miroir est à jour');
   }
   async function doBackup() {
     const pw = await dialog({ title: 'Sauvegarder', text: 'Sans mot de passe, le fichier n\'est pas chiffré : quiconque l\'ouvre peut lire tes messages. Avec, impossible de le restaurer si tu l\'oublies. Le dossier Téléchargements est souvent synchronisé avec Google Drive ou iCloud : range le fichier dans un endroit sûr.', input: 'Mot de passe (facultatif)', password: true, buttons: [{ label: 'Sauvegarder', value: '$input', cls: 'pri' }, { label: 'Annuler', value: false }] });
@@ -3171,7 +3203,7 @@
       const pw2 = await dialog({ title: 'Confirme le mot de passe', input: 'Mot de passe', password: true, buttons: [{ label: 'Confirmer', value: '$input', cls: 'pri' }, { label: 'Annuler', value: false }] });
       if (pw2 !== pw) { toast(pw2 === false ? 'Sauvegarde annulée' : 'Les mots de passe ne correspondent pas'); return; }
     }
-    const r = await runTask('backup', { password: pw || '' }, { phase: 'backup' });
+    const r = await runTask('backup', { password: pw || '', secrets: SEC ? SEC.list() : [] }, { phase: 'backup' });
     if (!r) return;
     if (r.error) { toast('Sauvegarde impossible : ' + r.error); go('reglages'); return; }
     const d = new Date(), name = `miroir-sauvegarde-${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}.miroir`;
@@ -3184,18 +3216,42 @@
     go('reglages');
     setTimeout(() => { const b = $('#bk-note'); if (b) b.scrollIntoView({ block: 'center' }); }, 60);
   }
+  const bkWhen = h => (h.date ? `Sauvegarde du ${fdt(Date.parse(h.date) / 1000)}` : 'Sauvegarde sans date') + (h.appv ? `, Miroir ${h.appv}` : '');
+  /* Aperçu avant restauration (5.4.1) : ce que contient le fichier, plateforme par plateforme, et ce que l'appli y perdrait (dit en premier).
+     Appelé par le moteur une fois tout le fichier vérifié : rien n'est écrit avant « Confirmer la restauration ». */
+  function askRestore(q) {
+    const inFile = q.plats.filter(p => p.inFile), lost = q.plats.filter(p => !p.inFile), over = q.plats.some(p => p.inApp);
+    const row = (p, sub, warn) => `<li class="bk-p p-${p.id}"><span class="pav">${PLAT_ICON[p.id]}</span><span class="main"><b>${esc(PLAT_NAME[p.id])}</b>${sub.map(t => `<span class="s">${t}</span>`).join('')}${warn ? `<span class="s w">${warn}</span>` : ''}</span></li>`;
+    const vols = p => [...(p.accs > 1 ? [pl(p.accs, 'compte', 'comptes')] : []), ...p.vol.map(v => pl(v.n, v.words[0], v.words[1]))].map(t => t.replace(' ', '\u00a0')); // le nombre reste avec son mot
+    const html = `<p>${esc(bkWhen(q))}${q.enc ? ', protégée par mot de passe' : ''}. ${size(q.size).replace(' ', '\u00a0')}, ${pl(q.records, 'élément vérifié', 'éléments vérifiés').replace(' ', '\u00a0')}${inFile.length > 1 ? `, ${inFile.length}\u00a0plateformes` : ''}.</p>
+      ${lost.length ? `<div class="bk-lost"><b>${lost.length > 1 ? 'Absents' : 'Absent'} de ce fichier</b><span class="s">${esc(lost.map(p => PLAT_NAME[p.id]).join(', '))} : ${lost.length > 1 ? 'leurs' : 'ses'} données seront effacées de l'appli.</span></div>` : ''}
+      <ul class="bk-l">${inFile.map(p => row(p, [vols(p).join(' · ') || 'compte sans activité'], p.more ? `L'appli en a ${n(p.more)} de plus : ${p.more > 1 ? 'ils seront perdus' : 'il sera perdu'}.` : '')).join('') || '<li class="bk-p off"><span class="main"><b>Aucune plateforme</b><span class="s">Cette sauvegarde a été faite avec une appli vide.</span></span></li>'}</ul>
+      ${q.odd ? `<p class="faint">${pl(q.odd, 'valeur anormale sera écartée', 'valeurs anormales seront écartées')}.</p>` : ''}
+      <p class="faint">${over ? 'Restaurer remplace tout ce qui est dans l\'appli par le contenu de ce fichier. Impossible à annuler.' : 'L\'appli est vide : rien ne sera remplacé.'}</p>`;
+    $('#toast').innerHTML = '';
+    return dialog({ title: 'Ce que contient ce fichier', html: nbspFr(html), buttons: [{ label: 'Confirmer la restauration', value: true, cls: over ? 'danger' : 'pri' }, { label: 'Annuler', value: false }] });
+  }
   async function doRestore(file) {
     let head;
-    const refuse = (msg, guard) => dialog({ title: 'Restauration refusée', text: msg + (guard && EGG ? ' ' + EGG.trap(guard) : ''), buttons: [{ label: 'Fermer', value: true, cls: 'pri' }] });
+    const refuse = (msg, guard) => dialog({ title: 'Restauration refusée', text: msg + (guard && SEC ? ' ' + SEC.trap(guard) : ''), buttons: [{ label: 'Fermer', value: true, cls: 'pri' }] });
     try { head = (await E.readHeader(file)).head; } catch (e) { await refuse(e.message, e.guard); return; }
-    const ok = await dialog({ title: 'Restaurer cette sauvegarde ?', text: `Sauvegarde du ${fdt(Date.parse(head.date) / 1000)}${head.appv ? ', Miroir ' + head.appv : ''}${head.records != null ? ` (${n(head.records)} éléments)` : ''}. Elle est vérifiée en entier avant de remplacer toutes les données actuelles de l'appli.`, buttons: [{ label: 'Remplacer et restaurer', value: true, cls: 'danger' }, { label: 'Annuler', value: false }] });
-    if (!ok) return;
-    let pw = '';
-    if (head.enc) { pw = await dialog({ title: 'Mot de passe de la sauvegarde', input: 'Mot de passe', password: true, buttons: [{ label: 'Déverrouiller', value: '$input', cls: 'pri' }, { label: 'Annuler', value: false }] }); if (!pw) return; }
-    const r = await runTask('restore', { file, password: pw }, { phase: 'restore' });
-    if (!r) return;
-    if (r.error) { go('reglages'); if (/^Mot de passe/.test(r.error)) toast(r.error); else await refuse(r.error, r.guard); return; }
+    // Le fichier est lu et vérifié en entier, puis montré (askRestore) ; un mot de passe faux se retape, sans rien perdre
+    let r, err = '';
+    do {
+      let pw = '';
+      if (head.enc) {
+        pw = await dialog({ title: 'Sauvegarde protégée', text: nbspFr(`${bkWhen(head)}. Saisis son mot de passe : tu verras ce qu'elle contient avant de restaurer.`), err, input: 'Mot de passe', password: true, buttons: [{ label: 'Voir le contenu', value: '$input', cls: 'pri' }, { label: 'Annuler', value: false }] });
+        if (pw === false) return;
+        if (!pw) { err = 'Saisis le mot de passe choisi au moment de la sauvegarde.'; r = null; continue; }
+      }
+      r = await runTask('restore', { file, password: pw }, { phase: 'restore' });
+      if (!r) return;
+      err = r.error && /^Mot de passe/.test(r.error) ? r.error + ' Rien n\'a changé dans l\'appli.' : '';
+    } while (err);
+    if (r.error) { go('reglages'); await refuse(r.error, r.guard); return; }
+    if (r.res.cancelled) { go('reglages'); toast('Restauration annulée : rien n\'a changé'); return; }
     S.bkNote = null;
+    if (SEC) SEC.merge(r.res.secrets); // les secrets de la sauvegarde s'ajoutent à ceux déjà trouvés ici
     const odd = (r.res.fixed || 0) + (r.res.dropped || 0);
     toast(`Restauration terminée : ${n(r.res.records)} éléments${odd ? `, ${pl(odd, 'valeur anormale écartée', 'valeurs anormales écartées')}` : ''}`);
     go('accueil');
@@ -3225,6 +3281,7 @@
   };
   function mascot(mood) {
     const M = MOOD_SVG[mood] || MOOD_SVG.content;
+    const mono = SEC && SEC.done() ? '<g class="mono"><circle cx="96" cy="78" r="13.5"/><path d="M109 83Q119 104 110 130"/></g>' : ''; // récompense du 42e secret
     return `<svg class="mascot" data-mood="${esc(mood)}" viewBox="0 0 160 192" role="img" aria-label="Le petit miroir ${esc(MOOD_LABEL[mood] || MOOD_LABEL.content)}">
       <ellipse cx="80" cy="185" rx="28" ry="4" class="msh"/>
       <rect x="72" y="140" width="16" height="38" rx="8" class="mhd"/><ellipse cx="80" cy="139" rx="11" ry="5" class="mhd"/>
@@ -3232,7 +3289,7 @@
       <ellipse cx="80" cy="80" rx="48" ry="56" class="mfr"/>
       <path d="M46 64Q48 40 66 30" class="mgl"/><path d="M44 76v5" class="mgl"/>
       ${M.cheeks ? '<circle cx="55" cy="92" r="6" class="mck"/><circle cx="105" cy="92" r="6" class="mck"/>' : ''}
-      <g class="mfc">${M.face}</g>${M.extra || ''}</svg>`;
+      <g class="mfc">${M.face}</g>${M.extra || ''}${mono}</svg>`;
   }
   // Noms à flouter en mode discret : chaque nom de la liste est entouré, sans jamais imbriquer deux masques
   function markHide(text, hide) {
@@ -3367,141 +3424,9 @@
   }
   const FACT = { none: 'Pas encore assez de données pour une anecdote sur ce compte. Il en faut un peu plus : des messages, des likes ou des abonnés importés.', src: 'data-fsrc', share: 'data-act="anec-share"', next: 'data-act="anec-next"',
     txt: { ctx: 'Lire le message', day: 'Lire ces messages', person: 'Voir sa fiche', conv: 'Ouvrir la conversation', search: 'Chercher dans tes messages', ghosts: 'Voir la liste', rel: 'Voir la liste', tab: 'Voir le détail' } };
-  /* ---------- Partager une anecdote en image (4.1) ----------
-   * Dessinée dans la page (zone de dessin du navigateur), sans serveur ni image extérieure :
-   * fond noir, petit miroir avec son humeur, texte de l'anecdote, signature Miroir.
-   * En mode discret, les noms sont remplacés par des taches floues : le nom n'est jamais dessiné. */
-  const MASCOT_STYLE = {
-    mfr: { fill: '#0b0a0f', stroke: '#a77bff', lw: 6 }, mhd: { fill: '#15131b', stroke: '#36323f', lw: 2 }, msh: { fill: '#15131b' },
-    mgl: { stroke: 'rgba(255,255,255,.22)', lw: 5 }, mfc: { stroke: '#f4f2f7', lw: 3.5 }, mf: { fill: '#f4f2f7', stroke: null },
-    mm: { fill: '#a77bff', stroke: null }, marm: { stroke: '#a77bff', lw: 4 }, mh: { fill: '#a77bff', stroke: null },
-    mck: { fill: 'rgba(167,123,255,.22)' }, ma: { stroke: '#a77bff', lw: 3 }, mz: { fill: '#746e81', text: true }, mt: { fill: '#746e81' },
-  };
-  function drawMascot(ctx, mood, x, y, scale) {
-    const tpl = document.createElement('template');
-    tpl.innerHTML = mascot(mood);
-    const root = tpl.content.firstElementChild;
-    ctx.save();
-    ctx.translate(x, y); ctx.scale(scale, scale);
-    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-    const num = (el, k) => +el.getAttribute(k) || 0;
-    (function walk(el, st) {
-      for (const ch of el.children) {
-        const own = (ch.getAttribute('class') || '').split(/\s+/).map(c => MASCOT_STYLE[c]).filter(Boolean);
-        const s = Object.assign({ fill: null, stroke: null, lw: 1 }, st, ...own);
-        const tag = ch.tagName.toLowerCase();
-        if (tag === 'g') { walk(ch, s); continue; }
-        let p = null;
-        if (tag === 'path') p = new Path2D(ch.getAttribute('d'));
-        else if (tag === 'ellipse') { p = new Path2D(); p.ellipse(num(ch, 'cx'), num(ch, 'cy'), num(ch, 'rx'), num(ch, 'ry'), 0, 0, Math.PI * 2); }
-        else if (tag === 'circle') { p = new Path2D(); p.arc(num(ch, 'cx'), num(ch, 'cy'), num(ch, 'r'), 0, Math.PI * 2); }
-        else if (tag === 'rect') { p = new Path2D(); p.roundRect(num(ch, 'x'), num(ch, 'y'), num(ch, 'width'), num(ch, 'height'), num(ch, 'rx')); }
-        else if (tag === 'text') { ctx.fillStyle = s.fill || '#746e81'; ctx.font = `600 ${num(ch, 'font-size') || 14}px system-ui, sans-serif`; ctx.fillText(ch.textContent, num(ch, 'x'), num(ch, 'y')); continue; }
-        if (!p) continue;
-        // Un élément sans classe hérite du trait de son groupe et n'est pas rempli (comme dans la feuille de style)
-        if (s.fill && (own.length || !st.stroke)) { ctx.fillStyle = s.fill; ctx.fill(p); }
-        if (s.stroke) { ctx.strokeStyle = s.stroke; ctx.lineWidth = s.lw; ctx.stroke(p); }
-      }
-    })(root, {});
-    ctx.restore();
-  }
   // Typographie française : espace insécable avant « : ; ! ? » et à l'intérieur des guillemets (pas de ligne qui commence par « : »)
   const nbspFr = t => String(t).replace(/ ([:;!?»])/g, '\u202f$1').replace(/« /g, '«\u202f').replace(/(\d)\u202f(?=\d{3})/g, '$1\u00a0');
-  // Morceaux de texte : visibles, ou à masquer (noms) en mode discret
-  function textRuns(text, hide) {
-    let runs = [{ t: text, h: false }];
-    for (const s of [...new Set(hide || [])].filter(Boolean).sort((a, b) => b.length - a.length)) {
-      runs = runs.flatMap(r => (r.h || !r.t.includes(s) ? [r] : r.t.split(s).flatMap((p, i, arr) => (i < arr.length - 1 ? [{ t: p, h: false }, { t: s, h: true }] : [{ t: p, h: false }]))));
-    }
-    return runs.filter(r => r.t);
-  }
-  // Coupure en lignes : seulement sur les espaces ordinaires (les espaces insécables des nombres et de « : » restent collées)
-  function wrapRuns(ctx, runs, maxW) {
-    const toks = runs.flatMap(r => r.t.split(/( +)/).filter(Boolean).map(t => ({ t, h: r.h, sp: /^ +$/.test(t) })));
-    const lines = [];
-    let line = [], w = 0;
-    for (const tk of toks) {
-      const tw = ctx.measureText(tk.t).width;
-      if (tk.sp) { if (line.length) { line.push({ ...tk, w: tw }); w += tw; } continue; }
-      if (w + tw > maxW && line.length) { while (line.length && line[line.length - 1].sp) line.pop(); lines.push(line); line = []; w = 0; }
-      line.push({ ...tk, w: tw }); w += tw;
-    }
-    if (line.length) lines.push(line);
-    return lines;
-  }
-  function factCanvas(f, discreet) {
-    const W = 1080, H = 1350, cv = document.createElement('canvas');
-    cv.width = W; cv.height = H;
-    const ctx = cv.getContext('2d');
-    ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H);
-    const BX = 90, BW = W - 2 * BX, PAD = 60, FOOT = 150;
-    const runs = textRuns(nbspFr(f.text), f.hide);
-    let fs = 58, lines, lh, ms = 2.3;
-    for (;;) {
-      ctx.font = `400 ${fs}px system-ui, "Google Sans Text", Roboto, -apple-system, "Segoe UI", sans-serif`;
-      lh = Math.round(fs * 1.38);
-      lines = wrapRuns(ctx, runs, BW - 2 * PAD);
-      const need = 192 * ms + 70 + lines.length * lh + 2 * PAD;
-      if (need <= H - FOOT - 120 || fs <= 34) break;
-      if (ms > 1.6) ms -= 0.1; else fs -= 2;
-    }
-    const mH = 192 * ms, bH = lines.length * lh + 2 * PAD, top = Math.max(60, (H - FOOT - (mH + 70 + bH)) / 2);
-    drawMascot(ctx, f.mood, (W - 160 * ms) / 2, top, ms);
-    // Bulle : filet fin et pointe vers le petit miroir
-    const by = top + mH + 70;
-    ctx.strokeStyle = '#36323f'; ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.roundRect(BX, by, BW, bH, 56); ctx.stroke();
-    ctx.fillStyle = '#000'; ctx.beginPath(); ctx.moveTo(W / 2 - 24, by + 2); ctx.lineTo(W / 2, by - 22); ctx.lineTo(W / 2 + 24, by + 2); ctx.closePath(); ctx.fill();
-    ctx.beginPath(); ctx.moveTo(W / 2 - 24, by); ctx.lineTo(W / 2, by - 22); ctx.lineTo(W / 2 + 24, by); ctx.stroke();
-    ctx.textBaseline = 'alphabetic';
-    lines.forEach((line, i) => {
-      let x = BX + PAD;
-      const y = by + PAD + i * lh + fs * 0.98;
-      for (const tk of line) {
-        if (tk.h && discreet && !tk.sp) {
-          // Tache floue de la largeur du nom : le nom lui-même n'est jamais dessiné
-          ctx.save();
-          if ('filter' in ctx) ctx.filter = 'blur(9px)';
-          ctx.fillStyle = 'rgba(244,242,247,.42)';
-          ctx.beginPath(); ctx.roundRect(x + 2, y - fs * 0.72, Math.max(8, tk.w - 4), fs * 0.82, fs * 0.3); ctx.fill();
-          ctx.restore();
-        } else if (!tk.sp) { ctx.fillStyle = '#f4f2f7'; ctx.fillText(tk.t, x, y); }
-        x += tk.w;
-      }
-    });
-    // Signature discrète
-    ctx.font = '600 34px system-ui, sans-serif';
-    const label = 'Miroir', lw = ctx.measureText(label).width, gx = (W - (lw + 46)) / 2, gy = H - 78;
-    ctx.strokeStyle = '#6200ee'; ctx.lineWidth = 5;
-    ctx.beginPath(); ctx.ellipse(gx + 14, gy - 12, 12, 16, 0, 0, Math.PI * 2); ctx.stroke();
-    ctx.fillStyle = '#a8a2b5'; ctx.fillText(label, gx + 46, gy);
-    return cv;
-  }
-  async function shareFact() {
-    const A = S.an, f = A && A.facts[A.order[A.pos]];
-    if (!f) return;
-    return shareFactObj(f);
-  }
-  // Partage d'une anecdote (toutes plateformes) : image PNG, partage natif ou téléchargement
-  async function shareFactObj(f) {
-    const discreet = !!S.ui.discreet;
-    const blob = await new Promise(r => factCanvas(f, discreet).toBlob(r, 'image/png'));
-    if (!blob) return toast("Impossible de créer l'image sur ce navigateur.");
-    const name = `miroir-anecdote-${f.id}.png`, named = f.hide && f.hide.length && !discreet;
-    const how = await sendImage(blob, name, 'Une anecdote Miroir');
-    if (how === 'partage' && named) toast('Les noms étaient lisibles : active le mode discret (œil) pour les flouter.');
-    if (how === 'fichier') toast(named ? 'Image enregistrée, noms lisibles : le mode discret (œil) les floute.' : 'Image enregistrée : ' + name);
-  }
-  // Partage natif du téléphone ; sinon, le fichier PNG est téléchargé. Rend 'partage', 'fichier', ou '' si tu as annulé
-  async function sendImage(blob, name, title) {
-    const file = new File([blob], name, { type: 'image/png' });
-    if (navigator.canShare && navigator.share && navigator.canShare({ files: [file] })) {
-      try { await navigator.share({ files: [file], title }); return 'partage'; }
-      catch (e) { if (e && e.name === 'AbortError') return ''; }
-    }
-    saveImage(blob, name);
-    return 'fichier';
-  }
+  /* Image à partager : partage natif du téléphone, sinon téléchargement (cards.js) */
   function saveImage(blob, name) {
     const url = URL.createObjectURL(blob), a = document.createElement('a');
     a.href = url; a.download = name; document.body.append(a); a.click(); a.remove();
@@ -3571,7 +3496,7 @@
   const GUIDE = [
     { mood: 'content', h: 'Bienvenue dans Miroir', body: () => `<p>Miroir analyse tes archives Instagram, YouTube et YouTube Music, Snapchat, TikTok, Facebook et Messenger <b>directement sur ce téléphone</b>.</p>
       <ul class="g-list"><li>Pas de serveur, pas de compte, pas de mot de passe.</li><li>Aucune connexion réseau : rien ne quitte l'appareil.</li><li>Tes données restent dans le navigateur, effaçables à tout moment depuis les Réglages.</li></ul>
-      <p class="g-q">Quelle archive veux-tu importer ?</p><div class="g-plats" role="radiogroup" aria-label="Plateforme">${[['instagram', 'Instagram', 'export JSON depuis l\'Espace Comptes de Meta'], ['youtube', 'YouTube et YouTube Music', 'export Google Takeout, le .zip tel quel'], ['snapchat', 'Snapchat', 'archive « Mes données » en JSON, le .zip tel quel'], ['tiktok', 'TikTok', '« Télécharger tes données » en JSON (pas TXT), le .zip tel quel'], ['facebook', 'Facebook', 'export JSON depuis l\'Espace Comptes de Meta'], ['messenger', 'Messenger', 'dans le même fichier que Facebook']].filter(([id]) => id === 'instagram' || UIS[id]).map(([id, l, d]) => `<button role="radio" aria-checked="${guidePlat === id}" class="${guidePlat === id ? 'on' : ''}" data-guide-plat="${id}"><span class="pav">${PLAT_ICON[id]}</span><span><b>${l}</b><span class="faint">${d}</span></span></button>`).join('')}${E.platforms().filter(p => !p.ready && !UIS[p.id]).map(p => `<button role="radio" aria-checked="false" disabled><span class="pav">${PLAT_ICON[p.id] || ''}</span><span><b>${esc(p.label)}</b><span class="faint">arrive avec Miroir ${esc(p.soon || '')}</span></span></button>`).join('')}</div>` },
+      <p class="g-q">Quelle archive veux-tu importer ?</p><div class="g-plats" role="radiogroup" aria-label="Plateforme">${[['instagram', 'Instagram', 'export JSON depuis l\'Espace Comptes de Meta'], ['youtube', 'YouTube et YouTube Music', 'export Google Takeout, le .zip tel quel'], ['snapchat', 'Snapchat', 'archive « Mes données » en JSON, le .zip tel quel'], ['tiktok', 'TikTok', '« Télécharger tes données » en JSON (pas TXT), le .zip tel quel'], ['facebook', 'Facebook', 'export JSON depuis l\'Espace Comptes de Meta'], ['messenger', 'Messenger', 'dans le même fichier que Facebook']].filter(([id]) => id === 'instagram' || UIS[id]).map(([id, l, d]) => `<button role="radio" aria-checked="${guidePlat === id}" class="p-${id}${guidePlat === id ? ' on' : ''}" data-guide-plat="${id}"><span class="pav">${PLAT_ICON[id]}</span><span><b>${l}</b><span class="faint">${d}</span></span></button>`).join('')}${E.platforms().filter(p => !p.ready && !UIS[p.id]).map(p => `<button role="radio" aria-checked="false" disabled><span class="pav">${PLAT_ICON[p.id] || ''}</span><span><b>${esc(p.label)}</b><span class="faint">arrive avec Miroir ${esc(p.soon || '')}</span></span></button>`).join('')}</div>` },
     { mood: 'pensif', h: 'Demande ton archive à Instagram', body: () => `<ol class="g-steps"><li>Ouvre l'<b>Espace Comptes</b> de Meta : bouton ci-dessous, ou Instagram › Paramètres › Espace Comptes.</li>
       <li><b>Vos informations et autorisations</b> › <b>Exporter vos informations</b> › <b>Créer une exportation</b>.</li><li>Choisis ton profil Instagram, puis <b>Exporter sur mon appareil</b>.</li></ol>
       <a class="btn full" data-guide-meta href="${META_DYI}" target="_blank" rel="noopener noreferrer">Ouvrir la page d'export de Meta</a><p class="faint">Elle s'ouvre dans ton navigateur, sur le site de Meta. Miroir n'y a pas accès.</p>` },
@@ -3618,7 +3543,7 @@
     const steps = guideSteps(), el = $('#guide'), st = steps[guideAt], last = guideAt === steps.length - 1;
     if (!el || !st) return;
     el.innerHTML = `<div class="g-top"><span class="faint num">${guideAt + 1} sur ${steps.length}</span><button class="btn sm" data-guide-skip>Passer</button></div>
-      <div class="g-body" data-step="${guideAt + 1}"><div class="g-mascot">${mascot(st.mood)}</div><h1>${st.h}</h1>${st.body()}</div>
+      <div class="g-body${guideAt ? ' p-' + guidePlat : ''}" data-step="${guideAt + 1}"><div class="g-hero">${mascot(st.mood)}<h1>${nbspFr(st.h)}</h1></div>${nbspFr(st.body())}</div>
       <div class="g-nav${last ? ' last' : ''}"><div class="g-dots" aria-hidden="true">${steps.map((_, k) => `<i${k === guideAt ? ' class="on"' : ''}></i>`).join('')}</div>
         <div class="g-btns">${guideAt ? '<button class="btn" data-guide-prev>Retour</button>' : ''}${last ? '<button class="btn pri" data-guide-import>Importer mon archive</button>' : '<button class="btn pri" data-guide-next>Suivant</button>'}</div></div>`;
     el.scrollTop = 0;
@@ -3647,9 +3572,9 @@
       document.body.append(el);
     }
     const mirror = '<svg viewBox="0 0 32 32" aria-hidden="true"><ellipse cx="16" cy="16" rx="10.5" ry="13.5" fill="#6200ee"/><ellipse cx="16" cy="16" rx="7.5" ry="10.5" fill="var(--bg)"/><path d="M11.5 17.5c.4-4.2 2.4-7.3 5.4-8.6" stroke="var(--acc2)" stroke-width="2" stroke-linecap="round" fill="none"/></svg>';
-    el.innerHTML = `<div class="g-body sas-body"><div class="sas-brand">${mirror}<span>Miroir</span></div>
+    el.innerHTML = nbspFr(`<div class="g-body sas-body"><header class="sas-hero"><div class="sas-brand">${mirror}<span>Miroir</span></div>
       <h1 id="sas-h">Avant d'entrer</h1>
-      <p>Miroir lit tes archives Instagram, YouTube, Snapchat, TikTok, Facebook et Messenger sur ce téléphone. Trois choses à savoir.</p>
+      <p>Miroir lit tes archives Instagram, YouTube, Snapchat, TikTok, Facebook et Messenger sur ce téléphone. Trois choses à savoir.</p></header>
       <section class="sas-sec" data-sas="local"><h2><span class="sas-n">1</span>Tout reste ici</h2><ul class="g-list">
         <li>Aucun serveur, aucun compte, aucune publicité ni mesure d'audience.</li>
         <li>La page s'interdit toute connexion réseau : même par erreur, rien ne peut partir.</li>
@@ -3668,7 +3593,7 @@
         <li>Exports en français ou en anglais.</li></ul>
         <p class="faint">Miroir ne comble jamais un trou par une estimation : sans la donnée, pas de chiffre.</p></section>
       <p class="faint">À revoir dans Réglages › Vie privée et limites.</p></div>
-      <div class="g-nav last"><div class="g-btns"><button class="btn pri" data-sas-ok>Entrer dans Miroir</button></div></div>`;
+      <div class="g-nav last"><div class="g-btns"><button class="btn pri" data-sas-ok>Entrer dans Miroir</button></div></div>`);
     el.querySelector('[data-sas-ok]').addEventListener('click', async () => {
       el.remove();
       try { localStorage.setItem(SAS_KEY, String(Date.now())); } catch (_) { /* la base suffit */ }
@@ -3678,6 +3603,7 @@
     }, { once: true });
     el.scrollTop = 0;
     el.focus({ preventScroll: true });
+    if (!then && SEC) { el.dataset.again = ''; SEC.reading(el); } // rouvert depuis les Réglages
   }
 
   /* ================= Bilan annuel ================= */
@@ -3782,146 +3708,22 @@
     draw();
   }
 
-  /* ================= Bilan annuel en image, toutes plateformes (5.2.1) =================
-   * L'image est faite pour être publiée. Elle n'est dessinée qu'à partir de E.yearCard : des libellés fixes, des nombres et
-   * les dates de début et de fin des listes. Aucun nom, pseudo (pas même le tien), mot, titre ni recherche n'y entre. */
-  const yearTile = () => `<button class="card tile bilan-tile" data-act="bilan-img"><span class="l">Bilan annuel</span><span class="v">Ton année en image</span><span class="d">Tes totaux de l'année, toutes plateformes réunies et sans aucun nom : à partager ou à garder.</span></button>`;
-  // Lignes d'une plateforme ; pour Instagram, celles du ou des comptes choisis en haut de l'écran
+  /* ================= Ce qu'Instagram donne aux images à partager (cards.js) =================
+   * Celles du ou des comptes choisis en haut de l'écran. Des nombres et des dates seulement. */
   async function cardRowsOf(id, year) {
     if (id !== 'instagram') return UIS[id] && UIS[id].cardRows ? UIS[id].cardRows(year) : [];
     const sc = scope(), acts = [];
     for (const x of sc) for (const r of await actsOf(x.a.u)) acts.push(r);
     return E.igCardRows(acts, sc.flatMap(x => x.convs));
   }
-  const cardAlt = (year, C) => `Mon année ${year}. ` + C.map(c => `${c.label}${c.period ? ', ' + c.period : ''} : ${c.rows.map(r => `${n(r.n)} ${r.label}${r.period ? ` (${r.period})` : ''}`).join(', ')}.`).join(' ');
-  // 1080 × 1350 comme les anecdotes : tient dans une publication, et entre les boutons d'une story
-  function yearCanvas(year, C) {
-    const W = 1080, H = 1350, PX = 84, IW = W - 2 * PX, cv = document.createElement('canvas');
-    cv.width = W; cv.height = H;
-    const ctx = cv.getContext('2d');
-    ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H);
-    ctx.textBaseline = 'alphabetic';
-    const font = (fs, w) => { ctx.font = `${w || 400} ${fs}px system-ui, "Google Sans Text", Roboto, -apple-system, "Segoe UI", sans-serif`; };
-    // Plus grande taille (jusqu'à fs) à laquelle tous les textes tiennent dans la largeur
-    const fit = (texts, fs, w, maxW) => { font(fs, w); const m = Math.max(1, ...texts.map(t => ctx.measureText(t).width)); return m > maxW ? Math.floor((fs * maxW) / m) : fs; };
-    const put = (t, x, y, fs, w, color, align) => { font(fs, w); ctx.fillStyle = color; ctx.textAlign = align || 'left'; ctx.fillText(t, x, y); ctx.textAlign = 'left'; };
-    const INK = '#f4f2f7', INK2 = '#a8a2b5', VIO = '#a77bff';
-    // En-tête
-    put(C.length > 1 ? 'Mon année sur les réseaux' : 'Mon année sur ' + C[0].label, PX, 94, 38, 400, INK2);
-    put(String(year), PX - 6, 230, 146, 700, INK);
-    drawMascot(ctx, 'fier', W - PX - 148, 46, 0.96);
-    // 12 cases : une par mois, d'autant plus vive que le mois est chargé (échelle propre à la plateforme), vide si la liste n'a rien
-    const cells = (m, y, h) => {
-      const gap = 9, w = (IW - 11 * gap) / 12, max = Math.max(1, ...m), mix = (a, b, t) => Math.round(a + (b - a) * t);
-      m.forEach((v, i) => {
-        const x = PX + i * (w + gap), t = v / max, r = Math.min(12, h / 3);
-        ctx.beginPath(); ctx.roundRect(x + 1, y + 1, w - 2, h - 2, r);
-        if (v) { ctx.fillStyle = `rgb(${mix(46, 122, t)}, ${mix(20, 44, t)}, ${mix(98, 255, t)})`; ctx.fill(); }
-        else { ctx.strokeStyle = '#36323f'; ctx.lineWidth = 2; ctx.stroke(); }
-        put('JFMAMJJASOND'[i], x + w / 2, y + h / 2 + h * 0.19, Math.round(h * 0.54), 600, v ? '#fff' : '#8a8496', 'center');
-      });
-    };
-    // Une ou deux plateformes : premier nombre en très grand. Trois ou quatre : trois nombres de front
-    const big = C.length <= 2, TOP = 282, END = 1220;
-    const shape = (c, k) => {
-      const per = c.rows.some(r => r.period), L = {};
-      if (big) {
-        const more = c.rows.length > 1;
-        L.name = 38 * k; L.hero = 172 * k; L.lab = 220 * k; L.num = 300 * k; L.sub = 338 * k; L.per = 372 * k;
-        L.cells = (!more ? 246 : c.rows.slice(1).some(r => r.period) ? 400 : 366) * k; L.h = 54 * k;
-      } else { L.name = 30 * k; L.num = 106 * k; L.sub = 144 * k; L.per = 177 * k; L.cells = (per ? 198 : 166) * k; L.h = 42 * k; }
-      L.total = L.cells + L.h;
-      return L;
-    };
-    const sum = k => C.reduce((t, c) => t + shape(c, k).total, 0), MIN = 30;
-    let k = Math.min(C.length === 1 ? 1.55 : big ? 1.08 : 1.24, (END - TOP - MIN * (C.length - 1)) / sum(1));
-    const free = END - TOP - sum(k), gap = C.length > 1 ? Math.min(90, free / (C.length - 1)) : 0;
-    // Mêmes tailles de texte dans tous les blocs : la plus longue ligne décide
-    const cols = big ? 2 : 3, cw = IW / cols, small = C.flatMap(c => (big ? c.rows.slice(1) : c.rows));
-    const fn = fit(small.map(r => n(r.n)), Math.round((big ? 60 : 64) * k), 600, cw - 24), fl = fit(small.map(r => r.label), Math.round((big ? 31 : 30) * k), 400, cw - 24), fp = fit(small.map(r => r.period), Math.round(27 * k), 400, cw - 24);
-    let y0 = TOP + Math.max(0, (free - gap * (C.length - 1)) / 2);
-    // Une seule plateforme : son nom est déjà dans le titre, la ligne du haut reste vide sauf pour une période commune
-    if (C.length === 1 && !C[0].period) y0 -= 40 * k;
-    C.forEach((c, i) => {
-      const L = shape(c, k), at = v => y0 + v;
-      if (i) { ctx.strokeStyle = '#221f29'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(PX, y0 - gap / 2); ctx.lineTo(W - PX, y0 - gap / 2); ctx.stroke(); }
-      if (C.length > 1) put(c.label, PX, at(L.name), Math.round((big ? 40 : 36) * k), 600, VIO);
-      if (c.period) put(c.period, C.length > 1 ? W - PX : PX, at(L.name), Math.round(30 * k), 400, INK2, C.length > 1 ? 'right' : 'left');
-      let rows = c.rows;
-      if (big) {
-        const r = rows[0], t = n(r.n);
-        put(t, PX - 4, at(L.hero), fit([t], Math.round(140 * k), 700, IW), 700, INK);
-        const lt = r.label + (r.period ? ', ' + r.period : '');
-        put(lt, PX, at(L.lab), fit([lt], Math.round(38 * k), 400, IW), 400, INK2);
-        rows = rows.slice(1);
-      }
-      rows.forEach((r, j) => {
-        const x = PX + j * cw;
-        put(n(r.n), x - 2, at(L.num), fn, 600, INK);
-        put(r.label, x, at(L.sub), fl, 400, INK2);
-        if (r.period) put(r.period, x, at(L.per), fp, 400, VIO);
-      });
-      cells(c.months, at(L.cells), L.h);
-      y0 += L.total + gap;
-    });
-    // Légende et signature discrète
-    put("Une case par mois. Vide : rien dans l'archive ce mois-là.", PX, H - 86, 26, 400, '#8a8496');
-    ctx.strokeStyle = '#6200ee'; ctx.lineWidth = 4;
-    ctx.beginPath(); ctx.ellipse(PX + 10, H - 47, 9, 12, 0, 0, Math.PI * 2); ctx.stroke();
-    put('Miroir', PX + 34, H - 38, 28, 600, INK2);
-    font(28, 600);
-    put(CARD_SITE, PX + 34 + ctx.measureText('Miroir').width + 16, H - 38, 28, 400, '#8a8496');
-    return cv;
-  }
-  const CARD_MAX = 4;
-  async function cardSheet(year0) {
-    const plats = platsWithData();
-    if (!plats.length) return toast("Pas encore d'activité importée.");
-    const sh = sheet('Ton année en image');
-    sh.lockClose = true;
-    sh.body.innerHTML = '<p class="hint">Calcul de ton année…</p>';
-    const label = Object.fromEntries(E.platforms().map(p => [p.id, p.short]));
-    const ys = new Set();
-    for (const id of plats) for (const y of E.cardYears(await cardRowsOf(id, 0))) ys.add(y);
-    if (sh.closed) return;
-    const years = [...ys].sort((a, b) => b - a);
-    if (!years.length) { sh.body.innerHTML = '<p class="empty">Aucune activité datée dans tes exports.</p>'; return; }
-    const st = { year: years.includes(year0) ? year0 : years[0], off: new Set(), blob: null, url: '', turn: 0 };
-    const free = () => { if (st.url) URL.revokeObjectURL(st.url); st.url = ''; st.blob = null; };
-    sh.onClose = free;
-    const draw = async () => {
-      const turn = ++st.turn, all = [];
-      for (const id of plats) { const c = E.yearCard(id, label[id] || id, await cardRowsOf(id, st.year), st.year); if (c) all.push(c); }
-      // Au moins une plateforme reste choisie
-      let C = all.filter(c => !st.off.has(c.id));
-      if (!C.length) { st.off.clear(); C = all; }
-      // Quatre au plus sur une image (5.3) : au-delà, les nombres deviendraient illisibles. Les autres restent à choisir
-      if (C.length > CARD_MAX) { for (const c of C.slice(CARD_MAX)) st.off.add(c.id); C = C.slice(0, CARD_MAX); }
-      st.on = C.length;
-      const blob = await new Promise(r => yearCanvas(st.year, C).toBlob(r, 'image/png'));
-      if (sh.closed || turn !== st.turn) return;
-      free();
-      if (!blob) { sh.body.innerHTML = '<p class="empty">Impossible de créer l\'image sur ce navigateur.</p>'; return; }
-      st.blob = blob; st.url = URL.createObjectURL(blob);
-      const ig = C.some(c => c.id === 'instagram') && S.accounts.length > 1;
-      sh.body.innerHTML = `<div class="chips small" role="group" aria-label="Année">${years.map(y => `<button class="chip${y === st.year ? ' on' : ''}" data-cyear="${y}" aria-pressed="${y === st.year}">${y}</button>`).join('')}</div>
-        ${all.length > 1 ? `<div class="chips small" role="group" aria-label="Plateformes sur l'image">${all.map(c => { const on = C.includes(c); return `<button class="chip${on ? ' on' : ''}" data-cplat="${esc(c.id)}" aria-pressed="${on}">${esc(c.label)}</button>`; }).join('')}</div>` : ''}
-        <img class="yearimg" width="1080" height="1350" alt="${esc(cardAlt(st.year, C))}">
-        <div class="actions"><button class="btn pri" data-cshare>${ICON.share}Partager</button><button class="btn" data-csave>${ICON.save}Enregistrer</button></div>
-        <p class="faint">Seulement des totaux et des dates : aucun nom, pseudo, mot, titre ni recherche n'est écrit sur l'image.${all.length > CARD_MAX ? ` ${n(CARD_MAX)} plateformes au plus par image : touche-les pour choisir.` : all.length > 1 ? ' Touche une plateforme pour la retirer.' : ''}${ig ? ` Instagram : ${S.sel === 'all' ? 'tes comptes réunis' : `compte <span class="pii">${esc(accLabel(S.sel))}</span> seulement`}, comme en haut de l'écran.` : ''}</p>
-        <p class="faint">Les dates sont celles de tes archives : une plateforme qui n'a gardé que quelques mois l'affiche.${C.some(c => c.id === 'snapchat') ? ' Snapchat n\'exporte presque aucun snap envoyé : seuls les reçus sont comptés.' : ''}${C.some(c => c.id === 'tiktok') ? ' TikTok compte une vidéo dès qu\'elle s\'affiche, même une seconde.' : ''}</p>`;
-      $('.yearimg', sh.body).src = st.url;
-    };
-    sh.body.addEventListener('click', async e => {
-      const y = e.target.closest('[data-cyear]'), p = e.target.closest('[data-cplat]');
-      if (y) { st.year = +y.dataset.cyear; return draw(); }
-      if (p) { const id = p.dataset.cplat; if (st.off.has(id)) { if (st.on >= CARD_MAX) return toast(`${n(CARD_MAX)} plateformes au plus par image : retires-en une d'abord.`); st.off.delete(id); } else st.off.add(id); return draw(); }
-      if (!st.blob) return;
-      const name = `miroir-bilan-${st.year}.png`;
-      if (e.target.closest('[data-csave]')) { saveImage(st.blob, name); return toast('Image enregistrée : ' + name); }
-      if (e.target.closest('[data-cshare]') && (await sendImage(st.blob, name, 'Mon année ' + st.year)) === 'fichier') toast('Image enregistrée : ' + name);
-    });
-    return draw();
+  function igResume() {
+    const sc = scope(), t = sumTotals(sc), months = {}, hours = new Array(24).fill(0), snap = sc.map(x => x.relSnap && x.relSnap.date).filter(Boolean).sort().pop();
+    const F = new Set(sc.flatMap(x => [...x.F.keys()])).size, G = new Set(sc.flatMap(x => [...x.G.keys()])).size, act = [[t.like, 'like donné', 'likes donnés'], [t.msgs, 'message', 'messages'], [t.comment, 'commentaire', 'commentaires'], [t.story, 'réaction aux stories', 'réactions aux stories'], [t.threads, 'conversation', 'conversations'], [t.saved, 'enregistrement', 'enregistrements']];
+    for (const x of sc) for (const [k, v] of Object.entries(E.igActivity(x.agg).months)) months[k] = (months[k] || 0) + v;
+    sumHeat(sc, g => g.heat).forEach((v, i) => { hours[i % 24] += v; }); clockArr(sc, 'msg').forEach((v, i) => { hours[i % 24] += v; });
+    const top = act[0][0] >= act[1][0] ? act[0] : act[1];
+    return { ...(snap ? { n: F, label: F > 1 ? 'abonnés' : 'abonné', per: `${pl(G, 'abonnement', 'abonnements')}, au ${fday(snap)}`, tiles: act } : { n: top[0], label: top[0] > 1 ? top[2] : top[1], per: '', tiles: act.filter(a => a !== top) }), months, hours,
+      note: S.accounts.length > 1 ? (S.sel === 'all' ? 'Instagram : tes comptes réunis, comme en haut de l\'écran.' : 'Instagram : seulement le compte choisi en haut de l\'écran.') : '' };
   }
 
   /* ================= Étiquettes personnalisées ================= */
@@ -4039,6 +3841,7 @@
       document.addEventListener('keydown', onKey, true);
       paint();
       tick();
+      if (err) el.classList.add('no'); // le code refusé : les points font non de la tête
     });
   }
   // Écran de verrouillage : rien n'est lu ni affiché tant que le bon code n'est pas saisi
@@ -4312,7 +4115,7 @@
     if (a === 'lock-now') return lockNow();
     if (a === 'upd-check') return checkUpdate();
     if (a === 'anec-next') return nextFact();
-    if (a === 'anec-share') return shareFact();
+    if (a === 'anec-share') { const f = K.factOf(S.an); return f && CARDS.shareFact(f); }
     if (a === 'guide') return openGuide();
     if (a === 'sas') return openSas();
     if (a === 'upd-install' && S.waiting) { S.updating = true; S.waiting.postMessage('skip'); toast('Installation…'); return; }
@@ -4324,7 +4127,8 @@
     }
     if (a === 'diag') return copyText(await diagText(), 'Diagnostic', true);
     if (a === 'bilan') return bilanSheet(act.dataset.year ? +act.dataset.year : null);
-    if (a === 'bilan-img') return cardSheet(act.dataset.year ? +act.dataset.year : null);
+    if (a === 'bilan-img') return CARDS.openYear(act.dataset.year ? +act.dataset.year : null);
+    if (a === 'resume-img') return CARDS.openResume();
     if (a === 'labels') return labelsSheet();
     if (a === 'ghosts') { const G = ghostItems(scope()); return userListSheet('Abonnements fantômes', G, g => `Suivi depuis le ${fd(g.ts)}${g.back ? ' · te suit' : ''}`); }
     if (a === 'structure') return structureSheet();
@@ -4393,120 +4197,6 @@
     if (e.target.id === 'mq') { clearTimeout(searchT); const v = e.target.value; searchT = setTimeout(() => runSearch(v), 250); }
     if (e.target.id === 'cq') drawConvList(e.target.value);
   });
-  /* ---------- Clins d'œil (5.2.3, eggs.js) ----------
-   * Barres de recherche : la réplique s'affiche sous le champ, la recherche a lieu normalement. Seul ce que tu tapes compte
-   * (évènement « input » de l'utilisateur) : un mot cherché depuis un bouton, ou un message affiché, n'est jamais examiné. */
-  let eggT = 0;
-  document.addEventListener('input', e => {
-    const i = e.target;
-    if (!EGG || !i.matches || !i.matches('input[type="search"]') || !e.isTrusted) return;
-    const host = i.closest('label.search') || i;
-    clearTimeout(eggT);
-    eggT = setTimeout(() => {
-      if (!i.isConnected) return;
-      const old = host.nextElementSibling, r = EGG.reply(i.value), has = old && old.classList.contains('egg');
-      if (!r) { if (has) old.remove(); return; }
-      if (has && old.dataset.egg === r.id) return;
-      const p = has ? old : document.createElement('p');
-      p.className = 'quip egg'; p.dataset.egg = r.id; p.dataset.kind = r.kind; p.setAttribute('role', 'status');
-      p.textContent = r.fx === 'roll' && !roll() ? EGG.say('immobile') : r.line;
-      if (!has) host.after(p);
-      if (r.fx === 'flip') flip(true); else if (r.fx === 'retro') retro();
-    }, 450);
-  });
-  // Une rotation complète de la page ; false si l'appareil demande moins d'animations (la phrase le dit à la place)
-  let rollT = 0;
-  function roll() {
-    if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return false;
-    clearTimeout(rollT);
-    document.body.classList.add('roll');
-    rollT = setTimeout(() => document.body.classList.remove('roll'), 1200);
-    return true;
-  }
-  // Vieux terminal vert, dix secondes (jetons de style.css) : aucun écran n'est redessiné, rien de ce que tu faisais n'est perdu
-  let retroT = 0;
-  function retro() {
-    const set = on => { document.documentElement.classList.toggle('retro', on); if (THEME) THEME.paint(); };
-    clearTimeout(retroT);
-    set(true);
-    retroT = setTimeout(() => set(false), 10000);
-  }
-  // Code Konami au clavier, hors d'un champ de saisie
-  document.addEventListener('keydown', e => {
-    if (!EGG || S.locked || e.ctrlKey || e.metaKey || e.altKey || (e.target.closest && e.target.closest('input, textarea, select'))) return;
-    if (EGG.key(e.key)) { retro(); toast(EGG.reply('konami').line, 10000); }
-  });
-  /* Impatience : cinq appuis en une seconde environ, pendant un import, un calcul ou le chargement du début. Jamais pendant une
-   * sauvegarde ou une restauration, ni sur un vrai bouton, une question posée par l'import ou le code de verrouillage */
-  const hurry = EGG ? EGG.burst(5, 1200) : () => false;
-  document.addEventListener('pointerdown', e => {
-    if (!(S.busy || S.booting) || S.locked || (S.busy && /^(backup|restore)$/.test(S.busy.phase))) return;
-    if (!e.target.closest || e.target.closest('.pin, .modal-wrap, .sheet, .backdrop, #sas, #guide, button:not([disabled]), a, input, select, summary')) return;
-    if (hurry()) toast(EGG.say('impatience'), 4500);
-  }, true);
-  // Mode avion activé pendant l'utilisation : une fois par session, et jamais par-dessus le sas d'entrée, le guide ou le verrou
-  let cut = false;
-  window.addEventListener('offline', () => {
-    if (!EGG || cut || S.locked || S.booting || S.busy || $('#sas, #guide, .pin')) return;
-    cut = true;
-    toast(EGG.say('reseau'), 4500);
-  });
-  // « Ne pas cliquer » : 3, 2, 1, une seconde d'écran noir, et la vérité tout de suite après. Un appui n'importe où arrête tout
-  function boom(out) {
-    const el = document.createElement('div');
-    el.id = 'boom'; el.setAttribute('role', 'timer');
-    let k = 3, t = 0;
-    const end = () => {
-      clearTimeout(t); el.remove(); document.removeEventListener('visibilitychange', end);
-      const line = EGG.say('fausse');
-      if (out.isConnected) out.textContent = line;
-      toast(line, 6000);
-    };
-    const step = () => {
-      if (k > 0) { el.textContent = String(k--); vibrate(15); t = setTimeout(step, 1000); return; }
-      el.textContent = ''; el.classList.add('off'); t = setTimeout(end, 900);
-    };
-    el.addEventListener('click', end);
-    document.addEventListener('visibilitychange', end);
-    document.body.append(el);
-    step();
-  }
-  const tap7 = EGG ? EGG.taps(7, 1200) : () => false;
-  let flipT = 0;
-  // Sept fois sur le numéro de version : le reflet s'inverse, 15 s au plus, ou jusqu'à ce qu'on le remette à l'endroit
-  function flip(on) {
-    clearTimeout(flipT);
-    document.body.classList.toggle('flip', on);
-    const b = $('#flip');
-    if (!on) { if (b) b.remove(); return; }
-    if (!b) {
-      const d = document.createElement('div');
-      d.id = 'flip'; d.setAttribute('role', 'status');
-      d.innerHTML = '<span>Reflet inversé : voilà comment les autres te voient.</span><button class="btn sm pri" data-flip-off>Remettre à l\'endroit</button>';
-      document.body.append(d);
-    }
-    vibrate(20);
-    flipT = setTimeout(() => flip(false), 15000);
-  }
-  document.addEventListener('click', e => {
-    if (e.target.closest('[data-flip-off]')) return flip(false);
-    const no = e.target.closest('[data-egg="non"]');
-    if (no && EGG) {
-      if (S.busy) return toast('Une opération est déjà en cours.');
-      const r = EGG.push(), out = no.parentElement.querySelector('.quip');
-      out.textContent = r.line;
-      return r.boom ? boom(out) : undefined;
-    }
-    const m = e.target.closest('.mascot'), v = e.target.closest('[data-egg="version"]');
-    if (!(m || v) || !tap7(m ? 'mascotte' : 'version')) return;
-    if (v) return flip(true);
-    // Sept fois sur le petit miroir : il lâche un secret (l'anecdote affichée ne change pas)
-    const host = m.closest('.anec') || m.parentElement, old = $('.egg-secret', host), p = old || document.createElement('p');
-    p.className = 'quip egg-secret'; p.setAttribute('role', 'status'); p.textContent = EGG.secret();
-    if (!old) m.after(p);
-    vibrate(20);
-  });
-
   // Mode discret : floute noms, pseudos et messages ; chiffres et graphiques restent lisibles
   function applyDiscreet() {
     document.body.classList.toggle('discreet', !!S.ui.discreet);
@@ -4576,7 +4266,7 @@
   // le script hors ligne recharge ses fichiers puis la page se relance, une seule fois.
   function versionMismatch() {
     // Modules compris : chaque module moteur et son interface doivent porter la même version que l'appli
-    const modsOk = () => typeof miroirKit === 'function' && miroirKit.VERSION === APP_VERSION && typeof miroirGeste === 'function' && miroirGeste.VERSION === APP_VERSION && typeof E.platforms === 'function' && E.platforms().every(p => !p.ready || p.VERSION === APP_VERSION)
+    const modsOk = () => typeof miroirKit === 'function' && miroirKit.VERSION === APP_VERSION && typeof miroirGeste === 'function' && miroirGeste.VERSION === APP_VERSION && typeof miroirCards === 'function' && miroirCards.VERSION === APP_VERSION && (typeof miroirSecrets !== 'function' || miroirSecrets.VERSION === APP_VERSION) && typeof E.platforms === 'function' && E.platforms().every(p => !p.ready || p.VERSION === APP_VERSION)
       && Object.values(self.MIROIR_UI || {}).every(f => f.VERSION === APP_VERSION) && MODS.length === Object.keys(self.MIROIR_UI || {}).length;
     if (E.VERSION === APP_VERSION && modsOk()) return false;
     let tried = false;
@@ -4596,11 +4286,15 @@
     const U = {
       S, E, APP_VERSION, $, $$, esc, n, pl, fd, fdt, fday, size, DF, DTF, DAYF, MF, MSF, DAYS, ICON, main,
       avatar, hue, bigNum, sheet, dialog, toast, copyText, applyWidths, drawBars, heatHTML, placeHourLabels, bindTip, yearTicks,
-      mascot, markHide, nbspFr, shareFactObj, PLAT_ICON, backupReminder, yearTile, homeQuip, quipP, moreList, runTask, loadAll, render, refreshBehind, go, pickFile, fmtDur, pct,
+      mascot, markHide, nbspFr, PLAT_ICON, PLAT_NAME, backupReminder, homeQuip, quipP, moreList, runTask, loadAll, render, refreshBehind, go, pickFile, fmtDur, pct,
       monthLabel, dayLabel, emoShow, sheets: () => sheets,
-      metaGuide, uiOf: id => UIS[id] || null, // 5.3 : guide commun à Facebook et Messenger, et passage d'une fiche à l'autre
+      vibrate, badLines, me: ownSelf, metaGuide, uiOf: id => UIS[id] || null, // 5.3 : guide commun à Facebook et Messenger, et passage d'une fiche à l'autre
     };
     U.K = K = miroirKit(U);
+    Object.assign(U, { CARD_SITE, saveImage, platsWithData, cardRowsOf, resumeOf: id => (id === 'instagram' ? igResume() : UIS[id] && UIS[id].hasData() ? UIS[id].resume() : null), accLabel });
+    CARDS = miroirCards(U);
+    U.shareTiles = CARDS.tiles; U.shareFact = CARDS.shareFact;
+    if (typeof miroirSecrets === 'function' && typeof miroirEggs === 'function') { SEC = miroirSecrets(U); U.tour = SEC.tour; }
     for (const [id, make] of Object.entries(self.MIROIR_UI || {})) {
       if (!E.MODULES[id]) continue;
       try { UIS[id] = make(U, E.MODULES[id].api); } catch (e) { console.warn('Interface du module ignorée :', id, e); }
@@ -4608,12 +4302,12 @@
   }
 
   (async function init() {
-    if (EGG) EGG.hello(APP_VERSION);
     watchShell();
     shellCheck();
     if (versionMismatch()) { S.booting = false; return; }
     $$('#nav button').forEach(b => { const ic = b.querySelector('.ic'); if (ic) NAV_IG_IC[b.dataset.v] = ic.innerHTML; });
     buildUIs();
+    if (SEC) SEC.hello(APP_VERSION);
     quickPick();
     K.rows(main);
     try { S.db = await E.openDB(); } catch (e) {

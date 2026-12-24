@@ -73,7 +73,11 @@
 .mi .kv > div, .mi .kv > button { background: var(--s2); border-radius: var(--r2); padding: 11px 12px 12px; text-align: left; }
 .mi .hero .big, .mi .tile .v:not(.vt), .mi .kv b { word-spacing: .07em; }
 .mi .kv b { display: block; font-size: 21px; font-weight: 600; letter-spacing: -.02em; font-variant-numeric: tabular-nums; line-height: 1.2; overflow-wrap: anywhere; }
-.mi .kv span { display: block; font-size: 13px; color: var(--ink2); line-height: 1.3; margin-top: 2px; hyphens: auto; hyphenate-limit-chars: 11 5 4; }
+.mi .kv span { display: block; font-size: 13px; color: var(--ink2); line-height: 1.3; margin-top: 2px; }
+.mi .kv.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@container (max-width: 350px) {
+  .mi .kv { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 .mi .kv > button:active { opacity: .7; }
 .mi .kv.big3 b { font-size: 26px; }
 .mi .view > .kv > div { background: var(--s1); box-shadow: var(--elev); }
@@ -116,7 +120,7 @@
 .mi .plus { color: var(--keep); }
 .mi .minus { color: var(--drop); }
 .mi .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
-.mi .chart { position: relative; margin-top: 10px; touch-action: pan-y; }
+.mi .chart { position: relative; margin-top: 10px; touch-action: pan-y pinch-zoom; }
 .mi .chart svg { display: block; width: 100%; overflow: visible; }
 .mi .chart .tip { position: absolute; top: 0; z-index: 1; pointer-events: none; background: var(--pop); box-shadow: var(--lift); border: 1px solid var(--line2); border-radius: 10px; padding: 6px 10px; font-size: 13px; white-space: nowrap; transform: translateX(-50%); opacity: 0; transition: opacity .15s; }
 .mi .chart .tip.on { opacity: 1; }
@@ -413,5 +417,6 @@
 .mi .quip { color: var(--ink2); font-size: 14px; line-height: 1.45; margin-top: 8px; overflow-wrap: break-word; }
 .mi .quip.home { font-size: 15px; }
 .mi .kv + .quip { margin-top: 14px; }
-.mi [data-egg="version"], .mi .mascot { touch-action: manipulation; }
+.mi [data-egg="version"] { touch-action: manipulation; }
+.mi .mascot { touch-action: pan-y pinch-zoom; }
 .mi .d-main { transition: transform .5s var(--ease); }

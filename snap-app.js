@@ -87,7 +87,7 @@ function snapchatUI(U, Sc) {
         <div class="plist">${b.ranks.slice(0, 5).map((r, i) => rankRow(r, i)).join('')}</div>
         <div class="actions"><button class="btn sm" data-sctab="top">Tous tes amis classés</button></div></div>`;
     }
-    h += U.yearTile();
+    h += U.shareTiles();
     h += `<div class="card" id="scotd">${otdHTML()}</div>`;
     h += coverHTML();
     h += '</div>';
@@ -501,7 +501,7 @@ function snapchatUI(U, Sc) {
     if (r.media) L.push(`${pl(r.media, 'fichier ignoré', 'fichiers ignorés')} sans être ouvert${r.media > 1 ? 's' : ''} (photos, vidéos, pages web : ${size(r.mediaSize)})`);
     if (r.other) L.push(`${pl(r.other, 'autre fichier de données', 'autres fichiers de données')} pas encore analysé${r.other > 1 ? 's' : ''} (positions, Bitmoji, recherches…)`);
     if (r.older) L.push('Archive plus ancienne que la dernière importée : rien de remplacé, seuls les éléments manquants ont été ajoutés');
-    for (const e of r.errors || []) L.push('Illisible : ' + e);
+    L.push(...U.badLines(r));
     return `<div class="res"><b>Snapchat</b>${r.user ? ` · <span class="pii">@${esc(r.user)}</span>` : ''} · export du ${esc(fdk(r.date))} · ${pl(r.parts, 'fichier', 'fichiers')} (${size(r.size)})<br><span class="faint">${L.map(esc).join('<br>')}</span></div>`;
   }
 
@@ -523,7 +523,7 @@ function snapchatUI(U, Sc) {
     if ((x = g('[data-scotd]'))) { const v = +x.dataset.scotd; st.off = v === 0 ? 0 : st.off + v; const c = $('#scotd'); if (c) c.innerHTML = otdHTML(); return true; }
     if (g('[data-scfsrc]')) { factSource(); return true; }
     if ((x = g('[data-scanec]'))) {
-      if (x.dataset.scanec === 'share') { const f = curFact(); if (f) U.shareFactObj(Object.assign({}, f, { id: 'snap-' + f.id })); return true; }
+      if (x.dataset.scanec === 'share') { const f = curFact(); if (f) U.shareFact(Object.assign({}, f, { id: 'snap-' + f.id })); return true; }
       U.K.nextFact(st.an, FACT);
       return true;
     }
@@ -555,7 +555,15 @@ function snapchatUI(U, Sc) {
       ${S.installEvt ? '<button class="btn" data-guide-install>Installer Miroir</button>' : ''}` },
   ];
 
-  return { id: 'snapchat', label: 'Snapchat', nav, sens, switchLabel: 'Snaps ou messages', load, hasData, summary, switchOpts, setFilter, view, click, openSearch, settingsHTML, resultHTML, guide, personSheet, daySheet, convSheet, cardRows: year => (hasData() ? Sc.cardRows(st.agg, year) : []) };
+  /* Résumé à partager (cards.js) : des nombres, des dates et des libellés fixes, jamais un nom ni un texte venu de l'archive. tiles : [nombre, au
+   * singulier, au pluriel] */
+  function resume() {
+    const A = st.agg, b = A.B.all, s = A.B.snaps, m = A.B.msgs, fl = A.series && A.series[0];
+    return { n: b.n, label: b.n > 1 ? 'snaps et messages échangés' : 'snap ou message échangé', per: `du ${fdm(b.first)} au ${fdm(b.last)}`, months: b.months, hours: b.hours, note: 'Snapchat n\'exporte presque aucun snap envoyé : ils manquent au total.',
+      tiles: [[s ? s.recv : 0, 'snap reçu', 'snaps reçus'], [m ? m.sent : 0, 'message envoyé', 'messages envoyés'], [m ? m.recv : 0, 'message reçu', 'messages reçus'], [fl ? fl[2] : 0, 'jour de suite, mon record', 'jours de suite, mon record'], [A.friends ? A.friends.n : 0, 'ami', 'amis'], [A.mem ? A.mem.n : 0, 'Souvenir', 'Souvenirs']] };
+  }
+
+  return { id: 'snapchat', label: 'Snapchat', nav, sens, resume, me: () => [st.acc.user, st.acc.name], switchLabel: 'Snaps ou messages', load, hasData, summary, switchOpts, setFilter, view, click, openSearch, settingsHTML, resultHTML, guide, personSheet, daySheet, convSheet, cardRows: year => (hasData() ? Sc.cardRows(st.agg, year) : []) };
 }
-snapchatUI.VERSION = '5.4.0';
+snapchatUI.VERSION = '5.4.1';
 if (typeof self !== 'undefined') (self.MIROIR_UI = self.MIROIR_UI || {}).snapchat = snapchatUI;

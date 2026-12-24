@@ -24,7 +24,7 @@
  * « temps regardé » : il compte des vidéos ouvertes, des sessions (écarts entre deux vidéos) et donne les dates réelles. */
 function tiktokEngine(core) {
   'use strict';
-  const VERSION = '5.4.0';
+  const VERSION = '5.4.1';
   const ACC = 'tt'; // un seul compte TikTok par appareil (le champ « a » garde la porte ouverte à plusieurs)
   const AGG_V = 1; // version des statistiques TikTok : plus ancienne → recalcul local au lancement
   const STORES = {
@@ -52,7 +52,7 @@ function tiktokEngine(core) {
   }
   const str = v => (typeof v === 'string' ? v.normalize('NFC').trim() : typeof v === 'number' ? String(v) : '');
   const isNA = s => !s || /^(n\/?a|null|none|undefined|-)$/i.test(s);
-  const okTm = t => (t > 0 && t < core.MAX_TS * 1000 ? t : 0); // date plausible (avant 2100), sinon 0
+  const okTm = t => (t > 0 && t < core.lastTs() * 1000 ? t : 0); // date plausible (jamais dans l'avenir), sinon 0
   function numTime(v) {
     const x = typeof v === 'string' ? +v : v;
     if (!(x > 0)) return 0;
@@ -181,7 +181,7 @@ function tiktokEngine(core) {
     }
   }
   // « Chat History with alice: » → « alice » ; « Group Chat with 7234: » → « 7234 »
-  const convName = key => str(key).replace(/^(?:chat history with|group chat with|historique (?:de discussion )?avec|discussion de groupe avec)\s*/i, '').trimEnd().replace(/:$/, '').trim();
+  const convName = key => str(key).replace(/^(?:chat history with|group chat with|historique (?:de discussion )?avec|discussion de groupe avec)\s*/i, '').trimEnd().replace(/:$/, '').trim().slice(0, 1000);
 
   /* ---------- Conversion des éléments en enregistrements ---------- */
   const newRead = () => ({ ranks: new Map(), rankConv: null, prof: {}, sum: {}, net: { nF: null, nG: null, nB: null }, fav: { fs: null, fe: null }, latest: 0, partner: new Map(), offKeys: new Set(), offSeen: 0 });
@@ -329,7 +329,7 @@ function tiktokEngine(core) {
         const c = (k === 'gc' ? 'g:' : 'd:') + convName(path[path.length - 1]);
         if (c.length < 3) continue;
         const r = msgRec(c, v, R, a);
-        if (!r) continue;
+        if (!r) { if (v && typeof v === 'object' && !whenOf(v)) R.undated = (R.undated || 0) + 1; continue; }
         if (k === 'dm') notePartner(R, c, r.f);
         M.push(r);
         if (r.tm > R.latest) R.latest = r.tm;
@@ -338,7 +338,7 @@ function tiktokEngine(core) {
       if (k[0] === 'n') { const r = netRow(v); if (r) (R.net[k] || (R.net[k] = [])).push(r); continue; }
       if (k === 'fs' || k === 'fe') { if (v != null) R.fav[k] = (R.fav[k] || 0) + 1; continue; }
       const r = actRec(k, v, a);
-      if (!r) continue;
+      if (!r) { if (v && typeof v === 'object' && !whenOf(v)) R.undated = (R.undated || 0) + 1; continue; }
       if (seen) seen[k]++;
       if (k === 'O') { R.offSeen++; R.offKeys.add(r.tm + '|' + r.h); }
       if (k === 'W' && periodW) { if (!periodW[0] || r.tm < periodW[0]) periodW[0] = r.tm; if (r.tm > periodW[1]) periodW[1] = r.tm; }
@@ -374,7 +374,7 @@ function tiktokEngine(core) {
     // Un seul compte TikTok par téléphone : une archive d'un autre compte n'est jamais mêlée à la base (vérifié avant d'écrire)
     if ((prevAcc && prevAcc.user) || files.length > 1) {
       const users = new Set();
-      for (const x of files) { io.progress({ phase: 'mod', label: 'TikTok', text: 'Vérification du compte…', done: 0, total: 0, bytes: 0, totalBytes: 1 }); const u = await ownerOf(x); if (u) users.add(u.toLowerCase()); }
+      for (const x of files) { io.progress({ phase: 'mod', label: 'TikTok', text: 'Vérification du compte…', done: 0, total: 0, bytes: 0, totalBytes: 1 }); const u = await ownerOf(x).catch(() => ''); if (u) users.add(u.toLowerCase()); }
       const other = prevAcc && prevAcc.user ? [...users].find(u => u !== prevAcc.user.toLowerCase()) : null;
       if (other) throw new Error(`Cette archive est celle de @${other}, mais Miroir contient déjà le TikTok de @${prevAcc.user}. Pour changer de compte, efface d'abord TikTok dans les Réglages. Rien n'a été importé.`);
       if (users.size > 1) throw new Error(`Ces archives viennent de comptes TikTok différents (${[...users].map(u => '@' + u).join(', ')}). Importe-les une par une, un seul compte par téléphone. Rien n'a été importé.`);
@@ -383,7 +383,7 @@ function tiktokEngine(core) {
     const totalBytes = files.reduce((t, x) => t + (x.e.csize || 0), 0) || 1;
     const seen = Object.fromEntries(KINDS.concat(['m']).map(k => [k, 0])), added = Object.fromEntries(KINDS.concat(['m']).map(k => [k, 0]));
     const errors = [];
-    let bytes = 0, lastPost = 0, offDup = 0, date = '', older = false, net = null, prof = null, user = (prevAcc && prevAcc.user) || '';
+    let undated = 0, bytes = 0, lastPost = 0, offDup = 0, date = '', older = false, net = null, prof = null, user = (prevAcc && prevAcc.user) || '';
     const periodW = [0, 0];
     const post = (text, force) => { const now = Date.now(); if (force || now - lastPost > 120) { lastPost = now; io.progress({ phase: 'mod', label: 'TikTok', text, done: Object.values(seen).reduce((t, v) => t + v, 0), total: 0, bytes, totalBytes }); } };
     for (const x of files) {
@@ -398,8 +398,8 @@ function tiktokEngine(core) {
           added.m += am.m || 0;
           post('Lecture de ' + x.e.name);
         }, wantFor(R));
-      } catch (e) { errors.push(x.e.name + ' : ' + (e.message || e)); }
-      offDup += R.offSeen - R.offKeys.size;
+      } catch (e) { errors.push(x.e.name + ' : ' + core.why(e)); R.net = {}; } // listes peut-être coupées en route : les absents passeraient pour des départs
+      offDup += R.offSeen - R.offKeys.size; undated += R.undated || 0;
       const fileUser = R.prof.user || guessMe(R.partner) || '';
       if (!user && fileUser) user = fileUser;
       const d = x.date || (R.latest ? dkOf(R.latest) : core.ymd(at / 1000));
@@ -418,6 +418,7 @@ function tiktokEngine(core) {
         if (!cur || !cur.date || cur.date <= d) await core.kvSet(db, 'ttprof|' + a, { date: d, v: prof });
       }
     }
+    if (!errors.length && !undated && !prof && !net && !Object.values(seen).some(Boolean)) errors.push(files[0].e.name + ' : aucune donnée TikTok reconnue');
     const acct = Object.assign({ u: a, user: '', name: '', imports: [] }, prevAcc || {});
     if (user && !acct.user) acct.user = user;
     if (prof && !older) { if (prof.name) acct.name = prof.name; if (prof.region) acct.region = prof.region; }
@@ -426,7 +427,7 @@ function tiktokEngine(core) {
     acct.imports = (acct.imports || []).concat([{ at, date, older, parts: zips.map(z => z.name), size, media, mediaSize, txt, added, seen, offDup, net: netN, errors: errors.length }]);
     await core.putOne(db, 'ttacc', acct);
     await aggregate(db, a, io);
-    return { date, older, parts: zips.length, size, media, mediaSize, txt, added, known, seen, offDup, net: netN, periodW, user: acct.user, name: acct.name, errors };
+    return { date, older, parts: zips.length, size, media, mediaSize, txt, added, known, seen, offDup, undated, net: netN, periodW, user: acct.user, name: acct.name, errors };
   }
 
   /* ---------- Statistiques ----------
@@ -713,7 +714,7 @@ function tiktokEngine(core) {
 
   return {
     id: 'tiktok', label: 'TikTok', short: 'TikTok', VERSION, AGG_V, ACC, stores: STORES,
-    rebuiltKv: /^(ttagg|ttcorpus)\|/, aggvKv: /^ttaggv\|/, accStore: 'ttacc', wants: (e, z) => z.single || TT_JSON.test(pathKey(e.name)), detect, importArchives, aggregateAll, task,
+    rebuiltKv: /^(ttagg|ttcorpus)\|/, aggvKv: /^ttaggv\|/, accStore: 'ttacc', vol: { tta: ['vidéo ouverte, j\'aime ou autre activité', 'vidéos ouvertes, j\'aime et autres activités'], ttm: ['message', 'messages'] }, wants: (e, z) => z.single || TT_JSON.test(pathKey(e.name)), detect, importArchives, aggregateAll, task,
     api: {
       VERSION, AGG_V, ACC, SESSION_GAP, KIND_FR, fld, ttTime, whenOf, intOf, videoId, msgClass, CDN, listKind, want, convName, actRec, msgRec, netRow, newRead, guessMe, takeItems, wantFor, addBatch, dateFromName,
       notePartner, singleIsTT, detect, sessionsOf, buildAgg, buildCorpus, convRecords, load, loadCorpus, stale, activity, people, cardRows, valueFr, valuesFr, dkOf, ymOf, TXT_ONLY,

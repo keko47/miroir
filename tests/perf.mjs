@@ -102,7 +102,8 @@ if (await page.$('#nav button[data-v="anecdotes"]')) {
   console.log('Anecdotes et « Ce jour-là » :', ((Date.now() - t0) / 1000).toFixed(1), 's ·', await page.textContent('#anec .anec-nav .faint').catch(() => ''));
   if (await page.$('[data-act="anec-share"]')) {
     t0 = Date.now();
-    await Promise.all([page.waitForEvent('download'), page.click('[data-act="anec-share"]')]);
+    await page.click('[data-act="anec-share"]');
+    if (await page.waitForSelector('.sheet.on .yearimg', { timeout: 4000 }).catch(() => null)) { await page.goBack(); await page.waitForTimeout(400); } // aperçu depuis la 5.4.1, téléchargement direct avant
     console.log('image de partage :', ((Date.now() - t0) / 1000).toFixed(1), 's');
   }
 }

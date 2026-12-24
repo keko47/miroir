@@ -17,7 +17,7 @@
  * changé de nom. Une même personne dans la boîte de réception et dans l'historique d'avant chiffrement forme une seule fiche. */
 function messengerEngine(core) {
   'use strict';
-  const VERSION = '5.4.0';
+  const VERSION = '5.4.1';
   const ACC = 'ms'; // un seul compte Messenger par appareil (le champ « a » garde la porte ouverte à plusieurs)
   const AGG_V = 1; // version des statistiques Messenger : plus ancienne → recalcul local au lancement
   const STORES = {
@@ -38,7 +38,7 @@ function messengerEngine(core) {
     if (!(t > 0)) return 0;
     if (t < 1e11) t *= 1000;
     t = Math.floor(t);
-    return t < core.MAX_TS * 1000 ? t : 0;
+    return t < core.lastTs() * 1000 ? t : 0;
   }
 
   /* ---------- Reconnaissance ---------- */
@@ -190,7 +190,7 @@ function messengerEngine(core) {
   // Participants d'une discussion, sans rien lire d'autre
   async function partsOf(x) {
     const R = newRead(), w = wantFor(R);
-    await core.jsonDeep(await core.entryStream(x.z.file, x.e), items => { takeItems(items, R, ACC, x.c); }, (p, t) => (p[0] === 'messages' ? 0 : w(p, t)), 500, core.fixMoji);
+    await core.jsonDeep(await core.entryStream(x.z.file, x.e), items => { takeItems(items, R, ACC, x.c); }, (p, t) => (p[0] === 'messages' ? 0 : w(p, t)), 500, core.fixMoji).catch(() => { /* fichier abîmé : ce qui a été lu suffit */ });
     return R.parts;
   }
   const NO_FILE = 'Aucune discussion Messenger au format JSON (message_1.json) dans cette archive : seulement leurs photos, vidéos ou vocaux, que Miroir n\'ouvre pas. Importe aussi la partie qui contient les données.';
@@ -235,7 +235,7 @@ function messengerEngine(core) {
       post(text, i === 0);
       try {
         await core.jsonDeep(await core.entryStream(x.z.file, x.e, nb => { bytes += nb; }), async items => { const L = takeItems(items, R, a, x.c); for (const r of L) { M.push(r); if (!first || r.tm < first) first = r.tm; } if (M.length >= 4000) await flush(old); post(text); }, wantFor(R), 2000, core.fixMoji);
-      } catch (e) { errors.push(`fichier ${x.n} d'une discussion (${BOX_FR[x.box]}) : ${e.message || e}`); }
+      } catch (e) { errors.push(`fichier ${x.n} d'une discussion (${BOX_FR[x.box]}) : ${core.why(e)}`); }
       seen += R.seen; undated += R.undated; if (R.latest > latest) latest = R.latest;
       if (x.date > date) date = x.date;
       let C = conv.get(x.c);
@@ -503,7 +503,7 @@ function messengerEngine(core) {
 
   return {
     id: 'messenger', label: 'Messenger', short: 'Messenger', family: 'meta', VERSION, AGG_V, ACC, stores: STORES,
-    rebuiltKv: /^(msagg|mscorpus)\|/, aggvKv: /^msaggv\|/, accStore: 'msacc', wants: (e, z) => !!threadOf(e, z) || (!z.single && core.META_PROFILE.test(pathKey(e.name))), detect, importArchives, aggregateAll, task,
+    rebuiltKv: /^(msagg|mscorpus)\|/, aggvKv: /^msaggv\|/, accStore: 'msacc', vol: { msm: ['message', 'messages'], msc: ['discussion', 'discussions'] }, wants: (e, z) => !!threadOf(e, z) || (!z.single && core.META_PROFILE.test(pathKey(e.name))), detect, importArchives, aggregateAll, task,
     api: {
       VERSION, AGG_V, ACC, KIND_FR, BOX_FR, detect, isFlat, threadKey, threadOf, textClass, msgRec, newRead, wantFor, takeItems, guessMe, dateFromName, hostOf, isMap, scrubMaps, kindOf, dedupe,
       buildAgg, buildCorpus, chrono, convRecords, load, loadCorpus, stale, activity, people, cardRows, dkOf, ymOf, NO_FILE, OTHER,

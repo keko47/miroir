@@ -73,7 +73,7 @@ function messengerUI(U, T) {
       ${A.meKnown ? `<div class="bal">${balrow('À deux', t.priv[1], t.priv[0] - t.priv[1])}${balrow('En groupe', t.grp[1], t.grp[0] - t.grp[1])}</div><p class="faint">Violet : toi ; vert : les autres.</p>` : '<p class="faint">Ton nom n\'a pas pu être distingué dans cette archive : qui écrit quoi ne peut pas être séparé.</p>'}</div>`;
     h += `<div class="card" id="ms-annees"><h2>Année par année</h2><p class="faint">Le nombre de messages, et la personne avec qui tu as le plus échangé cette année-là.</p><div class="plist">${moreList(A.years.slice().reverse().map(y => `<${y[3] ? `button data-msp="${esc(y[3])}"` : 'div'} class="frow"><div class="main"><div class="t">${esc(y[0])}</div><div class="faint">${y[3] ? `n° 1 : ${P(nm(y[3]))}, ${pl(y[4], 'message', 'messages')}` : 'en groupe seulement'}</div></div><div class="end num">${n(y[1] + y[2])}</div></${y[3] ? 'button' : 'div'}>`), 6)}</div></div>`;
     h += `<div class="card"><h2>Ton horloge Messenger</h2><p class="faint">${A.meKnown ? 'Tes messages envoyés' : 'Tous les messages'}, heure du téléphone.</p>${hoursHTML(A.clock.hours, A.meKnown ? 'de tes messages' : 'des messages')}<div class="actions"><button class="btn sm" data-msslot="rhythm">Voir tes rythmes</button></div></div>`;
-    h += U.yearTile() + coverHTML() + '</div>';
+    h += U.shareTiles() + coverHTML() + '</div>';
     main.innerHTML = h;
     fill(main);
   }
@@ -241,11 +241,10 @@ function messengerUI(U, T) {
     if (bx.length) L.push('Dossiers lus : ' + bx.join(' · '));
     if (r.period && r.period[0]) L.push('Période de cette archive : ' + range(r.period[0], r.period[1]));
     if (!r.meKnown) L.push('Ton nom n\'a pas pu être distingué : envoyés et reçus ne sont pas séparés');
-    if (r.undated) L.push(`${pl(r.undated, 'message sans date lisible, écarté', 'messages sans date lisible, écartés')}`);
     L.push('Jamais gardés : photos, vidéos, vocaux, positions partagées, paiements, liens d\'invitation');
     if (r.media) L.push(`${pl(r.media, 'média ignoré', 'médias ignorés')} sans être ouvert${r.media > 1 ? 's' : ''} (${size(r.mediaSize)})`);
     if (r.older) L.push('Archive plus ancienne que la dernière importée : rien de remplacé, seuls les messages manquants ont été ajoutés');
-    for (const e of r.errors || []) L.push('Illisible : ' + e);
+    L.push(...U.badLines(r));
     return `<div class="res"><b>Messenger</b> · export du ${esc(fdk(r.date))} · ${pl(r.parts, 'fichier', 'fichiers')} (${size(r.size)})<br><span class="faint">${L.map(esc).join('<br>')}</span></div>`;
   }
 
@@ -277,7 +276,15 @@ function messengerUI(U, T) {
   const guide = U.metaGuide('Messenger', `<li>Dans <b>Personnaliser les informations</b>, garde au moins <b>Messages</b>. Laisse le reste coché pour importer aussi Facebook : un seul fichier suffit aux deux.</li>`,
     `<p class="faint">Depuis le chiffrement de bout en bout, les messages les plus récents ne sont plus dans l'export de Facebook. Messenger les propose à part, sur ordinateur seulement et si le stockage sécurisé est activé : messenger.com › Confidentialité et sécurité › Discussions chiffrées de bout en bout › Stockage des messages. Ce ZIP-là s'importe aussi.</p>`);
 
-  return { id: 'messenger', label: 'Messenger', nav, sens, switchLabel: 'Filtre', load, hasData, summary, switchOpts, setFilter, view, click, openSearch, settingsHTML, resultHTML, guide, personSheet, convSheet, cardRows: () => (hasData() ? T.cardRows(st.agg) : []) };
+  /* Résumé à partager (cards.js) : des nombres, des dates et des libellés fixes, jamais un nom ni un texte venu de l'archive. tiles : [nombre, au
+   * singulier, au pluriel] */
+  function resume() {
+    const A = st.agg, t = A.tot;
+    return { n: A.n, label: A.n > 1 ? 'messages échangés' : 'message échangé', per: range(A.first, A.last), months: T.activity(A).months, hours: A.clock.hours,
+      tiles: [[A.meKnown ? t.me : 0, 'message envoyé', 'messages envoyés'], [A.meKnown ? t.th : 0, 'message reçu', 'messages reçus'], [A.people.length, 'discussion à deux', 'discussions à deux'], [A.groups.length, 'groupe', 'groupes'], [A.streak ? A.streak.n : 0, 'jour de suite, mon record', 'jours de suite, mon record'], [A.calls.n, 'appel', 'appels']] };
+  }
+
+  return { id: 'messenger', label: 'Messenger', nav, sens, resume, me: () => st.agg.me || [], switchLabel: 'Filtre', load, hasData, summary, switchOpts, setFilter, view, click, openSearch, settingsHTML, resultHTML, guide, personSheet, convSheet, cardRows: () => (hasData() ? T.cardRows(st.agg) : []) };
 }
-messengerUI.VERSION = '5.4.0';
+messengerUI.VERSION = '5.4.1';
 if (typeof self !== 'undefined') (self.MIROIR_UI = self.MIROIR_UI || {}).messenger = messengerUI;

@@ -197,7 +197,7 @@ const { ctx, page } = await (async () => { if (OLD) ROOT = V530; return open(); 
   await settings(page); await noToast(page); await drag([join(CUR, 'tests')]); await page.waitForTimeout(400); const dir = await toastOf(page);
   const bk = join(HERE, 'sauvegardes', 'miroir-5.2.3.miroir'); await drag([bk]); await page.waitForSelector('.modal'); const ask = await page.innerText('.modal'); await page.click('.modal [data-i="1"]'); const d3 = JSON.parse(await raw(page));
   await page.click('[data-act="structure"]'); await page.waitForTimeout(400); await drag([save(exportB())]); await page.waitForSelector('#st-pre'); const st = await page.innerText('#st-pre'); await closeSheets(page);
-  check('dépôt : fiche ouverte, rien ne se passe et Miroir reste là ; dossier expliqué ; .miroir : confirmation avant de remplacer ; rapport de structure', () => { assert.equal(no, false); assert.deepEqual(still, [u0, true]); assert.match(dir, /C'est un dossier/); assert.match(ask, /Restaurer cette sauvegarde/); assert.equal(JSON.stringify(d3), JSON.stringify(d2)); assert.match(st, /followers/); });
+  check('dépôt : fiche ouverte, rien ne se passe et Miroir reste là ; dossier expliqué ; .miroir : confirmation avant de remplacer ; rapport de structure', () => { assert.equal(no, false); assert.deepEqual(still, [u0, true]); assert.match(dir, /C'est un dossier/); assert.match(ask, /Ce que contient ce fichier/); assert.equal(JSON.stringify(d3), JSON.stringify(d2)); assert.match(st, /followers/); });
 }
 
 /* ---------- 5. Clins d'œil ---------- */
@@ -269,7 +269,7 @@ if (OLD) {
   const files = readdirSync(join(HERE, 'sauvegardes')).filter(x => /\.miroir$/.test(x)).sort(), diff = [];
   const by = async (root, f) => {
     ROOT = root; const c = await chromium.launchPersistentContext(mkdtempSync(join(work, 's-')), { serviceWorkers: 'block' }), p = c.pages()[0]; await p.goto(URL0); await p.waitForTimeout(200);
-    const err = await p.evaluate(b => new Promise(res => { const w = new Worker(URL.createObjectURL(new Blob(['(' + engineMain + ')([' + self.MIROIR_MODULES.join(',') + '])'], { type: 'text/javascript' }))); w.onmessage = e => { if (e.data.type === 'done' || e.data.type === 'error') { w.terminate(); res(e.data.type === 'error' ? e.data.message : ''); } }; w.postMessage({ type: 'restore', file: new File([Uint8Array.from(atob(b), x => x.charCodeAt(0))], 'a.miroir'), password: '' }); }), readFileSync(join(HERE, 'sauvegardes', f)).toString('base64'));
+    const err = await p.evaluate(b => new Promise(res => { const w = new Worker(URL.createObjectURL(new Blob(['(' + engineMain + ')([' + self.MIROIR_MODULES.join(',') + '])'], { type: 'text/javascript' }))); w.onmessage = e => { if (e.data.type === 'ask') w.postMessage({ type: 'answer', id: e.data.id, value: true }); if (e.data.type === 'done' || e.data.type === 'error') { w.terminate(); res(e.data.type === 'error' ? e.data.message : ''); } }; w.postMessage({ type: 'restore', file: new File([Uint8Array.from(atob(b), x => x.charCodeAt(0))], 'a.miroir'), password: '' }); }), readFileSync(join(HERE, 'sauvegardes', f)).toString('base64'));
     const d = await raw(p); await c.close(); return { err, d };
   };
   for (const f of files) { const a = await by(V530, f), b = await by(CUR, f); if (a.err || b.err || a.d !== b.d) diff.push([f, a.err, b.err]); }

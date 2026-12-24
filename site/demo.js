@@ -1,4 +1,4 @@
-/* Démo de Miroir — les écrans de l'appli 5.4.0, remplis avec un profil entièrement inventé.
+/* Démo de Miroir — les écrans de l'appli 5.4.1, remplis avec un profil entièrement inventé.
  * Cartes, tuiles, barres et horloge viennent de kit.js, le geste du sélecteur de geste.js : les mêmes fichiers que l'appli (maj-demo.mjs).
  * Ce fichier n'ouvre aucune base et ne lit rien de l'appli : le site et Miroir partagent la même adresse (donc le même
  * stockage), et la démo ne doit jamais pouvoir toucher aux vraies données de quelqu'un.
@@ -332,7 +332,7 @@
         ${tiles([tile('Mutuels', IG.mutual, 'vous vous suivez', 'go:relations:rel:mutual'), tile('Ne te suivent pas en retour', IG.G - IG.mutual, 'tu les suis', 'go:relations:rel:notBack'), tile('Tu ne les suis pas', IG.F - IG.mutual, 'ils te suivent', 'go:relations:rel:fans'), tile('Demandes en attente', IG.req, 'envoyées, sans réponse', "toast:Cette liste n'est pas dans la démo")])}
         ${card('', 'Tes abonnés au fil du temps', chart('igF', 'abonnés') + why('Comment lire cette courbe', 'Points : compte exact à chacun de tes instantanés. Avant le premier, seul un minimum est connu.'))}
         ${card('', 'Ton cercle réel', faint("Les personnes avec qui tu interagis le plus, d'après tes messages, likes, commentaires et réactions.") + `<div class="plist">${Object.keys(IG.p).sort((a, b) => IG.score[b] - IG.score[a]).slice(0, 6).map(circle).join('')}</div>`)}
-        <button class="card tile" data-d="go:activite"><span class="l">Ton activité, tous exports fusionnés</span>${kv([[IG.likes, 'likes donnés'], [IG.comments, 'commentaires'], [IG.stories, 'réactions aux stories'], [IG.convs, 'conversations'], [IG.mine + IG.recv, 'messages'], [IG.saved, 'enregistre&shy;ments']])}</button>`,
+        <button class="card tile" data-d="go:activite"><span class="l">Ton activité, tous exports fusionnés</span>${kv([[IG.likes, 'likes donnés'], [IG.comments, 'commentaires'], [IG.stories, 'réactions aux stories'], [IG.convs, 'conversations'], [IG.mine + IG.recv, 'messages'], [IG.saved, 'enregistrements']], 'two')}</button>`,
       relations: () => {
         const [, total, label, L] = IG.lists[st.t.rel], q = norm(st.q), rows = L.filter(r => norm(r[0]).includes(q));
         return `<div class="tools"><label class="search">${IC.search}<input type="search" data-q placeholder="Filtrer par pseudo" aria-label="Filtrer par pseudo" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(st.q)}"></label>${chips('rel', Object.entries(IG.lists).map(([k, x]) => [k, x[0], x[1]]), st.t.rel)}</div>

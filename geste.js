@@ -1,7 +1,7 @@
-/* Miroir 5.4.0 — le geste du sélecteur : rester appuyé (ou glisser franchement), viser une plateforme, relâcher.
+/* Miroir 5.4.1 — le geste du sélecteur : rester appuyé (ou glisser franchement), viser une plateforme, relâcher.
  * Un appui court ne passe jamais par ici : le clic ordinaire du bouton reste seul, sans attente. Rien n'est retenu ni envoyé.
  * o : ready() le geste est-il permis maintenant ; items() [{ id, name, icon, on }], dans un ordre qui ne change pas ;
- *     show(id ou null) la plateforme visée ; choose(id, from) au relâché ; vibrate(ms) ; origins [[élément, sens, nom]], sens 1 : la
+ *     show(id ou null) la plateforme visée ; choose(id, from) au relâché ; out(lignes visées, nombre) si l'on relâche dehors ; vibrate(ms) ; origins [[élément, sens, nom]], sens 1 : la
  *     liste descend, -1 : elle monte ; host() l'élément où dessiner la liste, sinon la page entière. La démo du site s'en sert. */
 function miroirGeste(o) {
   'use strict';
@@ -31,7 +31,7 @@ function miroirGeste(o) {
     if (i === a.aim) return;
     if (a.rows[a.aim]) a.rows[a.aim].classList.remove('aim');
     a.aim = i;
-    if (a.rows[i]) { a.rows[i].classList.add('aim'); o.vibrate(6); }
+    if (a.rows[i]) { a.rows[i].classList.add('aim'); a.path.push(i); o.vibrate(6); }
     o.show(i < 0 ? null : a.items[i].id);
   }
   function stop() {
@@ -49,7 +49,7 @@ function miroirGeste(o) {
       if (a || !e.isPrimary || e.button || !o.ready()) return;
       const items = o.items();
       if (items.length < 2) return;
-      a = { id: e.pointerId, el, dir, from, items, x: e.clientX, y: e.clientY, aim: -1, box: null, timer: setTimeout(open, HOLD) };
+      a = { id: e.pointerId, el, dir, from, items, x: e.clientX, y: e.clientY, aim: -1, path: [], box: null, timer: setTimeout(open, HOLD) };
       try { el.setPointerCapture(e.pointerId); } catch (_) { /* doigt déjà levé */ }
     });
     el.addEventListener('pointermove', e => {
@@ -64,9 +64,9 @@ function miroirGeste(o) {
     el.addEventListener('pointerup', e => {
       if (!a || e.pointerId !== a.id) return;
       if (a.box) aim(e.clientX, e.clientY);
-      const it = a.box && a.items[a.aim];
+      const it = a.box && a.items[a.aim], path = a.path, k = a.box && a.items.length;
       stop();
-      if (it) o.choose(it.id, from);
+      if (it) o.choose(it.id, from); else if (k && o.out) o.out(path, k);
     });
     el.addEventListener('pointercancel', e => { if (a && e.pointerId === a.id) stop(); });
     // Le menu du téléphone (copier, partager…) ne s'ouvre pas pendant l'appui
@@ -102,4 +102,4 @@ miroirGeste.aim = (b, x, y, cur) => {
   if (cur >= 0 && y > t + cur * b.row - 6 && y < t + (cur + 1) * b.row + 6) return cur;
   return Math.max(0, Math.min(b.n - 1, Math.floor((y - t) / b.row)));
 };
-miroirGeste.VERSION = '5.4.0';
+miroirGeste.VERSION = '5.4.1';

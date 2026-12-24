@@ -19,7 +19,7 @@
  * réimporter n'ajoute que les nouveautés, et un texte connu n'est jamais effacé par un export où il manque. */
 function snapchatEngine(core) {
   'use strict';
-  const VERSION = '5.4.0';
+  const VERSION = '5.4.1';
   const ACC = 'sc'; // un seul compte Snapchat par appareil (le champ « a » garde la porte ouverte à plusieurs)
   // version des statistiques Snapchat : plus ancienne → recalcul local au lancement (2 : séries d'échanges, pseudos associés ;
   // 3 : Score Snap lu sans facteur ×10, séries en cours datées, « sans retour » qui ne compte plus les envois absents de l'export)
@@ -58,7 +58,7 @@ function snapchatEngine(core) {
     return okTm(t);
   }
   // Nombre → ms, d'après sa grandeur (secondes, millisecondes ou microsecondes)
-  const okTm = t => (t > 0 && t < core.MAX_TS * 1000 ? t : 0); // date plausible (avant 2100), sinon 0
+  const okTm = t => (t > 0 && t < core.lastTs() * 1000 ? t : 0); // date plausible (jamais dans l'avenir), sinon 0
   function numTime(v) {
     const x = typeof v === 'string' ? +v : v;
     if (!(x > 0)) return 0;
@@ -140,11 +140,11 @@ function snapchatEngine(core) {
       if (!m) continue;
       const rows = [];
       for (const fr of v) {
-        const u = String(fld(fr, 'Username', 'User Name') || '').trim();
+        const u = core.txt(fld(fr, 'Username', 'User Name')).trim();
         if (!u) continue;
-        rows.push([u, String(fld(fr, 'Display Name', 'DisplayName') || '').normalize('NFC').trim(), snapTime(fld(fr, 'Creation Timestamp', 'Created', 'Date')), String(fld(fr, 'Source') || '').trim(), snapTime(fld(fr, 'Last Modified Timestamp'))]);
+        rows.push([u, core.txt(fld(fr, 'Display Name', 'DisplayName')).normalize('NFC').trim(), snapTime(fld(fr, 'Creation Timestamp', 'Created', 'Date')), core.txt(fld(fr, 'Source')).trim(), snapTime(fld(fr, 'Last Modified Timestamp'))]);
       }
-      if (m[1] === 'F') out.F = out.F.concat(rows); else out.lists[m[1]] = (out.lists[m[1]] || []).concat(rows);
+      if (m[1] === 'F') { out.F = out.F.concat(rows); out.known = true; } else out.lists[m[1]] = (out.lists[m[1]] || []).concat(rows);
     }
     return out;
   }
@@ -190,7 +190,7 @@ function snapchatEngine(core) {
     (function walk(o, path) {
       if (Array.isArray(o)) {
         if (/engagement$/i.test(path) && o.length && o.every(x => x && typeof x === 'object')) {
-          for (const x of o) { const ev = fld(x, 'Event', 'Name'), nb = +fld(x, 'Occurrences', 'Count', 'Value'); if (ev && nb >= 0) P.eng.push([ENG_FR[String(ev).toLowerCase()] || String(ev), nb]); }
+          for (const x of o) { const ev = fld(x, 'Event', 'Name'), nb = +fld(x, 'Occurrences', 'Count', 'Value'); if (core.txt(ev) && nb >= 0) P.eng.push([ENG_FR[String(ev).toLowerCase()] || String(ev), nb]); }
           return;
         }
         if (/(interest|categor|lifestyle)/i.test(path)) {
@@ -235,18 +235,18 @@ function snapchatEngine(core) {
   function convRec(key, it, snap, R, me, a) {
     if (!it || typeof it !== 'object') return null;
     const full = whenOf(it);
-    if (!full) return null;
+    if (!full) { R.undated = (R.undated || 0) + 1; return null; }
     const old = OLD_LIST.test(key) && fld(it, 'IsSender') === undefined;
-    const from = String(fld(it, 'From', 'Sender') ?? '').trim(), to = String(fld(it, 'To', 'Recipient') ?? '').trim();
+    const from = core.txt(fld(it, 'From', 'Sender')).trim(), to = core.txt(fld(it, 'To', 'Recipient')).trim();
     let mine = bool(fld(it, 'IsSender'));
     if (mine == null) mine = old ? /^sent/i.test(key) : !!(me && from && from === me);
     const conv = old ? (mine ? to : from) : String(key);
-    if (!conv) return null;
+    if (!conv || conv.length > 1000) return null; // identifiant démesuré : jamais une vraie conversation
     const title = fld(it, 'Conversation Title', 'ConversationTitle');
     if (typeof title === 'string' && title.trim()) R.titles.set(conv, title.normalize('NFC').trim());
     if (mine && from) R.meFrom.set(from, (R.meFrom.get(from) || 0) + 1);
     const tm = Math.floor(full / 1000) * 1000, f = mine && !from ? me || '' : from;
-    const ty = String(fld(it, 'Media Type', 'MediaType', 'Type') || '').toUpperCase();
+    const ty = core.txt(fld(it, 'Media Type', 'MediaType', 'Type')).toUpperCase();
     R.kinds.set(ty || '(vide)', (R.kinds.get(ty || '(vide)') || 0) + 1);
     if (snap) {
       const v = isVideo(ty) ? 1 : 0;
@@ -271,7 +271,7 @@ function snapchatEngine(core) {
   function memRec(it, R, a) {
     if (!it || typeof it !== 'object') return null;
     const full = whenOf(it);
-    if (!full) return null;
+    if (!full) { R.undated = (R.undated || 0) + 1; return null; }
     const tm = Math.floor(full / 1000) * 1000, v = isVideo(fld(it, 'Media Type', 'MediaType', 'Type')) ? 1 : 0;
     const ll = latLon(fld(it, 'Location', 'Latitude, Longitude'));
     const loc = ll ? ll[0].toFixed(4) + ',' + ll[1].toFixed(4) : '';
@@ -353,8 +353,8 @@ function snapchatEngine(core) {
       try {
         const j = JSON.parse((await core.entryText(x.z.file, x.e)).replace(/^\uFEFF/, ''));
         if (x.c.kind === 'profile') prof = readProfile(j, prof);
-        else fr = readFriends(j);
-      } catch (e) { errors.push(x.c.rel + ' : ' + (e.message || e)); }
+        else { fr = readFriends(j); if (!fr.known) { fr = null; throw new Error('liste d\'amis absente du fichier'); } } // sinon tous tes amis passeraient pour partis
+      } catch (e) { errors.push(x.c.rel + ' : ' + core.why(e)); }
     }
     const prevAcc = (await core.getOne(db, 'scacc', a)) || null;
     // Un seul compte Snapchat par téléphone : une archive d'un autre compte n'est jamais mêlée à la base
@@ -400,7 +400,7 @@ function snapchatEngine(core) {
           else { seen.mem += recs.length; await addBatch(db, 'scmem', recs); }
           post((kind === 'chat' ? 'Discussions : ' : kind === 'snap' ? 'Snaps : ' : 'Souvenirs : ') + x.c.rel);
         });
-      } catch (e) { errors.push(x.c.rel + ' : ' + (e.message || e)); }
+      } catch (e) { errors.push(x.c.rel + ' : ' + core.why(e)); }
       // Sans profil : « moi » = l'auteur de tes messages (IsSender)
       if (!me && R.meFrom.size) me = [...R.meFrom].sort((p, q) => q[1] - p[1])[0][0];
     }
@@ -425,7 +425,7 @@ function snapchatEngine(core) {
     acct.imports = (acct.imports || []).concat([{ at, date, older, parts: zips.map(z => z.name), size, media, mediaSize, files: kinds, added, seen, friends: fr ? fr.F.length : null, errors: errors.length, other, types }]);
     await core.putOne(db, 'scacc', acct);
     await aggregate(db, a, io);
-    return { date, older, parts: zips.length, size, media, mediaSize, other, files: kinds, added, known: { m: seen.m - added.m, s: seen.s - added.s, mem: seen.mem - added.mem }, seen,
+    return { date, older, parts: zips.length, size, media, mediaSize, other, files: kinds, added, known: { m: seen.m - added.m, s: seen.s - added.s, mem: seen.mem - added.mem }, seen, undated: R.undated || 0,
       friends: fr ? fr.F.length : null, user: acct.user, name: acct.name, errors };
   }
 
@@ -853,7 +853,7 @@ function snapchatEngine(core) {
 
   return {
     id: 'snapchat', label: 'Snapchat', short: 'Snapchat', VERSION, AGG_V, ACC, stores: STORES,
-    rebuiltKv: /^(scagg|sccorpus)\|/, aggvKv: /^scaggv\|/, accStore: 'scacc', wants: (e, z) => { const c = z.single ? classifySingle(z.name, z.head) : classify(e.name); return !!c && c.kind !== 'html' && c.kind !== 'other'; }, detect, importArchives, aggregateAll, task,
+    rebuiltKv: /^(scagg|sccorpus)\|/, aggvKv: /^scaggv\|/, accStore: 'scacc', vol: { scm: ['message', 'messages'], scs: ['snap', 'snaps'], scmem: ['Souvenir', 'Souvenirs'] }, wants: (e, z) => { const c = z.single ? classifySingle(z.name, z.head) : classify(e.name); return !!c && c.kind !== 'html' && c.kind !== 'other'; }, detect, importArchives, aggregateAll, task,
     api: {
       VERSION, AGG_V, ACC, fld, snapTime, numTime, whenOf, msgFam, isMsgFam, FAM_FR, classify, classifySingle, readFriends, readProfile, scoreNum, fixLegacyScore, srcLabel, latLon,
       convRec, memRec, newRead, mergeMsgs, buildAgg, buildCorpus, runs, day4, ALIAS_WIN, setAlias, otdItems, anecdotes, activity, people, cardRows, convRecords, dayRecords, load, loadCorpus, stale, dkOf, ymOf, KM,

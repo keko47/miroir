@@ -18,7 +18,7 @@
  * que par sa seconde et son type, donc un changement de langue du compte ou de nom d'un ami ne crée pas de doublon. */
 function facebookEngine(core) {
   'use strict';
-  const VERSION = '5.4.0';
+  const VERSION = '5.4.1';
   const ACC = 'fb'; // un seul compte Facebook par appareil (le champ « a » garde la porte ouverte à plusieurs)
   const AGG_V = 1; // version des statistiques Facebook : plus ancienne → recalcul local au lancement
   const STORES = {
@@ -260,6 +260,15 @@ function facebookEngine(core) {
   const ACTS = ['R', 'C', 'P', 'Q', 'M', 'V', 'I', 'O'], NETS = ['F', 'W', 'G', 'S', 'D', 'J', 'X'];
   const hasNumbered = z => z.fbnum || (z.fbnum = { v: z.entries.some(e => fileKind(e.name) === 'R') });
   const wants = (e, z) => { if (z.single) return false; const k = fileKind(e.name); return (k && !(k === 'r' && hasNumbered(z).v)) || core.META_PROFILE.test(pathKey(e.name)); };
+  // Deux copies d'une même liste (archive et « archive (1) » choisies ensemble) : chacun une seule fois. Deux homonymes d'un même fichier
+  // restent deux : pour chaque ligne, le plus grand des deux comptes.
+  function union(A, B) {
+    if (!A) return B;
+    const have = new Map(), out = A.slice(), id = r => r[0] + '|' + r[1];
+    for (const r of A) have.set(id(r), (have.get(id(r)) || 0) + 1);
+    for (const r of B) { const n = have.get(id(r)) || 0; if (n) have.set(id(r), n - 1); else out.push(r); }
+    return out;
+  }
   async function importArchives(db, zips, io) {
     const a = ACC, at = Date.now(), files = [];
     let media = 0, mediaSize = 0, size = 0, shut = 0;
@@ -303,13 +312,13 @@ function facebookEngine(core) {
       try {
         await core.jsonDeep(await core.entryStream(x.z.file, x.e, nb => { bytes += nb; }), async items => { take(takeItems(items, R)); if (B.length >= 4000) await flush(); post(t); }, wantFor(R), 2000, core.fixMoji);
         take(takeEnd(R));
-      } catch (e) { whole = false; errors.push(R.base + '.json : ' + (e.message || e)); }
+      } catch (e) { whole = false; errors.push(R.base + '.json : ' + core.why(e)); if (e.part) take(takeEnd(R)); }
       const k = x.kind;
       undated += R.undated;
       if (x.date > date) date = x.date;
       if (x.kind === 'R' && R.lo) { const s = fresh.get(x.date); fresh.set(x.date, s ? [Math.min(s[0], R.lo), Math.max(s[1], R.hi)] : [R.lo, R.hi]); }
       // Une liste d'amis ou d'annonceurs coupée en route n'est pas gardée : les absents passeraient pour des départs
-      if (NETS.includes(k) && R.open && whole) { const N = nets.get(x.date) || nets.set(x.date, {}).get(x.date); N[k] = (N[k] || []).concat(R.rows); }
+      if (NETS.includes(k) && R.open && whole) { const N = nets.get(x.date) || nets.set(x.date, {}).get(x.date); N[k] = union(N[k], R.rows); }
       if ((k === 'A' || k === 'T') && R.open && whole) { const D = ads.get(x.date) || ads.set(x.date, {}).get(x.date); D[k] = (D[k] || []).concat(k === 'A' ? R.adv : R.topics); }
       // Dernier fichier numéroté : la période de chaque export est connue avant d'ouvrir le moindre fichier générique
       if (x.kind === 'R' && !run.slice(run.indexOf(x) + 1).some(f => f.kind === 'R')) spans.push(...fresh.values());
@@ -535,9 +544,9 @@ function facebookEngine(core) {
 
   return {
     id: 'facebook', label: 'Facebook', short: 'Facebook', family: 'meta', VERSION, AGG_V, ACC, stores: STORES,
-    rebuiltKv: /^(fbagg|fbcorpus)\|/, aggvKv: /^fbaggv\|/, accStore: 'fbacc', wants, detect, importArchives, aggregateAll, task,
+    rebuiltKv: /^(fbagg|fbcorpus)\|/, aggvKv: /^fbaggv\|/, accStore: 'fbacc', vol: { fba: ['réaction, publication ou autre activité', 'réactions, publications et autres activités'] }, wants, detect, importArchives, aggregateAll, task,
     api: {
-      VERSION, AGG_V, ACC, REACT_FR, TYPE_FR, MARKET_FR, eventFr, detect, wants, fileKind, target, wallOf, codeOf, tmOf, newRead, wantFor, takeItems, takeEnd, convert, dateFromName, userHash,
+      VERSION, AGG_V, ACC, REACT_FR, TYPE_FR, MARKET_FR, eventFr, detect, wants, fileKind, target, wallOf, codeOf, tmOf, newRead, wantFor, takeItems, takeEnd, union, convert, dateFromName, userHash,
       buildAgg, buildCorpus, chrono, timeline, isEmpty, load, loadCorpus, stale, activity, people, cardRows, dkOf, ymOf, NO_FILE, OTHER,
     },
   };

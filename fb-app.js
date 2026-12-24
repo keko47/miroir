@@ -76,7 +76,7 @@ function facebookUI(U, T) {
     if (L.length) h += `<div class="card" id="fb-chronologie"><h2>Chronologie</h2><ul class="tl">${L.reverse().map(x => `<li><span class="when">${x[1] === 'year' ? esc(x[3]) : fdm(x[0])}</span><span class="what">${TL[x[1]](x)}</span></li>`).join('')}</ul>
       ${A.years.length > 1 ? `<h3 class="sec">Année par année</h3><div class="plist">${moreList(A.years.slice().reverse().map(y => frow(esc(y[0]), [y[1] ? pl(y[1], 'réaction', 'réactions') : '', y[2] ? pl(y[2], 'commentaire', 'commentaires') : '', y[3] ? pl(y[3], 'publication', 'publications') : '', y[4] ? pl(y[4], 'recherche', 'recherches') : ''].filter(Boolean).join(' · '), n(y[1] + y[2] + y[3] + y[4]))), 5)}</div>` : ''}</div>`;
     if (C.n) h += `<div class="card"><h2>Ton horloge Facebook</h2><p class="faint">Réactions, commentaires, publications et recherches, heure du téléphone.</p>${hoursHTML(C.hours, 'de tes actions')}</div>`;
-    main.innerHTML = h + U.yearTile() + coverHTML() + '</div>';
+    main.innerHTML = h + U.shareTiles() + coverHTML() + '</div>';
     fill(main);
   }
   // Ce que couvre l'archive : la vraie période de chaque liste, et ce qui n'est jamais lu
@@ -238,11 +238,10 @@ function facebookUI(U, T) {
     line('Publicités touchées', 'I', 'interaction', 'interactions', 1); line('Activité hors Facebook', 'O', 'évènement', 'évènements');
     if (r.net) L.push(`Listes du ${fdk(r.date)} : ${[['F', 'ami', 'amis'], ['W', 'abonné', 'abonnés'], ['G', 'compte suivi', 'comptes suivis'], ['S', 'demande envoyée', 'demandes envoyées'], ['D', 'demande reçue', 'demandes reçues'], ['X', 'ami retiré', 'amis retirés']].filter(x => r.net[x[0]] != null).map(x => pl(r.net[x[0]], x[1], x[2])).join(', ')}`);
     if (r.adv) L.push(pl(r.adv, 'annonceur qui a tes informations', 'annonceurs qui ont tes informations'));
-    if (r.undated) L.push(pl(r.undated, 'élément sans date lisible, écarté', 'éléments sans date lisible, écartés'));
     L.push(`Jamais ouverts : sécurité et connexions, paiements, lieux, contacts${r.shut ? ` (${pl(r.shut, 'fichier laissé fermé', 'fichiers laissés fermés')})` : ''}`);
     if (r.media) L.push(`${pl(r.media, 'média ignoré', 'médias ignorés')} sans être ouvert${r.media > 1 ? 's' : ''} (${size(r.mediaSize)})`);
     if (r.older) L.push('Archive plus ancienne que la dernière importée : rien de remplacé, seuls les éléments manquants ont été ajoutés');
-    for (const e of r.errors || []) L.push('Illisible : ' + e);
+    L.push(...U.badLines(r));
     return `<div class="res"><b>Facebook</b> · export du ${esc(fdk(r.date))} · ${pl(r.parts, 'fichier', 'fichiers')} (${size(r.size)})<br><span class="faint">${L.map(esc).join('<br>')}</span></div>`;
   }
 
@@ -269,7 +268,15 @@ function facebookUI(U, T) {
   main.addEventListener('input', e => { if (e.target.id === 'fbq') { st.q = e.target.value; drawFriends(); } });
 
   const guide = U.metaGuide('Facebook', '<li>Dans <b>Personnaliser les informations</b>, le plus simple est de tout laisser coché : Miroir n\'ouvre que ce qui lui sert, et Messenger est compris.</li>', '');
-  return { id: 'facebook', label: 'Facebook', nav, sens, switchLabel: 'Filtre', load, hasData, summary, switchOpts, setFilter, view, click, openSearch, settingsHTML, resultHTML, guide, personSheet, cardRows: () => (hasData() ? T.cardRows(st.agg) : []) };
+  /* Résumé à partager (cards.js) : des nombres, des dates et des libellés fixes, jamais un nom ni un texte venu de l'archive. tiles : [nombre, au
+   * singulier, au pluriel] */
+  function resume() {
+    const A = st.agg, C = A.clock, F = A.net && A.net.F, re = A.react.n > 0;
+    return { ...(re ? { n: A.react.n, label: A.react.n > 1 ? 'réactions données' : 'réaction donnée', per: span(A.react) } : { n: C.n, label: C.n > 1 ? 'actions datées' : 'action datée', per: '' }), months: re ? A.react.months : C.months, hours: C.hours,
+      tiles: [[A.comments.n, 'commentaire', 'commentaires'], [A.posts.n, 'publication', 'publications'], [F ? F.length : 0, 'ami', 'amis'], [A.ads.n, 'annonceur a mes infos', 'annonceurs ont mes infos'], [A.searches.n, 'recherche', 'recherches'], [A.off ? A.off.n : 0, 'événement hors Facebook', 'événements hors Facebook']] };
+  }
+
+  return { id: 'facebook', label: 'Facebook', nav, sens, resume, me: () => [st.acc.name], switchLabel: 'Filtre', load, hasData, summary, switchOpts, setFilter, view, click, openSearch, settingsHTML, resultHTML, guide, personSheet, cardRows: () => (hasData() ? T.cardRows(st.agg) : []) };
 }
-facebookUI.VERSION = '5.4.0';
+facebookUI.VERSION = '5.4.1';
 if (typeof self !== 'undefined') (self.MIROIR_UI = self.MIROIR_UI || {}).facebook = facebookUI;

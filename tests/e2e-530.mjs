@@ -92,9 +92,9 @@ if (V523 && existsSync(join(V523, 'engine.js'))) {
 /* ---------- 2. Première utilisation : guide, import du ZIP unifié, écrans ---------- */
 {
   const { ctx, page } = await open({ guide: true });
-  const g0 = await page.innerText('#guide'), steps = [];
+  const g0 = (await page.innerText('#guide')).replace(/[\u00a0\u202f]/g, ' '), steps = [];
   await page.click('#guide [data-gplat="facebook"], #guide [data-plat="facebook"], #guide [role="radio"]:has-text("Facebook")');
-  for (let i = 0; i < 3; i++) { await page.click('#guide [data-guide-next]'); await page.waitForTimeout(250); steps.push(await page.innerText('#guide')); }
+  for (let i = 0; i < 3; i++) { await page.click('#guide [data-guide-next]'); await page.waitForTimeout(250); steps.push((await page.innerText('#guide')).replace(/[\u00a0\u202f]/g, ' ')); }
   await page.screenshot({ path: join(SHOTS, '140-guide-meta.png') });
   check('guide : six plateformes ; pour Facebook, la marche à suivre jusqu\'au JSON et un seul ZIP pour les deux', () => { for (const p of ['Instagram', 'YouTube', 'Snapchat', 'TikTok', 'Facebook', 'Messenger']) assert.ok(g0.includes(p), p); assert.match(steps[0], /Espace Comptes[\s\S]*profil Facebook/); assert.match(steps[1], /JSON[\s\S]*Pas HTML[\s\S]*Depuis toujours/); assert.match(steps[2], /Un seul ZIP pour les deux/); });
   await page.click('[data-guide-skip]');
@@ -179,10 +179,10 @@ if (V523 && existsSync(join(V523, 'engine.js'))) {
 
 /* ---------- 4. Les sauvegardes figées de chaque version : même base qu'avec la 5.2.3 ---------- */
 if (V523 && existsSync(join(V523, 'engine.js'))) {
-  const files = readdirSync(join(HERE, 'sauvegardes')).filter(x => /\.miroir$/.test(x) && !/-5\.3\./.test(x)).sort(), diff = [];
+  const files = readdirSync(join(HERE, 'sauvegardes')).filter(x => /\.miroir$/.test(x) && !/-5\.[34]\./.test(x)).sort(), diff = [];
   const by = async (root, f) => {
     ROOT = root; const ctx = await chromium.launchPersistentContext(mkdtempSync(join(work, 's-')), { serviceWorkers: 'block' }), page = ctx.pages()[0]; await page.goto(URL0); await page.waitForTimeout(200);
-    const err = await page.evaluate(b => new Promise(res => { const w = new Worker(URL.createObjectURL(new Blob(['(' + engineMain + ')([' + self.MIROIR_MODULES.join(',') + '])'], { type: 'text/javascript' }))); w.onmessage = e => { if (e.data.type === 'done' || e.data.type === 'error') { w.terminate(); res(e.data.type === 'error' ? e.data.message : ''); } }; w.postMessage({ type: 'restore', file: new File([Uint8Array.from(atob(b), c => c.charCodeAt(0))], 'a.miroir'), password: '' }); }), readFileSync(join(HERE, 'sauvegardes', f)).toString('base64'));
+    const err = await page.evaluate(b => new Promise(res => { const w = new Worker(URL.createObjectURL(new Blob(['(' + engineMain + ')([' + self.MIROIR_MODULES.join(',') + '])'], { type: 'text/javascript' }))); w.onmessage = e => { if (e.data.type === 'ask') w.postMessage({ type: 'answer', id: e.data.id, value: true }); if (e.data.type === 'done' || e.data.type === 'error') { w.terminate(); res(e.data.type === 'error' ? e.data.message : ''); } }; w.postMessage({ type: 'restore', file: new File([Uint8Array.from(atob(b), c => c.charCodeAt(0))], 'a.miroir'), password: '' }); }), readFileSync(join(HERE, 'sauvegardes', f)).toString('base64'));
     const d = await raw(page); await ctx.close(); return { err, d };
   };
   for (const f of files) { const a = await by(resolve(V523), f), b = await by(CUR, f); if (a.err || b.err || others(a.d) !== others(b.d) || NEW.some(s => b.d[s].length)) diff.push([f, a.err, b.err]); }

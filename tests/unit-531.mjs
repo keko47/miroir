@@ -83,7 +83,7 @@ export async function run({ E, vm, ok, eq, assert, readFileSync, here }) {
   /* ---------- Clins d'œil ---------- */
   let clock = 1e12;
   const fresh = () => new vm.Script(src('eggs.js') + '\nmiroirEggs').runInNewContext({ console: { log() {} }, Date: { now: () => clock }, Intl })();
-  const G = fresh(), R = q => { const r = G.reply(q); return r ? [r.kind, r.id, r.fx || ''] : null; }, L = q => G.reply(q).line;
+  const G = fresh(), R = q => { const r = G.reply(q); return r ? [r.kind, r.id, r.fx || ''] : null; }, L = q => G.reply(q).line, th = r => (r ? r.line : '');
   ok('recherche : chaque mot donne la phrase validée, au mot près', () => {
     for (const q of ['admin', 'root', ' ROOT ']) eq(L(q), 'Bien essayé, mais non.');
     for (const q of ['sudo ls', 'sudo rm -rf /', 'SUDO make me a sandwich', "sudo ' or 1=1"]) { eq(R(q), ['mot', 'sudo', '']); eq(L(q), 'Tu n\'es pas dans le fichier sudoers. Cet incident sera signalé (à personne, il n\'y a pas de serveur).'); }
@@ -104,14 +104,14 @@ export async function run({ E, vm, ok, eq, assert, readFileSync, here }) {
   ok('impatience et interrupteur : cinq gestes rapprochés, jamais cinq gestes espacés', () => {
     const b = G.burst(5, 1200); eq([0, 200, 200, 200, 200, 200].map(d => { clock += d; return b(); }), [false, false, false, false, true, false]);
     clock += 9e5; eq(Array.from({ length: 12 }, () => { clock += 400; return b(); }).some(Boolean), false);
-    const H = fresh(); clock += 9e5; const s = []; for (let i = 0; i < 5; i++) { clock += 700; s.push(H.theme(i % 2 ? 'light' : 'dark', i % 2 ? 'dark' : 'light', i % 2 ? 'dark' : 'light', 14)); }
+    const H = fresh(); clock += 9e5; const s = []; for (let i = 0; i < 5; i++) { clock += 700; s.push(th(H.theme(i % 2 ? 'light' : 'dark', i % 2 ? 'dark' : 'light', i % 2 ? 'dark' : 'light', 14))); }
     eq(s, ['', '', '', '', 'Tu vas finir par griller l\'ampoule.']); clock += 9e5;
-    const slow = fresh(); eq(Array.from({ length: 10 }, (_, i) => { clock += 2000; return slow.theme(i % 2 ? 'light' : 'dark', i % 2 ? 'dark' : 'light', 'light', 14); }).join(''), '');
+    const slow = fresh(); eq(Array.from({ length: 10 }, (_, i) => { clock += 2000; return th(slow.theme(i % 2 ? 'light' : 'dark', i % 2 ? 'dark' : 'light', 'light', 14)); }).join(''), '');
   });
   ok('flashbang : clair choisi à la main entre minuit et 6 h, une fois ; jamais en automatique, le jour, ni sans changement', () => {
-    const f = 'Mode flashbang activé.', on = (h, c = 'light', a = 'dark', b = 'light') => { clock += 9e5; return fresh().theme(a, b, c, h); };
+    const f = 'Mode flashbang activé.', on = (h, c = 'light', a = 'dark', b = 'light') => { clock += 9e5; return th(fresh().theme(a, b, c, h)); };
     eq([0, 1, 5, 6, 12, 23].map(h => on(h)), [f, f, f, '', '', '']); eq([on(1, 'auto'), on(1, 'light', 'light', 'light'), on(1, 'dark', 'light', 'dark')], ['', '', '']);
-    const H = fresh(); eq([H.theme('dark', 'light', 'light', 1), (clock += 9e5, H.theme('light', 'dark', 'dark', 1)), (clock += 9e5, H.theme('dark', 'light', 'light', 1))], [f, '', '']);
+    const H = fresh(); eq([th(H.theme('dark', 'light', 'light', 1)), (clock += 9e5, th(H.theme('light', 'dark', 'dark', 1))), (clock += 9e5, th(H.theme('dark', 'light', 'light', 1)))], [f, '', '']);
   });
   ok('« Ne pas cliquer », Konami, fichier de Miroir : textes validés, suite exacte', () => {
     const H = fresh(); eq(Array.from({ length: 4 }, () => { const r = H.push(); return [r.line, r.boom]; }), [['J\'avais dit de ne pas cliquer.', false], ['Dernier avertissement.', false], ['', true], ['J\'avais dit de ne pas cliquer.', false]]);
@@ -133,7 +133,7 @@ export async function run({ E, vm, ok, eq, assert, readFileSync, here }) {
   /* ---------- Le code de Miroir pris pour une archive ---------- */
   const single = (name, head) => ({ single: true, name, head: head.slice(0, 65536), entries: [{ name }], prefix: '' });
   const zip = async (name, files) => { const z = { name, file: new File([makeZip(files)], name) }; z.entries = await E.readZipIndex(z.file); const f = z.entries[0].name.split('/')[0]; z.prefix = z.entries.every(e => e.name.startsWith(f + '/')) ? f + '/' : ''; return z; };
-  const ALL = ['index.html', 'style.css', 'theme.js', 'kit.js', 'geste.js', 'engine.js', 'app.js', 'eggs.js', 'qr.js', 'sw.js', 'yt-engine.js', 'yt-app.js', 'snap-engine.js', 'snap-app.js', 'tt-engine.js', 'tt-app.js', 'fb-engine.js', 'fb-app.js', 'ms-engine.js', 'ms-app.js', 'site/index.html', 'site/demo.js'];
+  const ALL = ['index.html', 'style.css', 'theme.js', 'kit.js', 'geste.js', 'cards.js', 'engine.js', 'app.js', 'eggs.js', 'secrets.js', 'qr.js', 'sw.js', 'yt-engine.js', 'yt-app.js', 'snap-engine.js', 'snap-app.js', 'tt-engine.js', 'tt-app.js', 'fb-engine.js', 'fb-app.js', 'ms-engine.js', 'ms-app.js', 'site/index.html', 'site/demo.js'];
   const repo = p => ['engine.js', 'app.js', 'sw.js', 'manifest.webmanifest', 'index.html', 'tests/unit.mjs'].map(f => [p + f, src(f)]);
   const Z1 = await zip('miroir-main.zip', repo('miroir-main/')), Z2 = await zip('miroir.zip', repo(''));
   const TK = ytTakeout().parts[0], Z3 = await zip('takeout.zip', [['Takeout/YouTube et YouTube Music/historique/watch-history.json', '[]'], ...repo('Takeout/Drive/miroir/')]), Z4 = await zip('ig.zip', [['connections/followers_and_following/followers_1.json', '[]'], ['a.js', 'x']]);
