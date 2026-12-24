@@ -24,7 +24,7 @@ export async function bench(tag, dir) {
   const check = (name, fn) => { fn(); console.log('ok', name); };
   const errors = [], outside = [], NOON = new Date(2026, 11, 22, 12), LONG = +process.env.MIROIR_ATTENTE || 90000; // MIROIR_ATTENTE : attente maximale en ms, pour échouer vite en mettant un test au point
   async function open(o = {}) {
-    const ctx = await chromium.launchPersistentContext(mkdtempSync(join(work, 'p-')), { serviceWorkers: 'block', acceptDownloads: true, viewport: { width: o.w || 390, height: o.h || 844 }, deviceScaleFactor: o.dpr || 2, hasTouch: !!o.touch, colorScheme: o.scheme || 'dark', reducedMotion: o.calm ? 'reduce' : 'no-preference', timezoneId: 'Europe/Paris', locale: 'fr-FR' });
+    const ctx = await chromium.launchPersistentContext(mkdtempSync(join(work, 'p-')), { serviceWorkers: 'block', acceptDownloads: true, viewport: { width: o.w || 390, height: o.h || 844 }, deviceScaleFactor: o.dpr || 2, hasTouch: !!o.touch, colorScheme: o.scheme || 'dark', reducedMotion: o.calm ? 'reduce' : 'no-preference', timezoneId: 'Europe/Paris', locale: o.locale || 'fr-FR' });
     if (o.sas) await ctx.addInitScript(() => { window.__sas = true; });
     await ctx.addInitScript(() => {
       if (!window.__sas) try { localStorage.setItem('miroir-sas', 'test'); } catch (_) { /* ignoré */ }

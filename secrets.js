@@ -3,7 +3,7 @@
  * Aucun effet sur les données importées. Rien pendant une sauvegarde ou une restauration, ni sur l'écran de verrouillage. */
 function miroirSecrets(U) {
   'use strict';
-  const { S, $, $$, esc, n, toast, dialog, vibrate, applyWidths, main } = U, THEME = self.miroirTheme || null, EGG = miroirEggs();
+  const { S, $, $$, esc, n, toast, dialog, vibrate, applyWidths, main, $t } = U, THEME = self.miroirTheme || null, EGG = miroirEggs(U.LG);
   const calm = () => !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
   const root = document.documentElement, body = document.body;
   const say = (id, ms) => toast(EGG.say(id), ms || 4500);
@@ -31,7 +31,7 @@ function miroirSecrets(U) {
     queue.shift();
     const end = x.secret.id === 'final', el = document.createElement('div');
     el.id = 'secret'; el.className = end ? 'last' : ''; el.setAttribute('role', 'status');
-    el.innerHTML = `<div class="sc-ic" aria-hidden="true">${end ? U.mascot('fier') : KEYHOLE}</div><div class="sc-tx"><span class="sc-n">Secret découvert · <b class="num">${n(x.n)} / ${EGG.LIST.length}</b></span><b class="sc-t">${esc(x.secret.name)}</b>${end ? `<span class="sc-d">${esc(EGG.say('final'))}</span>` : x.n === 1 ? '<span class="sc-d">La suite est dans les Réglages.</span>' : ''}</div><i class="sc-bar"><i data-w="${(100 * x.n) / EGG.LIST.length}"></i></i>`;
+    el.innerHTML = `<div class="sc-ic" aria-hidden="true">${end ? U.mascot('fier') : KEYHOLE}</div><div class="sc-tx"><span class="sc-n">${$t`Secret découvert`} · <b class="num">${n(x.n)} / ${EGG.LIST.length}</b></span><b class="sc-t">${esc(x.secret.name)}</b>${end ? `<span class="sc-d">${esc(EGG.say('final'))}</span>` : x.n === 1 ? `<span class="sc-d">${$t`La suite est dans les Réglages.`}</span>` : ''}</div><i class="sc-bar"><i data-w="${(100 * x.n) / EGG.LIST.length}"></i></i>`;
     applyWidths(el);
     body.append(el);
     pop = el;
@@ -78,14 +78,14 @@ function miroirSecrets(U) {
     const T = H.state();
     if (!T.n) return '';
     const row = x => (x.found ? `<li class="on"><b>${esc(x.name)}</b><span class="faint">${esc(U.nbspFr(x.desc))}</span></li>`
-      : `<li><b>???</b>${x.hinted ? `<span class="faint">${esc(U.nbspFr(x.hint))}</span>` : `<button class="btn sm" data-hunt="${x.i}">Voir un indice</button>`}</li>`);
-    return `<div class="card hunt${T.done ? ' done' : ''}" id="hunt-card"><h2>Chasse aux secrets</h2>
-      ${T.done ? `<div class="hunt-end">${U.mascot('fier')}<p><b>Miroir sans tain</b><span>${esc(EGG.say('final'))}</span></p></div>` : ''}
-      <div class="hunt-top"><b class="num">${n(T.n)}<span> / ${T.total}</span></b><div class="bar-track" role="progressbar" aria-label="Secrets trouvés" aria-valuemin="0" aria-valuemax="${T.total}" aria-valuenow="${T.n}"><i data-w="${(100 * T.n) / T.total}"></i></div></div>
-      <p class="faint">${T.done ? 'Le petit miroir a gagné un monocle. Il le garde, même sur les images que tu partages.' : 'Il y en a un peu partout, et aucun ne touche à tes données.'}</p>
+      : `<li><b>???</b>${x.hinted ? `<span class="faint">${esc(U.nbspFr(x.hint))}</span>` : `<button class="btn sm" data-hunt="${x.i}">${$t`Voir un indice`}</button>`}</li>`);
+    return `<div class="card hunt${T.done ? ' done' : ''}" id="hunt-card"><h2>${$t`Chasse aux secrets`}</h2>
+      ${T.done ? `<div class="hunt-end">${U.mascot('fier')}<p><b>${$t`Miroir sans tain`}</b><span>${esc(EGG.say('final'))}</span></p></div>` : ''}
+      <div class="hunt-top"><b class="num">${n(T.n)}<span> / ${T.total}</span></b><div class="bar-track" role="progressbar" aria-label="${$t`Secrets trouvés`}" aria-valuemin="0" aria-valuemax="${T.total}" aria-valuenow="${T.n}"><i data-w="${(100 * T.n) / T.total}"></i></div></div>
+      <p class="faint">${T.done ? $t('Le petit miroir a gagné un monocle. Il le garde, même sur les images que tu partages.') : $t('Il y en a un peu partout, et aucun ne touche à tes données.')}</p>
       ${T.cats.map(c => `<details class="fold hunt-cat" data-hcat="${c.id}"${T.last && T.last.cat === c.id && T.n < 4 ? ' open' : ''}><summary><span>${esc(c.name)}</span><span class="num">${n(c.n)} / ${c.items.length}</span></summary><ul>${c.items.map(row).join('')}</ul></details>`).join('')}
-      <p class="faint">Tes trouvailles restent sur cet appareil et partent dans tes sauvegardes. « Tout effacer » n'y touche pas.</p>
-      <div class="actions"><button class="btn sm" data-hunt-reset>Réinitialiser la chasse</button></div></div>`;
+      <p class="faint">${$t`Tes trouvailles restent sur cet appareil et partent dans tes sauvegardes. « Tout effacer » n'y touche pas.`}</p>
+      <div class="actions"><button class="btn sm" data-hunt-reset>${$t`Réinitialiser la chasse`}</button></div></div>`;
   }
   // Une trouvaille faite dans les Réglages : la carte naît ou change sur place, sans redessiner ni déplacer ce que tu regardes
   function refresh() {
@@ -112,10 +112,10 @@ function miroirSecrets(U) {
       return;
     }
     if (!e.target.closest('[data-hunt-reset]')) return;
-    const ok = await dialog({ title: 'Réinitialiser la chasse ?', text: `Tes ${n(H.state().n)} trouvailles et les indices demandés seront oubliés sur cet appareil. Tes données importées ne bougent pas.`, buttons: [{ label: 'Réinitialiser', value: true, cls: 'danger' }, { label: 'Annuler', value: false }] });
+    const ok = await dialog({ title: $t('Réinitialiser la chasse ?'), text: $t`Tes ${n(H.state().n)} trouvailles et les indices demandés seront oubliés sur cet appareil. Tes données importées ne bougent pas.`, buttons: [{ label: $t('Réinitialiser'), value: true, cls: 'danger' }, { label: $t('Annuler'), value: false }] });
     if (!ok) return;
     H.reset(); queue.length = 0; close(); refresh();
-    toast('Chasse remise à zéro. Les secrets, eux, n\'ont pas bougé.');
+    toast($t('Chasse remise à zéro. Les secrets, eux, n\'ont pas bougé.'));
   });
 
   /* ================= Barres de recherche =================
@@ -173,7 +173,7 @@ function miroirSecrets(U) {
     if (!b) {
       const d = document.createElement('div');
       d.id = 'flip'; d.setAttribute('role', 'status');
-      d.innerHTML = '<span>Reflet inversé : voilà comment les autres te voient.</span><button class="btn sm pri" data-flip-off>Remettre à l\'endroit</button>';
+      d.innerHTML = `<span>${$t`Reflet inversé : voilà comment les autres te voient.`}</span><button class="btn sm pri" data-flip-off>${$t`Remettre à l'endroit`}</button>`;
       body.append(d);
     }
     vibrate(20);
@@ -235,7 +235,7 @@ function miroirSecrets(U) {
     if (d) { if (days(d.getAttribute('aria-label'))) { say('delorean'); found('delorean'); } return; }
     const no = e.target.closest('[data-egg="non"]');
     if (no) {
-      if (S.busy) return toast('Une opération est déjà en cours.');
+      if (S.busy) return toast($t('Une opération est déjà en cours.'));
       const r = EGG.push(), out = no.parentElement.querySelector('.quip');
       out.textContent = r.line;
       return r.boom ? boom(out) : undefined;

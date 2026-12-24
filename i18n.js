@@ -3,6 +3,8 @@
  * En anglais, il cherche sa traduction dans en.js, où chaque phrase a pour clé sa version française : « Il reste {0} fichiers ».
  * Une clé sans traduction reste en français plutôt que de casser l'écran ; les tests (tests/unit-560.mjs) refusent qu'il en existe une.
  *   Dans une traduction : {0} la valeur, {0|file|files} l'accord, {0:h} une heure de la journée (14 → 2 PM).
+ *   $t('Séries‖tv') : même mot français, autre sens. Ce qui suit ‖ ne s'affiche jamais, il distingue seulement les deux traductions.
+ *   $k : ne traduit rien, signale seulement une phrase traduite plus tard ($k('like donné') dans une liste que lira pl ou word).
  *   $x : même travail pour un texte arrivé tout fait du fil d'arrière-plan ou de la base. Eux ne parlent que français : la base et les
  *   sauvegardes sont les mêmes, à l'octet près, dans les deux langues.
  * Le choix vit dans le stockage local, comme le thème : il est propre à l'appareil et ne part jamais dans une sauvegarde. */
@@ -37,8 +39,9 @@ function miroirI18n(env) {
     if (s === undefined) missing.add(key);
     return s;
   }
+  const bare = s => { const i = s.indexOf('‖'); return i < 0 ? s : s.slice(0, i); };
   function $t(strs, ...v) {
-    if (typeof strs === 'string') { if (lang === 'fr' || !strs) return strs; const s = find(strs); return s === undefined ? strs : s; }
+    if (typeof strs === 'string') { if (lang === 'fr' || !strs) return bare(strs); const s = find(strs); return s === undefined ? bare(strs) : s; }
     if (!Array.isArray(strs)) return strs == null ? '' : String(strs);
     if (lang !== 'fr') {
       let key = cache.get(strs);
@@ -121,7 +124,7 @@ function miroirI18n(env) {
     return apply();
   }
   apply();
-  return { $t, $x, n: num, date, one, word, hr, keep, page, set, get: () => choice, lang: () => lang, fr: () => lang === 'fr', reload: () => { choice = read(); return apply(); }, onChange: f => { subs.push(f); }, missing, guess };
+  return { $t, $x, $k: s => s, low: s => (lang === 'fr' ? s.toLowerCase() : s), n: num, date, one, word, hr, keep, page, set, get: () => choice, lang: () => lang, fr: () => lang === 'fr', reload: () => { choice = read(); return apply(); }, onChange: f => { subs.push(f); }, missing, guess };
 }
 if (typeof document !== 'undefined') {
   self.miroirLangue = miroirI18n({

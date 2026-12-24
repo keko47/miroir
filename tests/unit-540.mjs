@@ -2,7 +2,7 @@
 export async function run({ E, vm, ok, eq, assert, readFileSync, here }) {
   const src = f => readFileSync(new URL(f, here), 'utf8');
   const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';'), n = x => Number(x).toLocaleString('fr-FR');
-  const shown = [], U = { S: { ui: {} }, E, $: () => null, $$: () => [], esc, n, pl: (k, a, b) => n(k) + ' ' + (k > 1 ? b : a), fd: t => 'j' + t, fdt: t => 'j' + t, DAYF: new Intl.DateTimeFormat('fr-FR'), ICON: {}, PLAT_ICON: { tiktok: '<svg></svg>' },
+  const LG = E.LG, shown = [], U = { LG, $t: LG.$t, word: LG.word, S: { ui: {} }, E, $: () => null, $$: () => [], esc, n, pl: (k, a, b) => n(k) + ' ' + (k > 1 ? b : a), fd: t => 'j' + t, fdt: t => 'j' + t, DAYF: new Intl.DateTimeFormat('fr-FR'), ICON: {}, PLAT_ICON: { tiktok: '<svg></svg>' },
     bigNum: x => { shown.push(x); return `<div class="big">${n(x)}</div>`; }, homeQuip: () => { shown.push('constat'); return '<p class="quip home">…</p>'; }, backupReminder: () => '<button class="change bk"></button>' };
   const K = vm.runInNewContext(src('kit.js') + '\nmiroirKit;', { Intl, Math, Date, Object, Array, String, Number, Map, Set, document: {} })(U);
 

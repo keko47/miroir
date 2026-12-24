@@ -9,14 +9,15 @@ const SHELL = ['./', './style.css', './theme.js', './en.js', './i18n.js', './kit
  *   Mise à jour : chaque fichier est vérifié auprès du site, qui ne renvoie que ceux qui ont changé ('no-cache').
  * Dans les deux cas, un script qui porte un autre numéro que celui-ci (fichier resté en mémoire, site à moitié mis à jour) fait tout
  * retélécharger ('reload'). S'il persiste, l'installation échoue : la version en place continue de servir, entière, et le navigateur réessaiera. */
-const versionOf = async r => { const m = /javascript/.test(r.headers.get('Content-Type') || '') && (await r.clone().text()).match(/VERSION = '(\d+\.\d+\.\d+)'/); return m ? m[1] : null; };
 async function load(cache, want) {
-  const L = await Promise.all(SHELL.map(async u => {
+  const seen = new Set(), L = await Promise.all(SHELL.map(async u => {
     const r = await fetch(new Request(u, { cache }));
     if (!r.ok) throw new Error(u + ' : ' + r.status);
-    return [u, r];
+    // Lu en entier tout de suite : une réponse laissée ouverte occuperait une des six connexions, et les fichiers suivants attendraient sans fin
+    const body = await r.blob(), type = r.headers.get('Content-Type') || '', m = /javascript/.test(type) && (await body.text()).match(/VERSION = '(\d+\.\d+\.\d+)'/);
+    if (m) seen.add(m[1]);
+    return [u, new Response(body, { headers: { 'Content-Type': type } })];
   }));
-  const seen = new Set((await Promise.all(L.map(([, r]) => versionOf(r)))).filter(Boolean));
   return seen.size === 1 && (!want || seen.has(want)) ? L : null;
 }
 async function fill(mode, want) {

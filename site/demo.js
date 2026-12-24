@@ -303,7 +303,9 @@
   const applyWidths = r => $$('[data-w]', r).forEach(e => { e.style.width = Math.max(0, Math.min(100, +e.dataset.w)) + '%'; });
   // Les constats de l'appli, avec les chiffres du profil inventé
   const quip = L => (L && L[0] ? `<p class="quip home">${esc(L.join(' ').replace(/« /g, '«\u00a0').replace(/ »/g, '\u00a0»'))}</p>` : '');
-  const K = miroirKit({ S: { ui: {} }, E: {}, $, $$, esc, n, pl, fd: x => x, fdt: x => x, DAYF: { format: String }, ICON: {}, PLAT_ICON: IC, applyWidths, moreList: L => L.join(''), nbspFr: t => String(t).replace(/ ([:;?!»])/g, '\u202f$1').replace(/« /g, '«\u202f'), homeQuip: quip, backupReminder: () => '',
+  // Pièces communes en français : la démo n'a pas encore d'autre langue
+  const LG = { $t: (s, ...v) => (Array.isArray(s) ? s.reduce((out, x, i) => out + v[i - 1] + x) : s), date: o => new Intl.DateTimeFormat('fr-FR', o), word: (k, a, b) => (k > 1 ? b : a), hr: h => h + '\u00a0h', fr: () => true };
+  const K = miroirKit({ LG, $t: LG.$t, S: { ui: {} }, E: {}, $, $$, esc, n, pl, fd: x => x, fdt: x => x, DAYF: { format: String }, ICON: {}, PLAT_ICON: IC, applyWidths, moreList: L => L.join(''), nbspFr: t => String(t).replace(/ ([:;?!»])/g, '\u202f$1').replace(/« /g, '«\u202f'), homeQuip: quip, backupReminder: () => '',
     bigNum: x => { const t = n(x), l = t.replace(/\s/g, '').length; return `<div class="big${l >= 9 ? ' l9' : l >= 7 ? ' l7' : ''}">${esc(t)}</div>`; } });
   const { hero, tiles, split, balrow, why } = K, byMonth = L => Object.fromEntries(L);
   const tile = (l, v, d, go, o) => K.tile(`data-d="${esc(go)}"`, l, typeof v === 'string' ? v : n(v), d, Object.assign({ vt: typeof v === 'string' }, o));

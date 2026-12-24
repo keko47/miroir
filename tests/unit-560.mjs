@@ -2,7 +2,10 @@
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import assert from 'node:assert/strict';
+import { keysOf, pageKeys } from './cles.mjs';
 
+// Mots qui s'écrivent de la même façon dans les deux langues
+const IDEM = new Set(['{0} min', '{0} min {1} s', 'structure ›', 'Volume {0}', 'Collection {0}', 'Cycle {0}', ...'Sections message messages like likes Usage Messages Interactions interactions Likes Stories Story photos photo Photos Formats Records date import imports Import Public Protection Structure Flashbang Superstition Obsessions Playlist playlist Playlists playlists Snaps snaps snap action actions session sessions interaction participant participants Marathons marathon marathons Collections Mention Haha Console'.split(' ')]);
 const root = new URL('..', import.meta.url), read = f => readFileSync(new URL(f, root), 'utf8'), eq = (a, b, m) => assert.deepEqual(JSON.parse(JSON.stringify(a)), JSON.parse(JSON.stringify(b)), m);
 export async function run({ ok }) {
   const ctx = vm.createContext({ Intl }); vm.runInContext('var self = this;' + read('i18n.js') + '\n' + read('en.js') + '\nthis.make = miroirI18n;', ctx);
@@ -38,12 +41,39 @@ export async function run({ ok }) {
     const { L } = lang({ en: mini }), A = L.keep(() => [['x', L.$t('Fermer')]]), O = L.keep(() => (L.fr() ? { a: L.$t('Fermer'), b: 1 } : { a: L.$t('Fermer') })), A0 = A, O0 = O; L.set('en'); eq([A0, O0], [[['x', 'Close']], { a: 'Close' }]); L.set('fr'); eq([A, O], [[['x', 'Fermer']], { a: 'Fermer', b: 1 }]);
   });
 
+  /* ---------- Le dictionnaire, face au code ---------- */
+  const PH = /\{(\d+)(?::h|\|[^{}|]*\|[^{}|]*)?\}/g, vars = s => [...new Set([...s.matchAll(PH)].map(m => m[1]))].sort().join(), CODE = [...read('index.html').matchAll(/<script src="([^"]+)"/g)].map(m => m[1].replace(/^\.\//, '')).filter(f => f !== 'en.js');
+  const asked = new Map(); for (const f of ['index.html', ...CODE]) for (const k of f === 'index.html' ? pageKeys(read(f)) : keysOf(read(f)).keys()) if (!asked.has(k)) asked.set(k, f);
+  const known = new Map(), twice = []; for (const [f, part] of Object.entries(EN)) for (const [k, v] of Object.entries(part)) { if (known.has(k)) twice.push(k); known.set(k, v); assert.ok(f === 'index.html' || CODE.includes(f), f); }
+  ok(`parité : les ${known.size} phrases du code ont toutes leur version anglaise, et en.js n'en contient aucune de trop`, () => {
+    eq([...asked].filter(([k]) => !known.has(k)).map(([k, f]) => f + ' : ' + k), []); eq([...known.keys()].filter(k => !asked.has(k)), []); eq(twice, []); assert.ok(known.size > 1500);
+    eq([...known].filter(([, v]) => typeof v !== 'string' || !v.trim()).map(([k]) => k), []);
+  });
+  ok('concordance : chaque phrase anglaise reprend exactement les valeurs de la française, balises et espaces du bord compris', () => {
+    const tags = s => (s.match(/<\/?\w+/g) || []).sort().join(), edge = s => [/^\s(?![:;])/.test(s), /\s$/.test(s)].join(), bad = [];
+    for (const [k, v] of known) { if (vars(k) !== vars(v)) bad.push(['valeurs', k, v]); if (tags(k) !== tags(v)) bad.push(['balises', k, v]); if (edge(k) !== edge(v)) bad.push(['bords', k, v]); if (/\{\d+(?!\d*(?::h|\|[^{}|]*\|[^{}|]*)?\})/.test(v)) bad.push(['accolade', k, v]); }
+    eq(bad, []);
+  });
+  ok('fuites : aucun mot français dans les phrases anglaises ; une phrase laissée identique est un nom, un fichier ou un mot commun aux deux langues', () => {
+    const FR = /[àâçèêëîïôûùœæ«»]|\b(?:le|la|les|des|du|une|et|est|sont|avec|pour|dans|sur|pas|ton|tes|ta|ce|cette|qui|que|aux|au|ou|où|jour|jours|mois|année|fois|depuis|sans|rien|tout|tous|encore|déjà|jamais|toi|moi|lui|aucun|aucune)\b/i;
+    // Les mots français cités exprès : menus d'un téléphone en français, mots-clés d'un secret, noms propres
+    const CITE = /Français|“é”/; const bad = [...known].filter(([k, v]) => FR.test(v.replace(/<[^>]+>|\{[^}]*\}/g, ' ')) && !CITE.test(v)).map(([k, v]) => v);
+    eq(bad, []); const same = [...known].filter(([k, v]) => k === v && /[a-zà-ÿ]{3}/i.test(k)).map(([k]) => k);
+    const COMMUN = /^(?:[\w.-]+\.(?:json|csv|html|zip|txt)|(?:ads_information|your_instagram_activity)\S*|https?:.*|.*\b(?:Instagram|YouTube|Snapchat|TikTok|Facebook|Messenger|Netflix|Meta|GIF|JSON|HTML|ZIP|CSV|Bitmoji|Snapcode|Reels?|Threads|Marketplace|Android|Miroir)\b.*)$/i;
+    eq(same.filter(k => !COMMUN.test(k) && !IDEM.has(k)), []);
+  });
+
   /* ---------- Script hors ligne ---------- */
   const SW = read('sw.js'), SHELL = eval(SW.match(/const SHELL = (\[[^\]]+\])/)[1]), VER = SW.match(/miroir-(\d+\.\d+\.\d+)/)[1];
   // Un site de poche : ce que le navigateur a déjà en mémoire (http), ce que le site sert vraiment (site), et chaque demande notée
   const worker = o => {
     const asked = [], caches = new Map(), on = {}, js = (u, v) => `/* Miroir */ const VERSION = '${v}'; // ${u}`;
-    const c = { URL, Set, Promise, Error, Request: class { constructor(u, i) { this.url = u; this.cache = i.cache; } }, fetch: async q => { asked.push([q.url, q.cache]); const v = q.cache === 'default' && o.http ? o.http(q.url) : o.site(q.url); return v === null ? { ok: false, status: 404 } : new Response(/\.js$/.test(q.url) ? js(q.url, v) : 'page', { headers: { 'Content-Type': /\.js$/.test(q.url) ? 'application/javascript' : 'text/html' } }); },
+    // Six connexions au plus, comme un vrai navigateur : une réponse qu'on ne lit pas garde la sienne, et la suite attend
+    let free = 6; const queue = [], take = () => (free ? void free-- : new Promise(r => queue.push(r))), give = () => { if (queue.length) queue.shift()(); else free++; };
+    const c = { URL, Set, Promise, Error, Response, Request: class { constructor(u, i) { this.url = u; this.cache = i.cache; } }, fetch: async q => {
+        asked.push([q.url, q.cache]); await take(); const v = q.cache === 'default' && o.http ? o.http(q.url) : o.site(q.url);
+        if (v === null) { give(); return { ok: false, status: 404 }; }
+        const r = new Response(/\.js$/.test(q.url) ? js(q.url, v) : 'page', { headers: { 'Content-Type': /\.js$/.test(q.url) ? 'application/javascript' : 'text/html' } }), read = r.blob.bind(r); r.blob = async () => { const x = await read(); give(); return x; }; return r; },
       caches: { open: async k => { if (!caches.has(k)) caches.set(k, new Map()); return { put: async (u, r) => { caches.get(k).set(u, await r.text()); } }; }, keys: async () => [...caches.keys()], delete: async k => caches.delete(k), match: async () => undefined } };
     c.self = { registration: { active: o.active || null }, addEventListener: (t, f) => { on[t] = f; }, skipWaiting() {}, clients: { claim: async () => {} }, location: { origin: 'http://x' } };
     vm.runInContext(SW, vm.createContext(c)); const fire = async (t, e = {}) => { let p; on[t]({ ...e, waitUntil: x => { p = x; } }); try { await p; return ''; } catch (e2) { return e2.message; } };
