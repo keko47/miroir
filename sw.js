@@ -1,7 +1,7 @@
 /* Miroir — script hors ligne.
  * Il ne télécharge que les fichiers de l'appli elle-même (cœur et modules de plateforme), jamais tes données. */
-const VERSION = 'miroir-5.3.1';
-const SHELL = ['./', './index.html', './style.css', './theme.js', './engine.js', './yt-engine.js', './yt-app.js', './snap-engine.js', './snap-app.js', './tt-engine.js', './tt-app.js', './fb-engine.js', './fb-app.js', './ms-engine.js', './ms-app.js', './qr.js', './eggs.js', './app.js', './manifest.webmanifest', './icon-192.png', './icon-512.png', './icon-maskable-512.png'];
+const VERSION = 'miroir-5.4.0';
+const SHELL = ['./', './index.html', './style.css', './theme.js', './kit.js', './geste.js', './engine.js', './yt-engine.js', './yt-app.js', './snap-engine.js', './snap-app.js', './tt-engine.js', './tt-app.js', './fb-engine.js', './fb-app.js', './ms-engine.js', './ms-app.js', './qr.js', './eggs.js', './app.js', './manifest.webmanifest', './icon-192.png', './icon-512.png', './icon-maskable-512.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' })))));

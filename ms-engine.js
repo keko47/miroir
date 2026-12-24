@@ -17,7 +17,7 @@
  * changé de nom. Une même personne dans la boîte de réception et dans l'historique d'avant chiffrement forme une seule fiche. */
 function messengerEngine(core) {
   'use strict';
-  const VERSION = '5.3.1';
+  const VERSION = '5.4.0';
   const ACC = 'ms'; // un seul compte Messenger par appareil (le champ « a » garde la porte ouverte à plusieurs)
   const AGG_V = 1; // version des statistiques Messenger : plus ancienne → recalcul local au lancement
   const STORES = {

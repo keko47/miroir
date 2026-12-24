@@ -5,6 +5,7 @@ import http from 'node:http';
 import { readFileSync, existsSync, statSync } from 'node:fs';
 import { join, extname, resolve } from 'node:path';
 import { createHash } from 'node:crypto';
+import { spawnSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || '/opt/npm-tools/node_modules/playwright/index.mjs');
@@ -54,29 +55,49 @@ for (const [w, h] of [[320, 568], [360, 740], [430, 932], [768, 1024], [1280, 72
   const s = await open({ w, h });
   const r = await s.page.evaluate(() => {
     const vw = document.documentElement.clientWidth, out = [], small = [], cut = [], low = [];
-    const lum = c => { const [r, g, b] = c.match(/[\d.]+/g).map(Number).map(v => { v /= 255; return v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }); return .2126 * r + .7152 * g + .0722 * b; };
+    // Contraste d'un texte avec chacune des couleurs qu'il peut avoir derrière lui : fonds empilés, transparences et dégradés compris ; le pire compte
+    const nums = c => { const m = c.match(/[\d.]+/g).map(Number); return [m[0], m[1], m[2], m[3] === undefined ? 1 : m[3]]; }, over = (a, b) => [0, 1, 2].map(i => a[i] * a[3] + b[i] * (1 - a[3])).concat(1);
+    const lum = c => { const [r, g, b] = c.map(v => { v /= 255; return v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }); return .2126 * r + .7152 * g + .0722 * b; };
+    const worst = e => {
+      const chain = []; for (let p = e; p; p = p.parentElement) chain.unshift(getComputedStyle(p));
+      let bgs = [[0, 0, 0, 1]];
+      for (const s of chain) { const c = nums(s.backgroundColor), g = /gradient/.test(s.backgroundImage) ? s.backgroundImage.match(/rgba?\([^)]*\)/g).map(nums) : []; if (c[3]) bgs = bgs.map(b => over(c, b)); if (g.length) bgs = g.flatMap(x => bgs.map(b => over(x, b))); }
+      return Math.min(...bgs.map(b => { const a = lum(over(nums(getComputedStyle(e).color), b)) + .05, z = lum(b) + .05; return Math.max(a, z) / Math.min(a, z); }));
+    };
     for (const e of document.querySelectorAll('header *, main *, footer *')) {
       if (e.closest('.mi, .ring, svg, noscript') || !e.getClientRects().length) continue;
       const b = e.getBoundingClientRect(), cs = getComputedStyle(e);
       if (b.right > vw + 1 || b.left < -1) out.push(e.tagName + '.' + e.className);
       if (e.matches('.b, summary, .seg button, .links a') && b.height < 43.5) small.push(e.textContent.trim() + ' ' + b.height);
       if (e.matches('.b, .seg button, h1, h2, h3, .mail') && e.scrollWidth > e.clientWidth + 1 && cs.display !== 'inline') cut.push(e.textContent.trim());
-      if ([...e.childNodes].some(t => t.nodeType === 3 && t.data.trim()) && !e.closest('.zero-n')) {
-        const bg = e.closest('.b-pri') ? 'rgb(98, 0, 238)' : 'rgb(0, 0, 0)', a = lum(cs.color) + .05, z = lum(bg) + .05, k = Math.max(a, z) / Math.min(a, z);
-        if (k < 4.5) low.push(e.textContent.trim().slice(0, 30) + ' ' + k.toFixed(2));
+      if ([...e.childNodes].some(t => t.nodeType === 3 && t.data.trim())) {
+        const k = worst(e); if (k < 4.5) low.push(e.textContent.trim().slice(0, 30) + ' ' + k.toFixed(2));
       }
     }
     // Ovale du logo : visible de chaque côté du téléphone, sans toucher la légende ni le titre
     const R = q => document.querySelector(q).getBoundingClientRect(), ring = R('.ring'), fr = R('#frame'), cap = R('.cap'), tx = R('.intro-t'), pill = R('.launch .b');
     const hero = [ring.left < fr.left - 12, ring.right > fr.right + 12, ring.bottom <= cap.top, vw < 960 ? tx.bottom <= ring.top : tx.right <= ring.left + 1, pill.bottom < fr.bottom && pill.left > fr.left, fr.bottom < cap.top].map((v, i) => (v ? '' : 'règle ' + i)).filter(Boolean);
-    return { hero, sw: document.documentElement.scrollWidth - vw, out, small, cut, low, ext: [...document.querySelectorAll('.extract')].map(e => [e.children.length, e.scrollWidth - e.clientWidth]) };
+    // Teintes : chaque carte de plateforme a la sienne, et son extrait aussi
+    const teints = new Set([...document.querySelectorAll('.plat')].map(e => getComputedStyle(e.querySelector('.pic')).color + getComputedStyle(e.querySelector('.extract')).getPropertyValue('--pa'))).size;
+    return { teints, hero, sw: document.documentElement.scrollWidth - vw, out, small, cut, low, ext: [...document.querySelectorAll('.extract')].map(e => [e.children.length, e.scrollWidth - e.clientWidth]) };
   });
   assert.ok(r.sw <= 0, `défilement horizontal à ${w} px : ${r.sw}`);
   for (const k of ['hero', 'out', 'small', 'cut', 'low']) assert.deepEqual(r[k], [], `${k} à ${w} px`);
+  assert.equal(r.teints, 6);
   r.ext.forEach(([c, over]) => { assert.ok(c > 1); assert.ok(over <= 0, 'extrait trop large'); });
   clean(s); await s.ctx.close();
 }
 ok('mise en page de 320 à 1920 px : aucun débordement, zones tactiles de 44 px, contrastes de 4,5 au moins');
+
+/* 1 bis. La démo suit l'appli : mêmes pièces, même geste, styles tirés de sa feuille */
+{
+  const v = spawnSync(process.execPath, [join(ROOT, 'site/maj-demo.mjs'), '--verifie'], { encoding: 'utf8' });
+  assert.equal(v.status, 0, v.stderr);
+  const css = readFileSync(join(ROOT, 'site/demo.css'), 'utf8'), app = readFileSync(join(ROOT, 'app.js'), 'utf8').match(/APP_VERSION = '([^']+)'/)[1];
+  assert.ok(!/:root|#(?:top|main|nav|switch|sheets|toast|guide|btn)\b|position: fixed|env\(/.test(css) && css.split('\n').filter(l => /^[^@\s}/]/.test(l)).every(l => l.startsWith('.mi')), 'une règle de la démo déborde sur le site');
+  assert.ok(readFileSync(join(ROOT, 'site/demo.js'), 'utf8').includes(`appli ${app},`), 'version de la démo');
+  ok('la démo est à jour avec l\'appli (kit.js, geste.js, styles), et ses styles ne sortent pas du téléphone');
+}
 
 /* 2. Métadonnées, liens, sécurité */
 {
@@ -220,6 +241,31 @@ ok('mise en page de 320 à 1920 px : aucun débordement, zones tactiles de 44 px
   assert.equal(s.page.url(), SITE);
   clean(s); await s.ctx.close();
   ok('démo en plein écran : bouton Retour (fiche puis démo), « Quitter », page rendue telle quelle');
+}
+
+/* 5 bis. Le geste du sélecteur dans la démo : à la souris dans le téléphone dessiné, au doigt en plein écran */
+{
+  const s = await open({ w: 1280, h: 860 });
+  await s.page.click('.intro-t [data-demo]');
+  const mid = q => s.page.locator('#phone ' + q).evaluate(e => { const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; });
+  const st = () => s.page.evaluate(() => { const p = document.querySelector('#phone'), q = document.querySelector('#phone > .qm'), a = p.getBoundingClientRect(), b = q && q.getBoundingClientRect(); return { plat: p.dataset.plat, v: p.querySelector('.d-nav .on').dataset.v, pill: p.querySelector('.plat-pill').innerText.trim(), aim: q && q.querySelector('.aim') ? q.querySelector('.aim').dataset.q : null, open: !!q, in: !b || (b.left >= a.left && b.right <= a.right && b.top >= a.top && b.bottom <= a.bottom), sheets: window.MiroirDemo.open }; });
+  const M = s.page.mouse, drag = async (q, id) => { const a = await mid(q); await M.move(...a); await M.down(); await s.page.waitForTimeout(430); const held = await st(), b = id ? await mid(`.qm [data-q="${id}"]`) : a; await M.move(...b, { steps: 6 }); const over = await st(); await M.up(); await s.page.waitForTimeout(80); return [held, over, await st()]; };
+  await s.page.click('#phone .d-nav button:nth-child(2)');
+  let [held, over, done] = await drag('.plat-pill', 'tiktok');
+  assert.ok(held.open && held.in && !held.aim); assert.deepEqual([over.aim, over.pill], ['tiktok', 'TikTok']); assert.deepEqual([done.plat, done.v, done.open, done.sheets], ['tiktok', 'reseau', false, 0]);
+  [held, over, done] = await drag('.d-nav button:first-child', 'youtube');
+  assert.ok(held.in); assert.deepEqual([done.plat, done.v], ['youtube', 'accueil']);
+  [held, over, done] = await drag('.plat-pill', null); assert.deepEqual([held.open, done.open, done.sheets, done.plat], [true, false, 0, 'youtube']);
+  await s.page.click('#phone .plat-pill'); assert.equal((await st()).sheets, 1); assert.match(await s.page.textContent('#phone .sheet.on'), /Plus rapide/); await s.page.keyboard.press('Escape');
+  clean(s); await s.ctx.close();
+  const t = await open({ w: 360, h: 700, hasTouch: true, isMobile: true }), cdp = await t.ctx.newCDPSession(t.page), T = (type, ...p) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: p.map(([x, y]) => ({ x, y })) });
+  await t.page.tap('.intro-t [data-demo]'); await t.page.waitForTimeout(150);
+  const at = q => t.page.locator('#phone ' + q).evaluate(e => { const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }), a = await at('.d-nav button:first-child');
+  await T('touchStart', a); await t.page.waitForTimeout(430); const b = await at('.qm [data-q="messenger"]'); await T('touchMove', [a[0], a[1] - 20]); await t.page.waitForTimeout(30); await T('touchMove', [a[0], b[1]]); await t.page.waitForTimeout(30); await T('touchEnd'); await t.page.waitForTimeout(80);
+  assert.deepEqual(await t.page.evaluate(() => [document.querySelector('#phone').dataset.plat, document.querySelector('#phone .qm-veil'), window.MiroirDemo.open]), ['messenger', null, 0]);
+  await t.page.goBack(); await t.page.waitForFunction(() => !document.documentElement.classList.contains('full'));
+  clean(t); await t.ctx.close();
+  ok('geste du sélecteur dans la démo : souris et doigt, liste tenue dans le téléphone, onglet de même sens, appui court inchangé');
 }
 
 /* 6. Installation, appareil, copie */

@@ -8,19 +8,11 @@
  * Tout ce qui nomme une personne, un groupe ou reprend un texte porte la classe pii : le mode discret le floute. */
 function facebookUI(U, T) {
   'use strict';
-  const { S, E, $, $$, esc, n, pl, fd, fdt, size, DAYF, ICON, main, sheet, toast, applyWidths, drawBars, heatHTML, placeHourLabels, moreList, avatar } = U;
+  const { S, E, $, esc, n, pl, size, ICON, main, sheet, toast, drawBars, heatHTML, placeHourLabels, moreList, avatar } = U;
+  const { P, fdm, fdtm, fdk, range, cap, kvn, fill, hbars, hoursHTML, hlText, group } = U.K; // pièces communes (kit.js)
   const st = (S.P.facebook = { acc: null, agg: null, tab: 'close', q: '', corpus: null, vocab: null, kind: 'all' });
-  const fdm = tm => (tm ? fd(tm / 1000) : 'date inconnue');
-  const fdtm = tm => (tm ? fdt(tm / 1000) : 'date inconnue');
-  const fdk = k => (k ? fd(new Date(k + 'T12:00:00').getTime() / 1000) : '—');
-  const dayTitle = dk => DAYF.format(new Date(dk + 'T12:00:00'));
-  const P = s => `<span class="pii">${esc(s)}</span>`;
-  const range = (a, b) => (a ? (fdm(a) === fdm(b) ? `le ${fdm(a)}` : `du ${fdm(a)} au ${fdm(b)}`) : '');
+  const dayTitle = U.K.dayName; // sans majuscule : toujours au milieu d'une phrase
   const span = o => range(o.first, o.last);
-  const cap = s => s.replace(/^./, c => c.toUpperCase());
-  const applyHeights = root => { $$('[data-hh]', root).forEach(e => { e.style.height = Math.max(0, Math.min(100, +e.dataset.hh)) + '%'; }); };
-  const fill = root => { applyWidths(root); applyHeights(root); };
-  const LOGO = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M12.2 20.4v-9.2c0-1.9 1-2.9 3-2.9M9.5 13h5"/></svg>';
   const IC = {
     act: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg>',
     ppl: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.6 3.3-5.5 6.5-5.5s5.9 1.9 6.5 5.5"/><path d="M16 4.8a3.5 3.5 0 0 1 0 6.4M18.5 14.8c1.7.8 2.8 2.5 3 5.2"/></svg>',
@@ -46,6 +38,7 @@ function facebookUI(U, T) {
   const switchOpts = () => [];
   async function setFilter() { /* Facebook : pas de filtre rapide */ }
   const nav = { accueil: ['Accueil'], relations: ['Activité', IC.act], activite: ['Amis', IC.ppl], anecdotes: ['Publicité', IC.ads] };
+  const sens = { gens: 'activite', activite: 'relations' }; // l'onglet des gens, celui de l'activité : pour garder le même en changeant de plateforme
   const SLOT = { activity: 'relations', friends: 'activite', ads: 'anecdotes' };
   function view(v) {
     if (!hasData()) { main.innerHTML = `<div class="view empty"><p>Pas encore de données Facebook.</p><p class="faint">Demande ton archive au format JSON (pas HTML) : le guide explique où.</p><p><button class="btn pri" data-act="pick">${ICON.upload}Importer mon archive Facebook</button></p><p><button class="btn" data-act="guide">Comment obtenir mon archive ?</button></p></div>`; return; }
@@ -55,17 +48,6 @@ function facebookUI(U, T) {
   const jump = (slot, sec) => goSlot(slot, () => { const el = document.getElementById('fb-' + sec); if (el) el.scrollIntoView({ block: 'start' }); });
 
   /* ---------- Morceaux communs ---------- */
-  const kvn = (v, one, many) => `<div><b>${n(v)}</b><span>${v > 1 ? many : one}</span></div>`;
-  function hbars(entries) {
-    const max = Math.max(1, ...entries.map(e => e[1]));
-    return `<div class="hbars">${entries.map(([l, v, pii]) => `<div class="hb"><span class="hl${pii ? ' pii' : ''}">${esc(l)}</span><span class="ht"><i data-w="${(100 * v) / max}"></i></span><span class="hv num">${n(v)}</span></div>`).join('')}</div>`;
-  }
-  function hoursHTML(hours, unit) {
-    const max = Math.max(1, ...hours), tot = hours.reduce((a, b) => a + b, 0), night = hours.slice(0, 5).reduce((a, b) => a + b, 0), bi = hours.indexOf(Math.max(...hours));
-    return `<div class="hours" role="img" aria-label="Répartition sur 24 heures">${hours.map((v, h) => `<span class="hc${h < 6 || h >= 22 ? ' nt' : ''}${h === bi ? ' pk' : ''}" title="${h} h : ${v}"><i data-hh="${(100 * v) / max}"></i></span>`).join('')}</div>
-      <div class="hours-ax"><span>0 h</span><span>6 h</span><span>12 h</span><span>18 h</span><span>23 h</span></div>
-      ${tot ? `<p class="faint">Pic vers ${bi} h. ${Math.round((100 * night) / tot)} % ${esc(unit || '')} entre minuit et 5 h.</p>` : ''}`;
-  }
   const frow = (t, s, end, pii) => `<div class="frow cmt"><div class="main"><div class="t${pii ? ' pii' : ''}">${t}</div><div class="faint">${s}</div></div>${end ? `<div class="end num">${end}</div>` : ''}</div>`;
   const touches = p => [p.r ? pl(p.r, 'réaction', 'réactions') : '', p.c ? pl(p.c, 'commentaire', 'commentaires') : '', p.w ? pl(p.w, 'publication sur son profil', 'publications sur son profil') : '', p.tg ? pl(p.tg, 'identification', 'identifications') : ''].filter(Boolean).join(' · ');
   // Lien avec cette personne, d'après les dernières listes : une liste absente de l'archive ne dit rien
@@ -77,20 +59,18 @@ function facebookUI(U, T) {
     day: x => `Journée record : ${pl(x[2], 'action', 'actions')}`, year: x => `Ton année la plus active : ${pl(x[2], 'action', 'actions')}` };
   function home() {
     const A = st.agg, C = A.clock, N = A.net, F = N && N.F;
-    let h = `<div class="view tt meta">${U.backupReminder()}<div class="hero"><div class="who"><span class="badge acc">Facebook</span>${A.since ? `<span class="faint">inscription le ${fdm(A.since)}</span>` : ''}</div>`;
-    if (A.react.n) h += `${U.bigNum(A.react.n)}<div class="sub">${A.react.n > 1 ? 'réactions données' : 'réaction donnée'} · ${span(A.react)}</div>`;
-    else if (F) h += `${U.bigNum(F.length)}<div class="sub">${F.length > 1 ? 'amis' : 'ami'} · liste du ${fdk(N.date)}</div>`;
-    else h += `${U.bigNum(C.n)}<div class="sub">${C.n > 1 ? 'actions datées' : 'action datée'}</div>`;
-    h += '</div>';
-    const tiles = [];
-    if (F) tiles.push(`<button class="tile" data-fbtab="friends"><span class="l">Amis</span><span class="v">${n(F.length)}</span><span class="d">liste du ${fdk(N.date)}</span></button>`);
-    if (A.comments.n) tiles.push(`<button class="tile" data-fbgo="activity|commentaires"><span class="l">Commentaires</span><span class="v">${n(A.comments.n)}</span><span class="d">depuis le ${fdm(A.comments.first)}</span></button>`);
-    if (A.posts.n) tiles.push(`<button class="tile" data-fbgo="activity|publications"><span class="l">Publications</span><span class="v">${n(A.posts.n)}</span><span class="d">depuis le ${fdm(A.posts.first)}</span></button>`);
-    if (A.ads.n) tiles.push(`<button class="tile" data-fbgo="ads|annonceurs"><span class="l">Annonceurs</span><span class="v">${n(A.ads.n)}</span><span class="d">ont tes informations</span></button>`);
-    if (A.off) tiles.push(`<button class="tile" data-fbgo="ads|hors"><span class="l">Activité hors Facebook</span><span class="v">${n(A.off.n)}</span><span class="d">${pl(A.off.nSources, 'source extérieure', 'sources extérieures')}</span></button>`);
-    if (A.searches.n) tiles.push(`<button class="tile" data-fbgo="activity|recherches"><span class="l">Recherches</span><span class="v">${n(A.searches.n)}</span><span class="d">${pl(A.searches.distinct, 'différente', 'différentes')}</span></button>`);
-    if (tiles.length > 1) h += `<div class="row2">${tiles.slice(0, tiles.length - (tiles.length % 2)).join('')}</div>`;
-    h += U.homeQuip([['nuit', { n: C.night, tot: C.n || 1, quoi: 'actions' }], ['annonceurs', { n: A.ads.n }], ['pistage', { n: A.off ? A.off.n : 0, src: A.off ? A.off.nSources : 0, chez: 'Facebook' }], ['rafale', { n: C.bestDay ? C.bestDay.n : 0, quoi: 'actions' }]]);
+    const [big, sub, per] = A.react.n ? [A.react.n, A.react.n > 1 ? 'réactions données' : 'réaction donnée', span(A.react)] : F ? [F.length, F.length > 1 ? 'amis' : 'ami', `liste du ${fdk(N.date)}`] : [C.n, C.n > 1 ? 'actions datées' : 'action datée', ''];
+    let h = '<div class="view tt meta">' + U.K.hero({ plat: 'facebook', badge: 'Facebook', who: A.since ? `<span class="faint">inscription le ${fdm(A.since)}</span>` : '', n: big, sub, per, months: A.react.n ? A.react.months : F ? null : C.months,
+      quips: [['nuit', { n: C.night, tot: C.n || 1, quoi: 'actions' }], ['annonceurs', { n: A.ads.n }], ['pistage', { n: A.off ? A.off.n : 0, src: A.off ? A.off.nSources : 0, chez: 'Facebook' }], ['rafale', { n: C.bestDay ? C.bestDay.n : 0, quoi: 'actions' }]] });
+    const K = U.K.tile;
+    h += U.K.tiles([
+      F && K('data-fbtab="friends"', 'Amis', n(F.length), `liste du ${fdk(N.date)}`),
+      A.comments.n && K('data-fbgo="activity|commentaires"', 'Commentaires', n(A.comments.n), `depuis le ${fdm(A.comments.first)}`),
+      A.posts.n && K('data-fbgo="activity|publications"', 'Publications', n(A.posts.n), `depuis le ${fdm(A.posts.first)}`),
+      A.searches.n && K('data-fbgo="activity|recherches"', 'Recherches', n(A.searches.n), pl(A.searches.distinct, 'différente', 'différentes')),
+      A.ads.n && K('data-fbgo="ads|annonceurs"', 'Annonceurs', n(A.ads.n), 'ont tes informations', { w: 1 }),
+      A.off && K('data-fbgo="ads|hors"', 'Activité hors Facebook', n(A.off.n), pl(A.off.nSources, 'source extérieure', 'sources extérieures')),
+    ]);
     if (A.people.length) h += `<div class="card" id="fb-proches"><h2>Avec qui tu interagis</h2><p class="faint">Tes réactions, commentaires et identifications, quand Facebook dit à qui ils s'adressent. Les messages sont à part, dans Messenger.</p><div class="plist">${moreList(A.people.slice(0, 100).map(id => { const p = A.P[id]; return prow(p.name, touches(p), n(p.n)); }), 5)}</div></div>`;
     const L = T.timeline(A);
     if (L.length) h += `<div class="card" id="fb-chronologie"><h2>Chronologie</h2><ul class="tl">${L.reverse().map(x => `<li><span class="when">${x[1] === 'year' ? esc(x[3]) : fdm(x[0])}</span><span class="what">${TL[x[1]](x)}</span></li>`).join('')}</ul>
@@ -101,11 +81,10 @@ function facebookUI(U, T) {
   }
   // Ce que couvre l'archive : la vraie période de chaque liste, et ce qui n'est jamais lu
   function coverHTML() {
-    const A = st.agg, N = A.net, line = (l, k, one, many) => (A.n[k] ? `<div class="frow"><div class="main"><div class="t">${l}</div><div class="faint">${pl(A.n[k], one, many)}, ${range(A.period[k][0], A.period[k][1])}</div></div></div>` : '');
+    const A = st.agg, N = A.net, line = (l, k, one, many) => (A.n[k] ? U.K.coverRow(l, `${pl(A.n[k], one, many)}, ${range(A.period[k][0], A.period[k][1])}`) : '');
     const L = [line('Réactions', 'R', 'réaction', 'réactions'), line('Commentaires', 'C', 'commentaire', 'commentaires'), line('Publications', 'P', 'publication', 'publications'), line('Recherches', 'Q', 'recherche', 'recherches'), line('Marketplace', 'M', 'élément', 'éléments'), line('Vus récemment', 'V', 'élément', 'éléments'), line('Publicités touchées', 'I', 'interaction', 'interactions'), line('Activité hors Facebook', 'O', 'évènement', 'évènements')].filter(Boolean);
-    if (N && N.snaps.length) L.push(`<div class="frow"><div class="main"><div class="t">Amis</div><div class="faint">${pl(N.snaps.length, 'liste datée', 'listes datées')}, la dernière du ${fdk(N.date)}</div></div></div>`);
-    return `<div class="card" id="fb-couverture"><h2>Ce que couvre ton archive</h2><p class="faint">Chaque liste a sa propre période. Miroir additionne les exports sans doublon (${pl((st.acc.imports || []).length, 'import', 'imports')} jusqu'ici).</p><div class="plist">${L.join('') || '<p class="faint">Aucune liste datée.</p>'}</div>
-      <p class="faint">Jamais ouverts : sécurité et connexions, adresses IP, paiements, lieux, carnets d'adresses, photos et vidéos.</p></div>`;
+    if (N && N.snaps.length) L.push(U.K.coverRow('Amis', `${pl(N.snaps.length, 'liste datée', 'listes datées')}, la dernière du ${fdk(N.date)}`));
+    return U.K.cover('fb-couverture', `Chaque liste a sa propre période. Miroir additionne les exports sans doublon (${pl((st.acc.imports || []).length, 'import', 'imports')} jusqu'ici).`, L, `Jamais ouverts : sécurité et connexions, adresses IP, paiements, lieux, carnets d'adresses, photos et vidéos.`);
   }
 
   /* ---------- Activité ---------- */
@@ -121,15 +100,15 @@ function facebookUI(U, T) {
     if (Cm.n) h += `<div class="card" id="fb-commentaires"><h2>Tes commentaires</h2><p class="faint">${pl(Cm.n, 'commentaire', 'commentaires')} ${span(Cm)}.</p><div class="chart" id="fbc-m"></div>
         <h3 class="sec">Les plus récents</h3><div class="plist">${moreList(Cm.recent.map(c => frow(esc(c[1]), `${fdtm(c[0])}${c[2] ? ' · chez ' + P(c[2]) : ''}${c[3] ? ' · groupe ' + P(c[3]) : ''}`, '', 1)), 5)}</div>
         ${Cm.words.length ? `<h3 class="sec">Tes mots</h3><div class="words">${Cm.words.slice(0, 24).map(([w, v]) => `<button class="word pii" data-fbsearch="${esc(w)}">${esc(w)} <b>${n(v)}</b></button>`).join('')}</div>` : ''}
-        ${A.groups.length ? `<h3 class="sec">Groupes où tu participes</h3>${hbars(A.groups.slice(0, 10).map(([g, v]) => [g, v, 1]))}` : ''}</div>`;
+        ${A.groups.length ? `<h3 class="sec">Groupes où tu participes</h3>${hbars(A.groups.slice(0, 10).map(([g, v]) => [g, v, '', 1]))}` : ''}</div>`;
     if (Po.n) h += `<div class="card" id="fb-publications"><h2>Tes publications</h2><p class="faint">${pl(Po.n, 'publication', 'publications')} ${span(Po)}. Ni les photos, ni les vidéos, ni les lieux ne sont gardés.</p>${hbars(Po.types.map(([k, v]) => [cap(T.TYPE_FR[k]), v]))}<div class="chart" id="fbp-m"></div>
-        <h3 class="sec">Les plus récentes</h3><div class="plist">${moreList(Po.recent.map(p => frow(p[1] ? esc(p[1]) : 'Sans texte', `${fdm(p[0])} · ${{ photo: 'photo', video: 'vidéo', lien: 'lien', texte: 'texte' }[p[2]] || 'autre'}`, '', p[1] ? 1 : 0)), 5)}</div>${Po.sites.length ? `<h3 class="sec">Sites partagés</h3>${hbars(Po.sites)}` : ''}</div>`;
+        <h3 class="sec">Les plus récentes</h3><div class="plist">${moreList(Po.recent.map(p => frow(p[1] ? esc(p[1]) : 'Sans texte', `${fdm(p[0])} · ${{ photo: 'photo', video: 'vidéo', lien: 'lien', texte: 'texte' }[p[2]] || 'autre'}`, '', p[1] ? 1 : 0)), 5)}</div>${Po.sites.length ? `<h3 class="sec">Sites partagés</h3>${hbars(Po.sites.map(([l, v]) => [l, v]))}` : ''}</div>`;
     if (Q.n) h += `<div class="card" id="fb-recherches"><h2>Tes recherches</h2><p class="faint">${pl(Q.n, 'recherche', 'recherches')} (${pl(Q.distinct, 'différente', 'différentes')}) ${span(Q)}.</p>
         <h3 class="sec">Les plus fréquentes</h3><div class="words">${Q.top.slice(0, 20).map(t => `<span class="word pii">${esc(t[0])} <b>${n(t[1])}</b></span>`).join('')}</div>
         <h3 class="sec">Les plus récentes</h3><div class="plist">${moreList(Q.recent.map(q => frow(esc(q[1]), fdtm(q[0]), '', 1)), 5)}</div><h3 class="sec">Mois par mois</h3><div class="chart" id="fbq-m"></div></div>`;
     if (M.n) h += `<div class="card" id="fb-marketplace"><h2>Marketplace</h2><div class="kv">${M.types.map(([k, v]) => kvn(v, ...T.MARKET_FR[k])).join('')}${M.viewed ? kvn(M.viewed, 'article consulté', 'articles consultés') : ''}</div><p class="faint">Le nom de l'article et la date, rien d'autre : ni prix, ni vendeur, ni lieu.</p>
         <div class="plist">${moreList(M.recent.map(m => frow(m[1] ? esc(m[1]) : 'Sans titre', `${fdm(m[0])} · ${{ vente: 'annonce', achat: 'achat', enregistre: 'enregistré', vu: 'consulté' }[m[2]] || 'autre'}`, '', m[1] ? 1 : 0)), 5)}</div></div>`;
-    if (V.n) h += `<div class="card" id="fb-vus"><h2>Vus récemment</h2><p class="faint">Ce que Facebook note de tes dernières consultations : ${pl(V.n, 'élément', 'éléments')} ${span(V)}. Une consultation, pas une durée.</p>${hbars(V.cats)}
+    if (V.n) h += `<div class="card" id="fb-vus"><h2>Vus récemment</h2><p class="faint">Ce que Facebook note de tes dernières consultations : ${pl(V.n, 'élément', 'éléments')} ${span(V)}. Une consultation, pas une durée.</p>${hbars(V.cats.map(([l, v]) => [l, v]))}
         ${V.recent.length ? `<h3 class="sec">Les plus récents</h3><div class="plist">${moreList(V.recent.map(v => frow(esc(v[1]), `${fdtm(v[0])} · ${esc(v[2])}`, '', 1)), 5)}</div>` : ''}</div>`;
     if (C.n) {
       const wd = new Array(7).fill(0);
@@ -155,7 +134,7 @@ function facebookUI(U, T) {
       gone: 'Les amis que tu as retirés, d\'après Facebook. Quelqu\'un qui t\'a retiré n\'y figure pas : cela se voit d\'un export à l\'autre, dans Évolution.', follow: 'Ceux qui te suivent sans être tes amis, et les comptes que tu suis.', evolution: 'Quand tes amis sont arrivés, et ce qui a changé d\'un export à l\'autre.' }[st.tab];
     main.innerHTML = `<div class="view tt meta"><h1 class="ttl">Amis</h1><p class="lede">${esc(lede)}</p>
       <div class="chips" role="tablist">${ok.map(([k, l]) => `<button class="chip${st.tab === k ? ' on' : ''}" data-fbtab="${k}" role="tab" aria-selected="${st.tab === k}">${l} <b>${n(cnt[k])}</b></button>`).join('')}</div>
-      ${st.tab !== 'evolution' ? `<label class="search">${ICON.search}<input type="search" id="fbq" placeholder="Filtrer par nom" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(st.q || '')}"></label>` : ''}<div id="fblist"></div></div>`;
+      ${st.tab !== 'evolution' ? `<label class="search">${ICON.search}<input type="search" id="fbq" placeholder="Filtrer par nom" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(st.q || '')}"></label>` : ''}<div class="lbox" id="fblist"></div></div>`;
     drawFriends();
   }
   function drawFriends() {
@@ -229,61 +208,24 @@ function facebookUI(U, T) {
   }
 
   /* ---------- Recherche globale : commentaires, publications, recherches, personnes, Marketplace ---------- */
-  const KINDS = [['all', 'Tout'], ['3', 'Personnes'], ['0', 'Commentaires'], ['1', 'Publications'], ['2', 'Recherches'], ['4', 'Marketplace']];
-  async function openSearch(q0) {
+  function openSearch(q0) {
     if (!hasData()) return toast("Importe d'abord une archive Facebook.");
-    const sh = sheet('Rechercher dans Facebook');
-    sh.body.innerHTML = `<label class="search">${ICON.search}<input type="search" id="fbsq" placeholder="Personne, commentaire, publication, recherche" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
-      <div class="chips small sopts"><button class="chip${S.ui.smode === 'contains' ? '' : ' on'}" data-fbsmode="word">Mot entier</button><button class="chip${S.ui.smode === 'contains' ? ' on' : ''}" data-fbsmode="contains">Contient</button><button class="chip${S.ui.fuzzy ? ' on' : ''}" data-fbsfuzzy aria-pressed="${!!S.ui.fuzzy}">Orthographe approchante</button></div>
-      <div class="chips small">${KINDS.map(([k, l]) => `<button class="chip${st.kind === k ? ' on' : ''}" data-fbskind="${k}">${l}</button>`).join('')}</div><div id="fbsres"><p class="hint">Lecture du texte…</p></div>`;
-    if (!st.corpus) st.corpus = await T.loadCorpus(S.db);
-    const inp = $('#fbsq', sh.body);
-    let tm = 0;
-    const run = () => drawSearch(sh, inp.value);
-    inp.addEventListener('input', () => { clearTimeout(tm); tm = setTimeout(run, 200); });
-    sh.body.addEventListener('click', async e => {
-      const md = e.target.closest('[data-fbsmode]'), fz = e.target.closest('[data-fbsfuzzy]'), kd = e.target.closest('[data-fbskind]');
-      if (md) { S.ui.smode = md.dataset.fbsmode === 'contains' ? 'contains' : 'word'; $$('[data-fbsmode]', sh.body).forEach(z => z.classList.toggle('on', z === md)); }
-      else if (fz) { S.ui.fuzzy = !S.ui.fuzzy; fz.classList.toggle('on', S.ui.fuzzy); fz.setAttribute('aria-pressed', String(S.ui.fuzzy)); }
-      else if (kd) { st.kind = kd.dataset.fbskind; $$('[data-fbskind]', sh.body).forEach(z => z.classList.toggle('on', z === kd)); }
-      else return;
-      try { await E.kvSet(S.db, 'ui', S.ui); } catch (_) { /* ignoré */ }
-      run();
-    });
-    if (q0) inp.value = q0;
-    run();
-    if (!q0) setTimeout(() => inp.focus(), 250);
+    return U.K.search({ p: 'fbs', st, title: 'Rechercher dans Facebook', ph: 'Personne, commentaire, publication, recherche', kinds: [['all', 'Tout'], ['3', 'Personnes'], ['0', 'Commentaires'], ['1', 'Publications'], ['2', 'Recherches'], ['4', 'Marketplace']],
+      load: () => T.loadCorpus(S.db), idle: C => `${n(C.people.length)} personnes, ${n(C.items.length)} textes (commentaires, publications, recherches, Marketplace).`, draw: found }, q0);
   }
-  function hlText(x, plan) {
-    const ranges = plan ? E.hlRanges(x, plan).sort((a, b) => a[0] - b[0]) : [];
-    let out = '', p = 0;
-    for (const [a, b] of ranges) { if (a < p) continue; out += esc(x.slice(p, a)) + '<mark>' + esc(x.slice(a, b)) + '</mark>'; p = b; }
-    return out + esc(x.slice(p));
-  }
-  function drawSearch(sh, q) {
-    const box = $('#fbsres', sh.body), C = st.corpus;
-    if (!box) return;
-    if (!C || !C.off) { box.innerHTML = '<p class="empty">Rien à chercher pour l\'instant.</p>'; return; }
-    if (!q.trim()) { box.innerHTML = `<p class="hint">${n(C.people.length)} personnes, ${n(C.items.length)} textes (commentaires, publications, recherches, Marketplace).</p>`; return; }
-    const t0 = performance.now();
-    if (S.ui.fuzzy && !st.vocab) st.vocab = E.buildVocab(C.text);
-    const plan = E.searchPlan(q, { mode: S.ui.smode === 'contains' ? 'contains' : 'word', fuzzy: !!S.ui.fuzzy }, S.ui.fuzzy ? st.vocab : null);
-    const R = E.searchIn(C, plan, st.kind === 'all' ? {} : { ci: +st.kind }), G = [[], [], [], [], []];
-    for (const hh of R.hits) G[C.ci[hh.i]].push(C.ref[hh.i]);
-    let html = `<p class="faint search-count">${pl(R.total, 'résultat', 'résultats')} · ${Math.round(performance.now() - t0)} ms</p>`;
-    if (G[3].length) html += `<h3 class="sec">Personnes <span class="faint">${n(G[3].length)}</span></h3><div class="plist">${moreList(G[3].map(i => C.people[i]).filter(([id]) => st.agg.P[id]).map(([id, nm]) => `<button class="frow" data-fbp="${esc(id)}"><div class="main"><div class="t pii">${hlText(nm, plan)}</div><div class="faint">${relOf(st.agg.P[id]) || touches(st.agg.P[id])}</div></div><div class="end">›</div></button>`), 10)}</div>`;
-    for (const [k, l] of [[0, 'Commentaires'], [1, 'Publications'], [2, 'Recherches'], [4, 'Marketplace']]) if (G[k].length) html += `<h3 class="sec">${l} <span class="faint">${n(G[k].length)}</span></h3><div class="plist">${moreList(G[k].map(i => C.items[i]).sort((x, y) => y[0] - x[0]).map(c => frow(hlText(c[1], plan), `${fdtm(c[0])}${k === 0 && c[2] ? ' · chez ' + P(c[2]) : ''}`, '', 1)), 10)}</div>`;
-    box.innerHTML = R.total ? html : html + '<p class="empty">Aucun résultat. Essaie un mot plus court.</p>';
+  function found(G, C, plan) {
+    let h = '';
+    if (G(3).length) h += group('Personnes', G(3).length, G(3).map(i => C.people[i]).filter(([id]) => st.agg.P[id]).map(([id, nm]) => `<button class="frow" data-fbp="${esc(id)}"><div class="main"><div class="t pii">${hlText(nm, plan)}</div><div class="faint">${relOf(st.agg.P[id]) || touches(st.agg.P[id])}</div></div><div class="end">›</div></button>`));
+    for (const [k, l] of [[0, 'Commentaires'], [1, 'Publications'], [2, 'Recherches'], [4, 'Marketplace']]) if (G(k).length) h += group(l, G(k).length, G(k).map(i => C.items[i]).sort((x, y) => y[0] - x[0]).map(c => frow(hlText(c[1], plan), `${fdtm(c[0])}${k === 0 && c[2] ? ' · chez ' + P(c[2]) : ''}`, '', 1)));
+    return h;
   }
 
   /* ---------- Réglages et import ---------- */
+  // Réglages : ce que déplie la ligne de cette plateforme
   function settingsHTML() {
     if (!st.acc) return '';
-    const imps = (st.acc.imports || []).slice().reverse(), ad = (i, k) => +((i.added || {})[k]) || 0;
-    return `<div class="card" id="fb-card"><h2><span class="h-ic">${LOGO}</span>Facebook</h2><p class="faint">${pl(imps.length, 'import', 'imports')} · ${esc(summary())}</p>
-      <details class="fold"><summary>Imports Facebook (${n(imps.length)})</summary>${imps.map(i => `<div class="snap"><div class="main"><div>${esc(fdk(i.date))}${i.older ? ' <span class="badge">Plus ancien</span>' : ''}</div>
-        <div class="faint">${pl((i.parts || []).length, 'fichier', 'fichiers')} · ${size(+i.size || 0)} · +${n(ad(i, 'R'))} réactions, +${n(ad(i, 'C'))} commentaires, +${n(ad(i, 'P'))} publications, +${n(ad(i, 'O'))} évènements hors Facebook${i.net && i.net.F != null ? ` · liste de ${pl(+i.net.F || 0, 'ami', 'amis')}` : ''}</div></div></div>`).join('')}
-        <div class="actions"><button class="btn sm" data-fbrecalc>Recalculer les statistiques</button><button class="btn sm danger" data-fbwipe>Effacer Facebook</button></div></details></div>`;
+    const ad = (i, k) => +((i.added || {})[k]) || 0;
+    return U.K.imports({ acc: st.acc, a: 'fb', label: 'Facebook', line: i => `+${n(ad(i, 'R'))} réactions, +${n(ad(i, 'C'))} commentaires, +${n(ad(i, 'P'))} publications, +${n(ad(i, 'O'))} évènements hors Facebook${i.net && i.net.F != null ? ` · liste de ${pl(+i.net.F || 0, 'ami', 'amis')}` : ''}` });
   }
   function resultHTML(r) {
     const L = [], ad = r.added, kn = r.known;
@@ -327,7 +269,7 @@ function facebookUI(U, T) {
   main.addEventListener('input', e => { if (e.target.id === 'fbq') { st.q = e.target.value; drawFriends(); } });
 
   const guide = U.metaGuide('Facebook', '<li>Dans <b>Personnaliser les informations</b>, le plus simple est de tout laisser coché : Miroir n\'ouvre que ce qui lui sert, et Messenger est compris.</li>', '');
-  return { id: 'facebook', label: 'Facebook', nav, switchLabel: 'Filtre', load, hasData, summary, switchOpts, setFilter, view, click, openSearch, settingsHTML, resultHTML, guide, personSheet, cardRows: () => (hasData() ? T.cardRows(st.agg) : []) };
+  return { id: 'facebook', label: 'Facebook', nav, sens, switchLabel: 'Filtre', load, hasData, summary, switchOpts, setFilter, view, click, openSearch, settingsHTML, resultHTML, guide, personSheet, cardRows: () => (hasData() ? T.cardRows(st.agg) : []) };
 }
-facebookUI.VERSION = '5.3.1';
+facebookUI.VERSION = '5.4.0';
 if (typeof self !== 'undefined') (self.MIROIR_UI = self.MIROIR_UI || {}).facebook = facebookUI;

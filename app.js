@@ -4,10 +4,11 @@
  * 5.1 : Snapchat. 5.2 : TikTok (tt-engine.js, tt-app.js), export JSON seulement. 5.2.2 : alerte de format, constats, partage et QR code (qr.js).
  * 5.2.3 : garde-fous contre les fichiers piégés, rapport de structure anonyme, parties manquantes, clins d'œil (eggs.js).
  * 5.3 : Facebook (fb-engine.js, fb-app.js) et Messenger (ms-engine.js, ms-app.js), lus ensemble ou séparément dans le ZIP de Meta.
- * 5.3.1 : thème clair ou automatique (theme.js, jetons de style.css), dépôt de fichiers sur ordinateur, nouveaux clins d'œil.) */
+ * 5.3.1 : thème clair ou automatique (theme.js, jetons de style.css), dépôt de fichiers sur ordinateur, nouveaux clins d'œil.
+ * 5.4.0 : cartes « Bento », teinte par plateforme, pièces communes (kit.js), changement rapide de plateforme au glisser-relâcher.) */
 (() => {
   'use strict';
-  const APP_VERSION = '5.3.1';
+  const APP_VERSION = '5.4.0';
   // Modules de plateforme chargés par la page (moteur) : passés au moteur ici et au fil d'arrière-plan à chaque tâche
   const MODS = (typeof self !== 'undefined' && self.MIROIR_MODULES) || [];
   const E = engineMain(MODS);
@@ -23,7 +24,8 @@
   const $$ = (s, r = document) => [...r.querySelectorAll(s)];
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const NF = new Intl.NumberFormat('fr-FR');
-  const n = x => NF.format(x || 0);
+  // Milliers : espace insécable ordinaire. L'espace fine d'Intl (U+202F) se referme presque dans les grands chiffres resserrés (1290)
+  const n = x => NF.format(x || 0).replace(/\u202f/g, '\u00a0');
   const DF = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' });
   const DTF = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
   const DAYF = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
@@ -39,14 +41,12 @@
   // Lien venu d'une archive : seulement https vers Instagram (jamais « javascript: » ni un site déguisé en publication)
   const igLink = h => { try { const u = new URL(String(h)); return /^https?:$/.test(u.protocol) && /(^|\.)instagram\.com$/i.test(u.hostname) && !u.username ? 'https://' + u.host + u.pathname + u.search : ''; } catch (_) { return ''; } };
   const pl = (k, one, many) => n(k) + ' ' + (k > 1 ? many : one);
-  // Grand chiffre de l'accueil (5.1.2) : son reflet est dessiné par la feuille de style à partir de data-n, dans la place
-  // réservée sous le chiffre (plus de -webkit-box-reflect, qui débordait sur la ligne d'en dessous) ; taille réduite pour
-  // les très grands nombres, qui ne dépassent jamais de l'écran
+  // Grand chiffre de l'accueil : taille réduite pour les très grands nombres, qui ne dépassent jamais de l'écran
   let bigShown = null; // grand chiffre de l'accueil affiché (clin d'œil des comptes ronds)
   function bigNum(x) {
     bigShown = x;
     const t = n(x), len = t.replace(/\s/g, '').length;
-    return `<div class="big${len >= 9 ? ' l9' : len >= 7 ? ' l7' : ''}" data-n="${esc(t)}">${esc(t)}</div>`;
+    return `<div class="big${len >= 9 ? ' l9' : len >= 7 ? ' l7' : ''}">${esc(t)}</div>`;
   }
   function size(b) {
     const u = ['o', 'Ko', 'Mo', 'Go', 'To'];
@@ -107,6 +107,7 @@
     plat: null, P: {},
     booting: true, // 5.3.1 : jusqu'au premier affichage
   };
+  let K = null; // pièces communes (kit.js), créées avec les interfaces des modules
   // Interfaces des modules de plateforme (yt-app.js…), créées au lancement avec la boîte à outils commune
   const UIS = {};
   const PLAT_ORDER = ['instagram', 'youtube', 'snapchat', 'tiktok', 'facebook', 'messenger'];
@@ -161,12 +162,11 @@
     const want = S.plat || S.ui.plat || (await E.kvGet(db, 'platform'));
     S.plat = avail.includes(want) ? want : avail[0] || 'instagram';
   }
-  async function setPlat(p) {
-    if (S.plat === p) return;
-    S.plat = p; S.ui.plat = p; S.an = null;
+  // v : l'onglet d'arrivée
+  async function setPlat(p, v) {
+    if (S.plat !== p) { S.plat = p; S.ui.plat = p; S.an = null; main.scrollTop = 0; }
+    go(v);
     try { await E.kvSet(S.db, 'ui', S.ui); } catch (_) { /* ignoré */ }
-    main.scrollTop = 0;
-    render();
   }
   async function loadDir() {
     const dir = await E.getAll(S.db, 'dir');
@@ -335,13 +335,19 @@
   const PLAT_NAME = { instagram: 'Instagram', youtube: 'YouTube', snapchat: 'Snapchat', tiktok: 'TikTok', facebook: 'Facebook', messenger: 'Messenger' };
   const NAV_IG = { accueil: 'Accueil', relations: 'Relations', activite: 'Activité', anecdotes: 'Anecdotes' };
   const NAV_IG_IC = {};
+  // Icône, nom et teinte de la pastille : la plateforme affichée ou, pendant le geste, celle que tu vises
+  function pillFace(id) {
+    const b = $('#btn-plat');
+    b.className = `plat-pill pl p-${id}${b.classList.contains('hidden') ? ' hidden' : ''}`;
+    b.innerHTML = `<span class="pi">${PLAT_ICON[id] || ''}</span><span>${esc(PLAT_NAME[id] || id)}</span><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m7 10 5 5 5-5"/></svg>`;
+  }
   function renderPlat() {
     const b = $('#btn-plat'), avail = platsWithData();
     if (!b) return;
     // Discret : visible dès que deux plateformes ont des données (sinon : Réglages › Plateformes)
     const show = avail.length > 1 && S.view !== 'reglages';
     b.classList.toggle('hidden', !show);
-    if (show) { b.innerHTML = `<span class="pi">${PLAT_ICON[S.plat] || ''}</span><span>${esc(PLAT_NAME[S.plat] || S.plat)}</span><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m7 10 5 5 5-5"/></svg>`; b.setAttribute('aria-label', `Plateforme affichée : ${PLAT_NAME[S.plat] || S.plat}. Changer de plateforme`); }
+    if (show) { pillFace(S.plat); b.setAttribute('aria-label', `Plateforme affichée : ${PLAT_NAME[S.plat] || S.plat}. Changer de plateforme`); }
     const sb = $('#btn-search');
     if (sb) sb.setAttribute('aria-label', curUI() ? 'Rechercher dans ton historique' : 'Chercher une personne');
     // Onglets du bas : mêmes 4 places, libellés et icônes de la plateforme active
@@ -357,7 +363,7 @@
   function platSheet() {
     const sh = sheet('Plateformes');
     const avail = platsWithData(), list = E.platforms();
-    sh.body.innerHTML = `<p class="faint">Chaque plateforme a ses propres onglets. Tes données restent séparées et sur ce téléphone.</p><div class="plist">${PLAT_ORDER.map(id => {
+    sh.body.innerHTML = `${avail.length > 1 ? '<p class="faint" id="tip-geste"><b>Plus rapide</b> : reste appuyé sur ce sélecteur ou sur l\'onglet Accueil, glisse jusqu\'à une plateforme, relâche.</p>' : '<p class="faint">Chaque plateforme a ses propres onglets. Tes données restent séparées et sur ce téléphone.</p>'}<div class="plist">${PLAT_ORDER.map(id => {
       const p = list.find(q => q.id === id);
       if (!p) return '';
       const has = avail.includes(id), on = S.plat === id;
@@ -369,7 +375,26 @@
       if (!r || r.disabled) return;
       const id = r.dataset.plat;
       sh.close();
-      if (avail.includes(id)) setPlat(id); else pickFile('#file');
+      if (!avail.includes(id)) pickFile('#file'); else if (id !== S.plat) setPlat(id, sameTab(id));
+    });
+  }
+  /* Changer de plateforme sans se perdre : les quatre places du bas ne portent pas la même chose partout (Activité est la 2e sur TikTok,
+   * la 3e sur Instagram). On arrive sur l'onglet de même sens s'il existe, sinon sur l'accueil. */
+  const SENS_IG = { gens: 'relations', activite: 'activite', anecdotes: 'anecdotes' };
+  const sensOf = id => (id === 'instagram' ? SENS_IG : (UIS[id] && UIS[id].sens) || {});
+  function sameTab(to) {
+    const f = sensOf(S.plat), k = Object.keys(f).find(q => f[q] === S.view);
+    return (k && sensOf(to)[k]) || 'accueil';
+  }
+  // Le raccourci (geste.js) : depuis la pastille vers le bas, depuis l'onglet Accueil vers le haut. Seulement les plateformes qui ont des données
+  function quickPick() {
+    const pill = $('#btn-plat'), home = $('#nav button[data-v="accueil"]');
+    miroirGeste({
+      origins: [[pill, 1, 'pastille'], [home, -1, 'accueil']], vibrate,
+      ready: () => !S.locked && !S.booting && !document.body.classList.contains('roll') && !$('.sheet.on, .modal-wrap, #sas, #guide'),
+      items: () => { const av = platsWithData(); return PLAT_ORDER.filter(id => av.includes(id)).map(id => ({ id, name: esc(PLAT_NAME[id]), icon: PLAT_ICON[id], on: id === S.plat })); },
+      show: id => { renderPlat(); if (id) pillFace(id); pill.classList.toggle('aim', !!id); },
+      choose: (id, from) => { if (from === 'accueil') setPlat(id, 'accueil'); else if (id !== S.plat) setPlat(id, sameTab(id)); },
     });
   }
   // Anciennes destinations : « Données » vit dans Activité (Ce qu'Instagram sait), « Imports » dans les Réglages
@@ -421,6 +446,7 @@
     else if (S.view === 'reglages') $('#switch').classList.add('hidden');
     renderPlat();
     document.body.dataset.plat = S.plat || 'instagram';
+    document.body.classList.toggle('reg', S.view === 'reglages'); // les Réglages gardent le violet de Miroir
     if (S.view !== 'relations') S.vl = null;
     if (S.view === 'reglages') return viewSettings();
     if (ui) return ui.view(S.view);
@@ -435,22 +461,22 @@
     <g fill="var(--acc2)"><circle cx="170" cy="128" r="9"/><circle cx="130" cy="92" r="6"/><circle cx="214" cy="104" r="7"/><circle cx="150" cy="176" r="5"/><circle cx="196" cy="170" r="6"/><circle cx="120" cy="140" r="4"/><circle cx="222" cy="146" r="4"/></g>
     <path d="M110 150c2-34 16-62 40-78" stroke="var(--mir3)" stroke-width="5" stroke-linecap="round" fill="none" opacity=".5"/>
   </svg>`;
-  // Rappel de sauvegarde, en haut de l'accueil de chaque plateforme (5.2.1 : avant, seulement sur celui d'Instagram)
+  // Rappel de sauvegarde, sur une ligne, sous la carte d'ouverture de chaque accueil ; le pourquoi est dans Réglages, là où il mène
   function backupReminder() {
     if (!platsWithData().length) return '';
     const lb = S.lastBackup, days = lb ? (Date.now() - lb.at) / 864e5 : null;
     if (days !== null && days < 90) return '';
-    return `<button class="change" data-act="goto-backup"><span>${lb ? `Dernière sauvegarde il y a ${pl(Math.floor(days), 'jour', 'jours')}.` : 'Aucune sauvegarde pour l\'instant.'} Ta base garde l'historique fusionné de tous tes exports : <b>sauvegarde-la</b> pour ne pas le perdre si ton navigateur vide ses données.</span></button>`;
+    return `<button class="change bk" data-act="goto-backup"><span>${lb ? `Dernière sauvegarde il y a ${pl(Math.floor(days), 'jour', 'jours')}.` : 'Aucune sauvegarde pour l\'instant.'}</span><b>Sauvegarder ›</b></button>`;
   }
   /* ---------- Constats (5.2.2) ----------
    * Phrases et seuils dans engine.js (QUIPS). Ici, seulement leur place : une par accueil et par jour, et quelques remarques
    * juste sous le chiffre qu'elles commentent. */
-  const quipP = q => (q ? `<p class="quip" data-quip="${q.kind}">${esc(q.line)}</p>` : '');
+  const quipP = q => (q ? `<p class="quip" data-quip="${q.kind}">${esc(nbspFr(q.line))}</p>` : '');
   function homeQuip(list) {
     const t = new Date(), m = EGG && EGG.moment(t, bigShown); // 5.3.1 : nuit blanche, vendredi 13 ou compte rond passent devant
-    if (m) return `<p class="quip home" data-quip="${m.id}">${esc(m.line)}</p>`;
+    if (m) return `<p class="quip home" data-quip="${m.id}">${esc(nbspFr(m.line))}</p>`;
     const q = E.dayQuip(list, Math.floor(Date.UTC(t.getFullYear(), t.getMonth(), t.getDate()) / 864e5));
-    return q ? `<p class="quip home" data-quip="${q.kind}">${esc(q.fact)} ${esc(q.line)}</p>` : '';
+    return q ? `<p class="quip home" data-quip="${q.kind}">${esc(nbspFr(`${q.fact} ${q.line}`))}</p>` : '';
   }
   // Première conversation face à la suivante, tous comptes affichés
   function topConvData(sc) {
@@ -479,61 +505,60 @@
       </div>`;
       return;
     }
-    const sc = scope();
-    let h = '<div class="view">' + backupReminder();
+    const sc = scope(), Q = igQuips(sc);
+    let h = '<div class="view">';
     if (S.sel === 'all') {
-      for (const x of sc) h += accSummary(x);
+      const uni = k => new Set(sc.flatMap(x => [...x[k].keys()])).size, ok = sc.some(x => x.relSnap);
+      h += K.hero(Object.assign({ plat: 'instagram', badge: sc.length === 2 ? 'Tes deux comptes' : `Tes ${sc.length} comptes`, quips: Q }, ok
+        ? { n: uni('F'), sub: 'abonnés sans doublon', per: `${pl(uni('G'), 'abonnement', 'abonnements')}, d'après le dernier instantané de chaque compte` } : { note: 'Pas encore d\'instantané d\'abonnés.' }));
+      h += K.tiles(sc.map(accTile));
       if (sc.length === 2) {
         const [a, b] = sc, la = accLabel(a.a.u), lb = accLabel(b.a.u);
-        h += `<div class="card"><h2>Tes deux comptes comparés</h2><p class="faint">Qui suit quoi, d'après le dernier instantané de chaque compte. Appuie sur une couleur pour voir la liste.</p>
+        h += `<div class="card"><h2>Tes deux comptes comparés</h2><p class="faint">Appuie sur une couleur pour voir la liste.</p>
           ${ovlHTML('Abonnés', 'F', a.F, b.F, la, lb)}${ovlHTML('Abonnements', 'G', a.G, b.G, la, lb)}
           <div class="actions"><button class="btn sm pri" data-act="compare">Comparer en détail</button><button class="btn sm" data-act="hist">Historique</button></div></div>`;
       }
     } else {
-      const x = sc[0], st = x.relSnap ? x.relSnap.stats : null;
-      h += `<div class="hero"><div class="who"><span><span class="pii">@${esc(x.a.u)}</span></span>${x.a.label ? `<span class="badge acc">${esc(x.a.label)}</span>` : ''}<span class="faint">${x.relSnap ? 'Instantané du ' + fday(x.relSnap.date) : 'Pas encore d\'instantané d\'abonnés'}</span></div>`;
+      const x = sc[0], st = x.relSnap ? x.relSnap.stats : null, who = `<span class="pii">@${esc(x.a.u)}</span>`;
+      h += K.hero(Object.assign({ plat: 'instagram', badge: x.a.label || 'Instagram', who, quips: Q }, st
+        ? { n: x.F.size, sub: 'abonnés', per: `${pl(x.G.size, 'abonnement', 'abonnements')} · instantané du ${fday(x.relSnap.date)}` }
+        : { note: 'Importe un export « Depuis le début » contenant tes abonnés pour créer le premier instantané.' }));
       if (st) {
-        h += `${bigNum(x.F.size)}<div class="sub">abonnés · ${pl(x.G.size, 'abonnement', 'abonnements')}</div></div>`;
         if (x.prevF) {
           const nw = catItems(x, 'nouveaux').length, gone = catItems(x, 'partis').length;
           h += `<button class="change" data-cat="partis"><span>Entre le ${fday(x.prevSnap.date)} et le ${fday(x.relSnap.date)} : <b class="plus">+${n(nw)}</b> ${nw > 1 ? 'nouveaux' : 'nouveau'}, <b class="minus">−${n(gone)}</b> ${gone > 1 ? 'partis' : 'parti'}</span></button>`;
         }
-        const req = x.rels.req_sent ? x.rels.req_sent.size : 0;
-        h += `<div class="row2">${tile('mutual', 'Mutuels', st.mutual, 'vous vous suivez')}${tile('notBack', 'Ne te suivent pas en retour', st.notBack, 'tu les suis')}${tile('fans', 'Tu ne les suis pas', st.fans, 'ils te suivent')}${tile('req_sent', 'Demandes en attente', req, 'envoyées, sans réponse')}</div>`;
+        const cat = (c, l, v, d) => K.tile(`data-cat="${c}"`, l, n(v), d), req = x.rels.req_sent ? x.rels.req_sent.size : 0;
+        h += K.tiles([cat('mutual', 'Mutuels', st.mutual, 'vous vous suivez'), cat('notBack', 'Ne te suivent pas en retour', st.notBack, 'tu les suis'), cat('fans', 'Tu ne les suis pas', st.fans, 'ils te suivent'), cat('req_sent', 'Demandes en attente', req, 'envoyées, sans réponse')]);
         const ns = x.snaps.length;
-        h += `<div class="card"><h2>Tes abonnés au fil du temps</h2><p class="faint">${ns > 1 ? `Points : compte exact à chacun de tes ${ns} instantanés. Entre deux, la zone claire va du minimum certain au maximum possible. Avant le premier, seul un minimum est connu.` : `Un seul instantané pour l'instant (le ${fday(x.relSnap.date)}) : avant cette date, la courbe ne montre que les abonnés encore là ; ceux partis avant n'y figurent pas. Chaque nouvel export complet ajoute un point exact.`}</p><div class="chart" id="growth"></div>
+        h += `<div class="card"><h2>Tes abonnés au fil du temps</h2><div class="chart" id="growth"></div>
+          <details class="fold"><summary>Comment lire cette courbe</summary><p class="faint">${ns > 1 ? `Points : compte exact à chacun de tes ${ns} instantanés. Entre deux, la zone claire va du minimum certain au maximum possible. Avant le premier, seul un minimum est connu.` : `Un seul instantané pour l'instant (le ${fday(x.relSnap.date)}) : avant cette date, la courbe ne montre que les abonnés encore là ; ceux partis avant n'y figurent pas. Chaque nouvel export complet ajoute un point exact.`}</p></details>
           <div class="actions"><button class="btn sm" data-act="hist" data-acc="${esc(x.a.u)}">Historique détaillé</button></div></div>`;
-      } else {
-        h += `<p class="muted">Importe un export « Depuis le début » contenant tes abonnés pour créer le premier instantané.</p></div>`;
       }
     }
-    h += homeQuip(igQuips(sc));
     h += circleCard();
     h += activityCard(sc);
     h += bilanCard(sc) || (platsWithData().length > 1 ? yearTile() : '');
     h += '</div>';
     main.innerHTML = h;
-    applyWidths(main);
+    K.fill(main);
     const g = $('#growth');
     if (g && sc.length === 1) {
       const x = sc[0];
       loadHist(x.a.u).then(H => { if (H && g.isConnected) drawHist(g, H.cats.followers.curve, H.dates, 'abonnés'); }).catch(() => drawLine(g, x.relSnap.stats.growth));
     }
   }
-  const tile = (cat, label, v, d) => `<button class="tile" data-cat="${cat}"><span class="l">${esc(label)}</span><span class="v">${n(v)}</span><span class="d">${esc(d)}</span></button>`;
-  function accSummary(x) {
-    const st = x.relSnap && x.relSnap.stats;
-    return `<button class="card tile" data-acc="${esc(x.a.u)}">
-      <span class="l">${esc(x.a.label || 'Compte')} · <span class="pii">@${esc(x.a.u)}</span>${x.relSnap ? ' · instantané du ' + fday(x.relSnap.date) : ''}</span>
-      <span class="v">${n(x.F.size)} <span class="faint">abonnés · ${n(x.G.size)} abonnements</span></span>
-      ${st ? `<span class="d">${n(st.mutual)} mutuels · ${n(st.notBack)} ne te suivent pas en retour · ${n(st.fans)} que tu ne suis pas</span>` : ''}
-    </button>`;
+  function accTile(x) {
+    const st = x.relSnap && x.relSnap.stats, L = [pl(x.G.size, 'abonnement', 'abonnements')];
+    if (st) L.push(pl(st.mutual, 'mutuel', 'mutuels'), `${n(st.notBack)} sans retour`, `${n(st.fans)} que tu ne suis pas`);
+    if (x.relSnap) L.push(`au ${fday(x.relSnap.date)}`);
+    return K.tile(`data-acc="${esc(x.a.u)}"`, `${esc(x.a.label || 'Compte')}<span class="pii">@${esc(x.a.u)}</span>`, `${n(x.F.size)} <span class="faint">${x.F.size > 1 ? 'abonnés' : 'abonné'}</span>`, L.map(t => `<span class="one">${t}</span>`).join(''));
   }
   function circleCard() {
     const list = scores().slice(0, 8);
     if (!list.length) return '';
     return `<div class="card"><h2>Ton cercle réel</h2><p class="faint">Les personnes avec qui tu interagis le plus, d'après tes messages, likes, commentaires et réactions.</p>
-      <div class="plist">${list.map(s => `<button class="prow" data-u="${esc(s.u)}">${avatar(s.u)}<div class="main">${nameT(s.u)}<div class="s">${nameS(s.u)}${esc(scoreLine(s))}</div><div class="bar-track"><i data-w="${s.score}"></i></div></div><span class="end num">${s.score}</span></button>`).join('')}</div>
+      <div class="plist">${moreList(list.map(s => `<button class="prow" data-u="${esc(s.u)}">${avatar(s.u)}<div class="main">${nameT(s.u)}<div class="s">${nameS(s.u)}${esc(scoreLine(s))}</div><div class="bar-track"><i data-w="${s.score}"></i></div></div><span class="end num">${s.score}</span></button>`), 5)}</div>
       <details class="fold"><summary class="faint">Comment le score est calculé</summary><p class="faint">Chaque type d'interaction compte selon une échelle logarithmique (passer de 0 à 10 messages pèse autant que de 10 à 100), avec des poids : messages 18, commentaires 16, réactions aux stories 12, likes 10, enregistrements 5, publications vues 3, +4 si vous vous suivez. Le total est réduit si la dernière interaction date de plus de 6 mois, puis ramené sur 100 par rapport à la personne la plus proche.</p></details>
     </div>`;
   }
@@ -556,7 +581,7 @@
     if (!t.like && !t.comment && !t.msgs && !t.story) return `<div class="card"><h2>Activité</h2><p class="faint">Aucune activité importée pour l'instant. Un export complet ou partiel ajoutera likes, commentaires et messages.</p></div>`;
     return `<button class="card tile" data-goto="activite"><span class="l">Ton activité, tous exports fusionnés</span>
       <div class="kv"><div><b>${n(t.like)}</b><span>likes donnés</span></div><div><b>${n(t.comment)}</b><span>commentaires</span></div><div><b>${n(t.story)}</b><span>réactions aux stories</span></div>
-      <div><b>${n(t.threads)}</b><span>conversations</span></div><div><b>${n(t.msgs)}</b><span>messages</span></div><div><b>${n(t.saved)}</b><span>enregistrements</span></div></div></button>`;
+      <div><b>${n(t.threads)}</b><span>conversations</span></div><div><b>${n(t.msgs)}</b><span>messages</span></div><div><b>${n(t.saved)}</b><span>enregistre&shy;ments</span></div></div></button>`;
   }
 
   /* ================= Graphiques ================= */
@@ -583,9 +608,9 @@
       const last = pts[pts.length - 1];
       svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
       svg.setAttribute('height', H);
-      svg.innerHTML = `${grid}<path d="${area}" fill="var(--acc2)" fill-opacity=".1"/><path d="${d}" fill="none" stroke="var(--acc2)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
-        <circle cx="${X(last.t)}" cy="${Y(last.v)}" r="6" fill="var(--pop)"/><circle cx="${X(last.t)}" cy="${Y(last.v)}" r="4" fill="var(--acc2)"/>
-        <g class="cross" visibility="hidden"><line y1="${pt}" y2="${H - pb}" stroke="var(--cross)" stroke-width="1"/><circle r="6" fill="var(--pop)"/><circle r="4" fill="var(--acc2)"/></g>`;
+      svg.innerHTML = `${grid}<path d="${area}" fill="var(--pa)" fill-opacity=".1"/><path d="${d}" fill="none" stroke="var(--pa)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+        <circle cx="${X(last.t)}" cy="${Y(last.v)}" r="6" fill="var(--pop)"/><circle cx="${X(last.t)}" cy="${Y(last.v)}" r="4" fill="var(--pa)"/>
+        <g class="cross" visibility="hidden"><line y1="${pt}" y2="${H - pb}" stroke="var(--cross)" stroke-width="1"/><circle r="6" fill="var(--pop)"/><circle r="4" fill="var(--pa)"/></g>`;
       geo = { X, Y };
     };
     const show = e => {
@@ -638,7 +663,7 @@
     const svg = box.firstChild, tip = box.lastChild;
     let geo = null;
     const draw = () => {
-      const W = box.clientWidth || 320, H = 170, pr = 46, pt = 12, pb = 24;
+      const W = box.clientWidth || 320, H = 178, pr = 40, pt = 20, pb = 24;
       const vmax = Math.max(1, ...pts.map(p => p.v));
       const step = Math.pow(10, Math.floor(Math.log10(vmax)));
       const top = Math.ceil(vmax / step) * step;
@@ -646,17 +671,20 @@
       const X = i => i * slot + (slot - bw) / 2;
       const Y = v => pt + (1 - v / top) * (H - pt - pb);
       let g = '';
-      for (const v of [0, top / 2, top]) g += `<line x1="0" x2="${W - pr}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--grid)" stroke-width="1"/><text x="${W - pr + 8}" y="${Y(v) + 4}">${n(v)}</text>`;
+      for (const v of [0, top / 2, top]) if (Number.isInteger(v)) g += `<line x1="0" x2="${W - pr}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--grid)" stroke-width="1"/><text x="${W - pr + 8}" y="${Y(v) + 4}">${n(v)}</text>`;
       g += yearTicks(pts[0].t, pts[pts.length - 1].t, t => X(pts.findIndex(p => p.t >= t)) + bw / 2, W - pr, H);
       let bars = '';
       pts.forEach((p, i) => {
         if (!p.v) return;
         const y = Y(p.v), h = Y(0) - y, r = Math.min(4, bw / 2, h);
-        bars += `<path d="M${X(i)} ${Y(0)}V${y + r}q0 -${r} ${r} -${r}h${bw - 2 * r}q${r} 0 ${r} ${r}V${Y(0)}Z" fill="var(--acc2)"/>`;
+        bars += `<path d="M${X(i)} ${Y(0)}V${y + r}q0 -${r} ${r} -${r}h${bw - 2 * r}q${r} 0 ${r} ${r}V${Y(0)}Z" fill="var(--pf)" stroke="var(--pa)" stroke-width="var(--pw)"/>`;
       });
       svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
       svg.setAttribute('height', H);
-      svg.innerHTML = g + bars + `<rect class="hl" y="${pt}" height="${H - pt - pb}" fill="var(--hl)" fill-opacity=".06" visibility="hidden"/>`;
+      // La colonne la plus haute porte son chiffre : l'essentiel se lit sans toucher
+      const pi = pts.reduce((b, p, i) => (p.v > pts[b].v ? i : b), 0), px = X(pi) + bw / 2, end = px > W - pr - 24 ? 'end' : px < 24 ? 'start' : 'middle';
+      const peak = pts[pi].v ? `<text class="pk" x="${end === 'end' ? W - pr : end === 'start' ? 0 : px}" y="${Y(pts[pi].v) - 5}" text-anchor="${end}">${n(pts[pi].v)}</text>` : '';
+      svg.innerHTML = g + bars + peak + `<rect class="hl" y="${pt}" height="${H - pt - pb}" fill="var(--hl)" fill-opacity=".06" visibility="hidden"/>`;
       geo = { slot, X, bw };
     };
     const show = e => {
@@ -699,15 +727,15 @@
       const known = pts.slice(Math.max(0, iFirst)), early = iFirst > 0 ? pts.slice(0, iFirst + 1) : [];
       let band = '';
       if (known.length > 1 && known.some(p => p.hi > p.lo)) {
-        band = `<path d="${path(known, 'hi')}${known.slice().reverse().map(p => 'L' + X(p.t).toFixed(1) + ' ' + Y(p.lo).toFixed(1)).join('')}Z" fill="${COL.a}" fill-opacity=".16"/>`
-          + `<path d="${path(known, 'hi')}" fill="none" stroke="${COL.a}" stroke-opacity=".55" stroke-width="1"/>`;
+        band = `<path d="${path(known, 'hi')}${known.slice().reverse().map(p => 'L' + X(p.t).toFixed(1) + ' ' + Y(p.lo).toFixed(1)).join('')}Z" fill="var(--pa)" fill-opacity=".16"/>`
+          + `<path d="${path(known, 'hi')}" fill="none" stroke="var(--pa)" stroke-opacity=".55" stroke-width="1"/>`;
       }
       let grid = '';
       for (const v of [0, top / 2, top]) grid += `<line x1="${pl_}" x2="${W - pr}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--grid)" stroke-width="1"/><text x="${W - pr + 8}" y="${Y(v) + 4}">${n(v)}</text>`;
       grid += yearTicks(t0 * 1000, t1 * 1000, t => X(t / 1000), W - pr, H);
-      const lines = (early.length > 1 ? `<path d="${path(early, 'lo')}" fill="none" stroke="${COL.a}" stroke-opacity=".5" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>` : '')
-        + (known.length > 1 ? `<path d="${path(known, 'lo')}" fill="none" stroke="${COL.a}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>` : '');
-      const dots = pts.filter(p => p.snap >= 0).map(p => `<circle cx="${X(p.t)}" cy="${Y(p.lo)}" r="6" fill="var(--pop)"/><circle cx="${X(p.t)}" cy="${Y(p.lo)}" r="4" fill="${COL.a}"/>`).join('');
+      const lines = (early.length > 1 ? `<path d="${path(early, 'lo')}" fill="none" stroke="var(--pa)" stroke-opacity=".5" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>` : '')
+        + (known.length > 1 ? `<path d="${path(known, 'lo')}" fill="none" stroke="var(--pa)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>` : '');
+      const dots = pts.filter(p => p.snap >= 0).map(p => `<circle cx="${X(p.t)}" cy="${Y(p.lo)}" r="6" fill="var(--pop)"/><circle cx="${X(p.t)}" cy="${Y(p.lo)}" r="4" fill="var(--pa)"/>`).join('');
       svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
       svg.setAttribute('height', H);
       svg.innerHTML = grid + band + lines + dots + `<g class="cross" visibility="hidden"><line y1="${pt}" y2="${H - pb}" stroke="var(--cross)" stroke-width="1"/></g>`;
@@ -848,7 +876,7 @@
       <div class="chips small">${TAGS.map(([t, l]) => `<button class="chip${R.tag === t ? ' on' : ''}" data-rtag="${t}">${esc(l)}</button>`).join('')}${S.labels.defs.map(d => `<button class="chip lab${R.tag === 'lab:' + d.id ? ' on' : ''}" data-rtag="lab:${esc(d.id)}"><i class="ld lc${num(d.c)}" aria-hidden="true"></i>${esc(d.name)}</button>`).join('')}<button class="chip" data-act="labels">Étiquettes…</button></div>
       <div class="listbar"><span id="rcount"></span><span><button class="btn sm" data-act="hist">Historique</button> <button class="btn sm" data-act="sort">${ICON.sort}<span id="rsort">${SORTS[R.sort]}</span></button> <button class="btn sm" data-act="copy" aria-label="Copier la liste">${ICON.copy}</button></span></div>
       <div class="vlist" id="vl"></div>
-      <p class="hint">Balaye une ligne vers la droite : « à garder », vers la gauche : « à désabonner ». Appuie pour ouvrir la fiche.</p>
+      <p class="hint">Balaye une ligne vers la droite : « à garder », vers la gauche : « à désabonner ». Appuie pour ouvrir la fiche.</p>
     </div>`;
     const onChip = $('#rcats .chip.on');
     if (onChip) onChip.scrollIntoView({ inline: 'center', block: 'nearest' });
@@ -1821,7 +1849,7 @@
     const htags = sc.reduce((m, x) => { for (const [t, v] of ((x.agg && x.agg.htags && x.agg.htags.top) || [])) m.set(t, (m.get(t) || 0) + v); return m; }, new Map());
     const tagged = sc.reduce((t, x) => t + ((x.agg && x.agg.htags && x.agg.htags.tagged) || 0), 0), liked = sc.reduce((t, x) => t + ((x.agg && x.agg.htags && x.agg.htags.likes) || 0), 0);
     return `<div class="card"><h2>Style et habitudes</h2>
-      <div class="kv"><div><b>${n(T.avgMe)}</b><span>caractères par message (toi), ${n(T.avgThem)} pour les autres</span></div><div><b>${n(T.wordsMe)}</b><span>mots écrits par toi ≈ ${n(pages)} pages${novels >= 0.1 ? `, ${(Math.round(novels * 10) / 10).toLocaleString('fr-FR')} roman${novels >= 2 ? 's' : ''}` : ''}</span></div><div><b>${pct(T.nightMe, T.sent)} %</b><span>de tes messages entre minuit et 5 h</span></div></div>
+      <div class="kv two"><div><b>${n(T.avgMe)}</b><span>caractères par message (toi), ${n(T.avgThem)} pour les autres</span></div><div><b>${n(T.wordsMe)}</b><span>mots écrits par toi ≈ ${n(pages)} pages${novels >= 0.1 ? `, ${(Math.round(novels * 10) / 10).toLocaleString('fr-FR')} roman${novels >= 2 ? 's' : ''}` : ''}</span></div><div><b>${pct(T.nightMe, T.sent)} %</b><span>de tes messages entre minuit et 5 h</span></div></div>
       <div class="kv"><div><b>${n(T.laughMe)}</b><span>rires de ta part (mdr, ptdr, haha, 😂…)</span></div><div><b>${n(T.laughThem)}</b><span>rires des autres</span></div><div><b>${n(T.wordsThem)}</b><span>mots reçus</span></div></div>
       ${quipP(E.quip('nuit', { n: T.nightMe, tot: T.sent, quoi: 'messages' }))}
       <details class="fold"><summary class="faint">Formats, plus long message, complices de nuit${htags.size ? ', mots-dièse' : ''}</summary>
@@ -1836,10 +1864,10 @@
   function recordsCard(T) {
     if (!T.streak && !T.bestDay && !T.silence) return '';
     const sc_ = T.streak && convOf(T.streak.a, T.streak.c), bc = T.bestDay && T.bestDay.c && convOf(T.bestDay.a, T.bestDay.c), si = T.silence && convOf(T.silence.a, T.silence.c);
-    return `<div class="card"><h2>Records</h2><div class="plist">
-      ${T.streak ? `<button class="frow" data-oc="${esc(T.streak.a)}" data-c="${esc(T.streak.c)}"><div class="main"><div class="t">${pl(T.streak.n, 'jour de suite', 'jours de suite')}</div><div class="faint"><span class="pii">${esc(sc_ ? convName(sc_) : '')}</span> · du ${fday(T.streak.from)} au ${fday(T.streak.to)}</div>${quipP(E.quip('serie', { n: T.streak.n }))}</div><div class="end">Plus longue série</div></button>` : ''}
-      ${T.bestDay ? `<div class="frow"><div class="main"><div class="t">${pl(T.bestDay.n, 'message', 'messages')} en une journée</div><div class="faint">${esc(DAYF.format(new Date(T.bestDay.date + 'T12:00:00')))}${bc ? ` · surtout avec <span class="pii">${esc(convName(bc))}</span>` : ''}</div>${quipP(E.quip('rafale', { n: T.bestDay.n, quoi: 'messages' }))}</div><div class="end">Journée la plus bavarde</div></div>` : ''}
-      ${T.silence ? `<button class="frow" data-ctx="${esc(T.silence.a)}|${esc(T.silence.c)}|${num(T.silence.to)}|0"><div class="main"><div class="t">${fmtDur(T.silence.s)} de silence</div><div class="faint"><span class="pii">${esc(si ? convName(si) : '')}</span> · du ${fd(T.silence.from)} au ${fd(T.silence.to)}, brisé par ${T.silence.me ? 'toi' : "l'autre"}</div></div><div class="end">Plus long silence brisé</div></button>` : ''}
+    return `<div class="card" id="records"><h2>Records</h2><div class="plist">
+      ${T.streak ? `<button class="frow cap" data-oc="${esc(T.streak.a)}" data-c="${esc(T.streak.c)}"><div class="main"><div class="t">${pl(T.streak.n, 'jour de suite', 'jours de suite')}</div><div class="faint"><span class="pii">${esc(sc_ ? convName(sc_) : '')}</span> · du ${fday(T.streak.from)} au ${fday(T.streak.to)}</div>${quipP(E.quip('serie', { n: T.streak.n }))}</div><div class="end">Plus longue série</div></button>` : ''}
+      ${T.bestDay ? `<div class="frow cap"><div class="main"><div class="t">${pl(T.bestDay.n, 'message', 'messages')} en une journée</div><div class="faint">${esc(DAYF.format(new Date(T.bestDay.date + 'T12:00:00')))}${bc ? ` · surtout avec <span class="pii">${esc(convName(bc))}</span>` : ''}</div>${quipP(E.quip('rafale', { n: T.bestDay.n, quoi: 'messages' }))}</div><div class="end">Journée la plus bavarde</div></div>` : ''}
+      ${T.silence ? `<button class="frow cap" data-ctx="${esc(T.silence.a)}|${esc(T.silence.c)}|${num(T.silence.to)}|0"><div class="main"><div class="t">${fmtDur(T.silence.s)} de silence</div><div class="faint"><span class="pii">${esc(si ? convName(si) : '')}</span> · du ${fd(T.silence.from)} au ${fd(T.silence.to)}, brisé par ${T.silence.me ? 'toi' : "l'autre"}</div></div><div class="end">Plus long silence brisé</div></button>` : ''}
     </div></div>`;
   }
   // Mes époques : les trois conversations les plus actives de chaque année
@@ -2233,9 +2261,9 @@
   function convLinkCard(x) {
     if (!x.convs.length) return '';
     const s0 = convStats(x);
-    return `<div class="card"><h2>Conversations et pseudos${multi() ? ` <span class="faint">${esc(accLabel(x.a.u))}</span>` : ''}</h2><p class="faint">Instagram enregistre les conversations par nom affiché, pas par pseudo. Un lien n'est posé tout seul que sur une preuve qui ne désigne qu'une personne ; le reste t'est proposé.</p>
+    return `<div class="card"><h2>Conversations et pseudos${multi() ? ` <span class="faint">${esc(accLabel(x.a.u))}</span>` : ''}</h2><p class="faint">Instagram enregistre les conversations par nom affiché, pas par pseudo.</p>
       <div class="kv"><div><b>${n(s0.linked)}</b><span>reliées</span></div><div><b>${n(s0.probable)}</b><span>liens probables</span></div><div><b>${n(s0.todo)}</b><span>à traiter</span></div></div>
-      <details class="fold"><summary>Détail</summary><div class="kv"><div><b>${n(s0.ambigu)}</b><span>plusieurs pistes</span></div><div><b>${n(s0.none)}</b><span>sans piste</span></div><div><b>${n(s0.supprime)}</b><span>comptes supprimés</span></div><div><b>${n(s0.moi)}</b><span>entre tes comptes</span></div><div><b>${n(s0.small)}</b><span>petits échanges</span></div><div><b>${n(s0.groups)}</b><span>groupes</span></div></div></details>
+      <details class="fold"><summary>Détail</summary><p class="faint">Un lien n'est posé tout seul que sur une preuve qui ne désigne qu'une personne ; le reste t'est proposé.</p><div class="kv"><div><b>${n(s0.ambigu)}</b><span>plusieurs pistes</span></div><div><b>${n(s0.none)}</b><span>sans piste</span></div><div><b>${n(s0.supprime)}</b><span>comptes supprimés</span></div><div><b>${n(s0.moi)}</b><span>entre tes comptes</span></div><div><b>${n(s0.small)}</b><span>petits échanges</span></div><div><b>${n(s0.groups)}</b><span>groupes</span></div></div></details>
       <div class="actions">${s0.probable ? `<button class="btn sm pri" data-act="batch" data-acc="${esc(x.a.u)}">Valider en lot (${n(s0.probable)})</button>` : ''}${s0.todo + s0.small ? `<button class="btn sm${s0.probable ? '' : ' pri'}" data-act="triage" data-acc="${esc(x.a.u)}">Relier en série</button>` : ''}<button class="btn sm" data-act="threads" data-acc="${esc(x.a.u)}">Toutes les conversations</button></div></div>`;
   }
   // Mode avancé (Réglages) : dernière archive, rapport de lecture, fichiers bruts et journaux horodatés d'un compte
@@ -2673,30 +2701,26 @@
   const ICON_BACK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>';
   // Réglages : tout ce qui sert à entretenir l'appli, rangé à part des quatre onglets
   // Plateformes : celles qui ont des données, celles qu'on peut ajouter, celles qui arrivent
+  // Une ligne par plateforme : ce qu'elle contient ; dépliée, ses imports, et de quoi recalculer ou effacer
+  const PLAT_CARD = { instagram: 'ig-card', youtube: 'yt-card', snapchat: 'sc-card', tiktok: 'tt-card', facebook: 'fb-card', messenger: 'ms-card' };
   function platCard() {
     const list = E.platforms(), avail = platsWithData();
-    return `<div class="card" id="plat-card"><h2>Plateformes</h2><p class="faint">Chaque plateforme a ses propres onglets ; le sélecteur en haut de l'écran apparaît dès que deux d'entre elles ont des données.</p><div class="plist">${PLAT_ORDER.map(id => {
+    return `<div class="card" id="plat-card"><h2>Plateformes</h2><p class="faint">Appuie sur une ligne pour voir ses imports, recalculer ou effacer.</p><div class="lns">${PLAT_ORDER.map(id => {
       const p = list.find(q => q.id === id);
       if (!p) return '';
       const has = avail.includes(id), sub = id === 'instagram' ? (has ? pl(S.accounts.length, 'compte importé', 'comptes importés') : 'Pas encore importé') : !p.ready ? `Arrive avec Miroir ${esc(p.soon || '')}` : UIS[id] ? UIS[id].summary() : 'Module absent';
-      return `<div class="prow"><span class="pav">${PLAT_ICON[id] || ''}</span><div class="main"><div class="t">${esc(p.label)}</div><div class="s">${sub}</div></div>${has ? (S.plat === id ? '<span class="badge acc">Affichée</span>' : `<button class="btn sm" data-plat-go="${id}">Afficher</button>`) : p.ready ? '<button class="btn sm" data-act="pick">Importer</button>' : '<span class="badge">Bientôt</span>'}</div>`;
+      const row = `<span class="pav">${PLAT_ICON[id] || ''}</span><span class="main"><span class="t">${esc(p.label)}</span><span class="s">${sub}</span></span>`;
+      if (!has) return `<div class="ln pl p-${id}"><div class="lnh">${row}${p.ready ? '<button class="btn sm" data-act="pick">Importer</button>' : '<span class="badge">Bientôt</span>'}</div></div>`;
+      let inner = '';
+      if (id === 'instagram') inner = S.accounts.map(igAccount).join(''); else try { inner = UIS[id].settingsHTML(); } catch (_) { /* module sans réglages */ }
+      return `<details class="ln pl p-${id}" id="${PLAT_CARD[id]}"><summary class="lnh">${row}</summary><div class="lnb">${inner}${S.plat === id ? '' : `<div class="actions"><button class="btn sm" data-plat-go="${id}">Afficher ${esc(p.label)}</button></div>`}</div></details>`;
     }).join('')}</div></div>`;
   }
-  async function viewSettings() {
-    const busy = S.busy, lb = S.lastBackup;
-    let h = `<div class="view" id="settings"><button class="top-back" data-back>${ICON_BACK}Retour</button><h1 class="ttl">Réglages</h1>
-      <p class="lede">Tes archives, leur sauvegarde, le code de verrouillage et les outils.</p>
-      <div class="card" id="import-card"><h2>Importer des archives</h2><p class="faint">Instagram : les archives ZIP de l'export, au format JSON. YouTube et YouTube Music : le ZIP brut de Google Takeout, tel quel (même 2 Go, photos et vidéos comprises : seuls les fichiers de données sont lus), historique en JSON ou en HTML. Snapchat : le ZIP « mydata » au format JSON, toutes ses parties. TikTok : le ZIP « TikTok_Data » au format JSON (pas TXT), ou user_data_tiktok.json seul ; le lien de TikTok expire au bout de 4 jours. Facebook et Messenger : le ZIP de Meta au format JSON (pas HTML), un seul fichier pour les deux ; photos, vidéos et dossiers sensibles ne sont jamais ouverts. La plateforme est reconnue toute seule ; réimporter n'ajoute que les nouveautés, sans doublon ni effacement.</p>
-      <div class="drop-zone"><button class="btn pri" data-act="pick"${busy ? ' disabled' : ''}>${ICON.upload}Choisir les fichiers</button>
-      <p>Sélectionne toutes les parties d'un même export d'un coup (ou plus tard : elles se complètent).</p><p class="pc">Sur ordinateur, tu peux aussi les déposer n'importe où dans la page.</p></div>
-      <div id="progress">${busy ? progressHTML(busy) : ''}</div>${!busy && S.lastImport ? resultsHTML(S.lastImport) : ''}</div>`;
-    h += structureCard();
-    h += platCard();
-    for (const a of S.accounts) {
-      const x = S.A[a.u];
-      h += `<div class="card"><h2>${PLAT_ICON.instagram ? `<span class="h-ic">${PLAT_ICON.instagram}</span>` : ''}<span class="pii">@${esc(a.u)}</span></h2><p class="faint"><span class="pii">${a.name ? esc(a.name) : ''}</span>${a.name ? ' · ' : ''}${pl(x.imports.length, 'import', 'imports')} · ${pl(x.snaps.length, 'instantané', 'instantanés')} d'abonnés</p>
-        <div class="seg">${['Public', 'Privé'].map(l => `<button class="chip${a.label === l ? ' on' : ''}" data-label="${l}" data-acc="${esc(a.u)}">${l}</button>`).join('')}</div>
-        <details class="fold"><summary>Imports de ce compte (${n(x.imports.length)})</summary>${x.imports.map(i => {
+  function igAccount(a) {
+    const x = S.A[a.u];
+    return `<div class="acc-b"><div class="t"><span class="pii">@${esc(a.u)}</span></div><p class="faint"><span class="pii">${a.name ? esc(a.name) : ''}</span>${a.name ? ' · ' : ''}${pl(x.imports.length, 'import', 'imports')} · ${pl(x.snaps.length, 'instantané', 'instantanés')} d'abonnés</p>
+      <div class="seg">${['Public', 'Privé'].map(l => `<button class="chip${a.label === l ? ' on' : ''}" data-label="${l}" data-acc="${esc(a.u)}">${l}</button>`).join('')}</div>
+      ${x.imports.map(i => {
           const [kb, kc] = KIND_BADGE[i.kind] || ['', ''];
           // Un import 3.0.0 a pu retirer des entrées d'historique (rangées depuis dans l'activité ou les relations) : signe réel, jamais « +- »
           const sg = (v, what, gone) => (!v ? '' : v > 0 ? `+${n(v)} ${what}` : `−${n(-v)} ${what}${gone ? ' ' + gone : ''}`);
@@ -2705,34 +2729,54 @@
             <div class="faint">${pl(i.parts.length, 'partie', 'parties')} · ${size(i.size)}${i.snap ? ' · instantané d\'abonnés' : ''}${ad ? ' · ' + ad : i.added ? ' · rien de nouveau' : i.migrated ? ' · repris de la V1' : ''}</div></div>
             <button class="icon-btn" data-delimp="${esc(i.id)}" aria-label="Supprimer cet import">${ICON.trash}</button></div>`;
         }).join('')}
-        <div class="actions"><button class="btn sm danger" data-act="clearact" data-acc="${esc(a.u)}">Effacer l'activité</button><button class="btn sm danger" data-act="delacc" data-acc="${esc(a.u)}">Supprimer ce compte</button></div></details>
-      </div>`;
-    }
-    for (const ui of Object.values(UIS)) { try { h += ui.settingsHTML(); } catch (_) { /* module sans réglages */ } }
-    h += themeCard();
-    h += `<div class="set-group">Protection</div>` + settingsCard();
-    h += `<div class="card" id="backup-card"><h2>Sauvegarde</h2><p class="faint">${lb ? `Dernière sauvegarde : ${fdt(lb.at / 1000)} (${size(lb.size)}${lb.enc ? ', protégée par mot de passe' : ''}).` : 'Aucune sauvegarde pour l\'instant.'} Un fichier enregistré dans tes téléchargements : toute ta base (historique fusionné, étiquettes, liens), compressée et, si tu veux, chiffrée.</p>
+      <div class="actions"><button class="btn sm danger" data-act="clearact" data-acc="${esc(a.u)}">Effacer l'activité</button><button class="btn sm danger" data-act="delacc" data-acc="${esc(a.u)}">Supprimer ce compte</button></div></div>`;
+  }
+  // Le fichier attendu, plateforme par plateforme : en une ligne, puis le détail
+  const HOW = [
+    ['instagram', 'Instagram', 'ZIP de l\'export, format JSON', 'Toutes ses parties, avec la période « Depuis toujours ». Les pages web (HTML) ne se lisent pas.'],
+    ['youtube', 'YouTube et YouTube Music', 'ZIP de Google Takeout, tel quel', 'Même 2 Go, photos et vidéos comprises : seuls les fichiers de données sont lus. Historique en JSON ou en HTML, les deux passent.'],
+    ['snapchat', 'Snapchat', 'ZIP « mydata », format JSON', 'Toutes ses parties. Coche l\'historique des discussions en le demandant.'],
+    ['tiktok', 'TikTok', 'ZIP « TikTok_Data », format JSON', 'JSON, pas TXT ; ou le fichier user_data_tiktok.json seul. Le lien de TikTok expire au bout de 4 jours.'],
+    ['facebook', 'Facebook', 'ZIP de Meta, format JSON', 'JSON, pas HTML. Le même fichier contient Messenger. Photos, vidéos et dossiers sensibles ne sont jamais ouverts.'],
+    ['messenger', 'Messenger', 'Le même ZIP que Facebook', 'Un seul fichier à importer pour les deux : Miroir les sépare tout seul.'],
+  ];
+  async function viewSettings() {
+    const busy = S.busy, lb = S.lastBackup;
+    const grp = (id, t) => `<h2 class="set-group" id="g-${id}">${t}</h2>`;
+    let h = `<div class="view" id="settings"><button class="top-back" data-back>${ICON_BACK}Retour</button><h1 class="ttl">Réglages</h1>
+      <div class="chips jump">${[['donnees', 'Tes données'], ['protection', 'Protection'], ['appli', 'Appli'], ['outils', 'Outils']].map(([k, l]) => `<button class="chip" data-setgo="${k}">${l}</button>`).join('')}</div>`;
+    h += grp('donnees', 'Tes données') + `<div class="card" id="import-card"><h2>Importer des archives</h2><p class="faint">Choisis le ZIP reçu, sans l'ouvrir : la plateforme est reconnue toute seule, et seules les nouveautés s'ajoutent.</p>
+      <div class="drop-zone"><button class="btn pri" data-act="pick"${busy ? ' disabled' : ''}>${ICON.upload}Choisir les fichiers</button>
+      <p>Plusieurs parties ? Sélectionne-les toutes d'un coup, ou plus tard : elles se complètent.</p><p class="pc">Sur ordinateur, tu peux aussi les déposer n'importe où dans la page.</p></div>
+      <div id="progress">${busy ? progressHTML(busy) : ''}</div>${!busy && S.lastImport ? resultsHTML(S.lastImport) : ''}
+      <h3 class="sec">Quel fichier, pour quelle plateforme ?</h3><div class="lns">${HOW.map(([id, l, s, d]) => `<details class="ln pl p-${id}"><summary class="lnh"><span class="pav">${PLAT_ICON[id]}</span><span class="main"><span class="t">${l}</span><span class="s">${s}</span></span></summary><div class="lnb"><p class="faint">${d}</p><div class="actions"><button class="btn sm" data-how="${id}">Comment l'obtenir</button></div></div></details>`).join('')}</div></div>`;
+    h += platCard();
+    h += grp('protection', 'Sauvegarde et protection');
+    h += `<div class="card" id="backup-card"><h2>Sauvegarde</h2><p class="faint">${lb ? `Dernière sauvegarde : ${fdt(lb.at / 1000)} (${size(lb.size)}${lb.enc ? ', protégée par mot de passe' : ''}).` : 'Aucune sauvegarde pour l\'instant.'} Un fichier enregistré dans tes téléchargements : toute ta base (historique fusionné, étiquettes, liens), compressée et, si tu veux, chiffrée. C'est elle qui te la rend si ton navigateur vide ses données.</p>
       ${S.bkNote ? `<div class="bk-note" id="bk-note" role="status"><b>Range ce fichier dans un endroit sûr.</b> ${S.bkNote === 'enc' ? 'Il est chiffré : sans ton mot de passe, personne ne peut le lire, toi non plus.' : 'Il n\'est pas chiffré : quiconque l\'ouvre peut tout lire.'} Le dossier Téléchargements est souvent synchronisé avec Google Drive ou iCloud : déplace-le si tu ne veux pas qu\'une copie parte en ligne.</div>` : ''}
       ${inPreview ? '<p class="faint">Indisponible dans l\'aperçu : fonctionne dans l\'appli installée.</p>' : `<div class="actions"><button class="btn sm pri" data-act="backup"${busy ? ' disabled' : ''}>${ICON.save}Sauvegarder</button><button class="btn sm" data-act="restore"${busy ? ' disabled' : ''}>Restaurer une sauvegarde</button></div>`}</div>`;
-    h += dirCard();
-    h += `<div class="set-group">Application</div><div class="card" id="update-card"><h2>Mises à jour</h2><p class="faint"><span data-egg="version">Miroir ${APP_VERSION}</span>. Une nouvelle version s'installe d'elle-même au lancement suivant ; ici, tu peux la chercher tout de suite.</p>
-      <div class="actions"><button class="btn sm" data-act="upd-check">Rechercher des mises à jour</button></div><div class="upd-res" id="upd-res" aria-live="polite"></div></div>`;
-    h += shareCard();
-    h += `<div class="card" id="sas-card"><h2>Vie privée et limites</h2><p class="faint">Comment Miroir garde tout sur ce téléphone, le test du mode avion pour le vérifier, et ce que les exports ne contiennent pas.</p><div class="actions"><button class="btn sm" data-act="sas">Revoir</button></div></div>`;
-    h += `<div class="card" id="guide-card"><h2>Guide de démarrage</h2><p class="faint">Comment demander ton archive à Instagram, à Google (YouTube et YouTube Music), à Snapchat, à TikTok ou à Facebook (Messenger compris), les bons réglages et l'import, en 4 écrans.</p><div class="actions"><button class="btn sm" data-act="guide">Revoir le guide</button></div></div>`;
+    h += lockCard();
     h += `<div class="card"><h2>Stockage sur le téléphone</h2><p class="faint" id="store">Calcul…</p><div class="actions" id="store-act"></div></div>`;
+    h += `<div class="card" id="sas-card"><h2>Rien ne sort du téléphone</h2><p class="faint">Tes archives sont lues directement par le navigateur de ce téléphone. L'appli n'a le droit de contacter aucun serveur (règle de sécurité <span class="mono">connect-src 'none'</span>) : rien n'est envoyé nulle part. Pour le vérifier, active le mode avion : tout continue de fonctionner.</p><div class="actions"><button class="btn sm" data-act="sas">Vie privée et limites</button></div></div>`;
+    h += grp('appli', 'Affichage et appli') + themeCard();
+    h += `<div class="card" id="update-card"><h2>Mises à jour</h2><p class="faint"><span data-egg="version">Miroir ${APP_VERSION}</span>. Une nouvelle version s'installe d'elle-même au lancement suivant ; ici, tu peux la chercher tout de suite.</p>
+      <div class="actions"><button class="btn sm" data-act="upd-check">Rechercher des mises à jour</button></div><div class="upd-res" id="upd-res" aria-live="polite"></div></div>`;
     if (S.installEvt) h += `<div class="card"><h2>Installer Miroir</h2><p class="faint">Ajoute l'appli à l'écran d'accueil : plein écran, hors ligne.</p><div class="actions"><button class="btn pri sm" data-act="install">Installer</button></div></div>`;
+    h += `<div class="card" id="guide-card"><h2>Guide de démarrage</h2><p class="faint">Demander ton archive, les bons réglages et l'import, en 4 écrans.</p><div class="actions"><button class="btn sm" data-act="guide">Revoir le guide</button></div></div>`;
+    h += shareCard();
+    h += grp('outils', 'Dépannage et outils') + structureCard() + dirCard() + advancedCard();
     if (S.ui.advanced) {
-      h += `<div class="set-group">Mode avancé</div>`;
       for (const x of S.accounts.map(a => S.A[a.u])) h += await techHTML(x);
       h += toolsCard();
     }
-    h += `<div class="set-group">Confidentialité</div><div class="card"><h2>Rien ne sort du téléphone</h2><p class="faint">Tes archives sont lues directement par le navigateur de ce téléphone. L'appli n'a le droit de contacter aucun serveur (règle de sécurité <span class="mono">connect-src 'none'</span>) : rien n'est envoyé nulle part. Pour le vérifier, active le mode avion : tout continue de fonctionner.</p></div>
-      <div class="card"><h2>Tout effacer</h2><p class="faint">Supprime toutes les données, étiquettes et liens de cet appareil.</p><div class="actions"><button class="btn sm danger" data-act="wipe">Tout effacer</button></div></div>
+    h += `<div class="card" id="wipe-card"><h2>Tout effacer</h2><p class="faint">Supprime toutes les données, étiquettes et liens de cet appareil.</p><div class="actions"><button class="btn sm danger" data-act="wipe">Tout effacer</button></div></div>
       <p class="hint" data-egg="version">Miroir ${APP_VERSION}</p>
       ${EGG ? '<div class="no-touch"><button class="btn sm" data-egg="non">Ne pas cliquer</button><p class="quip" role="status"></p></div>' : ''}</div>`;
     if (S.view !== 'reglages') return;
+    // Un bloc déplié le reste quand la page se redessine (fin d'un import, plateforme effacée)
+    const open = $$('#settings details[id][open]').map(d => d.id);
     main.innerHTML = h;
+    for (const id of open) { const d = document.getElementById(id); if (d) d.open = true; }
     applyWidths(main);
     storageInfo();
     if (S.ui.advanced) fillTools();
@@ -2740,7 +2784,7 @@
   /* ---------- Thème (5.3.1) ----------
    * Posé par theme.js avant le premier affichage ; ici, seulement le choix. Les boutons changent sur place : la page ne bouge pas. */
   const THEMES = [['dark', 'Sombre'], ['light', 'Clair'], ['auto', 'Automatique']];
-  const themeCard = () => (THEME ? `<div class="set-group">Affichage</div><div class="card" id="theme-card"><h2>Thème</h2><p class="faint">Automatique suit le réglage clair ou sombre de ton appareil. Ce choix reste sur cet appareil : il ne part pas dans les sauvegardes.</p>
+  const themeCard = () => (THEME ? `<div class="card" id="theme-card"><h2>Thème</h2><p class="faint">Automatique suit le réglage clair ou sombre de ton appareil. Ce choix reste sur cet appareil : il ne part pas dans les sauvegardes.</p>
       <div class="seg theme-seg" role="group" aria-label="Thème">${THEMES.map(([k, l]) => `<button class="chip${THEME.get() === k ? ' on' : ''}" data-theme-set="${k}" aria-pressed="${THEME.get() === k}">${l}</button>`).join('')}</div></div>` : '');
   function markTheme() { $$('[data-theme-set]').forEach(b => { const on = b.dataset.themeSet === THEME.get(); b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); }); }
   if (THEME) THEME.onChange(markTheme);
@@ -2844,18 +2888,18 @@
   }
 
   const LOCK_DELAYS = [[0, 'Dès que tu quittes l\'appli'], [60, 'Après 1 min hors de l\'appli'], [300, 'Après 5 min'], [900, 'Après 15 min']];
-  function settingsCard() {
+  function lockCard() {
     const L = S.lock;
-    return `<div class="card" id="settings-card"><h2>Réglages</h2>
-      <h3 class="sec">Code de verrouillage</h3>
-      <p class="faint">${L ? `Activé · ${esc((LOCK_DELAYS.find(d => d[0] === L.delay) || LOCK_DELAYS[1])[1].toLowerCase())}.` : 'Désactivé.'} Le code empêche d'ouvrir l'appli et de voir tes données à l'écran. Il ne chiffre pas la base : quelqu'un qui aurait accès aux outils de développement du navigateur de ton téléphone pourrait encore la lire. Tes sauvegardes, elles, peuvent être chiffrées par mot de passe. Le code ne part jamais dans une sauvegarde.</p>
+    return `<div class="card" id="settings-card"><h2>Code de verrouillage</h2>
+      <p class="faint">${L ? `Activé · ${esc((LOCK_DELAYS.find(d => d[0] === L.delay) || LOCK_DELAYS[1])[1].toLowerCase())}.` : 'Désactivé.'} Il empêche d'ouvrir l'appli et de voir tes données à l'écran.</p>
       ${L ? `<label class="field">Verrouiller<select data-lockdelay>${LOCK_DELAYS.map(([v, t]) => `<option value="${v}"${v === L.delay ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select></label>
         <div class="actions"><button class="btn sm" data-act="pin-change">Changer le code</button><button class="btn sm" data-act="pin-off">Retirer le code</button><button class="btn sm" data-act="lock-now">Verrouiller maintenant</button></div>`
         : '<div class="actions"><button class="btn sm pri" data-act="pin-on">Choisir un code</button></div>'}
-      <h3 class="sec">Mode avancé</h3>
-      <label class="switch"><input type="checkbox" data-advanced${S.ui.advanced ? ' checked' : ''}><span>Afficher les journaux bruts et les outils techniques</span></label>${S.ui.advanced ? '' : '<div class="actions"><button class="btn sm" data-act="advanced-on">Activer le mode avancé</button></div>'}
-      <p class="faint">Rapports de lecture, fichiers bruts de l'archive, journaux horodatés, contenu de la base, recalcul et diagnostic : en bas de ces Réglages. Désactivé, l'appli ne montre que l'essentiel.</p></div>`;
+      ${K.why('Ce que le code ne protège pas', 'Il ne chiffre pas la base : quelqu\'un qui aurait accès aux outils de développement du navigateur de ton téléphone pourrait encore la lire. Tes sauvegardes, elles, peuvent être chiffrées par mot de passe. Le code ne part jamais dans une sauvegarde.')}</div>`;
   }
+  const advancedCard = () => `<div class="card" id="advanced-card"><h2>Mode avancé</h2>
+      <label class="switch"><input type="checkbox" data-advanced${S.ui.advanced ? ' checked' : ''}><span>Afficher les journaux bruts et les outils techniques</span></label>${S.ui.advanced ? '' : '<div class="actions"><button class="btn sm" data-act="advanced-on">Activer le mode avancé</button></div>'}
+      <p class="faint">Rapports de lecture, fichiers bruts de l'archive, journaux horodatés, contenu de la base, recalcul et diagnostic, juste en dessous. Désactivé, l'appli ne montre que l'essentiel.</p></div>`;
   // Pendant un import : une ligne qui change toutes les 7 s, toujours vraie. Rien pendant une sauvegarde ou une restauration
   function waitLine(p, sec) {
     if (p.phase === 'final') return 'Tout est lu. Il ne reste plus qu\'à compter.';
@@ -2890,7 +2934,7 @@
       if (x.renamed) lines.push(`${pl(x.renamed, 'conversation retrouvée', 'conversations retrouvées')} malgré un changement de dossier`);
       if (x.moved) lines.push(`${pl(x.moved, 'entrée déplacée', 'entrées déplacées')} des historiques vers l'activité ou les relations (rien de perdu)`);
       const an = Object.values(x.anon || {}).reduce((t2, v) => t2 + v, 0);
-      if (an) lines.push(`${pl(an, 'élément gardé', 'éléments gardés')} sans pseudo (auteur inconnu) : détail dans le rapport de lecture (onglet Données)`);
+      if (an) lines.push(`${pl(an, 'élément gardé', 'éléments gardés')} sans pseudo (auteur inconnu) : détail dans le rapport de lecture (Réglages, mode avancé)`);
       if (x.errors) lines.push(pl(x.errors, 'fichier illisible', 'fichiers illisibles'));
       h += `<div class="res"><b><span class="pii">@${esc(x.acc)}</span></b> · export du ${fday(x.date)} · ${pl(x.parts, 'partie', 'parties')} · ${esc(MODE_TXT[x.mode] || '')}<br><span class="faint">${lines.map(esc).join('<br>')}</span></div>`;
     }
@@ -3302,9 +3346,6 @@
     }
     return items;
   }
-  const DMF = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'long' });
-  const mdKey = d => d.getMonth() + '-' + d.getDate();
-  function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
   async function viewAnecdotes() {
     const sc = scope();
     if (!sc.length) {
@@ -3316,24 +3357,16 @@
       main.innerHTML = `<div class="view" id="anec"><h1 class="ttl">Anecdotes</h1><p class="hint">Lecture de tes données…</p></div>`;
       const inp = anecInput(sc), facts = E.anecdotes(inp), items = await dayItems(sc);
       for (const f of facts) { f.src = inp.src[f.id] || null; f.hide = f.hide.filter(h => h !== 'un compte supprimé'); }
-      const md = new Map();
-      for (const it of items) { const d = new Date(it.ts * 1000), k = mdKey(d); if (!md.has(k) || d.getFullYear() < md.get(k)) md.set(k, d.getFullYear()); }
-      S.an = { key, facts, order: shuffle(facts.map((_, i) => i)), pos: 0, items, md, off: S.an ? S.an.off : 0 };
+      S.an = { key, facts, order: K.shuffle(facts.map((_, i) => i)), pos: 0, items, off: S.an ? S.an.off : 0 };
       if (S.view !== 'anecdotes') return;
     }
     main.innerHTML = `<div class="view" id="anec"><h1 class="ttl">Anecdotes</h1>
       <p class="lede">Des faits tirés de tes propres archives. Rien n'est estimé ni inventé.</p>
-      <section class="anec" aria-live="polite">${factInner()}</section>
+      <section class="anec" aria-live="polite">${K.factHTML(S.an, FACT)}</section>
       <div class="card" id="otd">${otdHTML()}</div></div>`;
   }
-  function factInner() {
-    const A = S.an, f = A.facts[A.order[A.pos]];
-    if (!f) return `${mascot('pensif')}<div class="bubble"><p class="fact">Pas encore assez de données pour une anecdote sur ce compte. Il en faut un peu plus : des messages, des likes ou des abonnés importés.</p></div>`;
-    const SRC_TXT = { ctx: 'Lire le message', day: 'Lire ces messages', person: 'Voir sa fiche', conv: 'Ouvrir la conversation', search: 'Chercher dans tes messages', ghosts: 'Voir la liste', rel: 'Voir la liste', tab: 'Voir le détail' };
-    const sk = f.src && Object.keys(f.src)[0];
-    return `${mascot(f.mood)}<div class="bubble" data-fact="${esc(f.id)}"><p class="fact">${markHide(nbspFr(f.text), f.hide)}</p>${sk ? `<button class="fact-src" data-fsrc="${sk}">${SRC_TXT[sk]} ›</button>` : ''}</div>
-      <div class="anec-nav"><span class="faint num">${n(A.pos + 1)} sur ${n(A.facts.length)}</span><span class="anec-btns"><button class="btn" data-act="anec-share">${ICON.share}Partager</button>${A.facts.length > 1 ? '<button class="btn pri" data-act="anec-next">Une autre</button>' : ''}</span></div>`;
-  }
+  const FACT = { none: 'Pas encore assez de données pour une anecdote sur ce compte. Il en faut un peu plus : des messages, des likes ou des abonnés importés.', src: 'data-fsrc', share: 'data-act="anec-share"', next: 'data-act="anec-next"',
+    txt: { ctx: 'Lire le message', day: 'Lire ces messages', person: 'Voir sa fiche', conv: 'Ouvrir la conversation', search: 'Chercher dans tes messages', ghosts: 'Voir la liste', rel: 'Voir la liste', tab: 'Voir le détail' } };
   /* ---------- Partager une anecdote en image (4.1) ----------
    * Dessinée dans la page (zone de dessin du navigateur), sans serveur ni image extérieure :
    * fond noir, petit miroir avec son humeur, texte de l'anecdote, signature Miroir.
@@ -3373,7 +3406,7 @@
     ctx.restore();
   }
   // Typographie française : espace insécable avant « : ; ! ? » et à l'intérieur des guillemets (pas de ligne qui commence par « : »)
-  const nbspFr = t => String(t).replace(/ ([:;!?»])/g, '\u202f$1').replace(/« /g, '«\u202f');
+  const nbspFr = t => String(t).replace(/ ([:;!?»])/g, '\u202f$1').replace(/« /g, '«\u202f').replace(/(\d)\u202f(?=\d{3})/g, '$1\u00a0');
   // Morceaux de texte : visibles, ou à masquer (noms) en mode discret
   function textRuns(text, hide) {
     let runs = [{ t: text, h: false }];
@@ -3497,33 +3530,9 @@
     mq.scrollIntoView({ block: 'start' });
     runSearch(q);
   }
-  function nextFact() {
-    const A = S.an, sec = $('#anec .anec');
-    if (!A || !sec || !A.facts.length) return;
-    A.pos = (A.pos + 1) % A.facts.length;
-    sec.innerHTML = factInner();
-    const m = $('.mascot', sec), b = $('.bubble', sec);
-    if (m) m.classList.add('pop');
-    if (b) b.classList.add('in');
-  }
+  const nextFact = () => K.nextFact(S.an, FACT);
   // Ce jour-là : le même jour, les années précédentes ; ‹ › pour changer de jour
-  function otdDay() { const t = new Date(); return new Date(t.getFullYear(), t.getMonth(), t.getDate() + S.an.off, 12); }
-  function nextDayWith(day) {
-    for (let k = 1; k <= 366; k++) {
-      const d = new Date(day.getFullYear(), day.getMonth(), day.getDate() + k, 12), y = S.an.md.get(mdKey(d));
-      if (y !== undefined && y < d.getFullYear()) return k;
-    }
-    return 0;
-  }
-  function otdHTML() {
-    const A = S.an, day = otdDay(), G = E.onThisDay(A.items, day), lab = DMF.format(day);
-    const nk = G.length ? 0 : nextDayWith(day);
-    const nav = `<div class="daynav"><button class="icon-btn" data-otd="-1" aria-label="Jour précédent">‹</button><b>Le ${esc(lab)}</b><button class="icon-btn" data-otd="1" aria-label="Jour suivant">›</button></div>`;
-    const body = G.length ? G.map(g => `<div class="otd-y"><div class="oy">${g.year}<span>il y a ${g.ago > 1 ? n(g.ago) + ' ans' : 'un an'}</span></div><div class="plist">${otdRows(g.list)}</div></div>`).join('')
-      : `<p class="faint otd-empty">Rien de daté un ${esc(lab)}, les années précédentes. Journée calme, ou absente de l'archive.</p>${nk ? `<button class="btn sm" data-otd="${nk}">Aller au ${esc(DMF.format(new Date(day.getFullYear(), day.getMonth(), day.getDate() + nk, 12)))}</button>` : ''}`;
-    return `<h2>Ce jour-là</h2><p class="faint">Ce qui s'est passé à cette date les années précédentes : nouveaux abonnés, tes publications, ton profil, tes records et tes conversations.</p>${nav}
-      ${A.off ? '<button class="btn sm" data-otd="0">Revenir à aujourd\'hui</button>' : ''}${body}`;
-  }
+  const otdHTML = () => K.otdHTML({ off: S.an.off, items: S.an.items, dated: true, attr: 'data-otd', intro: 'Ce qui s\'est passé à cette date les années précédentes : nouveaux abonnés, tes publications, ton profil, tes records et tes conversations.', rows: otdRows });
   function otdRows(list) {
     const rows = [], tagOf = acc => (multi() ? ` · ${esc(accLabel(acc))}` : '');
     const who = u => `<span class="pii">${esc(displayName(u) || '@' + u)}</span>`;
@@ -3590,7 +3599,8 @@
   let guideAt = -1, guidePlat = 'instagram';
   // Écrans du guide : l'accueil (choix de la plateforme), puis ceux de la plateforme choisie
   const guideSteps = () => [GUIDE[0], ...(guidePlat !== 'instagram' && UIS[guidePlat] && UIS[guidePlat].guide ? UIS[guidePlat].guide : GUIDE.slice(1))];
-  function openGuide() {
+  // plat : ouvre directement la marche à suivre de cette plateforme (Réglages › Importer)
+  function openGuide(plat) {
     let el = $('#guide');
     if (!el) {
       el = document.createElement('div');
@@ -3598,8 +3608,9 @@
       el.tabIndex = -1;
       document.body.append(el);
     }
-    guideAt = 0;
-    if (S.plat && S.plat !== 'instagram' && UIS[S.plat]) guidePlat = S.plat;
+    guideAt = plat ? 1 : 0;
+    if (plat) guidePlat = plat;
+    else if (S.plat && S.plat !== 'instagram' && UIS[S.plat]) guidePlat = S.plat;
     drawGuide();
     el.focus({ preventScroll: true });
   }
@@ -4157,7 +4168,7 @@
     if (t.closest('[data-back]')) return go(S.back && S.back !== 'reglages' ? S.back : 'accueil');
     if (t.closest('#btn-plat')) return platSheet();
     const pg = t.closest('[data-plat-go]');
-    if (pg) { await setPlat(pg.dataset.platGo); return go('accueil'); }
+    if (pg) return setPlat(pg.dataset.platGo, 'accueil');
     // « Voir les X autres › » / « Replier » : listes longues dépliées sur place (toutes plateformes)
     const mo = t.closest('[data-more]');
     if (mo) return moreClick(mo);
@@ -4205,6 +4216,9 @@
     if (sw2) { S.act.swho = sw2.dataset.swho; $$('[data-swho]').forEach(z => z.classList.toggle('on', z === sw2)); return runSearch(S.act.q); }
     const dy = t.closest('[data-day]:not(section)');
     if (dy) { const [a1, d1, c1] = dy.dataset.day.split('|'); return daySheet(a1, d1, c1 || null); }
+    const how = t.closest('[data-how]'), sg = t.closest('[data-setgo]');
+    if (how) return openGuide(how.dataset.how);
+    if (sg) { const g = $('#g-' + sg.dataset.setgo); if (g) g.scrollIntoView({ block: 'start' }); return; }
     const fs = t.closest('[data-fsrc]');
     if (fs) return factSource();
     const od = t.closest('[data-otd]');
@@ -4562,7 +4576,7 @@
   // le script hors ligne recharge ses fichiers puis la page se relance, une seule fois.
   function versionMismatch() {
     // Modules compris : chaque module moteur et son interface doivent porter la même version que l'appli
-    const modsOk = () => typeof E.platforms === 'function' && E.platforms().every(p => !p.ready || p.VERSION === APP_VERSION)
+    const modsOk = () => typeof miroirKit === 'function' && miroirKit.VERSION === APP_VERSION && typeof miroirGeste === 'function' && miroirGeste.VERSION === APP_VERSION && typeof E.platforms === 'function' && E.platforms().every(p => !p.ready || p.VERSION === APP_VERSION)
       && Object.values(self.MIROIR_UI || {}).every(f => f.VERSION === APP_VERSION) && MODS.length === Object.keys(self.MIROIR_UI || {}).length;
     if (E.VERSION === APP_VERSION && modsOk()) return false;
     let tried = false;
@@ -4582,10 +4596,11 @@
     const U = {
       S, E, APP_VERSION, $, $$, esc, n, pl, fd, fdt, fday, size, DF, DTF, DAYF, MF, MSF, DAYS, ICON, main,
       avatar, hue, bigNum, sheet, dialog, toast, copyText, applyWidths, drawBars, heatHTML, placeHourLabels, bindTip, yearTicks,
-      mascot, markHide, nbspFr, shareFactObj, backupReminder, yearTile, homeQuip, quipP, moreList, runTask, loadAll, render, refreshBehind, go, pickFile, fmtDur, pct,
+      mascot, markHide, nbspFr, shareFactObj, PLAT_ICON, backupReminder, yearTile, homeQuip, quipP, moreList, runTask, loadAll, render, refreshBehind, go, pickFile, fmtDur, pct,
       monthLabel, dayLabel, emoShow, sheets: () => sheets,
       metaGuide, uiOf: id => UIS[id] || null, // 5.3 : guide commun à Facebook et Messenger, et passage d'une fiche à l'autre
     };
+    U.K = K = miroirKit(U);
     for (const [id, make] of Object.entries(self.MIROIR_UI || {})) {
       if (!E.MODULES[id]) continue;
       try { UIS[id] = make(U, E.MODULES[id].api); } catch (e) { console.warn('Interface du module ignorée :', id, e); }
@@ -4599,6 +4614,8 @@
     if (versionMismatch()) { S.booting = false; return; }
     $$('#nav button').forEach(b => { const ic = b.querySelector('.ic'); if (ic) NAV_IG_IC[b.dataset.v] = ic.innerHTML; });
     buildUIs();
+    quickPick();
+    K.rows(main);
     try { S.db = await E.openDB(); } catch (e) {
       S.booting = false;
       main.innerHTML = `<div class="empty"><p>Stockage local indisponible : ${esc(e.message || e)}</p><p class="faint">La navigation privée bloque souvent ce stockage. Ouvre l'appli dans un onglet normal.</p></div>`;

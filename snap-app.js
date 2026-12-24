@@ -5,26 +5,17 @@
  * le mode discret le floute, les chiffres et graphiques restent lisibles. */
 function snapchatUI(U, Sc) {
   'use strict';
-  const { S, E, $, $$, esc, n, pl, fd, fdt, size, DAYF, MF, ICON, main, sheet, toast, applyWidths, drawBars, heatHTML, placeHourLabels, moreList, avatar } = U;
+  const { S, E, $, esc, n, pl, size, DAYF, MF, ICON, main, sheet, toast, drawBars, heatHTML, placeHourLabels, moreList, avatar } = U;
+  const { P, fdm, fdtm, fdk, HM, dayTitle, ext, fill, split, balrow, hbars, hoursHTML, shuffle, hlText, group } = U.K; // pièces communes (kit.js)
   const st = (S.P.snapchat = { acc: null, agg: null, mode: 'all', tab2: 'top', sort: 'az', off: 0, an: null, corpus: null, vocab: null, kind: 'all' });
   const MODES = [['all', 'Tout'], ['snaps', 'Snaps'], ['msgs', 'Messages']];
   const B = () => (st.agg && st.agg.B && st.agg.B[st.mode]) || null;
-  const fdm = tm => (tm ? fd(tm / 1000) : 'date inconnue');
-  const fdtm = tm => (tm ? fdt(tm / 1000) : 'date inconnue');
-  const fdk = k => (k ? fd(new Date(k + 'T12:00:00').getTime() / 1000) : '—');
-  const HM = new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: '2-digit' });
-  const DMF = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'long' });
-  const dayTitle = dk => { const t = DAYF.format(new Date(dk + 'T12:00:00')); return t.charAt(0).toUpperCase() + t.slice(1); };
-  const P = s => `<span class="pii">${esc(s)}</span>`;
   const unitW = m => (m === 'snaps' ? 'snaps' : m === 'msgs' ? 'messages' : 'snaps et messages');
   const unit = (m, k) => (m === 'snaps' ? pl(k, 'snap', 'snaps') : m === 'msgs' ? pl(k, 'message', 'messages') : pl(k, 'échange', 'échanges'));
   const GHOST = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3.5c3 0 4.8 2.2 4.8 5v2.2l2.2-.6-.6 1.6-1.9.8c.5 1.6 1.9 2.8 3.5 3.3-.6.8-1.9 1-2.9 1.1l-.4 1.3c-1.2-.2-2.4.1-3.4.8-.6.4-1.1.6-1.3.6s-.7-.2-1.3-.6c-1-.7-2.2-1-3.4-.8l-.4-1.3c-1-.1-2.3-.3-2.9-1.1 1.6-.5 3-1.7 3.5-3.3l-1.9-.8-.6-1.6 2.2.6V8.5c0-2.8 1.8-5 4.8-5z"/></svg>';
   const FLAME = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21c-3.9 0-6.5-2.6-6.5-6.1 0-3.4 2.4-5.4 3.6-8.4.4 1.9 1.3 3.1 2.6 3.7.1-2.9 1.4-5.3 3.4-6.7-.2 3 1.4 4.8 2.6 6.6.8 1.3 1.3 2.7 1.3 4.6 0 3.6-3 6.3-7 6.3z"/><path d="M12 21c-1.6 0-2.8-1.1-2.8-2.7 0-1.8 1.6-2.8 2.2-4.4.9.9 3.4 2.4 3.4 4.4 0 1.6-1.2 2.7-2.8 2.7z"/></svg>';
-  const ext = (href, label) => `<a class="ext" href="${esc(href)}" target="_blank" rel="noopener noreferrer">${esc(label)} ↗</a>`;
   const snapUrl = u => 'https://www.snapchat.com/add/' + encodeURIComponent(u);
   const mapUrl = (la, lo) => `https://www.openstreetmap.org/?mlat=${la}&mlon=${lo}#map=12/${la}/${lo}`;
-  const applyHeights = root => { $$('[data-hh]', root).forEach(e => { e.style.height = Math.max(0, Math.min(100, +e.dataset.hh)) + '%'; }); };
-  const fill = root => { applyWidths(root); applyHeights(root); };
   // Une personne : son nom en avant (celui de la liste d'amis), le pseudo dessous
   const nameOf = u => { const p = st.agg && st.agg.P && st.agg.P[u]; if (p && p.name) return p.name; const f = st.agg && st.agg.friends && st.agg.friends.list.find(x => x[0] === u); return (f && f[1]) || u; };
   const who = (u, name) => { name = name || nameOf(u); return `<div class="t">${P(name)}</div>${name !== u ? `<div class="s"><span class="pii">@${esc(u)}</span></div>` : ''}`; };
@@ -59,39 +50,37 @@ function snapchatUI(U, Sc) {
     main.scrollTop = y;
   }
   const nav = { accueil: ['Accueil'], relations: ['Amis'], activite: ['Activité'], anecdotes: ['Anecdotes'] };
+  const sens = { gens: 'relations', activite: 'activite', anecdotes: 'anecdotes' }; // l'onglet des gens, celui de l'activité : pour garder le même en changeant de plateforme
   function view(v) {
     if (!hasData()) { main.innerHTML = `<div class="view empty"><p>Rien à refléter ici pour l'instant : pas encore de données Snapchat.</p><p><button class="btn pri" data-act="pick">${ICON.upload}Importer mon archive Snapchat</button></p></div>`; return; }
     ({ accueil: home, relations: friendsView, activite: activity, anecdotes: anecdotesView })[v]();
   }
 
   /* ---------- Accueil ---------- */
-  // Barre partagée toi / l'autre (violet : toi ; vert : l'autre)
-  const split = (a, b) => { const t = Math.max(1, a + b); return `<span class="split" role="img" aria-label="${n(a)} de toi, ${n(b)} de l'autre"><i class="me" data-w="${(100 * a) / t}"></i><i class="th" data-w="${(100 * b) / t}"></i></span>`; };
   function home() {
     const A = st.agg, b = B(), m = st.mode;
-    let h = '<div class="view sc">' + U.backupReminder();
+    let h = '<div class="view sc">';
     const acc = st.acc, whoMe = acc.name || acc.user ? `${acc.name ? P(acc.name) : ''}${acc.user ? ` <span class="pii faint">@${esc(acc.user)}</span>` : ''}` : '';
-    h += `<div class="hero"><div class="who"><span class="badge acc">Snapchat</span>${whoMe}</div>`;
-    if (b && b.n) h += `${U.bigNum(b.n)}<div class="sub">${unitW(m)} échangés · du ${fdm(b.first)} au ${fdm(b.last)}</div></div>`;
-    else h += `${U.bigNum(0)}<div class="sub">${m === 'snaps' ? 'snap' : m === 'msgs' ? 'message' : 'snap ni message'} dans tes exports${m !== 'all' ? ' avec ce filtre' : ''}</div></div>`;
+    const r0 = b && b.ranks[0], fl = A.series && A.series[0], id = { plat: 'snapchat', badge: 'Snapchat', who: whoMe };
+    if (b && b.n) h += U.K.hero(Object.assign(id, { n: b.n, sub: `${unitW(m)} échangés`, per: `du ${fdm(b.first)} au ${fdm(b.last)}`, months: b.months, hours: b.hours,
+      quips: [['nuit', { n: b.night, tot: b.n, quoi: unitW(m) }], ['ecrase', { n: r0 ? r0[2] : 0, next: b.ranks[1] ? b.ranks[1][2] : 0, tot: b.n, sujet: 'Ton ami n° 1', quoi: unitW(m), suivant: 'le suivant' }],
+        ['serie', { n: fl ? fl[2] : 0 }], ['rafale', { n: b.bestDay ? b.bestDay.n : 0, quoi: unitW(m) }]] }));
+    else h += U.K.hero(Object.assign(id, { n: 0, sub: `${m === 'snaps' ? 'snap' : m === 'msgs' ? 'message' : 'snap ni message'} dans tes exports${m !== 'all' ? ' avec ce filtre' : ''}` }));
     const Hs = A.friends && A.friends.hist && A.friends.hist[A.friends.hist.length - 1];
     if (Hs) h += `<button class="change" data-sclist="hist"><span>Entre le ${fdk(Hs.from)} et le ${fdk(Hs.to)} : <b class="plus">+${n(Hs.plus.length)}</b> ami${Hs.plus.length > 1 ? 's' : ''}, <b class="minus">−${n(Hs.minus.length)}</b></span></button>`;
-    const tiles = [], r0 = b && b.ranks[0], fl = A.series && A.series[0];
-    if (r0) tiles.push(`<button class="tile" data-scp="${esc(r0[0])}"><span class="l">Ami n° 1</span><span class="v vt">${P(r0[1])}</span><span class="d">${unit(m, r0[2])}</span></button>`);
-    if (fl) tiles.push(`<button class="tile" data-scp="${esc(fl[0])}"><span class="l">Plus longue série</span><span class="v">${n(fl[2])} <span class="faint">jours</span></span><span class="d">avec ${P(fl[1])}${fl[5] ? ' · en cours' : ''}</span></button>`);
+    const tiles = [], T = U.K.tile;
+    if (r0) tiles.push(T(`data-scp="${esc(r0[0])}"`, 'Ami n° 1', P(r0[1]), unit(m, r0[2]), { vt: 1, bar: split(r0[3], r0[4]) }));
+    if (fl) tiles.push(T(`data-scp="${esc(fl[0])}"`, 'Plus longue série', `${n(fl[2])} <span class="faint">jours</span>`, `avec ${P(fl[1])}${fl[5] ? ' · en cours' : ''}`));
     // Envoyés / reçus (5.1.2) : Snapchat n'exporte presque aucun snap envoyé (seuls ceux enregistrés). Les messages, eux,
     // sont exportés dans les deux sens : la part « venue de toi » ne se calcule que sur eux ; pour les snaps, seul le reçu est sûr.
     const bm = A.B && A.B.msgs, bs = A.B && A.B.snaps;
-    if (m !== 'snaps' && bm && bm.n) tiles.push(`<button class="tile" data-scjump="messages"><span class="l">Messages envoyés / reçus</span><span class="v">${n(bm.sent)} <span class="faint">/ ${n(bm.recv)}</span></span><span class="d">${Math.round((100 * bm.sent) / Math.max(1, bm.n))} % venus de toi${m === 'all' ? ' · snaps à part' : ''}</span></button>`);
-    else if (m !== 'msgs' && bs && bs.n) tiles.push(`<button class="tile" data-scjump="snaps"><span class="l">Snaps reçus</span><span class="v">${n(bs.recv)}</span><span class="d">${bs.sent ? `+ ${pl(bs.sent, 'envoyé retrouvé', 'envoyés retrouvés')}` : 'tes envois ne sont pas exportés'}</span></button>`);
-    if (A.friends) tiles.push(`<button class="tile" data-sctab="tous"><span class="l">Amis</span><span class="v">${n(A.friends.n)}</span><span class="d">liste du ${fdk(A.friends.date)}</span></button>`);
-    if (A.mem) tiles.push(`<button class="tile" data-scjump="souvenirs"><span class="l">Souvenirs</span><span class="v">${n(A.mem.n)}</span><span class="d">depuis le ${fdm(A.mem.first)}</span></button>`);
-    if (A.profile && A.profile.score) tiles.push(`<button class="tile" data-scjump="profil"><span class="l">Score Snap</span><span class="v">${n(A.profile.score)}</span><span class="d">d'après ton export</span></button>`);
-    if (tiles.length % 2 && b && b.streak) tiles.push(`<button class="tile" data-scjump="annees"><span class="l">Jours avec au moins un échange</span><span class="v">${n(Object.keys(b.days).length)}</span><span class="d">record : ${pl(b.streak.n, 'jour', 'jours')} de suite</span></button>`);
-    if (tiles.length) h += `<div class="row2">${tiles.join('')}</div>`;
-    // Constat du jour (5.2.2)
-    if (b && b.n) h += U.homeQuip([['nuit', { n: b.night, tot: b.n, quoi: unitW(m) }], ['ecrase', { n: r0 ? r0[2] : 0, next: b.ranks[1] ? b.ranks[1][2] : 0, tot: b.n, sujet: 'Ton ami n° 1', quoi: unitW(m), suivant: 'le suivant' }],
-      ['serie', { n: fl ? fl[2] : 0 }], ['rafale', { n: b.bestDay ? b.bestDay.n : 0, quoi: unitW(m) }]]);
+    if (m !== 'snaps' && bm && bm.n) tiles.push(T('data-scjump="messages"', 'Messages envoyés / reçus', `${n(bm.sent)} <span class="faint">/ ${n(bm.recv)}</span>`, `${Math.round((100 * bm.sent) / Math.max(1, bm.n))} % venus de toi${m === 'all' ? ' · snaps à part' : ''}`, { w: 1, bar: split(bm.sent, bm.recv) }));
+    else if (m !== 'msgs' && bs && bs.n) tiles.push(T('data-scjump="snaps"', 'Snaps reçus', n(bs.recv), bs.sent ? `+ ${pl(bs.sent, 'envoyé retrouvé', 'envoyés retrouvés')}` : 'tes envois ne sont pas exportés'));
+    if (A.friends) tiles.push(T('data-sctab="tous"', 'Amis', n(A.friends.n), `liste du ${fdk(A.friends.date)}`));
+    if (A.mem) tiles.push(T('data-scjump="souvenirs"', 'Souvenirs', n(A.mem.n), `depuis le ${fdm(A.mem.first)}`));
+    if (A.profile && A.profile.score) tiles.push(T('data-scjump="profil"', 'Score Snap', n(A.profile.score), 'd\'après ton export'));
+    if (tiles.length % 2 && b && b.streak) tiles.push(T('data-scjump="annees"', 'Jours avec au moins un échange', n(Object.keys(b.days).length), `record : ${pl(b.streak.n, 'jour', 'jours')} de suite`));
+    h += U.K.tiles(tiles);
     // Meilleurs amis
     if (b && b.ranks.length) {
       h += `<div class="card"><h2>Tes meilleurs amis</h2><p class="faint">${m === 'snaps' ? 'Snaps' : m === 'msgs' ? 'Messages' : 'Snaps et messages'} échangés dans tes conversations à deux. En violet ce qui vient de toi, en vert ce qui vient de l'autre.</p>
@@ -109,32 +98,23 @@ function snapchatUI(U, Sc) {
   // Ce que couvre l'archive : chaque export Snapchat n'apporte qu'une tranche d'historique, Miroir les accumule
   function coverHTML() {
     const A = st.agg, Pd = A.period, L = [];
-    if (A.msgs.n) L.push(`<div class="frow"><div class="main"><div class="t">Discussions</div><div class="faint">${pl(A.msgs.n, 'message', 'messages')}, du ${fdm(Pd.msg[0])} au ${fdm(Pd.msg[1])}</div></div></div>`);
-    if (A.snaps.n) L.push(`<div class="frow"><div class="main"><div class="t">Snaps</div><div class="faint">${pl(A.snaps.n, 'snap', 'snaps')}, du ${fdm(Pd.snap[0])} au ${fdm(Pd.snap[1])}</div></div></div>`);
-    if (A.mem) L.push(`<div class="frow"><div class="main"><div class="t">Souvenirs</div><div class="faint">${pl(A.mem.n, 'Souvenir', 'Souvenirs')}, du ${fdm(Pd.mem[0])} au ${fdm(Pd.mem[1])}</div></div></div>`);
-    if (A.friends) L.push(`<div class="frow"><div class="main"><div class="t">Amis</div><div class="faint">${pl(A.friends.snaps.length, 'liste datée', 'listes datées')}, la dernière du ${fdk(A.friends.date)}</div></div></div>`);
+    const R = U.K.coverRow;
+    if (A.msgs.n) L.push(R('Discussions', `${pl(A.msgs.n, 'message', 'messages')}, du ${fdm(Pd.msg[0])} au ${fdm(Pd.msg[1])}`));
+    if (A.snaps.n) L.push(R('Snaps', `${pl(A.snaps.n, 'snap', 'snaps')}, du ${fdm(Pd.snap[0])} au ${fdm(Pd.snap[1])}`));
+    if (A.mem) L.push(R('Souvenirs', `${pl(A.mem.n, 'Souvenir', 'Souvenirs')}, du ${fdm(Pd.mem[0])} au ${fdm(Pd.mem[1])}`));
+    if (A.friends) L.push(R('Amis', `${pl(A.friends.snaps.length, 'liste datée', 'listes datées')}, la dernière du ${fdk(A.friends.date)}`));
     const nImp = (st.acc.imports || []).length;
-    return `<div class="card"><h2>Ce que couvre ton archive</h2><p class="faint">Snapchat ne garde qu'une partie de l'historique des snaps et des discussions : chaque export en apporte une tranche. Miroir les additionne d'un import à l'autre, sans doublon (${pl(nImp, 'import', 'imports')} jusqu'ici).</p><div class="plist">${L.join('')}</div></div>`;
+    return U.K.cover('sc-couverture', `Snapchat ne garde qu'une partie de l'historique des snaps et des discussions : chaque export en apporte une tranche. Miroir les additionne d'un import à l'autre, sans doublon (${pl(nImp, 'import', 'imports')} jusqu'ici).`, L);
   }
 
   /* ---------- Ce jour-là ---------- */
-  function otdDay() { const t = new Date(); return new Date(t.getFullYear(), t.getMonth(), t.getDate() + st.off, 12); }
-  function otdHTML() {
-    const day = otdDay(), items = Sc.otdItems(st.agg, st.mode), G = E.onThisDay(items, day), lab = DMF.format(day);
-    let nk = 0;
-    if (!G.length) {
-      const md = new Set(items.map(it => { const d = new Date(it.ts * 1000); return d.getMonth() + '-' + d.getDate() + '-' + d.getFullYear(); }));
-      for (let k = 1; k <= 366 && !nk; k++) { const d = new Date(day.getFullYear(), day.getMonth(), day.getDate() + k, 12); for (let y = d.getFullYear() - 1; y >= d.getFullYear() - 30; y--) if (md.has(d.getMonth() + '-' + d.getDate() + '-' + y)) { nk = k; break; } }
-    }
-    const nav2 = `<div class="daynav"><button class="icon-btn" data-scotd="-1" aria-label="Jour précédent">‹</button><b>Le ${esc(lab)}</b><button class="icon-btn" data-scotd="1" aria-label="Jour suivant">›</button></div>`;
-    const body = G.length ? G.map(g => {
-      const rows = [];
-      for (const it of g.list.filter(i => i.k === 'mem')) rows.push(`<button class="frow" data-scday="${esc(it.dk)}"><div class="main"><div class="t">${pl(it.n, 'Souvenir enregistré', 'Souvenirs enregistrés')}</div><div class="faint">photos et vidéos gardées ce jour-là</div></div><div class="end">Voir la journée ›</div></button>`);
-      for (const it of g.list.filter(i => i.k === 'day')) rows.push(`<button class="frow" data-scday="${esc(it.dk)}"><div class="main"><div class="t">${unit(st.mode, it.n)}</div><div class="faint">${it.u ? `surtout avec ${P(nameOf(it.u))}` : `${n(it.sent)} envoyés, ${n(it.recv)} reçus`}</div></div><div class="end">Voir la journée ›</div></button>`);
-      for (const it of g.list.filter(i => i.k === 'ami')) rows.push(`<button class="frow" data-scp="${esc(it.u)}"><div class="main"><div class="t">${P(it.name)} rejoint tes amis</div><div class="faint">${esc(it.src)}</div></div><div class="end">Fiche ›</div></button>`);
-      return `<div class="otd-y"><div class="oy">${g.year}<span>il y a ${g.ago > 1 ? n(g.ago) + ' ans' : 'un an'}</span></div><div class="plist">${rows.join('')}</div></div>`;
-    }).join('') : `<p class="faint otd-empty">Rien un ${esc(lab)}, les années précédentes. Journée calme, ou absente de l'archive.</p>${nk ? `<button class="btn sm" data-scotd="${nk}">Aller au ${esc(DMF.format(new Date(day.getFullYear(), day.getMonth(), day.getDate() + nk, 12)))}</button>` : ''}`;
-    return `<h2>Ce jour-là</h2><p class="faint">Tes Souvenirs, tes échanges et tes nouvelles amitiés à cette date exacte, les années précédentes (heure du téléphone).</p>${nav2}${st.off ? '<button class="btn sm" data-scotd="0">Revenir à aujourd\'hui</button>' : ''}${body}`;
+  const otdHTML = () => U.K.otdHTML({ off: st.off, items: Sc.otdItems(st.agg, st.mode), attr: 'data-scotd', intro: 'Tes Souvenirs, tes échanges et tes nouvelles amitiés à cette date exacte, les années précédentes (heure du téléphone).', rows: otdRows });
+  function otdRows(list) {
+    const rows = [];
+    for (const it of list.filter(i => i.k === 'mem')) rows.push(`<button class="frow" data-scday="${esc(it.dk)}"><div class="main"><div class="t">${pl(it.n, 'Souvenir enregistré', 'Souvenirs enregistrés')}</div><div class="faint">photos et vidéos gardées ce jour-là</div></div><div class="end">Voir la journée ›</div></button>`);
+    for (const it of list.filter(i => i.k === 'day')) rows.push(`<button class="frow" data-scday="${esc(it.dk)}"><div class="main"><div class="t">${unit(st.mode, it.n)}</div><div class="faint">${it.u ? `surtout avec ${P(nameOf(it.u))}` : `${n(it.sent)} envoyés, ${n(it.recv)} reçus`}</div></div><div class="end">Voir la journée ›</div></button>`);
+    for (const it of list.filter(i => i.k === 'ami')) rows.push(`<button class="frow" data-scp="${esc(it.u)}"><div class="main"><div class="t">${P(it.name)} rejoint tes amis</div><div class="faint">${esc(it.src)}</div></div><div class="end">Fiche ›</div></button>`);
+    return rows.join('');
   }
 
   /* ---------- Amis ---------- */
@@ -144,14 +124,14 @@ function snapchatUI(U, Sc) {
     const cnt = { top: b ? b.nPeople : 0, series: (A.series || []).length, equilibre: A.balance.noBack.length + A.balance.noReply.length, tous: A.friends ? A.friends.n : 0, groupes: (A.groups || []).length, historique: A.friends ? A.friends.snaps.length : 0 };
     const ok = TABS.filter(([k]) => k === 'top' || k === 'tous' || cnt[k] || (k === 'historique' && A.friends));
     if (!ok.some(([k]) => k === st.tab2)) st.tab2 = ok[0][0];
-    const lede = { top: `${unitW(st.mode).replace(/^./, c => c.toUpperCase())} échangés dans tes conversations à deux, du plus au moins.`, series: 'Séries : jours de suite avec au moins un échange, snap ou message, envoyé ou reçu. La journée bascule à 4 h (heure du téléphone) : un échange après minuit compte pour la veille. « En cours » : dernier échange le dernier jour couvert par tes exports, ou la veille.',
+    const lede = { top: `${unitW(st.mode).replace(/^./, c => c.toUpperCase())} échangés dans tes conversations à deux, du plus au moins.`, series: 'Séries : jours de suite avec au moins un échange, snap ou message, envoyé ou reçu.',
       equilibre: 'Sur la période de tes exports, au moins 5 snaps d\'un seul côté. Seuls les snaps reçus sont exportés en entier : tes envois ne le sont presque jamais, Miroir n\'en invente aucun.', tous: 'Ta liste d\'amis au dernier export, avec la date de l\'ajout et la façon dont vous vous êtes ajoutés.',
       groupes: 'Tes discussions de groupe, de la plus bavarde à la plus calme.', historique: 'Ce qui a changé dans ta liste d\'amis d\'un export à l\'autre, et les listes que Snapchat garde (supprimés, bloqués, demandes).' }[st.tab2];
     main.innerHTML = `<div class="view sc"><h1 class="ttl">Amis</h1><p class="lede">${esc(lede)}</p>
       <div class="chips" role="tablist">${ok.map(([k, l]) => `<button class="chip${st.tab2 === k ? ' on' : ''}" data-sctab="${k}" role="tab" aria-selected="${st.tab2 === k}">${l} <b>${n(cnt[k])}</b></button>`).join('')}</div>
       ${st.tab2 === 'top' || st.tab2 === 'tous' ? `<label class="search">${ICON.search}<input type="search" id="scq" placeholder="Filtrer par nom ou pseudo" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(st.q || '')}"></label>` : ''}
       ${st.tab2 === 'tous' ? `<div class="chips small">${[['az', 'A → Z'], ['old', 'Amis depuis longtemps'], ['new', 'Ajouts récents']].map(([k, l]) => `<button class="chip${st.sort === k ? ' on' : ''}" data-scsort="${k}">${l}</button>`).join('')}</div>` : ''}
-      <div id="sclist"></div></div>`;
+      <div class="lbox" id="sclist"></div>${st.tab2 === 'series' ? U.K.why('Comment les jours sont comptés', 'La journée bascule à 4 h (heure du téléphone) : un échange après minuit compte pour la veille. « En cours » : dernier échange le dernier jour couvert par tes exports, ou la veille.') : ''}</div>`;
     drawList();
   }
   // Séries (5.1.2) : en cours d'abord (depuis quand, et le record seulement s'il est plus long), puis les terminées.
@@ -177,7 +157,7 @@ function snapchatUI(U, Sc) {
     const match = (u, name) => !q || E.normText(name + ' ' + u).includes(q);
     let h = '';
     if (st.tab2 === 'top') {
-      const rows = (b ? b.ranks : []).filter(r => match(r[0], r[1])).map((r, i) => rankRow(r, i));
+      const rows = (b ? b.ranks : []).map((r, i) => [r, i]).filter(([r]) => match(r[0], r[1])).map(([r, i]) => rankRow(r, i)); // filtré, chacun garde son vrai rang
       h = `<div class="plist ranks">${moreList(rows, 25) || '<p class="empty">Personne ici.</p>'}</div>`;
     } else if (st.tab2 === 'series') {
       h = seriesHTML(A.series || []);
@@ -218,19 +198,6 @@ function snapchatUI(U, Sc) {
   }
 
   /* ---------- Fiche d'un ami ---------- */
-  function hbars(entries) {
-    const max = Math.max(1, ...entries.map(e => e[1]));
-    return `<div class="hbars">${entries.map(([l, v, cls]) => `<div class="hb"><span class="hl">${esc(l)}</span><span class="ht"><i${cls ? ` class="${cls}"` : ''} data-w="${(100 * v) / max}"></i></span><span class="hv num">${n(v)}</span></div>`).join('')}</div>`;
-  }
-  function hoursHTML(hours) {
-    const max = Math.max(1, ...hours), tot = hours.reduce((a, b) => a + b, 0);
-    let bi = 0;
-    hours.forEach((v, i) => { if (v > hours[bi]) bi = i; });
-    const night = hours.slice(0, 5).reduce((a, b) => a + b, 0);
-    return `<div class="hours" role="img" aria-label="Répartition sur 24 heures">${hours.map((v, h) => `<span class="hc${h < 6 || h >= 22 ? ' nt' : ''}${h === bi ? ' pk' : ''}" title="${h} h : ${v}"><i data-hh="${(100 * v) / max}"></i></span>`).join('')}</div>
-      <div class="hours-ax"><span>0 h</span><span>6 h</span><span>12 h</span><span>18 h</span><span>23 h</span></div>
-      ${tot ? `<p class="faint">Pic vers ${bi} h. ${Math.round((100 * night) / tot)} % entre minuit et 5 h.</p>` : ''}`;
-  }
   // Pseudos renommés : piste horaire, association à la main, dissociation (jamais rien d'automatique)
   const ago = ms => { const a = Math.abs(ms) / 1000; return a < 60 ? `${Math.round(a)} s` : `${Math.round(a / 60)} min`; };
   function aliasHTML(u, p, f) {
@@ -286,7 +253,7 @@ function snapchatUI(U, Sc) {
       return;
     }
     h += `<div class="kv"><div><b>${n(p.sS + p.sR)}</b><span>snaps échangés</span></div><div><b>${n(p.mS + p.mR)}</b><span>messages</span></div><div><b>${n(p.days)}</b><span>jours d'échange</span></div></div>
-      <h3 class="sec">Qui envoie quoi</h3><div class="bal">${p.sS + p.sR ? `<div class="balrow"><span class="l">Snaps</span>${split(p.sS, p.sR)}<span class="v num">${n(p.sS)} / ${n(p.sR)}</span></div>` : ''}${p.mS + p.mR ? `<div class="balrow"><span class="l">Messages</span>${split(p.mS, p.mR)}<span class="v num">${n(p.mS)} / ${n(p.mR)}</span></div>` : ''}</div>
+      <h3 class="sec">Qui envoie quoi</h3><div class="bal">${p.sS + p.sR ? `${balrow('Snaps', p.sS, p.sR)}` : ''}${p.mS + p.mR ? `${balrow('Messages', p.mS, p.mR)}` : ''}</div>
       <p class="faint">Violet : toi ; vert : ${P(name)}.${p.rtMe != null && p.rtThem != null ? ` En médiane, tu réponds en ${esc(fmtDur(p.rtMe))} ; on te répond en ${esc(fmtDur(p.rtThem))}.` : ''}</p>
       ${p.sS + p.sR ? '<p class="faint sc-under">Snapchat n\'exporte pas les Snaps envoyés non enregistrés en Souvenirs : tes envois sont donc sous-estimés.</p>' : ''}`;
     if (p.ser) {
@@ -387,7 +354,7 @@ function snapchatUI(U, Sc) {
     if (b && b.n) {
       const ys = Object.keys(b.years).sort(), max = Math.max(1, ...ys.map(y => b.years[y])), Sy = A.B.snaps.years, My = A.B.msgs.years;
       h += `<div class="card" id="sc-annees"><h2>Année par année</h2><p class="faint">${m === 'all' ? 'Snaps (violet) et messages (vert) chaque année.' : unitW(m).replace(/^./, c => c.toUpperCase()) + ' chaque année.'}</p>
-        <div class="hbars">${ys.map(y => `<div class="hb"><span class="hl">${y}</span><span class="ht">${m === 'all' ? `<i data-w="${(100 * (Sy[y] || 0)) / max}"></i><i class="mu" data-w="${(100 * (My[y] || 0)) / max}"></i>` : `<i data-w="${(100 * b.years[y]) / max}"></i>`}</span><span class="hv num">${n(b.years[y])}</span></div>`).join('')}</div>
+        <div class="hbars${m === 'all' ? ' duo' : ''}">${ys.map(y => `<div class="hb"><span class="hl">${y}</span><span class="ht">${m === 'all' ? `<i data-w="${(100 * (Sy[y] || 0)) / max}"></i><i class="mu" data-w="${(100 * (My[y] || 0)) / max}"></i>` : `<i data-w="${(100 * b.years[y]) / max}"></i>`}</span><span class="hv num">${n(b.years[y])}</span></div>`).join('')}</div>
         ${m === 'all' ? '<div class="legend"><span class="lv">Snaps</span><span class="lm">Messages</span></div>' : ''}
         <h3 class="sec">Mois par mois</h3><div class="chart" id="sca-m"></div>
         ${b.bestMonth ? `<p class="faint">Mois le plus chargé : ${esc(MF.format(new Date(b.bestMonth.ym + '-15T12:00:00')))} (${n(b.bestMonth.n)}).${b.bestDay ? ` Journée record : <button class="lnk" data-scday="${esc(b.bestDay.dk)}">${esc(dayTitle(b.bestDay.dk).toLowerCase())} (${n(b.bestDay.n)})</button>.` : ''}</p>` : ''}</div>`;
@@ -401,7 +368,7 @@ function snapchatUI(U, Sc) {
       const s = A.snaps, sent = s.sentI + s.sentV, recv = s.recvI + s.recvV;
       h += `<div class="card" id="sc-snaps"><h2>Tes snaps</h2><p class="faint">${pl(s.n, 'snap', 'snaps')} du ${fdm(s.first)} au ${fdm(s.last)}. Snapchat n'en livre que la date, l'ami et le genre : jamais l'image.</p>
         <div class="kv"><div><b>${n(recv)}</b><span>reçus</span></div><div><b>${n(sent)}</b><span>envoyés retrouvés</span></div><div><b>${sent + recv ? Math.round((100 * (s.sentV + s.recvV)) / (sent + recv)) : 0} %</b><span>de vidéos</span></div></div>
-        <p class="faint">Snapchat exporte tous les snaps reçus, mais presque aucun de ceux que tu envoies (seulement ceux enregistrés) : « envoyés retrouvés » n'est qu'un minimum.</p>
+        ${U.K.why('Pourquoi « envoyés retrouvés »', 'Snapchat exporte tous les snaps reçus, mais presque aucun de ceux que tu envoies (seulement ceux enregistrés) : « envoyés retrouvés » n\'est qu\'un minimum.')}
         <h3 class="sec">Photos et vidéos</h3>${hbars([['Photos envoyées', s.sentI], ['Vidéos envoyées', s.sentV], ['Photos reçues', s.recvI, 'mu'], ['Vidéos reçues', s.recvV, 'mu']])}
         <div class="actions"><button class="btn sm" data-sctab="series">Séries</button><button class="btn sm" data-sctab="equilibre">Sans retour</button></div></div>`;
     }
@@ -478,21 +445,13 @@ function snapchatUI(U, Sc) {
   }
 
   /* ---------- Anecdotes ---------- */
-  function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
   function anecdotesView() {
     const key = st.mode + '|' + (st.agg.at || 0);
     if (!st.an || st.an.key !== key) { const facts = Sc.anecdotes(st.agg, st.mode); st.an = { key, facts, order: shuffle(facts.map((_, i) => i)), pos: 0 }; }
-    main.innerHTML = `<div class="view" id="anec"><h1 class="ttl">Anecdotes</h1><p class="lede">Des faits tirés de tes exports Snapchat. Rien n'est estimé ni inventé.</p><section class="anec" aria-live="polite">${factInner()}</section></div>`;
+    main.innerHTML = `<div class="view" id="anec"><h1 class="ttl">Anecdotes</h1><p class="lede">Des faits tirés de tes exports Snapchat. Rien n'est estimé ni inventé.</p><section class="anec" aria-live="polite">${U.K.factHTML(st.an, FACT)}</section></div>`;
   }
-  const curFact = () => st.an && st.an.facts[st.an.order[st.an.pos]];
-  const SRC_TXT = { person: 'Voir la fiche', day: 'Voir la journée', tab: 'Voir le détail', list: 'Voir la liste', group: 'Ouvrir le groupe', search: 'Chercher' };
-  function factInner() {
-    const f = curFact(), A = st.an;
-    if (!f) return `${U.mascot('pensif')}<div class="bubble"><p class="fact">Pas encore assez de données pour une anecdote avec ce filtre.</p></div>`;
-    const sk = f.src && Object.keys(f.src)[0];
-    return `${U.mascot(f.mood)}<div class="bubble" data-fact="${esc(f.id)}"><p class="fact">${U.markHide(U.nbspFr(f.text), f.hide)}</p>${sk ? `<button class="fact-src" data-scfsrc>${SRC_TXT[sk] || 'Voir'} ›</button>` : ''}</div>
-      <div class="anec-nav"><span class="faint num">${n(A.pos + 1)} sur ${n(A.facts.length)}</span><span class="anec-btns"><button class="btn" data-scanec="share">${ICON.share}Partager</button>${A.facts.length > 1 ? '<button class="btn pri" data-scanec="next">Une autre</button>' : ''}</span></div>`;
-  }
+  const curFact = () => U.K.factOf(st.an);
+  const FACT = { none: 'Pas encore assez de données pour une anecdote avec ce filtre.', src: 'data-scfsrc', share: 'data-scanec="share"', next: 'data-scanec="next"', txt: { person: 'Voir la fiche', day: 'Voir la journée', tab: 'Voir le détail', list: 'Voir la liste', group: 'Ouvrir le groupe', search: 'Chercher' } };
   function factSource() {
     const f = curFact(), s0 = f && f.src;
     if (!s0) return;
@@ -508,75 +467,29 @@ function snapchatUI(U, Sc) {
     if (S.view !== 'activite') { U.go('activite'); setTimeout(go2, 60); } else go2();
   }
 
-  /* ---------- Recherche globale : messages écrits, amis, groupes (même moteur que les messages d'Instagram) ---------- */
-  const KINDS = [['all', 'Tout'], ['0', 'Messages'], ['1', 'Amis'], ['2', 'Groupes']];
-  const KIND_H = ['Messages', 'Amis', 'Groupes'];
-  async function openSearch(q0) {
+  /* ---------- Recherche globale : messages écrits, amis, groupes ---------- */
+  function openSearch(q0) {
     if (!hasData()) return toast("Importe d'abord une archive Snapchat.");
-    const sh = sheet('Rechercher dans Snapchat');
-    sh.body.innerHTML = `<label class="search">${ICON.search}<input type="search" id="scsq" placeholder="Mot d'un message, ami, groupe" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
-      <div class="chips small sopts"><button class="chip${S.ui.smode === 'contains' ? '' : ' on'}" data-scsmode="word">Mot entier</button><button class="chip${S.ui.smode === 'contains' ? ' on' : ''}" data-scsmode="contains">Contient</button><button class="chip${S.ui.fuzzy ? ' on' : ''}" data-scsfuzzy aria-pressed="${!!S.ui.fuzzy}">Orthographe approchante</button></div>
-      <div class="chips small">${KINDS.map(([k, l]) => `<button class="chip${st.kind === k ? ' on' : ''}" data-scskind="${k}">${l}</button>`).join('')}</div><div id="scsres"><p class="hint">Lecture du texte…</p></div>`;
-    if (!st.corpus) st.corpus = await Sc.loadCorpus(S.db);
-    const inp = $('#scsq', sh.body);
-    let seq = 0;
-    const run = () => drawSearch(sh, inp.value, ++seq, () => seq);
-    let tm = 0;
-    inp.addEventListener('input', () => { clearTimeout(tm); tm = setTimeout(run, 200); });
-    sh.body.addEventListener('click', async e => {
-      const md = e.target.closest('[data-scsmode]'), fz = e.target.closest('[data-scsfuzzy]'), kd = e.target.closest('[data-scskind]');
-      if (md) { S.ui.smode = md.dataset.scsmode === 'contains' ? 'contains' : 'word'; $$('[data-scsmode]', sh.body).forEach(z => z.classList.toggle('on', z === md)); }
-      else if (fz) { S.ui.fuzzy = !S.ui.fuzzy; fz.classList.toggle('on', S.ui.fuzzy); fz.setAttribute('aria-pressed', String(S.ui.fuzzy)); }
-      else if (kd) { st.kind = kd.dataset.scskind; $$('[data-scskind]', sh.body).forEach(z => z.classList.toggle('on', z === kd)); }
-      else return;
-      try { await E.kvSet(S.db, 'ui', S.ui); } catch (_) { /* ignoré */ }
-      run();
-    });
-    if (q0) inp.value = q0;
-    run();
-    if (!q0) setTimeout(() => inp.focus(), 250);
+    return U.K.search({ p: 'scs', st, title: 'Rechercher dans Snapchat', ph: 'Mot d\'un message, ami, groupe', kinds: [['all', 'Tout'], ['0', 'Messages'], ['1', 'Amis'], ['2', 'Groupes']],
+      load: () => Sc.loadCorpus(S.db), idle: C => `${n(C.msgs.length)} messages écrits, ${n(C.people.length)} amis, ${n(C.groups.length)} groupes.`, draw: found }, q0);
   }
-  function hlText(x, plan) {
-    const ranges = plan ? E.hlRanges(x, plan).sort((a, b) => a[0] - b[0]) : [];
-    let out = '', p = 0;
-    for (const [a, b] of ranges) { if (a < p) continue; out += esc(x.slice(p, a)) + '<mark>' + esc(x.slice(a, b)) + '</mark>'; p = b; }
-    return out + esc(x.slice(p));
-  }
-  async function drawSearch(sh, q, my, cur) {
-    const box = $('#scsres', sh.body), C = st.corpus, A = st.agg;
-    if (!box) return;
-    if (!C || !C.off) { box.innerHTML = '<p class="empty">Rien à chercher pour l\'instant.</p>'; return; }
-    if (!q.trim()) { box.innerHTML = `<p class="hint">${n(C.msgs.length)} messages écrits, ${n(C.people.length)} amis, ${n(C.groups.length)} groupes.</p>`; return; }
-    const t0 = performance.now();
-    if (S.ui.fuzzy && !st.vocab) st.vocab = E.buildVocab(C.text);
-    const plan = E.searchPlan(q, { mode: S.ui.smode === 'contains' ? 'contains' : 'word', fuzzy: !!S.ui.fuzzy }, S.ui.fuzzy ? st.vocab : null);
-    const R = E.searchIn(C, plan, st.kind === 'all' ? {} : { ci: +st.kind });
-    const groups = [[], [], []];
-    for (const hh of R.hits) groups[C.ci[hh.i]].push(C.ref[hh.i]);
+  async function found(G, C, plan) {
+    const A = st.agg, label = c => { const cv = A.convs[c]; return cv ? cv[1] || (cv[0] ? 'Groupe' : nameOf(cv[2] || c)) : c; };
     // Messages : le texte d'origine (accents compris) est relu dans la base, pour les 60 plus récents
-    const msgRefs = groups[0].map(i => C.msgs[i]).sort((x, y) => y[1] - x[1]);
-    const recs = await Promise.all(msgRefs.slice(0, 60).map(m => E.getOne(S.db, 'scm', [Sc.ACC, m[0], m[1], m[2]])));
-    if (my !== cur()) return;
-    const ms = Math.round(performance.now() - t0);
-    let html = `<p class="faint search-count">${pl(R.total, 'résultat', 'résultats')} · ${ms} ms</p>`;
-    const label = c => { const cv = A.convs[c]; return cv ? cv[1] || (cv[0] ? 'Groupe' : nameOf(cv[2] || c)) : c; };
-    if (msgRefs.length) {
-      const rows = msgRefs.slice(0, 60).map((m, i) => { const r = recs[i]; return r ? `<button class="frow cmt" data-scconv="${esc(m[0])}" data-scfocus="${+m[1] || 0}|${esc(m[2])}"><div class="main"><div class="t pii">${hlText(r.x || '', plan)}</div><div class="faint">${m[3] ? 'toi · ' : ''}${P(label(m[0]))} · ${fdtm(m[1])}</div></div></button>` : ''; });
-      html += `<h3 class="sec">${KIND_H[0]} <span class="faint">${n(msgRefs.length)}</span></h3><div class="plist">${moreList(rows.filter(Boolean), 10)}</div>${msgRefs.length > 60 ? '<p class="faint">Les 60 plus récents ; précise ta recherche pour les autres.</p>' : ''}`;
-    }
-    if (groups[1].length) html += `<h3 class="sec">${KIND_H[1]} <span class="faint">${n(groups[1].length)}</span></h3><div class="plist">${moreList(groups[1].map(i => C.people[i]).map(u => `<button class="frow" data-scp="${esc(u)}"><div class="main"><div class="t pii">${hlText(nameOf(u), plan)}</div><div class="faint pii">@${hlText(u, plan)}</div></div><div class="end">Fiche ›</div></button>`), 10)}</div>`;
-    if (groups[2].length) html += `<h3 class="sec">${KIND_H[2]} <span class="faint">${n(groups[2].length)}</span></h3><div class="plist">${moreList(groups[2].map(i => C.groups[i]).map(c => `<button class="frow" data-scconv="${esc(c)}"><div class="main"><div class="t pii">${hlText(label(c), plan)}</div></div><div class="end">Ouvrir ›</div></button>`), 10)}</div>`;
-    box.innerHTML = R.total ? html : html + '<p class="empty">Aucun résultat. Essaie un mot plus court.</p>';
+    const refs = G(0).map(i => C.msgs[i]).sort((x, y) => y[1] - x[1]);
+    const recs = await Promise.all(refs.slice(0, 60).map(m => E.getOne(S.db, 'scm', [Sc.ACC, m[0], m[1], m[2]])));
+    let h = '';
+    if (refs.length) h += group('Messages', refs.length, refs.slice(0, 60).map((m, i) => { const r = recs[i]; return r ? `<button class="frow cmt" data-scconv="${esc(m[0])}" data-scfocus="${+m[1] || 0}|${esc(m[2])}"><div class="main"><div class="t pii">${hlText(r.x || '', plan)}</div><div class="faint">${m[3] ? 'toi · ' : ''}${P(label(m[0]))} · ${fdtm(m[1])}</div></div></button>` : ''; }).filter(Boolean), refs.length > 60 ? 'Les 60 plus récents ; précise ta recherche pour les autres.' : '');
+    if (G(1).length) h += group('Amis', G(1).length, G(1).map(i => C.people[i]).map(u => `<button class="frow" data-scp="${esc(u)}"><div class="main"><div class="t pii">${hlText(nameOf(u), plan)}</div><div class="faint pii">@${hlText(u, plan)}</div></div><div class="end">Fiche ›</div></button>`));
+    if (G(2).length) h += group('Groupes', G(2).length, G(2).map(i => C.groups[i]).map(c => `<button class="frow" data-scconv="${esc(c)}"><div class="main"><div class="t pii">${hlText(label(c), plan)}</div></div><div class="end">Ouvrir ›</div></button>`));
+    return h;
   }
 
   /* ---------- Réglages et import ---------- */
+  // Réglages : ce que déplie la ligne de cette plateforme
   function settingsHTML() {
     if (!st.acc) return '';
-    const imps = (st.acc.imports || []).slice().reverse();
-    return `<div class="card" id="sc-card"><h2><span class="h-ic">${GHOST}</span>Snapchat</h2><p class="faint">${st.acc.user ? `<span class="pii">@${esc(st.acc.user)}</span> · ` : ''}${pl(imps.length, 'import', 'imports')} · ${esc(summary())}</p>
-      <details class="fold"><summary>Imports Snapchat (${n(imps.length)})</summary>${imps.map(i => `<div class="snap"><div class="main"><div>${esc(fdk(i.date))}${i.older ? ' <span class="badge">Plus ancien</span>' : ''}</div>
-        <div class="faint">${pl(i.parts.length, 'fichier', 'fichiers')} · ${size(i.size)} · +${n(i.added.m)} messages, +${n(i.added.s)} snaps, +${n(i.added.mem)} Souvenirs${i.friends != null ? ` · liste de ${pl(i.friends, 'ami', 'amis')}` : ''}${i.media ? ` · ${pl(i.media, 'fichier ignoré', 'fichiers ignorés')} (${size(i.mediaSize)})` : ''}</div></div></div>`).join('')}
-        <div class="actions"><button class="btn sm" data-screcalc>Recalculer les statistiques</button><button class="btn sm danger" data-scwipe>Effacer Snapchat</button></div></details></div>`;
+    return U.K.imports({ acc: st.acc, a: 'sc', label: 'Snapchat', line: i => `+${n(i.added.m)} messages, +${n(i.added.s)} snaps, +${n(i.added.mem)} Souvenirs${i.friends != null ? ` · liste de ${pl(i.friends, 'ami', 'amis')}` : ''}${i.media ? ` · ${pl(i.media, 'fichier ignoré', 'fichiers ignorés')} (${size(i.mediaSize)})` : ''}` });
   }
   function resultHTML(r) {
     const L = [];
@@ -611,8 +524,7 @@ function snapchatUI(U, Sc) {
     if (g('[data-scfsrc]')) { factSource(); return true; }
     if ((x = g('[data-scanec]'))) {
       if (x.dataset.scanec === 'share') { const f = curFact(); if (f) U.shareFactObj(Object.assign({}, f, { id: 'snap-' + f.id })); return true; }
-      const A = st.an, sec = $('#anec .anec');
-      if (A && sec && A.facts.length) { A.pos = (A.pos + 1) % A.facts.length; sec.innerHTML = factInner(); const m = $('.mascot', sec), bb = $('.bubble', sec); if (m) m.classList.add('pop'); if (bb) bb.classList.add('in'); }
+      U.K.nextFact(st.an, FACT);
       return true;
     }
     if (g('[data-screcalc]')) { const r = await U.runTask('aggregate', { accs: [], mods: ['snapchat'] }, { phase: 'final' }); toast(r && r.error ? 'Recalcul impossible : ' + r.error : 'Statistiques Snapchat recalculées'); U.render(); return true; }
@@ -643,7 +555,7 @@ function snapchatUI(U, Sc) {
       ${S.installEvt ? '<button class="btn" data-guide-install>Installer Miroir</button>' : ''}` },
   ];
 
-  return { id: 'snapchat', label: 'Snapchat', nav, switchLabel: 'Snaps ou messages', load, hasData, summary, switchOpts, setFilter, view, click, openSearch, settingsHTML, resultHTML, guide, personSheet, daySheet, convSheet, cardRows: year => (hasData() ? Sc.cardRows(st.agg, year) : []) };
+  return { id: 'snapchat', label: 'Snapchat', nav, sens, switchLabel: 'Snaps ou messages', load, hasData, summary, switchOpts, setFilter, view, click, openSearch, settingsHTML, resultHTML, guide, personSheet, daySheet, convSheet, cardRows: year => (hasData() ? Sc.cardRows(st.agg, year) : []) };
 }
-snapchatUI.VERSION = '5.3.1';
+snapchatUI.VERSION = '5.4.0';
 if (typeof self !== 'undefined') (self.MIROIR_UI = self.MIROIR_UI || {}).snapchat = snapchatUI;

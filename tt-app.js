@@ -10,20 +10,12 @@
  * le mode discret le floute, les chiffres et graphiques restent lisibles. */
 function tiktokUI(U, T) {
   'use strict';
-  const { S, E, $, $$, esc, n, pl, fd, fdt, size, DAYF, MF, ICON, main, sheet, toast, applyWidths, drawBars, heatHTML, placeHourLabels, moreList, avatar } = U;
+  const { S, E, $, esc, n, pl, size, DAYF, ICON, main, sheet, toast, drawBars, heatHTML, placeHourLabels, moreList, avatar } = U;
+  const { P, fdm, fdtm, fdk, HM, dayTitle, ext, kvn, fill, split, balrow, hbars, hoursHTML, hlText, group } = U.K; // pièces communes (kit.js)
   const st = (S.P.tiktok = { acc: null, agg: null, mtab: 'people', ntab: 'mutual', q: '', corpus: null, vocab: null, kind: 'all' });
-  const fdm = tm => (tm ? fd(tm / 1000) : 'date inconnue');
-  const fdtm = tm => (tm ? fdt(tm / 1000) : 'date inconnue');
-  const fdk = k => (k ? fd(new Date(k + 'T12:00:00').getTime() / 1000) : '—');
-  const HM = new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: '2-digit' });
-  const dayTitle = dk => { const t = DAYF.format(new Date(dk + 'T12:00:00')); return t.charAt(0).toUpperCase() + t.slice(1); };
-  const P = s => `<span class="pii">${esc(s)}</span>`;
-  const range = p => (p && p[0] ? (p[0] === p[1] || fdm(p[0]) === fdm(p[1]) ? `le ${fdm(p[0])}` : `du ${fdm(p[0])} au ${fdm(p[1])}`) : '');
-  const ext = (href, label) => `<a class="ext" href="${esc(href)}" target="_blank" rel="noopener noreferrer">${esc(label)} ↗</a>`;
+  const range = p => U.K.range(p && p[0], p && p[1]);
   const vidUrl = id => 'https://www.tiktokv.com/share/video/' + encodeURIComponent(id) + '/';
   const userUrl = u => 'https://www.tiktok.com/@' + encodeURIComponent(u);
-  const applyHeights = root => { $$('[data-hh]', root).forEach(e => { e.style.height = Math.max(0, Math.min(100, +e.dataset.hh)) + '%'; }); };
-  const fill = root => { applyWidths(root); applyHeights(root); };
   const NOTE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3v11.5a3.5 3.5 0 1 1-3.5-3.5"/><path d="M14 3c.4 2.7 2.3 4.6 5 5"/></svg>';
   const IC = {
     act: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg>',
@@ -50,6 +42,7 @@ function tiktokUI(U, T) {
   async function setFilter() { /* TikTok : pas de filtre rapide */ }
   // Places du bas (identifiants communs à toutes les plateformes) → vues de TikTok, dans l'ordre Accueil, Activité, Messages, Réseau
   const nav = { accueil: ['Accueil'], relations: ['Activité', IC.act], activite: ['Messages', IC.msg], anecdotes: ['Réseau', IC.net] };
+  const sens = { gens: 'anecdotes', activite: 'relations' }; // l'onglet des gens, celui de l'activité : pour garder le même en changeant de plateforme
   const SLOT = { activity: 'relations', messages: 'activite', network: 'anecdotes' };
   function view(v) {
     if (!hasData()) { main.innerHTML = `<div class="view empty"><p>Pas encore de données TikTok.</p><p class="faint">Demande ton archive au format JSON (pas TXT) : le guide explique où.</p><p><button class="btn pri" data-act="pick">${ICON.upload}Importer mon archive TikTok</button></p><p><button class="btn" data-act="guide">Comment obtenir mon archive ?</button></p></div>`; return; }
@@ -59,63 +52,37 @@ function tiktokUI(U, T) {
   function jump(sec) { goSlot('activity', () => { const el = document.getElementById('tt-' + sec); if (el) el.scrollIntoView({ block: 'start' }); }); }
 
   /* ---------- Morceaux communs ---------- */
-  // Nombre et son libellé accordé (5.2.1)
-  const kvn = (v, one, many) => `<div><b>${n(v)}</b><span>${v > 1 ? many : one}</span></div>`;
   const visFr = v => { const l = T.valueFr(v); return l === v ? v : 'visible par ' + l.charAt(0).toLowerCase() + l.slice(1); };
-  const split = (a, b) => { const t = Math.max(1, a + b); return `<span class="split" role="img" aria-label="${n(a)} de toi, ${n(b)} de l'autre"><i class="me" data-w="${(100 * a) / t}"></i><i class="th" data-w="${(100 * b) / t}"></i></span>`; };
-  function hbars(entries) {
-    const max = Math.max(1, ...entries.map(e => e[1]));
-    return `<div class="hbars">${entries.map(([l, v, cls, pii]) => `<div class="hb"><span class="hl${pii ? ' pii' : ''}">${esc(l)}</span><span class="ht"><i${cls ? ` class="${cls}"` : ''} data-w="${(100 * v) / max}"></i></span><span class="hv num">${n(v)}</span></div>`).join('')}</div>`;
-  }
-  function hoursHTML(hours, unit) {
-    const max = Math.max(1, ...hours), tot = hours.reduce((a, b) => a + b, 0);
-    let bi = 0;
-    hours.forEach((v, i) => { if (v > hours[bi]) bi = i; });
-    const night = hours.slice(0, 5).reduce((a, b) => a + b, 0);
-    return `<div class="hours" role="img" aria-label="Répartition sur 24 heures">${hours.map((v, h) => `<span class="hc${h < 6 || h >= 22 ? ' nt' : ''}${h === bi ? ' pk' : ''}" title="${h} h : ${v}"><i data-hh="${(100 * v) / max}"></i></span>`).join('')}</div>
-      <div class="hours-ax"><span>0 h</span><span>6 h</span><span>12 h</span><span>18 h</span><span>23 h</span></div>
-      ${tot ? `<p class="faint">Pic vers ${bi} h. ${Math.round((100 * night) / tot)} % ${esc(unit || '')} entre minuit et 5 h.</p>` : ''}`;
-  }
   const nm = c => { const p = st.agg.P[c]; return p ? p.name : String(c).slice(2); };
   const who = (u, sub) => `<div class="t">${P(u)}</div>${sub ? `<div class="s">${sub}</div>` : ''}`;
-  const periodLine = (label, p, k, unitOne, unitMany) => (k ? `<div class="frow"><div class="main"><div class="t">${label}</div><div class="faint">${pl(k, unitOne, unitMany)}, ${range(p)}</div></div></div>` : '');
+  const periodLine = (label, p, k, unitOne, unitMany) => (k ? U.K.coverRow(label, `${pl(k, unitOne, unitMany)}, ${range(p)}`) : '');
 
   /* ---------- Accueil ---------- */
   function home() {
     const A = st.agg, W = A.watch, Pr = A.profile || {}, acc = st.acc, N = A.net;
     const whoMe = acc.name || acc.user ? `${acc.name ? P(acc.name) : ''}${acc.user ? ` <span class="pii faint">@${esc(acc.user)}</span>` : ''}` : '';
-    let h = `<div class="view tt">${U.backupReminder()}<div class="hero"><div class="who"><span class="badge acc">TikTok</span>${whoMe}</div>`;
-    if (W) h += `${U.bigNum(W.n)}<div class="sub">vidéos ouvertes · historique de visionnage du ${fdm(W.first)} au ${fdm(W.last)}</div>`;
-    else if (A.likes.n) h += `${U.bigNum(A.likes.n)}<div class="sub">j'aime donnés · du ${fdm(A.likes.first)} au ${fdm(A.likes.last)}</div>`;
-    else h += `${U.bigNum(A.msgs.n)}<div class="sub">messages · ${range(A.period.m) || 'aucune date'}</div>`;
-    h += `<p class="faint tt-honest">${W ? "TikTok note chaque vidéo qui s'affiche, même un swipe d'une seconde : c'est un nombre de vidéos, pas un temps regardé." : "Pas d'historique de visionnage dans tes exports."}</p></div>`;
-    const tiles = [], sum = Pr.sum || {};
-    if (sum.watchedEnd != null) tiles.push(`<button class="tile" data-ttsec="inscription"><span class="l">Vues jusqu'au bout</span><span class="v">${n(sum.watchedEnd)}</span><span class="d">depuis l'inscription</span></button>`);
-    if (W) tiles.push(`<button class="tile" data-ttgo="visionnage"><span class="l">Sessions de visionnage</span><span class="v">${n(W.sessions)}</span><span class="d">${pl(W.perSession, 'vidéo', 'vidéos')} par session en médiane</span></button>`);
-    const fol = Pr.followers != null ? Pr.followers : N && N.nF;
-    if (fol != null) tiles.push(`<button class="tile" data-ttnet="fans"><span class="l">Abonnés</span><span class="v">${n(fol)}</span><span class="d">${N && N.mutual ? `dont ${n(N.mutual.length)} mutuels` : 'd\'après ton profil'}</span></button>`);
-    const fing = Pr.following != null ? Pr.following : N && N.nG;
-    if (fing != null) tiles.push(`<button class="tile" data-ttnet="notBack"><span class="l">Abonnements</span><span class="v">${n(fing)}</span><span class="d">${N && N.notBack ? `${n(N.notBack.length)} sans retour` : 'd\'après ton profil'}</span></button>`);
-    if (Pr.likes != null) tiles.push(`<button class="tile" data-ttsec="reseau"><span class="l">J'aime reçus</span><span class="v">${n(Pr.likes)}</span><span class="d">sur tes publications</span></button>`);
-    if (A.likes.n) tiles.push(`<button class="tile" data-ttgo="likes"><span class="l">J'aime donnés</span><span class="v">${n(A.likes.n)}</span><span class="d">depuis le ${fdm(A.likes.first)}</span></button>`);
-    if (A.msgs.n) tiles.push(`<button class="tile" data-ttslot="messages"><span class="l">Messages</span><span class="v">${n(A.msgs.n)}</span><span class="d">${pl(A.msgs.nPeople, 'personne', 'personnes')}${A.msgs.groups.length ? ', ' + pl(A.msgs.groups.length, 'groupe', 'groupes') : ''}</span></button>`);
-    if (A.off) tiles.push(`<button class="tile" data-ttgo="hors"><span class="l">Activité hors TikTok</span><span class="v">${n(A.off.n)}</span><span class="d">${pl(A.off.nSources, 'source extérieure', 'sources extérieures')}</span></button>`);
-    if (tiles.length % 2 && A.comments.n) tiles.push(`<button class="tile" data-ttgo="commentaires"><span class="l">Commentaires</span><span class="v">${n(A.comments.n)}</span><span class="d">depuis le ${fdm(A.comments.first)}</span></button>`);
-    if (tiles.length) h += `<div class="row2">${tiles.join('')}</div>`;
-    // Constat du jour (5.2.2)
-    h += U.homeQuip([['nuit', { n: A.clock.n ? A.clock.hours.slice(0, 5).reduce((x, v) => x + v, 0) : 0, tot: A.clock.n || 1, quoi: 'actions' }], ['session', { n: W && W.top[0] ? W.top[0][2] : 0 }],
-      ['pouce', { n: W && W.bestDay ? W.bestDay.n : 0 }], ['pistage', { n: A.off ? A.off.n : 0, src: A.off ? A.off.nSources : 0 }]]);
+    const [big, sub, per, months] = W ? [W.n, 'vidéos ouvertes', `historique de visionnage du ${fdm(W.first)} au ${fdm(W.last)}`, W.months] : A.likes.n ? [A.likes.n, "j'aime donnés", `du ${fdm(A.likes.first)} au ${fdm(A.likes.last)}`, A.likes.months] : [A.msgs.n, 'messages', range(A.period.m) || 'aucune date'];
+    let h = '<div class="view tt">' + U.K.hero({ plat: 'tiktok', badge: 'TikTok', who: whoMe, n: big, sub, per, months,
+      note: W ? "TikTok note chaque vidéo qui s'affiche, même un swipe d'une seconde : c'est un nombre de vidéos, pas un temps regardé." : "Pas d'historique de visionnage dans tes exports.",
+      quips: [['nuit', { n: A.clock.n ? A.clock.hours.slice(0, 5).reduce((x, v) => x + v, 0) : 0, tot: A.clock.n || 1, quoi: 'actions' }], ['session', { n: W && W.top[0] ? W.top[0][2] : 0 }],
+        ['pouce', { n: W && W.bestDay ? W.bestDay.n : 0 }], ['pistage', { n: A.off ? A.off.n : 0, src: A.off ? A.off.nSources : 0 }]] });
+    const tiles = [], sum = Pr.sum || {}, K = U.K.tile;
+    if (W) tiles.push(K('data-ttgo="visionnage"', 'Sessions de visionnage', n(W.sessions), `${pl(W.perSession, 'vidéo', 'vidéos')} par session en médiane`));
+    if (A.likes.n) tiles.push(K('data-ttgo="likes"', "J'aime donnés", n(A.likes.n), `depuis le ${fdm(A.likes.first)}`));
+    // Le réseau : trois tuiles et le détail dessous (avant la 5.4.0, une carte répétait les mêmes chiffres plus bas)
+    const fol = Pr.followers != null ? Pr.followers : N && N.nF, fing = Pr.following != null ? Pr.following : N && N.nG;
+    if (fol != null) tiles.push(K('data-ttnet="fans"', 'Abonnés', n(fol), N && N.mutual ? `dont ${n(N.mutual.length)} mutuels` : 'd\'après ton profil'));
+    if (fing != null) tiles.push(K('data-ttnet="notBack"', 'Abonnements', n(fing), N && N.notBack ? `${n(N.notBack.length)} sans retour` : 'd\'après ton profil'));
+    if (Pr.likes != null) tiles.push(K(A.posts.n ? 'data-ttgo="publications"' : 'data-ttslot="network"', "J'aime reçus", n(Pr.likes), 'sur tes publications'));
+    if (A.msgs.n) tiles.push(K('data-ttslot="messages"', 'Messages', n(A.msgs.n), `${pl(A.msgs.nPeople, 'personne', 'personnes')}${A.msgs.groups.length ? ', ' + pl(A.msgs.groups.length, 'groupe', 'groupes') : ''}`));
+    if (A.off) tiles.push(K('data-ttgo="hors"', 'Activité hors TikTok', n(A.off.n), pl(A.off.nSources, 'source extérieure', 'sources extérieures')));
+    if (tiles.length % 2 && A.comments.n) tiles.push(K('data-ttgo="commentaires"', 'Commentaires', n(A.comments.n), `depuis le ${fdm(A.comments.first)}`));
+    h += U.K.tiles(tiles);
+    if (N && N.mutual) h += `<button class="change" data-ttslot="network"><span>${pl(N.mutual.length, 'abonnement mutuel', 'abonnements mutuels')}, ${pl(N.notBack.length, 'compte suivi', 'comptes suivis')} sans retour, ${pl(N.fansOnly.length, 'abonné', 'abonnés')} que tu ne suis pas (listes du ${fdk(N.dateF)}).</span></button>`;
     // Compteurs depuis l'inscription (résumé de TikTok)
     if (sum.watchedEnd != null || sum.commented != null || sum.shared != null) {
       h += `<div class="card" id="tt-inscription"><h2>Depuis l'inscription</h2><p class="faint">Compteurs tenus par TikTok depuis la création du compte : ils couvrent bien plus que les listes détaillées de l'export.</p>
         <div class="kv">${sum.watchedEnd != null ? `<div><b>${n(sum.watchedEnd)}</b><span>vidéos vues jusqu'au bout</span></div>` : ''}${sum.commented != null ? `<div><b>${n(sum.commented)}</b><span>vidéos commentées</span></div>` : ''}${sum.shared != null ? `<div><b>${n(sum.shared)}</b><span>vidéos partagées</span></div>` : ''}</div></div>`;
-    }
-    // Synthèse du réseau
-    if (fol != null || fing != null || Pr.likes != null) {
-      h += `<div class="card" id="tt-reseau"><h2>Abonnés, abonnements, j'aime reçus</h2>
-        <div class="kv">${fol != null ? `<div><b>${n(fol)}</b><span>abonnés</span></div>` : ''}${fing != null ? `<div><b>${n(fing)}</b><span>abonnements</span></div>` : ''}${Pr.likes != null ? `<div><b>${n(Pr.likes)}</b><span>j'aime reçus</span></div>` : ''}</div>
-        ${N && N.mutual ? `<p class="faint">${pl(N.mutual.length, 'abonnement mutuel', 'abonnements mutuels')}, ${pl(N.notBack.length, 'compte suivi', 'comptes suivis')} sans retour, ${pl(N.fansOnly.length, 'abonné', 'abonnés')} que tu ne suis pas (listes du ${fdk(N.dateF)}).</p>` : ''}
-        <div class="actions"><button class="btn sm" data-ttslot="network">Voir ton réseau</button></div></div>`;
     }
     // Horloge : toutes tes actions datées
     const C = A.clock;
@@ -134,9 +101,9 @@ function tiktokUI(U, T) {
       periodLine('Commentaires', Pd.C, Nn.C, 'commentaire', 'commentaires'), periodLine('Recherches', Pd.Q, Nn.Q, 'recherche', 'recherches'), periodLine('Partages', Pd.S, Nn.S, 'partage', 'partages'),
       periodLine('Republications', Pd.R, Nn.R, 'republication', 'republications'), periodLine('Publications', Pd.P, Nn.P, 'publication', 'publications'), periodLine('Messages', Pd.m, Nn.m, 'message', 'messages'),
       periodLine('Vues de ton profil', Pd.V, Nn.V, 'vue', 'vues'), periodLine('Activité hors TikTok', Pd.O, Nn.O, 'événement', 'événements')].filter(Boolean);
-    if (N && N.snaps.length) L.push(`<div class="frow"><div class="main"><div class="t">Abonnés et abonnements</div><div class="faint">${pl(N.snaps.length, 'liste datée', 'listes datées')}, la dernière du ${fdk(N.snaps[N.snaps.length - 1][0])}</div></div></div>`);
+    if (N && N.snaps.length) L.push(U.K.coverRow('Abonnés et abonnements', `${pl(N.snaps.length, 'liste datée', 'listes datées')}, la dernière du ${fdk(N.snaps[N.snaps.length - 1][0])}`));
     const nImp = (st.acc.imports || []).length;
-    return `<div class="card" id="tt-couverture"><h2>Ce que couvre ton archive</h2><p class="faint">Chaque liste a sa propre période. L'historique de visionnage ne remonte en général qu'à quelques mois, bien moins loin que tes j'aime ou tes commentaires. Miroir additionne les exports sans doublon (${pl(nImp, 'import', 'imports')} jusqu'ici).</p><div class="plist">${L.join('') || '<p class="faint">Aucune liste datée.</p>'}</div></div>`;
+    return U.K.cover('tt-couverture', `Chaque liste a sa propre période. L'historique de visionnage ne remonte en général qu'à quelques mois, bien moins loin que tes j'aime ou tes commentaires. Miroir additionne les exports sans doublon (${pl(nImp, 'import', 'imports')} jusqu'ici).`, L);
   }
 
   /* ---------- Activité ---------- */
@@ -150,8 +117,8 @@ function tiktokUI(U, T) {
       const gap = W.gap == null ? null : Math.round(W.gap / 1000);
       h += `<div class="card" id="tt-visionnage"><h2>Visionnage</h2><p class="tt-bounds">Historique de visionnage du ${fdm(W.first)} au ${fdm(W.last)}</p>
         <div class="kv">${kvn(W.n, 'vidéo ouverte', 'vidéos ouvertes')}${kvn(W.sessions, 'session', 'sessions')}${kvn(W.perSession, 'vidéo par session (médiane)', 'vidéos par session (médiane)')}</div>
-        <p class="faint">Une session : des vidéos ouvertes à moins de ${Math.round(A.session / 60000)} min d'écart.${gap != null ? ` Dans une session, une nouvelle vidéo toutes les ${esc(gap < 60 ? gap + ' s' : Math.round(gap / 6) / 10 + ' min')} en médiane.` : ''} TikTok ne dit pas combien de temps chaque vidéo est restée à l'écran : aucune durée de visionnage n'est calculée.</p>
         <div class="kv">${kvn(W.distinct, 'vidéo différente', 'vidéos différentes')}${kvn(W.days, 'jour avec au moins une vidéo', 'jours avec au moins une vidéo')}${kvn(W.perDay, 'session par jour (médiane)', 'sessions par jour (médiane)')}</div>
+        ${U.K.why('Une session, et pourquoi aucune durée', `Une session : des vidéos ouvertes à moins de ${Math.round(A.session / 60000)} min d'écart.${gap != null ? ` Dans une session, une nouvelle vidéo toutes les ${esc(gap < 60 ? gap + ' s' : Math.round(gap / 6) / 10 + ' min')} en médiane.` : ''} TikTok ne dit pas combien de temps chaque vidéo est restée à l'écran : aucune durée de visionnage n'est calculée.`)}
         <h3 class="sec">Taille des sessions</h3>${hbars(W.sizes.map(([l, v]) => [l, v]))}
         <h3 class="sec">Tes plus longues sessions</h3><div class="plist">${moreList(W.top.map(s => `<div class="frow"><div class="main"><div class="t">${esc(dayTitle(T.dkOf(s[0])))}</div><div class="faint">de ${HM.format(new Date(s[0]))} à ${HM.format(new Date(s[1]))} · entre la première et la dernière vidéo</div></div><div class="end num">${pl(s[2], 'vidéo', 'vidéos')}</div></div>`), 5)}</div>
         ${W.top[0] ? U.quipP(E.quip('session', { n: W.top[0][2] })) : ''}
@@ -185,7 +152,7 @@ function tiktokUI(U, T) {
       h += `<div class="card" id="tt-partages"><h2>Partages et republications</h2>
         <div class="kv"><div><b>${n(Sh.n)}</b><span>partages</span></div><div><b>${n(Rp.n)}</b><span>republications</span></div></div>
         <p class="faint">${Sh.n ? `Partages ${range([Sh.first, Sh.last])}.` : ''} ${Rp.n ? `Republications ${range([Rp.first, Rp.last])}.` : ''}</p>
-        ${Sh.how.length ? `<h3 class="sec">Comment tu partages</h3>${hbars(T.valuesFr(Sh.how))}` : ''}${Sh.what.length > 1 ? `<h3 class="sec">Ce que tu partages</h3>${hbars(Sh.what)}` : ''}
+        ${Sh.how.length ? `<h3 class="sec">Comment tu partages</h3>${hbars(T.valuesFr(Sh.how))}` : ''}${Sh.what.length > 1 ? `<h3 class="sec">Ce que tu partages</h3>${hbars(Sh.what.map(([l, v]) => [l, v]))}` : ''}
         ${Rp.n ? '<h3 class="sec">Republications, mois par mois</h3><div class="chart" id="ttr-m"></div>' : ''}</div>`;
     }
     if (A.posts.n) {
@@ -217,9 +184,9 @@ function tiktokUI(U, T) {
   // Activité hors TikTok : ce que des applis, sites et annonceurs partenaires transmettent à TikTok
   function offHTML(O) {
     return `<div class="card" id="tt-hors"><h2>Activité hors TikTok</h2>
-      <p class="faint">Des applis, sites et annonceurs partenaires envoient à TikTok ce que tu fais chez eux (ouvrir une appli, consulter un produit, acheter, t'inscrire…), pour mesurer et cibler la publicité. TikTok les rattache à ton compte, même quand tu n'es pas sur TikTok.</p>
+      <p class="faint">Ce que des applis, sites et annonceurs partenaires envoient à TikTok, même quand tu n'es pas sur TikTok.</p>
       <div class="kv">${kvn(O.n, 'événement reçu par TikTok', 'événements reçus par TikTok')}${kvn(O.nSources, 'source extérieure', 'sources extérieures')}${kvn(O.events.length, "type d'événement", "types d'événement")}</div>
-      <p class="faint">${range([O.first, O.last]).replace(/^./, c => c.toUpperCase())}. TikTok exporte cette liste deux fois : chaque événement (date, source, type) n'est compté qu'une fois.</p>${U.quipP(E.quip('pistage', { n: O.n, src: O.nSources }))}
+      <p class="faint">${range([O.first, O.last]).replace(/^./, c => c.toUpperCase())}. TikTok exporte cette liste deux fois : chaque événement (date, source, type) n'est compté qu'une fois.</p>${U.quipP(E.quip('pistage', { n: O.n, src: O.nSources }))}${U.K.why('Ce qu\'ils envoient, et pourquoi', 'Ce que tu fais chez eux (ouvrir une appli, consulter un produit, acheter, t\'inscrire…), pour mesurer et cibler la publicité. TikTok le rattache à ton compte.')}
       <h3 class="sec">Qui envoie le plus</h3><div class="plist">${moreList(O.sources.map(s0 => `<div class="frow"><div class="main"><div class="t">${esc(s0[0])}</div><div class="faint">${esc(s0[4].map(e => `${e[0]} (${n(e[1])})`).join(', '))} · ${s0[2] === s0[3] ? 'le ' + fdm(s0[2]) : `du ${fdm(s0[2])} au ${fdm(s0[3])}`}</div></div><div class="end num">${n(s0[1])}</div></div>`), 8)}</div>
       <h3 class="sec">Types d'événement</h3>${hbars(O.events.slice(0, 12))}
       <h3 class="sec">Mois par mois</h3><div class="chart" id="tto-m"></div></div>`;
@@ -234,13 +201,13 @@ function tiktokUI(U, T) {
     if (!cnt[st.mtab] && st.mtab !== 'people') st.mtab = 'people';
     const lede = { people: 'Tes discussions à deux, de la plus fournie à la plus calme. En violet ce qui vient de toi, en vert ce qui vient de l\'autre.', groups: 'Tes discussions de groupe.', back: 'Les personnes dont les vidéos envoyées en message ont fini dans tes j\'aime ou tes favoris.' }[st.mtab];
     const written = t.k.T[0] + t.k.T[1], vids = t.k.V[0] + t.k.V[1], links = t.k.L[0] + t.k.L[1];
-    let h = `<div class="view tt"><h1 class="ttl">Messages</h1><p class="faint">${pl(Mg.n, 'message', 'messages')} ${range([Mg.first, Mg.last])}.</p>
-      <div class="kv"><div><b>${n(written)}</b><span>messages écrits</span></div><div><b>${n(vids)}</b><span>vidéos TikTok partagées</span></div><div><b>${n(links + t.k.K[0] + t.k.K[1] + t.k.O[0] + t.k.O[1])}</b><span>liens, autocollants et autres</span></div></div>
-      ${Mg.meKnown ? `<div class="bal"><div class="balrow"><span class="l">Écrits</span>${split(t.k.T[0], t.k.T[1])}<span class="v num">${n(t.k.T[0])} / ${n(t.k.T[1])}</span></div><div class="balrow"><span class="l">Vidéos</span>${split(t.k.V[0], t.k.V[1])}<span class="v num">${n(t.k.V[0])} / ${n(t.k.V[1])}</span></div></div>` : '<p class="faint">Ton pseudo n\'apparaît pas dans l\'export : qui écrit quoi ne peut pas être séparé.</p>'}
+    let h = `<div class="view tt"><h1 class="ttl">Messages</h1><p class="lede">${pl(Mg.n, 'message', 'messages')} ${range([Mg.first, Mg.last])}.</p>
+      <div class="card"><div class="kv"><div><b>${n(written)}</b><span>messages écrits</span></div><div><b>${n(vids)}</b><span>vidéos TikTok partagées</span></div><div><b>${n(links + t.k.K[0] + t.k.K[1] + t.k.O[0] + t.k.O[1])}</b><span>liens, autocollants et autres</span></div></div>
+      ${Mg.meKnown ? `<div class="bal">${balrow('Écrits', t.k.T[0], t.k.T[1])}${balrow('Vidéos', t.k.V[0], t.k.V[1])}</div>` : '<p class="faint">Ton pseudo n\'apparaît pas dans l\'export : qui écrit quoi ne peut pas être séparé.</p>'}</div>
       ${t.vin ? `<button class="change" data-ttmtab="back"><span>Vidéos reçues en message qui ont fini dans tes j'aime ou favoris : <b>${n(t.either)}</b> sur ${n(t.vin)} (dont ${n(t.after)} après réception).</span></button>` : ''}
       <p class="lede">${esc(lede)}</p>
       <div class="chips" role="tablist">${MTABS.map(([k, l]) => `<button class="chip${st.mtab === k ? ' on' : ''}" data-ttmtab="${k}" role="tab" aria-selected="${st.mtab === k}">${l} <b>${n(cnt[k])}</b></button>`).join('')}</div>
-      ${st.mtab === 'people' ? `<label class="search">${ICON.search}<input type="search" id="ttq" placeholder="Filtrer par pseudo" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(st.q || '')}"></label>` : ''}<div id="ttlist"></div></div>`;
+      ${st.mtab === 'people' ? `<label class="search">${ICON.search}<input type="search" id="ttq" placeholder="Filtrer par pseudo" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(st.q || '')}"></label>` : ''}<div class="lbox" id="ttlist"></div></div>`;
     main.innerHTML = h;
     drawMsgList();
     fill(main);
@@ -251,7 +218,7 @@ function tiktokUI(U, T) {
     const Mg = st.agg.msgs, q = E.normText(st.q || '').trim();
     let h = '';
     if (st.mtab === 'people') {
-      const rows = Mg.ranks.filter(r => !q || E.normText(r[1]).includes(q)).map((r, i) => `<button class="prow rk" data-ttc="${esc(r[0])}"><span class="rkn num">${i + 1}</span><div class="main"><div class="t">${P(r[1])}</div><div class="s">${pl(r[2], 'message', 'messages')} · ${pl(r[5], 'écrit', 'écrits')}, ${pl(r[6], 'vidéo', 'vidéos')}</div>${Mg.meKnown ? split(r[3], r[4]) : ''}</div></button>`);
+      const rows = Mg.ranks.map((r, i) => [r, i]).filter(([r]) => !q || E.normText(r[1]).includes(q)).map(([r, i]) => `<button class="prow rk" data-ttc="${esc(r[0])}"><span class="rkn num">${i + 1}</span><div class="main"><div class="t">${P(r[1])}</div><div class="s">${pl(r[2], 'message', 'messages')} · ${pl(r[5], 'écrit', 'écrits')}, ${pl(r[6], 'vidéo', 'vidéos')}</div>${Mg.meKnown ? split(r[3], r[4]) : ''}</div></button>`);
       h = `<div class="plist ranks">${moreList(rows, 25) || '<p class="empty">Personne ici.</p>'}</div>`;
     } else if (st.mtab === 'groups') {
       h = `<div class="plist">${moreList(Mg.groups.map(g => `<button class="prow" data-ttconv="${esc(g[0])}"><span class="pav">${NOTE}</span><div class="main"><div class="t">Groupe ${P(g[1])}</div><div class="s">${pl(g[2], 'message', 'messages')}, dont ${n(g[3])} de toi · ${pl(g[4], 'participant vu', 'participants vus')}${g[7] ? ` · le plus bavard : ${P(g[7][0])}` : ''} · dernier le ${fdm(g[6])}</div></div></button>`), 20) || '<p class="empty">Aucun groupe.</p>'}</div>`;
@@ -270,7 +237,7 @@ function tiktokUI(U, T) {
     const k = p.k, meK = st.agg.msgs.meKnown;
     let h = `<div class="ent-head">${avatar(p.name, true)}<div><div class="n pii">@${esc(p.name)}</div><div class="u">${relOf(p.name)}</div></div></div>
       <div class="kv"><div><b>${n(p.n)}</b><span>messages</span></div><div><b>${n(p.days)}</b><span>jours d'échange</span></div><div><b>${n(p.vin)}</b><span>vidéos reçues de sa part</span></div></div>`;
-    if (meK) h += `<h3 class="sec">Qui envoie quoi</h3><div class="bal">${k.T[0] + k.T[1] ? `<div class="balrow"><span class="l">Écrits</span>${split(k.T[0], k.T[1])}<span class="v num">${n(k.T[0])} / ${n(k.T[1])}</span></div>` : ''}${k.V[0] + k.V[1] ? `<div class="balrow"><span class="l">Vidéos</span>${split(k.V[0], k.V[1])}<span class="v num">${n(k.V[0])} / ${n(k.V[1])}</span></div>` : ''}${k.L[0] + k.L[1] ? `<div class="balrow"><span class="l">Liens</span>${split(k.L[0], k.L[1])}<span class="v num">${n(k.L[0])} / ${n(k.L[1])}</span></div>` : ''}</div><p class="faint">Violet : toi ; vert : ${P('@' + p.name)}.</p>`;
+    if (meK) h += `<h3 class="sec">Qui envoie quoi</h3><div class="bal">${k.T[0] + k.T[1] ? `${balrow('Écrits', k.T[0], k.T[1])}` : ''}${k.V[0] + k.V[1] ? `${balrow('Vidéos', k.V[0], k.V[1])}` : ''}${k.L[0] + k.L[1] ? `${balrow('Liens', k.L[0], k.L[1])}` : ''}</div><p class="faint">Violet : toi ; vert : ${P('@' + p.name)}.</p>`;
     if (p.vin) {
       h += `<h3 class="sec">Ses vidéos qui ont fini dans tes j'aime ou favoris</h3><p class="faint">${n(p.either)} sur ${pl(p.vin, 'vidéo reçue', 'vidéos reçues')} : ${pl(p.liked, "j'aime", "j'aime")}, ${pl(p.faved, 'favori', 'favoris')}, dont ${n(p.after)} après réception.</p>`;
       if (p.hits.length) h += `<div class="plist">${moreList(p.hits.map(x => `<div class="frow"><div class="main"><div class="t">Reçue le ${fdm(x[1])}</div><div class="faint">${[x[2] ? "j'aime le " + fdm(x[2]) : '', x[3] ? 'favori le ' + fdm(x[3]) : ''].filter(Boolean).join(' · ')}</div></div><div class="end">${ext(vidUrl(x[0]), 'Vidéo')}</div></div>`), 5)}</div>`;
@@ -345,10 +312,10 @@ function tiktokUI(U, T) {
     if (!ok.some(([k]) => k === st.ntab)) st.ntab = ok.length ? ok[0][0] : 'views';
     const lede = { mutual: 'Vous vous suivez l\'un l\'autre.', notBack: 'Tu les suis, ils ne te suivent pas.', fansOnly: 'Ils te suivent, tu ne les suis pas.', blocked: 'Les comptes que tu as bloqués.',
       evolution: 'Quand tes abonnés et tes abonnements sont arrivés, et ce qui a changé d\'un export à l\'autre.', views: 'Qui a regardé ton profil, d\'après TikTok (il n\'en garde que les dernières semaines, et seulement si la fonction est activée).' }[st.ntab];
-    let h = `<div class="view tt"><h1 class="ttl">Réseau</h1>${N ? `<p class="faint">${N.nF != null ? pl(N.nF, 'abonné', 'abonnés') + ` dans la liste du ${fdk(N.dateF)}` : 'Pas de liste d\'abonnés'} · ${N.nG != null ? pl(N.nG, 'abonnement', 'abonnements') : 'pas de liste d\'abonnements'}${N.nB != null ? ' · ' + pl(N.nB, 'bloqué', 'bloqués') : ''}.</p>` : ''}
+    let h = `<div class="view tt"><h1 class="ttl">Réseau</h1>${N ? `<p class="lede tight">${N.nF != null ? pl(N.nF, 'abonné', 'abonnés') + ` dans la liste du ${fdk(N.dateF)}` : 'Pas de liste d\'abonnés'} · ${N.nG != null ? pl(N.nG, 'abonnement', 'abonnements') : 'pas de liste d\'abonnements'}${N.nB != null ? ' · ' + pl(N.nB, 'bloqué', 'bloqués') : ''}.</p>` : ''}
       <p class="lede">${esc(lede)}</p>
       <div class="chips" role="tablist">${ok.map(([k, l]) => `<button class="chip${st.ntab === k ? ' on' : ''}" data-ttntab="${k}" role="tab" aria-selected="${st.ntab === k}">${l} <b>${n(cnt[k])}</b></button>`).join('')}</div>
-      ${['mutual', 'notBack', 'fansOnly', 'blocked'].includes(st.ntab) ? `<label class="search">${ICON.search}<input type="search" id="ttnq" placeholder="Filtrer par pseudo" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(st.q || '')}"></label>` : ''}<div id="ttnet"></div></div>`;
+      ${['mutual', 'notBack', 'fansOnly', 'blocked'].includes(st.ntab) ? `<label class="search">${ICON.search}<input type="search" id="ttnq" placeholder="Filtrer par pseudo" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(st.q || '')}"></label>` : ''}<div class="lbox" id="ttnet"></div></div>`;
     main.innerHTML = h;
     drawNet();
   }
@@ -405,72 +372,28 @@ function tiktokUI(U, T) {
       <div class="actions">${c ? `<button class="btn sm pri" data-ttc="${esc(c)}">Fiche des messages</button>` : ''}${ext(userUrl(u), 'Ouvrir dans TikTok')}</div>`;
   }
 
-  /* ---------- Recherche globale : messages écrits, comptes, commentaires, recherches (même moteur que les messages d'Instagram) ---------- */
-  const KINDS = [['all', 'Tout'], ['0', 'Messages'], ['1', 'Comptes'], ['2', 'Commentaires'], ['3', 'Recherches']];
-  async function openSearch(q0) {
+  /* ---------- Recherche globale : messages écrits, comptes, commentaires, recherches ---------- */
+  function openSearch(q0) {
     if (!hasData()) return toast("Importe d'abord une archive TikTok.");
-    const sh = sheet('Rechercher dans TikTok');
-    sh.body.innerHTML = `<label class="search">${ICON.search}<input type="search" id="ttsq" placeholder="Mot d'un message, compte, commentaire, recherche" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
-      <div class="chips small sopts"><button class="chip${S.ui.smode === 'contains' ? '' : ' on'}" data-ttsmode="word">Mot entier</button><button class="chip${S.ui.smode === 'contains' ? ' on' : ''}" data-ttsmode="contains">Contient</button><button class="chip${S.ui.fuzzy ? ' on' : ''}" data-ttsfuzzy aria-pressed="${!!S.ui.fuzzy}">Orthographe approchante</button></div>
-      <div class="chips small">${KINDS.map(([k, l]) => `<button class="chip${st.kind === k ? ' on' : ''}" data-ttskind="${k}">${l}</button>`).join('')}</div><div id="ttsres"><p class="hint">Lecture du texte…</p></div>`;
-    if (!st.corpus) st.corpus = await T.loadCorpus(S.db);
-    const inp = $('#ttsq', sh.body);
-    let seq = 0, tm = 0;
-    const run = () => drawSearch(sh, inp.value, ++seq, () => seq);
-    inp.addEventListener('input', () => { clearTimeout(tm); tm = setTimeout(run, 200); });
-    sh.body.addEventListener('click', async e => {
-      const md = e.target.closest('[data-ttsmode]'), fz = e.target.closest('[data-ttsfuzzy]'), kd = e.target.closest('[data-ttskind]');
-      if (md) { S.ui.smode = md.dataset.ttsmode === 'contains' ? 'contains' : 'word'; $$('[data-ttsmode]', sh.body).forEach(z => z.classList.toggle('on', z === md)); }
-      else if (fz) { S.ui.fuzzy = !S.ui.fuzzy; fz.classList.toggle('on', S.ui.fuzzy); fz.setAttribute('aria-pressed', String(S.ui.fuzzy)); }
-      else if (kd) { st.kind = kd.dataset.ttskind; $$('[data-ttskind]', sh.body).forEach(z => z.classList.toggle('on', z === kd)); }
-      else return;
-      try { await E.kvSet(S.db, 'ui', S.ui); } catch (_) { /* ignoré */ }
-      run();
-    });
-    if (q0) inp.value = q0;
-    run();
-    if (!q0) setTimeout(() => inp.focus(), 250);
+    return U.K.search({ p: 'tts', st, title: 'Rechercher dans TikTok', ph: 'Mot d\'un message, compte, commentaire, recherche', kinds: [['all', 'Tout'], ['0', 'Messages'], ['1', 'Comptes'], ['2', 'Commentaires'], ['3', 'Recherches']],
+      load: () => T.loadCorpus(S.db), idle: C => `${n(C.msgs.length)} messages écrits, ${n(C.people.length)} comptes, ${n(C.cmts.length)} commentaires, ${n(C.srch.length)} recherches.`, draw: found }, q0);
   }
-  function hlText(x, plan) {
-    const ranges = plan ? E.hlRanges(x, plan).sort((a, b) => a[0] - b[0]) : [];
-    let out = '', p = 0;
-    for (const [a, b] of ranges) { if (a < p) continue; out += esc(x.slice(p, a)) + '<mark>' + esc(x.slice(a, b)) + '</mark>'; p = b; }
-    return out + esc(x.slice(p));
-  }
-  async function drawSearch(sh, q, my, cur) {
-    const box = $('#ttsres', sh.body), C = st.corpus;
-    if (!box) return;
-    if (!C || !C.off) { box.innerHTML = '<p class="empty">Rien à chercher pour l\'instant.</p>'; return; }
-    if (!q.trim()) { box.innerHTML = `<p class="hint">${n(C.msgs.length)} messages écrits, ${n(C.people.length)} comptes, ${n(C.cmts.length)} commentaires, ${n(C.srch.length)} recherches.</p>`; return; }
-    const t0 = performance.now();
-    if (S.ui.fuzzy && !st.vocab) st.vocab = E.buildVocab(C.text);
-    const plan = E.searchPlan(q, { mode: S.ui.smode === 'contains' ? 'contains' : 'word', fuzzy: !!S.ui.fuzzy }, S.ui.fuzzy ? st.vocab : null);
-    const R = E.searchIn(C, plan, st.kind === 'all' ? {} : { ci: +st.kind });
-    const G = [[], [], [], []];
-    for (const hh of R.hits) G[C.ci[hh.i]].push(C.ref[hh.i]);
-    const msgRefs = G[0].map(i => C.msgs[i]).sort((x, y) => y[1] - x[1]);
-    const recs = await Promise.all(msgRefs.slice(0, 60).map(m => E.getOne(S.db, 'ttm', [T.ACC, m[0], m[1], m[2]])));
-    if (my !== cur()) return;
-    let html = `<p class="faint search-count">${pl(R.total, 'résultat', 'résultats')} · ${Math.round(performance.now() - t0)} ms</p>`;
-    const label = c => (c[0] === 'g' ? 'groupe ' : '@') + nm(c);
-    if (msgRefs.length) {
-      const rows = msgRefs.slice(0, 60).map((m, i) => { const r = recs[i]; return r ? `<button class="frow cmt" data-ttconv="${esc(m[0])}" data-ttfocus="${+m[1] || 0}|${esc(m[2])}"><div class="main"><div class="t pii">${hlText(r.x || '', plan)}</div><div class="faint">${m[3] ? 'toi · ' : ''}${P(label(m[0]))} · ${fdtm(m[1])}</div></div></button>` : ''; }).filter(Boolean);
-      html += `<h3 class="sec">Messages <span class="faint">${n(msgRefs.length)}</span></h3><div class="plist">${moreList(rows, 10)}</div>${msgRefs.length > 60 ? '<p class="faint">Les 60 plus récents ; précise ta recherche pour les autres.</p>' : ''}`;
-    }
-    if (G[1].length) html += `<h3 class="sec">Comptes <span class="faint">${n(G[1].length)}</span></h3><div class="plist">${moreList(G[1].map(i => C.people[i]).map(([u, k]) => `<button class="frow" ${k === 'd' || k === 'g' ? `data-ttc="${esc(k + ':' + u)}"` : `data-ttu="${esc(u)}"`}><div class="main"><div class="t pii">${k === 'g' ? 'Groupe ' : '@'}${hlText(u, plan)}</div><div class="faint">${{ d: 'discussion', g: 'groupe', m: 'abonnement mutuel', G: 'tu le suis', F: 'il te suit', B: 'bloqué' }[k] || ''}</div></div><div class="end">›</div></button>`), 10)}</div>`;
-    if (G[2].length) html += `<h3 class="sec">Commentaires <span class="faint">${n(G[2].length)}</span></h3><div class="plist">${moreList(G[2].map(i => C.cmts[i]).sort((x, y) => y[0] - x[0]).map(c => `<div class="frow cmt"><div class="main"><div class="t pii">${hlText(c[1], plan)}</div><div class="faint">${fdtm(c[0])}</div></div>${c[2] ? `<div class="end">${ext(vidUrl(c[2]), 'Vidéo')}</div>` : ''}</div>`), 10)}</div>`;
-    if (G[3].length) html += `<h3 class="sec">Recherches <span class="faint">${n(G[3].length)}</span></h3><div class="plist">${moreList(G[3].map(i => C.srch[i]).sort((x, y) => y[0] - x[0]).map(s0 => `<div class="frow"><div class="main"><div class="t pii">${hlText(s0[1], plan)}</div><div class="faint">${fdtm(s0[0])}</div></div></div>`), 10)}</div>`;
-    box.innerHTML = R.total ? html : html + '<p class="empty">Aucun résultat. Essaie un mot plus court.</p>';
+  async function found(G, C, plan) {
+    const refs = G(0).map(i => C.msgs[i]).sort((x, y) => y[1] - x[1]), label = c => (c[0] === 'g' ? 'groupe ' : '@') + nm(c);
+    const recs = await Promise.all(refs.slice(0, 60).map(m => E.getOne(S.db, 'ttm', [T.ACC, m[0], m[1], m[2]])));
+    let h = '';
+    if (refs.length) h += group('Messages', refs.length, refs.slice(0, 60).map((m, i) => { const r = recs[i]; return r ? `<button class="frow cmt" data-ttconv="${esc(m[0])}" data-ttfocus="${+m[1] || 0}|${esc(m[2])}"><div class="main"><div class="t pii">${hlText(r.x || '', plan)}</div><div class="faint">${m[3] ? 'toi · ' : ''}${P(label(m[0]))} · ${fdtm(m[1])}</div></div></button>` : ''; }).filter(Boolean), refs.length > 60 ? 'Les 60 plus récents ; précise ta recherche pour les autres.' : '');
+    if (G(1).length) h += group('Comptes', G(1).length, G(1).map(i => C.people[i]).map(([u, k]) => `<button class="frow" ${k === 'd' || k === 'g' ? `data-ttc="${esc(k + ':' + u)}"` : `data-ttu="${esc(u)}"`}><div class="main"><div class="t pii">${k === 'g' ? 'Groupe ' : '@'}${hlText(u, plan)}</div><div class="faint">${{ d: 'discussion', g: 'groupe', m: 'abonnement mutuel', G: 'tu le suis', F: 'il te suit', B: 'bloqué' }[k] || ''}</div></div><div class="end">›</div></button>`));
+    if (G(2).length) h += group('Commentaires', G(2).length, G(2).map(i => C.cmts[i]).sort((x, y) => y[0] - x[0]).map(c => `<div class="frow cmt"><div class="main"><div class="t pii">${hlText(c[1], plan)}</div><div class="faint">${fdtm(c[0])}</div></div>${c[2] ? `<div class="end">${ext(vidUrl(c[2]), 'Vidéo')}</div>` : ''}</div>`));
+    if (G(3).length) h += group('Recherches', G(3).length, G(3).map(i => C.srch[i]).sort((x, y) => y[0] - x[0]).map(s0 => `<div class="frow"><div class="main"><div class="t pii">${hlText(s0[1], plan)}</div><div class="faint">${fdtm(s0[0])}</div></div></div>`));
+    return h;
   }
 
   /* ---------- Réglages et import ---------- */
+  // Réglages : ce que déplie la ligne de cette plateforme
   function settingsHTML() {
     if (!st.acc) return '';
-    const imps = (st.acc.imports || []).slice().reverse();
-    return `<div class="card" id="tt-card"><h2><span class="h-ic">${NOTE}</span>TikTok</h2><p class="faint">${st.acc.user ? `<span class="pii">@${esc(st.acc.user)}</span> · ` : ''}${pl(imps.length, 'import', 'imports')} · ${esc(summary())}</p>
-      <details class="fold"><summary>Imports TikTok (${n(imps.length)})</summary>${imps.map(i => `<div class="snap"><div class="main"><div>${esc(fdk(i.date))}${i.older ? ' <span class="badge">Plus ancien</span>' : ''}</div>
-        <div class="faint">${pl(i.parts.length, 'fichier', 'fichiers')} · ${size(i.size)} · +${n(i.added.W)} vidéos, +${n(i.added.L)} j'aime, +${n(i.added.m)} messages, +${n(i.added.O)} événements hors TikTok${i.net && i.net.F != null ? ` · liste de ${pl(i.net.F, 'abonné', 'abonnés')}` : ''}</div></div></div>`).join('')}
-        <div class="actions"><button class="btn sm" data-ttrecalc>Recalculer les statistiques</button><button class="btn sm danger" data-ttwipe>Effacer TikTok</button></div></details></div>`;
+    return U.K.imports({ acc: st.acc, a: 'tt', label: 'TikTok', line: i => `+${n(i.added.W)} vidéos, +${n(i.added.L)} j'aime, +${n(i.added.m)} messages, +${n(i.added.O)} événements hors TikTok${i.net && i.net.F != null ? ` · liste de ${pl(i.net.F, 'abonné', 'abonnés')}` : ''}` });
   }
   function resultHTML(r) {
     const L = [], ad = r.added, kn = r.known;
@@ -500,7 +423,6 @@ function tiktokUI(U, T) {
     if ((x = g('[data-ttc]'))) { personSheet(x.dataset.ttc); return true; }
     if ((x = g('[data-ttu]'))) { accountSheet(x.dataset.ttu); return true; }
     if ((x = g('[data-ttgo]'))) { jump(x.dataset.ttgo); return true; }
-    if ((x = g('[data-ttsec]'))) { const el = document.getElementById('tt-' + x.dataset.ttsec); if (el) el.scrollIntoView({ block: 'start' }); return true; }
     if ((x = g('[data-ttslot]'))) { goSlot(x.dataset.ttslot); return true; }
     if ((x = g('[data-ttnet]'))) { st.ntab = x.dataset.ttnet; st.q = ''; goSlot('network'); return true; }
     if ((x = g('[data-ttmtab]'))) { st.mtab = x.dataset.ttmtab; st.q = ''; if (S.view !== SLOT.messages) U.go(SLOT.messages); else messages(); return true; }
@@ -535,7 +457,7 @@ function tiktokUI(U, T) {
       ${S.installEvt ? '<button class="btn" data-guide-install>Installer Miroir</button>' : ''}` },
   ];
 
-  return { id: 'tiktok', label: 'TikTok', nav, switchLabel: 'Filtre', load, hasData, summary, switchOpts, setFilter, view, click, openSearch, settingsHTML, resultHTML, guide, personSheet, convSheet, accountSheet, cardRows: year => (hasData() ? T.cardRows(st.agg, year) : []) };
+  return { id: 'tiktok', label: 'TikTok', nav, sens, switchLabel: 'Filtre', load, hasData, summary, switchOpts, setFilter, view, click, openSearch, settingsHTML, resultHTML, guide, personSheet, convSheet, accountSheet, cardRows: year => (hasData() ? T.cardRows(st.agg, year) : []) };
 }
-tiktokUI.VERSION = '5.3.1';
+tiktokUI.VERSION = '5.4.0';
 if (typeof self !== 'undefined') (self.MIROIR_UI = self.MIROIR_UI || {}).tiktok = tiktokUI;

@@ -67,7 +67,8 @@ const raw = page => page.evaluate(async () => {
 const six = () => [exportA(), exportB(), ...ytTakeout().parts, snapExports().exp1, tiktokExport1(), F.metaUnified()].map(save);
 const setTheme = async (page, v) => { await settings(page); await page.click(`[data-theme-set="${v}"]`); await page.waitForTimeout(80); };
 const seen = page => page.evaluate(() => ({ t: document.documentElement.dataset.theme, bg: getComputedStyle(document.body).backgroundColor, bar: document.querySelector('meta[name="theme-color"]').content, on: [...document.querySelectorAll('[data-theme-set].on')].map(b => b.dataset.themeSet + ':' + b.getAttribute('aria-pressed')).join() }));
-const WHITE = 'rgb(255, 255, 255)', BLACK = 'rgb(0, 0, 0)';
+// Fond du thème clair depuis la 5.4.0 : gris violacé très pâle, pour que les cartes blanches se détachent
+const WHITE = 'rgb(243, 240, 248)', WHEX = '#f3f0f8', BLACK = 'rgb(0, 0, 0)';
 
 // Chaque texte visible, contre le fond réellement peint derrière lui (transparences comprises). Rend ceux sous 4,5 (3 en grand)
 const lowText = (page, where, sel = 'body') => page.evaluate(([where, sel]) => {
@@ -99,16 +100,16 @@ async function tour(page, at) {
   }
 }
 
-/* ---------- 1. Une 5.3.0 remplie (six plateformes) ouverte avec la 5.3.1 : même base, même rendu sombre au pixel près ---------- */
+/* ---------- 1. Une 5.3.0 remplie (six plateformes) ouverte avec la 5.3.1 : même base, tous les écrans s'affichent
+   (le rendu était comparé au pixel près jusqu'à la 5.3.1 ; la 5.4.0 redessine tout : chiffres et boutons sont comparés dans e2e-540) ---------- */
 const { ctx, page } = await (async () => { if (OLD) ROOT = V530; return open(); })();
 {
   await importFiles(page, six());
   if (OLD) {
-    const d0 = await raw(page), before = {}, diff = []; await page.reload(); await page.waitForSelector('#main .hero, #main .card');
-    await tour(page, async k => { before[k] = await page.screenshot({ animations: 'disabled' }); });
+    const d0 = await raw(page), vides = []; let k = 0;
     ROOT = CUR; await page.reload(); await page.waitForSelector('#main .hero, #main .card'); await page.waitForTimeout(500); const t0 = await toastOf(page), d1 = await raw(page);
-    await tour(page, async k => { const b = await page.screenshot({ animations: 'disabled' }); if (!before[k] || !before[k].equals(b)) { diff.push(k); writeFileSync(join(SHOTS, `ecart-${k}-avant.png`), before[k] || b); writeFileSync(join(SHOTS, `ecart-${k}-apres.png`), b); } });
-    check(`base de la 5.3.0 ouverte telle quelle : identique à l'octet près, aucun recalcul ; ${Object.keys(before).length} écrans sombres identiques au pixel près`, () => { assert.equal(d1, d0); assert.ok(!/Calcul|incompl/.test(t0), t0); assert.deepEqual(diff, []); assert.ok(Object.keys(before).length >= 40, String(Object.keys(before).length)); });
+    await tour(page, async e => { k++; const t = await page.innerText('#main'); if (t.length < 60 || /undefined|NaN|\[object/.test(t)) vides.push(e); });
+    check(`base de la 5.3.0 ouverte telle quelle : identique à l'octet près, aucun recalcul ; ${k} écrans affichés, aucun vide ni cassé`, () => { assert.equal(d1, d0); assert.ok(!/Calcul|incompl/.test(t0), t0); assert.deepEqual(vides, []); assert.ok(k >= 40, String(k)); });
   }
 }
 
@@ -119,7 +120,7 @@ const { ctx, page } = await (async () => { if (OLD) ROOT = V530; return open(); 
   await page.click('[data-theme-set="light"]'); const s2 = await seen(page), y1 = await page.$eval('#main', e => e.scrollTop); await page.screenshot({ path: join(SHOTS, '150-reglage-theme.png') });
   await page.emulateMedia({ colorScheme: 'dark' }); const s3 = await seen(page); await page.click('[data-theme-set="auto"]'); const s4 = await seen(page); await page.emulateMedia({ colorScheme: 'light' }); await page.waitForTimeout(200); const s5 = await seen(page);
   check('thème : sombre au départ même sur un appareil en clair ; Clair appliqué sur place, sans faire bouger la page ; Automatique suit l\'appareil en direct', () => {
-    assert.deepEqual(s0, { t: 'dark', bg: BLACK, bar: '#000000', on: 'dark:true' }); assert.deepEqual(s1, s0); assert.deepEqual(s2, { t: 'light', bg: WHITE, bar: '#ffffff', on: 'light:true' }); assert.equal(y1, y0);
+    assert.deepEqual(s0, { t: 'dark', bg: BLACK, bar: '#000000', on: 'dark:true' }); assert.deepEqual(s1, s0); assert.deepEqual(s2, { t: 'light', bg: WHITE, bar: WHEX, on: 'light:true' }); assert.equal(y1, y0);
     assert.equal(s3.bg, WHITE); assert.deepEqual([s4.t, s4.on], ['dark', 'auto:true']); assert.deepEqual([s5.t, s5.bg], ['light', WHITE]);
   });
   await page.click('[data-theme-set="light"]'); await page.emulateMedia({ colorScheme: 'dark' });
@@ -152,7 +153,7 @@ const { ctx, page } = await (async () => { if (OLD) ROOT = V530; return open(); 
   await go(page, 'relations'); await page.locator('#main [data-act="labels"]').first().click(); await shot('etiquettes', '.sheet.on'); await closeSheets(page);
   await plat(page, 'youtube'); await page.locator('#main [data-act="bilan-img"]').first().click(); await page.waitForSelector('.yearimg'); await shot('image', '.sheet.on'); const img = await page.evaluate(async () => { const i = document.querySelector('.yearimg'), c = document.createElement('canvas'); await i.decode(); c.width = c.height = 4; const x = c.getContext('2d'); x.drawImage(i, 0, 0, 8, 8, 0, 0, 4, 4); return [...x.getImageData(0, 0, 1, 1).data]; }); await closeSheets(page);
   for (const [p, sel] of [['snapchat', '[data-scp]'], ['tiktok', '[data-ttp]'], ['facebook', '[data-fbp]'], ['messenger', '[data-msp]']]) { await plat(page, p); for (const v of ['accueil', 'relations', 'activite', 'anecdotes']) { await go(page, v); const b = page.locator('#main ' + sel).first(); if (await b.count() && await b.isVisible()) { await b.click(); await shot('personne-' + p, '.sheet.on'); await closeSheets(page); break; } } }
-  await settings(page); await page.evaluate(() => { document.querySelectorAll('#main details').forEach(d => { d.open = true; }); }); await page.click('[data-act="advanced-on"]'); await page.waitForSelector('#main .set-group:has-text("Mode avancé")'); await page.evaluate(() => { document.querySelectorAll('#main details').forEach(d => { d.open = true; }); }); await page.waitForTimeout(500); await look('réglages'); await page.screenshot({ path: join(SHOTS, 'clair-reglages.png'), fullPage: false });
+  await settings(page); await page.evaluate(() => { document.querySelectorAll('#main details').forEach(d => { d.open = true; }); }); await page.click('[data-act="advanced-on"]'); await page.waitForSelector('#main #tools'); await page.evaluate(() => { document.querySelectorAll('#main details').forEach(d => { d.open = true; }); }); await page.waitForTimeout(500); await look('réglages'); await page.screenshot({ path: join(SHOTS, 'clair-reglages.png'), fullPage: false });
   for (const [id, n] of [['#import-card', 'import'], ['#theme-card', 'theme'], ['#share-card', 'partage'], ['.no-touch', 'bas']]) { await page.locator(id).scrollIntoViewIfNeeded(); await page.screenshot({ path: join(SHOTS, `clair-reglages-${n}.png`) }); }
   await page.click('[data-act="structure"]'); await shot('structure', '.sheet.on'); await closeSheets(page);
   await page.click('[data-act="wipe"]'); await shot('question', '.modal'); await page.click('.modal [data-i="1"]');
@@ -220,7 +221,7 @@ const { ctx, page } = await (async () => { if (OLD) ROOT = V530; return open(); 
   const code = async () => { for (const q of ['ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ArrowLeft', 'ArrowRight', 'b', 'a']) await page.keyboard.press(q); };
   await setTheme(page, 'light'); await plat(page, 'instagram'); await page.evaluate(() => document.activeElement.blur()); const v0 = await page.innerText('#main'); await noToast(page); await code(); const k1 = [await toastOf(page), await seen(page)]; await page.waitForTimeout(350); const lowR = await lowText(page, 'terminal'); await page.screenshot({ path: join(SHOTS, '157-konami.png') }); const over = await page.$eval('#main', e => e.scrollWidth - e.clientWidth); await page.waitForSelector('html:not(.retro)', { timeout: 12000 }); const k2 = await seen(page), v1 = await page.innerText('#main');
   await page.click('#btn-search'); await page.waitForTimeout(400); await page.click('.sheet.on input'); await code(); const inField = await page.evaluate(() => document.documentElement.className); await closeSheets(page);
-  check('code Konami au clavier : terminal vert lisible, même depuis le thème clair, puis retour exact ; rien quand tu écris dans un champ', () => { assert.match(k1[0], /\+30 vies\. Malheureusement, ça n'annule pas les messages envoyés à 3 h du matin\./); assert.deepEqual([k1[1].bg, k1[1].bar], [BLACK, '#000000']); assert.deepEqual(lowR, []); assert.equal(over, 0); assert.deepEqual([k2.t, k2.bg, k2.bar], ['light', WHITE, '#ffffff']); assert.equal(v1, v0); assert.equal(inField, ''); });
+  check('code Konami au clavier : terminal vert lisible, même depuis le thème clair, puis retour exact ; rien quand tu écris dans un champ', () => { assert.match(k1[0], /\+30 vies\. Malheureusement, ça n'annule pas les messages envoyés à 3 h du matin\./); assert.deepEqual([k1[1].bg, k1[1].bar], [BLACK, '#000000']); assert.deepEqual(lowR, []); assert.equal(over, 0); assert.deepEqual([k2.t, k2.bg, k2.bar], ['light', WHITE, WHEX]); assert.equal(v1, v0); assert.equal(inField, ''); });
 
   // Interrupteur et flashbang (heure figée : 12 h, puis 0 h 30)
   await setTheme(page, 'dark'); await page.clock.setFixedTime(new Date(2026, 11, 23, 9)); await page.reload(); await page.waitForSelector('#main .hero, #main .card'); await settings(page); const sw = []; for (let i = 0; i < 5; i++) { await page.click(`[data-theme-set="${i % 2 ? 'dark' : 'light'}"]`); sw.push(await toastOf(page)); } await page.screenshot({ path: join(SHOTS, '158-ampoule.png') });
@@ -243,7 +244,7 @@ const { ctx, page } = await (async () => { if (OLD) ROOT = V530; return open(); 
   // Réseau coupé : une fois
   await settings(page); await noToast(page); await ctx.setOffline(true); await toastIs(page, /Réseau coupé\. Différence constatée : aucune\./, 5000); await ctx.setOffline(false); await noToast(page); await ctx.setOffline(true); await page.waitForTimeout(300); const again = await toastOf(page); await ctx.setOffline(false);
   // Heures et dates : nuit blanche, vendredi 13, 1er avril, sur les six accueils
-  const homes = {}; for (const [n, t] of [['nuit', new Date(2026, 11, 23, 3, 30)], ['v13', new Date(2026, 10, 13, 12)], ['midi', NOON]]) { await page.clock.setFixedTime(t); homes[n] = []; for (const p of PLATS) { await plat(page, p); homes[n].push(await page.locator('.quip.home').allInnerTexts()); } if (n === 'nuit') await page.screenshot({ path: join(SHOTS, '161-toujours-debout.png') }); }
+  const homes = {}; for (const [n, t] of [['nuit', new Date(2026, 11, 23, 3, 30)], ['v13', new Date(2026, 10, 13, 12)], ['midi', NOON]]) { await page.clock.setFixedTime(t); homes[n] = []; for (const p of PLATS) { await plat(page, p); homes[n].push((await page.locator('.quip.home').allInnerTexts()).map(t => t.replace(/[\u00a0\u202f]/g, ' '))); } if (n === 'nuit') await page.screenshot({ path: join(SHOTS, '161-toujours-debout.png') }); }
   await page.clock.setFixedTime(new Date(2027, 3, 1, 12)); await go(page, 'relations'); const av = await page.evaluate(() => [document.body.classList.contains('avril'), getComputedStyle(document.querySelector('.brand svg')).transform]); await page.clock.setFixedTime(NOON); await go(page, 'accueil'); const av2 = await page.evaluate(() => document.body.classList.contains('avril'));
   check('réseau coupé : dit une fois ; nuit blanche et vendredi 13 sur les six accueils, constats habituels le reste du temps ; 1er avril discret et passager', () => { assert.equal(again, ''); for (const L of homes.nuit) assert.deepEqual(L, ['Toujours debout ?']); for (const L of homes.v13) assert.deepEqual(L, ['Vendredi 13. Évite juste de me casser.']); assert.ok(!/debout|Vendredi/.test(JSON.stringify(homes.midi))); assert.deepEqual(av, [true, 'matrix(-1, 0, 0, 1, 0, 0)']); assert.equal(av2, false); });
 }

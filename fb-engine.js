@@ -18,7 +18,7 @@
  * que par sa seconde et son type, donc un changement de langue du compte ou de nom d'un ami ne crée pas de doublon. */
 function facebookEngine(core) {
   'use strict';
-  const VERSION = '5.3.1';
+  const VERSION = '5.4.0';
   const ACC = 'fb'; // un seul compte Facebook par appareil (le champ « a » garde la porte ouverte à plusieurs)
   const AGG_V = 1; // version des statistiques Facebook : plus ancienne → recalcul local au lancement
   const STORES = {

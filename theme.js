@@ -1,4 +1,4 @@
-/* Miroir 5.3.1 — thème : sombre (par défaut), clair, ou automatique (celui de l'appareil).
+/* Miroir 5.4.0 — thème : sombre (par défaut), clair, ou automatique (celui de l'appareil).
  * Chargé dans l'en-tête de la page, avant la feuille de style : le bon thème est posé avant le premier affichage, y compris derrière
  * le code de verrouillage (les réglages rangés dans la base ne sont lus qu'après le code).
  * Le choix vit dans le stockage local du navigateur : il est propre à l'appareil et ne part jamais dans une sauvegarde. */
@@ -6,7 +6,7 @@
   'use strict';
   const KEY = 'miroir-theme', root = document.documentElement;
   const mq = typeof window.matchMedia === 'function' ? window.matchMedia('(prefers-color-scheme: light)') : null;
-  const BAR = { dark: '#000000', light: '#ffffff' };
+  const BAR = { dark: '#000000', light: '#f3f0f8' };
   const clean = v => (v === 'light' || v === 'auto' ? v : 'dark');
   const read = () => { try { return clean(localStorage.getItem(KEY)); } catch (_) { return 'dark'; } };
   const meta = (name, v) => { const m = document.querySelector(`meta[name="${name}"]`); if (m) m.setAttribute('content', v); };
