@@ -43,7 +43,7 @@
 //     sans réimport ni recalcul, rappel visible, puis éteint par une sauvegarde et rallumé 91 jours après, sur les 4 accueils ;
 //     libellés TikTok en français, « 1 session » au singulier ; bilan en image : chaque texte dessiné est intercepté et doit
 //     être un libellé connu, un nombre ou une date ; vraies périodes, signature, mêmes totaux que le bilan d'Instagram,
-//     plateformes à retirer, PNG 1080 × 1350 téléchargé ou donné au partage du téléphone.
+//     plateformes à retirer, PNG 1080 × 1920 (story) téléchargé ou donné au partage du téléphone.
 // 20 (5.2.2). Base remplie par la 5.2.1 ouverte avec la 5.2.2, sans réimport ni recalcul ; stockage durable demandé au démarrage,
 //     sans erreur s'il est absent, refusé ou sans réponse ; alerte de format (ZIP et page HTML, TXT, sélection mélangée) : base
 //     identique avant et après ; constats présents avec de gros chiffres, absents avec de petits, sans nom ni débordement ;
@@ -1200,8 +1200,11 @@ check('anecdotes cliquables : le message exact, la fiche de la personne, la rech
 await page.click('#nav button[data-v="anecdotes"]');
 await page.waitForSelector('#anec .bubble');
 await toFact('fan');
-const pngOf = async () => {
-  const [dl] = await Promise.all([page.waitForEvent('download'), page.click('[data-act="anec-share"]')]);
+// Depuis la 5.4.1, « Partager » ouvre un aperçu : format au choix, puis enregistrement
+const pngOf = async (sel = '[data-act="anec-share"]') => {
+  await page.click(sel); await page.waitForSelector('.sheet.on .yearimg'); await page.click('.sheet.on [data-cfmt="carre"]'); await page.waitForSelector('.sheet.on .yearimg.carre'); await page.waitForTimeout(350);
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.click('.sheet.on [data-csave]')]);
+  await page.evaluate(() => document.querySelector('.sheet.on [data-close]').click()); await page.waitForTimeout(400);
   return { name: dl.suggestedFilename(), buf: readFileSync(await dl.path()) };
 };
 const img1 = await pngOf();
@@ -1221,10 +1224,10 @@ const pxStats = buf => page.evaluate(async b64 => {
   return { w: bmp.width, h: bmp.height, corner: [d[0], d[1], d[2]], white, violet };
 }, buf.toString('base64'));
 const st1 = await pxStats(img1.buf), st2 = await pxStats(img2.buf);
-check('partager une anecdote : image PNG 1080 × 1350 sur fond noir, petit miroir, noms floutés en mode discret', () => {
-  assert.equal(img1.name, 'miroir-anecdote-fan.png');
+check('partager une anecdote : image PNG carrée sur fond noir, petit miroir, noms floutés en mode discret', () => {
+  assert.equal(img1.name, 'miroir-anecdote-fan-carre.png');
   assert.equal(img1.buf.subarray(1, 4).toString(), 'PNG');
-  assert.equal(st1.w, 1080); assert.equal(st1.h, 1350);
+  assert.equal(st1.w, 1080); assert.equal(st1.h, 1080);
   assert.deepEqual(st1.corner, [0, 0, 0]);
   assert.ok(st1.violet > 2000, 'petit miroir violet : ' + st1.violet);
   assert.ok(st1.white > 3000, 'texte : ' + st1.white);
@@ -1463,10 +1466,7 @@ await page.waitForSelector('.sheet.day-sheet .drow');
 const srcJour = await page.evaluate(() => [...document.querySelectorAll('.sheet.on')].pop().querySelector('h2').textContent);
 await closeSheet();
 await toYtFact('rejoue');
-const ytPng = async () => {
-  const [dl] = await Promise.all([page.waitForEvent('download'), page.click('[data-yanec="share"]')]);
-  return { name: dl.suggestedFilename(), buf: readFileSync(await dl.path()) };
-};
+const ytPng = () => pngOf('[data-yanec="share"]');
 const ytImg1 = await ytPng();
 await page.click('#btn-discreet');
 const ytImg2 = await ytPng();
@@ -1483,9 +1483,9 @@ check('anecdotes YouTube : faits tirés de l\'historique, chacun avec sa source 
   assert.match(ytFacts.find(f => f.id === 'rejoue').t, /«\s*DAMBALLAH\s*» de Luidji\s*: ton morceau le plus rejoué, 21 écoutes/);
   assert.match(srcRejoue, /DAMBALLAH/); assert.equal(srcJour, 'Vendredi 14 juillet 2023'); // la journée record
 });
-check('image de partage YouTube : PNG 1080 × 1350, fond noir, petit miroir, noms floutés en mode discret', () => {
-  assert.equal(ytImg1.name, 'miroir-anecdote-yt-rejoue.png');
-  assert.equal(ys1.w, 1080); assert.equal(ys1.h, 1350); assert.deepEqual(ys1.corner, [0, 0, 0]);
+check('image de partage YouTube : PNG carré, fond noir, petit miroir, noms floutés en mode discret', () => {
+  assert.equal(ytImg1.name, 'miroir-anecdote-yt-rejoue-carre.png');
+  assert.equal(ys1.w, 1080); assert.equal(ys1.h, 1080); assert.deepEqual(ys1.corner, [0, 0, 0]);
   assert.ok(ys1.violet > 2000 && ys1.white > 3000);
   assert.ok(ys2.white < ys1.white - 300, 'noms floutés : ' + ys1.white + ' → ' + ys2.white);
 });
@@ -1865,7 +1865,7 @@ await page.click('[data-scfsrc]');
 await page.waitForSelector('.sheet.on .ent-head');
 const scSrc = await page.evaluate(() => [...document.querySelectorAll('.sheet.on')].pop().querySelector('.ent-head').innerText);
 await closeSheet();
-const scPng = async () => { const [dl] = await Promise.all([page.waitForEvent('download'), page.click('[data-scanec="share"]')]); return { name: dl.suggestedFilename(), buf: readFileSync(await dl.path()) }; };
+const scPng = () => pngOf('[data-scanec="share"]');
 const scImg1 = await scPng();
 await page.click('#btn-discreet');
 const scImg2 = await scPng();
@@ -1881,7 +1881,7 @@ check('anecdotes Snapchat : faits tirés des exports, chacun avec sa source ; im
   assert.ok(!scFacts.some(f => /flamme/i.test(f.t)));
   assert.match(scFacts.find(f => f.id === 'loin').t, /Ton Souvenir le plus lointain a été pris à 5\s?8\d\d km/);
   assert.match(scSrc, /Emma 🌸/);
-  assert.equal(scImg1.name, 'miroir-anecdote-snap-serie-ami.png'); assert.equal(sp1.w, 1080); assert.equal(sp1.h, 1350);
+  assert.equal(scImg1.name, 'miroir-anecdote-snap-serie-ami-carre.png'); assert.equal(sp1.w, 1080); assert.equal(sp1.h, 1080);
   assert.ok(sp2.white < sp1.white - 150, 'noms floutés : ' + sp1.white + ' → ' + sp2.white);
 });
 // Recherche globale : messages écrits, amis, groupes
@@ -2606,7 +2606,7 @@ await ctx.close();
   const rems = {}, tiles = {};
   for (const id of ['instagram', 'youtube', 'snapchat', 'tiktok']) {
     await homeOf(id);
-    rems[id] = await page.$$eval(REM, L => L.map(e => e.innerText)); tiles[id] = await page.$$eval('#main [data-act^="bilan"]', L => L.length);
+    rems[id] = await page.$$eval(REM, L => L.map(e => e.innerText)); tiles[id] = await page.$$eval('#main [data-act="bilan-img"]', L => L.length);
     await page.screenshot({ path: join(SHOTS, `111-rappel-${id}.png`) });
   }
   check('rappel de sauvegarde : éteint par une sauvegarde, revenu 91 jours après, une fois sur chacun des quatre accueils', () => {
@@ -2619,8 +2619,8 @@ await ctx.close();
   // Bilan en image. Rien d'autre que des libellés connus, des nombres et des dates ne peut être dessiné
   const DAY = '(?:1er|[1-9]|[12]\\d|3[01]) (?:janv\\.|févr\\.|mars|avr\\.|mai|juin|juil\\.|août|sept\\.|oct\\.|nov\\.|déc\\.)', PERIOD = `(?:du ${DAY} au ${DAY}|le ${DAY}|année entière)`;
   const LAB = "likes? donnés?|messages? envoyés?|messages? reçus?|réactions? aux stories|commentaires?|enregistrements?|vidéos? regardées?|écoutes? musicales?|recherches?|snaps? reçus?|vidéos? ouvertes?|j'aime donnés?|favoris?";
-  const OKTXT = new RegExp(`^(?:Mon année sur (?:les réseaux|Instagram|YouTube|Snapchat|TikTok)|20\\d\\d|[\\d\\s]+|Instagram|YouTube|Snapchat|TikTok|(?:${LAB})(?:, ${PERIOD})?|${PERIOD}|[JFMASOND]|Une case par mois\\. Vide : rien dans l'archive ce mois-là\\.|Miroir|keko47\\.github\\.io/miroir/site/)$`);
-  const fine = L => { for (const d of L) { assert.match(d.s, OKTXT); assert.ok(d.x >= 60 && d.r <= 1020 && d.y > 40 && d.y < 1340, 'hors cadre : ' + JSON.stringify(d)); assert.ok(d.fs >= 20, 'trop petit : ' + JSON.stringify(d)); } };
+  const OKTXT = new RegExp(`^(?:Mon année sur (?:les réseaux|Instagram|YouTube|Snapchat|TikTok)|20\\d\\d|[\\d\\s]+|Instagram|YouTube|Snapchat|TikTok|(?:${LAB})(?:, ${PERIOD})?|${PERIOD}|[JFMASOND]|Mois par mois|Une barre par mois, chaque plateforme à son échelle\\.|Miroir|keko47\\.github\\.io/miroir/site/)$`);
+  const fine = L => { for (const d of L) { assert.match(d.s, OKTXT); assert.ok(d.x >= 50 && d.r <= 1030 && d.y > 40 && d.y < 1880, 'hors cadre : ' + JSON.stringify(d)); assert.ok(d.fs >= 20, 'trop petit : ' + JSON.stringify(d)); } };
   const four = await redraw(() => page.click('[data-act="bilan-img"]'));
   const alt4 = await page.getAttribute('.yearimg', 'alt'), dim = await page.$eval('.yearimg', i => [i.naturalWidth, i.naturalHeight]);
   await page.waitForTimeout(400);
@@ -2629,9 +2629,9 @@ await ctx.close();
   const [dl19] = await Promise.all([page.waitForEvent('download'), page.click('.sheet.on [data-csave]')]);
   const png19 = readFileSync(await dl19.path()); writeFileSync(join(SHOTS, '113-bilan-2026.png'), png19);
   const T19 = await dump(page), in26 = (L, k) => L.filter(r => r[k] && new Date(r[k]).getFullYear() === 2026).length;
-  check('bilan en image : PNG 1080 × 1350, plusieurs plateformes, chaque texte dessiné est un libellé connu, un nombre ou une date', () => {
-    fine(four); assert.deepEqual(dim, [1080, 1350]); assert.equal(png19.readUInt32BE(16), 1080); assert.equal(png19.readUInt32BE(20), 1350);
-    assert.equal(dl19.suggestedFilename(), 'miroir-bilan-2026.png'); assert.ok(plats26.length >= 3, plats26.join());
+  check('bilan en image : PNG 1080 × 1920, plusieurs plateformes, chaque texte dessiné est un libellé connu, un nombre ou une date', () => {
+    fine(four); assert.deepEqual(dim, [1080, 1920]); assert.equal(png19.readUInt32BE(16), 1080); assert.equal(png19.readUInt32BE(20), 1920);
+    assert.equal(dl19.suggestedFilename(), 'miroir-bilan-2026-story.png'); assert.ok(plats26.length >= 3, plats26.join());
     for (const w of ['alice', 'robin', 'Robin', 'test_public', 'test_prive', 'recette', TK.EXPECT.profile]) assert.ok(!four.some(d => d.s.includes(w)) && !alt4.includes(w), w);
   });
   check('bilan en image : vraies périodes de chaque liste, totaux de la base, signature avec l\'adresse du site', () => {
@@ -2658,7 +2658,7 @@ await ctx.close();
   await page.click('.sheet.on [data-cshare]'); await page.waitForTimeout(200); await page.click('.sheet.on [data-cshare]'); await page.waitForTimeout(400);
   const sh19 = await page.evaluate(() => window.__sh), toast19 = await page.textContent('#toast');
   check('bilan en image : partage natif du PNG, annulation sans effet', () => {
-    assert.equal(sh19.length, 2); assert.equal(sh19[0].n, 'miroir-bilan-2026.png'); assert.equal(sh19[0].t, 'image/png'); assert.equal(sh19[0].k, 'files,title'); assert.ok(sh19[0].size > 20000);
+    assert.equal(sh19.length, 2); assert.equal(sh19[0].n, 'miroir-bilan-2026-story.png'); assert.equal(sh19[0].t, 'image/png'); assert.equal(sh19[0].k, 'files,title'); assert.ok(sh19[0].size > 20000);
     assert.equal(dls, 0); assert.equal(toast19, '');
   });
   await closeSheet();

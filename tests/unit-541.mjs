@@ -58,6 +58,12 @@ export async function run({ vm, ok, eq, assert, readFileSync, here }) {
     for (const v of ['', 'null', '[]', '{"f":3}', '{"f":["final"]}', '{', '{"f":["__proto__","constructor"],"h":{}}', '"x"']) { const K = G.hunt(mem({ 'miroir-secrets': v })); eq([v, K.state().n, K.state().done, K.found('42').length], [v, 0, false, 1]); }
     const no = () => { throw new Error('refusé'); }; for (const bad of [null, { getItem: no, setItem: no, removeItem: no }]) { const K = G.hunt(bad); eq([K.found('42').length, K.found('42').length, K.state().n], [1, 0, 1]); K.reset(); eq(K.state().n, 0); }
   });
+  ok('images à partager : mêmes couleurs que le thème sombre de style.css ; aucune police, image ni adresse extérieure', () => {
+    const css = src('style.css').split(':root[data-theme="light"]')[0], js = src('cards.js'), v = k => css.match(new RegExp('--' + k + ': (#[0-9a-f]{3,6})'))[1];
+    for (const p of ['instagram', 'youtube', 'snapchat', 'tiktok', 'facebook', 'messenger']) assert.ok(js.includes(`${p}: ['${v('p-' + p)}', '${v('t-' + p)}']`), p);
+    for (const [k, c] of [['INK', 'ink'], ['INK2', 'ink2'], ['INK3', 'ink3'], ['S1', 's1'], ['S3', 's3'], ['LINE', 'line']]) assert.ok(js.includes(`${k} = '${v(c)}'`), k + ' ' + v(c));
+    assert.ok(!/@font-face|https?:|new Image|\.src = '/.test(js));
+  });
   ok('chaque secret a un déclencheur dans la page (secrets.js, kit.js, geste.js) ou dans la recherche', () => {
     const page = src('secrets.js'), typed = new Set(['42', '404', '1970', 'ping', 'espion', 'avion', 'miroir', 'palindrome', 'tars', 'narcisse', 'tonneau', 'wizz', 'admin', 'sudo', 'vim', 'xss', 'sql', 'proto', 'jndi', 'chemin', 'rm']);
     for (const x of G.LIST) if (!typed.has(x.id) && !['final', 'rond', 'insomnie', 'vendredi13', 'ampoule', 'flashbang', 'peinture'].includes(x.id)) assert.ok(page.includes(`found('${x.id}'`), x.id);

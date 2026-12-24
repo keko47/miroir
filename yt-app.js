@@ -87,7 +87,7 @@ function youtubeUI(U, Y) {
     // Résumé par année
     const ys = b.yearsSum.slice().reverse(), max = Math.max(1, ...ys.map(y => y.n));
     h += `<div class="card"><h2>Année par année</h2><p class="faint">${unitW(m).replace(/^./, c => c.toUpperCase())} par année et ton n° 1 de chacune. Appuie sur une année pour son détail.</p><div class="ylist">${U.moreList(ys.map(y => `<button class="yrow" data-yyear="${y.y}"><span class="yy">${y.y}</span><div class="main"><div class="ybar"><i data-w="${(100 * y.n) / max}"></i></div><div class="s">${y.ent ? `n° 1 : ${P(y.ent[1])} (${n(y.ent[2])})` : ''}${y.item && y.item[0] ? ` · ${P('« ' + y.item[0] + ' »')}` : ''}</div></div><span class="end num">${n(y.n)}</span></button>`), 6)}</div></div>`;
-    h += U.yearTile();
+    h += U.shareTiles();
     // Ce jour-là
     h += `<div class="card" id="yotd">${otdHTML()}</div>`;
     const notes = [];
@@ -410,7 +410,7 @@ function youtubeUI(U, Y) {
     if ((x = g('[data-yotd]'))) { const v = +x.dataset.yotd; st.off = v === 0 ? 0 : st.off + v; const c = $('#yotd'); if (c) c.innerHTML = otdHTML(); return true; }
     if (g('[data-yfsrc]')) { factSource(); return true; }
     if ((x = g('[data-yanec]'))) {
-      if (x.dataset.yanec === 'share') { const f = curFact(); if (f) U.shareFactObj(Object.assign({}, f, { id: 'yt-' + f.id })); return true; }
+      if (x.dataset.yanec === 'share') { const f = curFact(); if (f) U.shareFact(Object.assign({}, f, { id: 'yt-' + f.id })); return true; }
       U.K.nextFact(st.an, FACT);
       return true;
     }
@@ -443,7 +443,15 @@ function youtubeUI(U, Y) {
       ${S.installEvt ? '<button class="btn" data-guide-install>Installer Miroir</button>' : ''}` },
   ];
 
-  return { id: 'youtube', label: 'YouTube & YouTube Music', nav, sens, me: () => [st.acc.name], switchLabel: 'Vidéo ou musique', load, hasData, summary, switchOpts, setFilter, view, click, openSearch, settingsHTML, resultHTML, guide, entSheet, daySheet, cardRows: year => (hasData() ? Y.cardRows(st.agg, year) : []) };
+  /* Résumé à partager (cards.js) : des nombres, des dates et des libellés fixes, jamais un nom ni un texte venu de l'archive. tiles : [nombre, au
+   * singulier, au pluriel] */
+  function resume() {
+    const A = st.agg, b = A.B.all;
+    return { n: b.n, label: b.n > 1 ? 'visionnages et écoutes' : 'visionnage ou écoute', per: `du ${fdm(b.first)} au ${fdm(b.last)}`, months: b.months, hours: b.hours,
+      tiles: [[A.B.video.n, 'vidéo regardée', 'vidéos regardées'], [A.B.music.n, 'écoute musicale', 'écoutes musicales'], [Object.keys(b.days || {}).length, 'jour avec une lecture', 'jours avec une lecture'], [b.streak ? b.streak.n : 0, 'jour de suite, mon record', 'jours de suite, mon record'], [A.search ? A.search.n : 0, 'recherche', 'recherches']] };
+  }
+
+  return { id: 'youtube', label: 'YouTube & YouTube Music', nav, sens, resume, me: () => [st.acc.name], switchLabel: 'Vidéo ou musique', load, hasData, summary, switchOpts, setFilter, view, click, openSearch, settingsHTML, resultHTML, guide, entSheet, daySheet, cardRows: year => (hasData() ? Y.cardRows(st.agg, year) : []) };
 }
 youtubeUI.VERSION = '5.4.0';
 if (typeof self !== 'undefined') (self.MIROIR_UI = self.MIROIR_UI || {}).youtube = youtubeUI;

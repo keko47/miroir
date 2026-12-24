@@ -90,7 +90,7 @@ function tiktokUI(U, T) {
       h += `<div class="card" id="tt-horloge-home"><h2>Ton horloge TikTok</h2><p class="faint">Toutes tes actions datées (vidéos ouvertes, j'aime, favoris, commentaires, recherches, partages, publications, messages envoyés), heure du téléphone.</p>${hoursHTML(C.hours, 'de tes actions')}
         ${C.bestNight ? `<p class="faint">Ta nuit la plus active : le ${esc(dayTitle(C.bestNight.dk).toLowerCase())}, ${pl(C.bestNight.n, 'action', 'actions')} entre minuit et 5 h.</p>` : ''}</div>`;
     }
-    h += U.yearTile() + coverHTML() + '</div>';
+    h += U.shareTiles() + coverHTML() + '</div>';
     main.innerHTML = h;
     fill(main);
   }
@@ -457,7 +457,15 @@ function tiktokUI(U, T) {
       ${S.installEvt ? '<button class="btn" data-guide-install>Installer Miroir</button>' : ''}` },
   ];
 
-  return { id: 'tiktok', label: 'TikTok', nav, sens, me: () => [st.acc.user, st.acc.name], switchLabel: 'Filtre', load, hasData, summary, switchOpts, setFilter, view, click, openSearch, settingsHTML, resultHTML, guide, personSheet, convSheet, accountSheet, cardRows: year => (hasData() ? T.cardRows(st.agg, year) : []) };
+  /* Résumé à partager (cards.js) : des nombres, des dates et des libellés fixes, jamais un nom ni un texte venu de l'archive. tiles : [nombre, au
+   * singulier, au pluriel] */
+  function resume() {
+    const A = st.agg, W = A.watch, L = A.likes, Pr = A.profile || {}, C = A.clock, fol = Pr.followers != null ? Pr.followers : A.net && A.net.nF;
+    return { ...(W ? { n: W.n, label: W.n > 1 ? 'vidéos ouvertes' : 'vidéo ouverte', per: range([W.first, W.last]), months: W.months, note: 'TikTok compte une vidéo dès qu\'elle s\'affiche, même une seconde.' } : L.n ? { n: L.n, label: L.n > 1 ? "j'aime donnés" : "j'aime donné", per: range([L.first, L.last]), months: L.months } : { n: A.msgs.n, label: A.msgs.n > 1 ? 'messages' : 'message', per: range(A.period.m), months: C.months }), hours: C.hours,
+      tiles: [[W ? W.sessions : 0, 'session de visionnage', 'sessions de visionnage'], [W ? L.n : 0, "j'aime donné", "j'aime donnés"], [W || L.n ? A.msgs.n : 0, 'message', 'messages'], [A.comments.n, 'commentaire', 'commentaires'], [fol || 0, 'abonné', 'abonnés'], [A.off ? A.off.n : 0, 'événement hors TikTok', 'événements hors TikTok']] };
+  }
+
+  return { id: 'tiktok', label: 'TikTok', nav, sens, resume, me: () => [st.acc.user, st.acc.name], switchLabel: 'Filtre', load, hasData, summary, switchOpts, setFilter, view, click, openSearch, settingsHTML, resultHTML, guide, personSheet, convSheet, accountSheet, cardRows: year => (hasData() ? T.cardRows(st.agg, year) : []) };
 }
 tiktokUI.VERSION = '5.4.0';
 if (typeof self !== 'undefined') (self.MIROIR_UI = self.MIROIR_UI || {}).tiktok = tiktokUI;

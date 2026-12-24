@@ -553,7 +553,14 @@ body.locked #top, body.locked #main, body.locked #nav, body.locked #sheets, body
 .bilan-tile .v { font-size: 22px; }
 /* 5.2.1 : aperçu de l'image du bilan, à son format 4:5 */
 .yearimg + .actions { margin-bottom: 14px; }
-.yearimg { display: block; width: 100%; height: auto; aspect-ratio: 4 / 5; margin: 14px 0 0; border: 1px solid var(--line2); border-radius: 14px; background: #000; }
+/* Aperçu : la story entière tient à l'écran avec ses boutons */
+.yearimg { display: block; width: 100%; height: auto; margin: 14px auto 0; border: 1px solid var(--line2); border-radius: 16px; background: #000; }
+.yearimg.story { aspect-ratio: 9 / 16; width: min(100%, 300px); }
+.yearimg.carre { aspect-ratio: 1; max-width: 420px; }
+.seg2.fmt { margin-bottom: 4px; }
+.seg2.fmt button { display: flex; align-items: center; justify-content: center; gap: 8px; height: 44px; }
+.fi { display: block; border: 2px solid currentColor; border-radius: 3px; }
+.fi.story { width: 11px; height: 18px; } .fi.carre { width: 16px; height: 16px; }
 
 /* ---------- Analyse des messages ---------- */
 .filters { display: flex; gap: 10px; }

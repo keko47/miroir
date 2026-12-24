@@ -107,6 +107,7 @@
     booting: true, // 5.3.1 : jusqu'au premier affichage
   };
   let K = null; // pièces communes (kit.js), créées avec les interfaces des modules
+  let CARDS = null; // images à partager (cards.js)
   let SEC = null; // les 42 secrets (secrets.js, eggs.js) : l'appli marche pareil sans eux
   // Interfaces des modules de plateforme (yt-app.js…), créées au lancement avec la boîte à outils commune
   const UIS = {};
@@ -541,7 +542,7 @@
     }
     h += circleCard();
     h += activityCard(sc);
-    h += bilanCard(sc) || (platsWithData().length > 1 ? yearTile() : '');
+    h += bilanCard(sc) + CARDS.tiles();
     h += '</div>';
     main.innerHTML = h;
     K.fill(main);
@@ -3382,141 +3383,9 @@
   }
   const FACT = { none: 'Pas encore assez de données pour une anecdote sur ce compte. Il en faut un peu plus : des messages, des likes ou des abonnés importés.', src: 'data-fsrc', share: 'data-act="anec-share"', next: 'data-act="anec-next"',
     txt: { ctx: 'Lire le message', day: 'Lire ces messages', person: 'Voir sa fiche', conv: 'Ouvrir la conversation', search: 'Chercher dans tes messages', ghosts: 'Voir la liste', rel: 'Voir la liste', tab: 'Voir le détail' } };
-  /* ---------- Partager une anecdote en image (4.1) ----------
-   * Dessinée dans la page (zone de dessin du navigateur), sans serveur ni image extérieure :
-   * fond noir, petit miroir avec son humeur, texte de l'anecdote, signature Miroir.
-   * En mode discret, les noms sont remplacés par des taches floues : le nom n'est jamais dessiné. */
-  const MASCOT_STYLE = {
-    mfr: { fill: '#0b0a0f', stroke: '#a77bff', lw: 6 }, mhd: { fill: '#15131b', stroke: '#36323f', lw: 2 }, msh: { fill: '#15131b' },
-    mgl: { stroke: 'rgba(255,255,255,.22)', lw: 5 }, mfc: { stroke: '#f4f2f7', lw: 3.5 }, mf: { fill: '#f4f2f7', stroke: null },
-    mm: { fill: '#a77bff', stroke: null }, marm: { stroke: '#a77bff', lw: 4 }, mh: { fill: '#a77bff', stroke: null },
-    mck: { fill: 'rgba(167,123,255,.22)' }, ma: { stroke: '#a77bff', lw: 3 }, mono: { stroke: '#ffb74d', lw: 3.5 }, mz: { fill: '#746e81', text: true }, mt: { fill: '#746e81' },
-  };
-  function drawMascot(ctx, mood, x, y, scale) {
-    const tpl = document.createElement('template');
-    tpl.innerHTML = mascot(mood);
-    const root = tpl.content.firstElementChild;
-    ctx.save();
-    ctx.translate(x, y); ctx.scale(scale, scale);
-    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-    const num = (el, k) => +el.getAttribute(k) || 0;
-    (function walk(el, st) {
-      for (const ch of el.children) {
-        const own = (ch.getAttribute('class') || '').split(/\s+/).map(c => MASCOT_STYLE[c]).filter(Boolean);
-        const s = Object.assign({ fill: null, stroke: null, lw: 1 }, st, ...own);
-        const tag = ch.tagName.toLowerCase();
-        if (tag === 'g') { walk(ch, s); continue; }
-        let p = null;
-        if (tag === 'path') p = new Path2D(ch.getAttribute('d'));
-        else if (tag === 'ellipse') { p = new Path2D(); p.ellipse(num(ch, 'cx'), num(ch, 'cy'), num(ch, 'rx'), num(ch, 'ry'), 0, 0, Math.PI * 2); }
-        else if (tag === 'circle') { p = new Path2D(); p.arc(num(ch, 'cx'), num(ch, 'cy'), num(ch, 'r'), 0, Math.PI * 2); }
-        else if (tag === 'rect') { p = new Path2D(); p.roundRect(num(ch, 'x'), num(ch, 'y'), num(ch, 'width'), num(ch, 'height'), num(ch, 'rx')); }
-        else if (tag === 'text') { ctx.fillStyle = s.fill || '#746e81'; ctx.font = `600 ${num(ch, 'font-size') || 14}px system-ui, sans-serif`; ctx.fillText(ch.textContent, num(ch, 'x'), num(ch, 'y')); continue; }
-        if (!p) continue;
-        // Un élément sans classe hérite du trait de son groupe et n'est pas rempli (comme dans la feuille de style)
-        if (s.fill && (own.length || !st.stroke)) { ctx.fillStyle = s.fill; ctx.fill(p); }
-        if (s.stroke) { ctx.strokeStyle = s.stroke; ctx.lineWidth = s.lw; ctx.stroke(p); }
-      }
-    })(root, {});
-    ctx.restore();
-  }
   // Typographie française : espace insécable avant « : ; ! ? » et à l'intérieur des guillemets (pas de ligne qui commence par « : »)
   const nbspFr = t => String(t).replace(/ ([:;!?»])/g, '\u202f$1').replace(/« /g, '«\u202f').replace(/(\d)\u202f(?=\d{3})/g, '$1\u00a0');
-  // Morceaux de texte : visibles, ou à masquer (noms) en mode discret
-  function textRuns(text, hide) {
-    let runs = [{ t: text, h: false }];
-    for (const s of [...new Set(hide || [])].filter(Boolean).sort((a, b) => b.length - a.length)) {
-      runs = runs.flatMap(r => (r.h || !r.t.includes(s) ? [r] : r.t.split(s).flatMap((p, i, arr) => (i < arr.length - 1 ? [{ t: p, h: false }, { t: s, h: true }] : [{ t: p, h: false }]))));
-    }
-    return runs.filter(r => r.t);
-  }
-  // Coupure en lignes : seulement sur les espaces ordinaires (les espaces insécables des nombres et de « : » restent collées)
-  function wrapRuns(ctx, runs, maxW) {
-    const toks = runs.flatMap(r => r.t.split(/( +)/).filter(Boolean).map(t => ({ t, h: r.h, sp: /^ +$/.test(t) })));
-    const lines = [];
-    let line = [], w = 0;
-    for (const tk of toks) {
-      const tw = ctx.measureText(tk.t).width;
-      if (tk.sp) { if (line.length) { line.push({ ...tk, w: tw }); w += tw; } continue; }
-      if (w + tw > maxW && line.length) { while (line.length && line[line.length - 1].sp) line.pop(); lines.push(line); line = []; w = 0; }
-      line.push({ ...tk, w: tw }); w += tw;
-    }
-    if (line.length) lines.push(line);
-    return lines;
-  }
-  function factCanvas(f, discreet) {
-    const W = 1080, H = 1350, cv = document.createElement('canvas');
-    cv.width = W; cv.height = H;
-    const ctx = cv.getContext('2d');
-    ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H);
-    const BX = 90, BW = W - 2 * BX, PAD = 60, FOOT = 150;
-    const runs = textRuns(nbspFr(f.text), f.hide);
-    let fs = 58, lines, lh, ms = 2.3;
-    for (;;) {
-      ctx.font = `400 ${fs}px system-ui, "Google Sans Text", Roboto, -apple-system, "Segoe UI", sans-serif`;
-      lh = Math.round(fs * 1.38);
-      lines = wrapRuns(ctx, runs, BW - 2 * PAD);
-      const need = 192 * ms + 70 + lines.length * lh + 2 * PAD;
-      if (need <= H - FOOT - 120 || fs <= 34) break;
-      if (ms > 1.6) ms -= 0.1; else fs -= 2;
-    }
-    const mH = 192 * ms, bH = lines.length * lh + 2 * PAD, top = Math.max(60, (H - FOOT - (mH + 70 + bH)) / 2);
-    drawMascot(ctx, f.mood, (W - 160 * ms) / 2, top, ms);
-    // Bulle : filet fin et pointe vers le petit miroir
-    const by = top + mH + 70;
-    ctx.strokeStyle = '#36323f'; ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.roundRect(BX, by, BW, bH, 56); ctx.stroke();
-    ctx.fillStyle = '#000'; ctx.beginPath(); ctx.moveTo(W / 2 - 24, by + 2); ctx.lineTo(W / 2, by - 22); ctx.lineTo(W / 2 + 24, by + 2); ctx.closePath(); ctx.fill();
-    ctx.beginPath(); ctx.moveTo(W / 2 - 24, by); ctx.lineTo(W / 2, by - 22); ctx.lineTo(W / 2 + 24, by); ctx.stroke();
-    ctx.textBaseline = 'alphabetic';
-    lines.forEach((line, i) => {
-      let x = BX + PAD;
-      const y = by + PAD + i * lh + fs * 0.98;
-      for (const tk of line) {
-        if (tk.h && discreet && !tk.sp) {
-          // Tache floue de la largeur du nom : le nom lui-même n'est jamais dessiné
-          ctx.save();
-          if ('filter' in ctx) ctx.filter = 'blur(9px)';
-          ctx.fillStyle = 'rgba(244,242,247,.42)';
-          ctx.beginPath(); ctx.roundRect(x + 2, y - fs * 0.72, Math.max(8, tk.w - 4), fs * 0.82, fs * 0.3); ctx.fill();
-          ctx.restore();
-        } else if (!tk.sp) { ctx.fillStyle = '#f4f2f7'; ctx.fillText(tk.t, x, y); }
-        x += tk.w;
-      }
-    });
-    // Signature discrète
-    ctx.font = '600 34px system-ui, sans-serif';
-    const label = 'Miroir', lw = ctx.measureText(label).width, gx = (W - (lw + 46)) / 2, gy = H - 78;
-    ctx.strokeStyle = '#6200ee'; ctx.lineWidth = 5;
-    ctx.beginPath(); ctx.ellipse(gx + 14, gy - 12, 12, 16, 0, 0, Math.PI * 2); ctx.stroke();
-    ctx.fillStyle = '#a8a2b5'; ctx.fillText(label, gx + 46, gy);
-    return cv;
-  }
-  async function shareFact() {
-    const A = S.an, f = A && A.facts[A.order[A.pos]];
-    if (!f) return;
-    return shareFactObj(f);
-  }
-  // Partage d'une anecdote (toutes plateformes) : image PNG, partage natif ou téléchargement
-  async function shareFactObj(f) {
-    const discreet = !!S.ui.discreet;
-    const blob = await new Promise(r => factCanvas(f, discreet).toBlob(r, 'image/png'));
-    if (!blob) return toast("Impossible de créer l'image sur ce navigateur.");
-    const name = `miroir-anecdote-${f.id}.png`, named = f.hide && f.hide.length && !discreet;
-    const how = await sendImage(blob, name, 'Une anecdote Miroir');
-    if (how === 'partage' && named) toast('Les noms étaient lisibles : active le mode discret (œil) pour les flouter.');
-    if (how === 'fichier') toast(named ? 'Image enregistrée, noms lisibles : le mode discret (œil) les floute.' : 'Image enregistrée : ' + name);
-  }
-  // Partage natif du téléphone ; sinon, le fichier PNG est téléchargé. Rend 'partage', 'fichier', ou '' si tu as annulé
-  async function sendImage(blob, name, title) {
-    const file = new File([blob], name, { type: 'image/png' });
-    if (navigator.canShare && navigator.share && navigator.canShare({ files: [file] })) {
-      try { await navigator.share({ files: [file], title }); return 'partage'; }
-      catch (e) { if (e && e.name === 'AbortError') return ''; }
-    }
-    saveImage(blob, name);
-    return 'fichier';
-  }
+  /* Image à partager : partage natif du téléphone, sinon téléchargement (cards.js) */
   function saveImage(blob, name) {
     const url = URL.createObjectURL(blob), a = document.createElement('a');
     a.href = url; a.download = name; document.body.append(a); a.click(); a.remove();
@@ -3798,146 +3667,22 @@
     draw();
   }
 
-  /* ================= Bilan annuel en image, toutes plateformes (5.2.1) =================
-   * L'image est faite pour être publiée. Elle n'est dessinée qu'à partir de E.yearCard : des libellés fixes, des nombres et
-   * les dates de début et de fin des listes. Aucun nom, pseudo (pas même le tien), mot, titre ni recherche n'y entre. */
-  const yearTile = () => `<button class="card tile bilan-tile" data-act="bilan-img"><span class="l">Bilan annuel</span><span class="v">Ton année en image</span><span class="d">Tes totaux de l'année, toutes plateformes réunies et sans aucun nom : à partager ou à garder.</span></button>`;
-  // Lignes d'une plateforme ; pour Instagram, celles du ou des comptes choisis en haut de l'écran
+  /* ================= Ce qu'Instagram donne aux images à partager (cards.js) =================
+   * Celles du ou des comptes choisis en haut de l'écran. Des nombres et des dates seulement. */
   async function cardRowsOf(id, year) {
     if (id !== 'instagram') return UIS[id] && UIS[id].cardRows ? UIS[id].cardRows(year) : [];
     const sc = scope(), acts = [];
     for (const x of sc) for (const r of await actsOf(x.a.u)) acts.push(r);
     return E.igCardRows(acts, sc.flatMap(x => x.convs));
   }
-  const cardAlt = (year, C) => `Mon année ${year}. ` + C.map(c => `${c.label}${c.period ? ', ' + c.period : ''} : ${c.rows.map(r => `${n(r.n)} ${r.label}${r.period ? ` (${r.period})` : ''}`).join(', ')}.`).join(' ');
-  // 1080 × 1350 comme les anecdotes : tient dans une publication, et entre les boutons d'une story
-  function yearCanvas(year, C) {
-    const W = 1080, H = 1350, PX = 84, IW = W - 2 * PX, cv = document.createElement('canvas');
-    cv.width = W; cv.height = H;
-    const ctx = cv.getContext('2d');
-    ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H);
-    ctx.textBaseline = 'alphabetic';
-    const font = (fs, w) => { ctx.font = `${w || 400} ${fs}px system-ui, "Google Sans Text", Roboto, -apple-system, "Segoe UI", sans-serif`; };
-    // Plus grande taille (jusqu'à fs) à laquelle tous les textes tiennent dans la largeur
-    const fit = (texts, fs, w, maxW) => { font(fs, w); const m = Math.max(1, ...texts.map(t => ctx.measureText(t).width)); return m > maxW ? Math.floor((fs * maxW) / m) : fs; };
-    const put = (t, x, y, fs, w, color, align) => { font(fs, w); ctx.fillStyle = color; ctx.textAlign = align || 'left'; ctx.fillText(t, x, y); ctx.textAlign = 'left'; };
-    const INK = '#f4f2f7', INK2 = '#a8a2b5', VIO = '#a77bff';
-    // En-tête
-    put(C.length > 1 ? 'Mon année sur les réseaux' : 'Mon année sur ' + C[0].label, PX, 94, 38, 400, INK2);
-    put(String(year), PX - 6, 230, 146, 700, INK);
-    drawMascot(ctx, 'fier', W - PX - 148, 46, 0.96);
-    // 12 cases : une par mois, d'autant plus vive que le mois est chargé (échelle propre à la plateforme), vide si la liste n'a rien
-    const cells = (m, y, h) => {
-      const gap = 9, w = (IW - 11 * gap) / 12, max = Math.max(1, ...m), mix = (a, b, t) => Math.round(a + (b - a) * t);
-      m.forEach((v, i) => {
-        const x = PX + i * (w + gap), t = v / max, r = Math.min(12, h / 3);
-        ctx.beginPath(); ctx.roundRect(x + 1, y + 1, w - 2, h - 2, r);
-        if (v) { ctx.fillStyle = `rgb(${mix(46, 122, t)}, ${mix(20, 44, t)}, ${mix(98, 255, t)})`; ctx.fill(); }
-        else { ctx.strokeStyle = '#36323f'; ctx.lineWidth = 2; ctx.stroke(); }
-        put('JFMAMJJASOND'[i], x + w / 2, y + h / 2 + h * 0.19, Math.round(h * 0.54), 600, v ? '#fff' : '#8a8496', 'center');
-      });
-    };
-    // Une ou deux plateformes : premier nombre en très grand. Trois ou quatre : trois nombres de front
-    const big = C.length <= 2, TOP = 282, END = 1220;
-    const shape = (c, k) => {
-      const per = c.rows.some(r => r.period), L = {};
-      if (big) {
-        const more = c.rows.length > 1;
-        L.name = 38 * k; L.hero = 172 * k; L.lab = 220 * k; L.num = 300 * k; L.sub = 338 * k; L.per = 372 * k;
-        L.cells = (!more ? 246 : c.rows.slice(1).some(r => r.period) ? 400 : 366) * k; L.h = 54 * k;
-      } else { L.name = 30 * k; L.num = 106 * k; L.sub = 144 * k; L.per = 177 * k; L.cells = (per ? 198 : 166) * k; L.h = 42 * k; }
-      L.total = L.cells + L.h;
-      return L;
-    };
-    const sum = k => C.reduce((t, c) => t + shape(c, k).total, 0), MIN = 30;
-    let k = Math.min(C.length === 1 ? 1.55 : big ? 1.08 : 1.24, (END - TOP - MIN * (C.length - 1)) / sum(1));
-    const free = END - TOP - sum(k), gap = C.length > 1 ? Math.min(90, free / (C.length - 1)) : 0;
-    // Mêmes tailles de texte dans tous les blocs : la plus longue ligne décide
-    const cols = big ? 2 : 3, cw = IW / cols, small = C.flatMap(c => (big ? c.rows.slice(1) : c.rows));
-    const fn = fit(small.map(r => n(r.n)), Math.round((big ? 60 : 64) * k), 600, cw - 24), fl = fit(small.map(r => r.label), Math.round((big ? 31 : 30) * k), 400, cw - 24), fp = fit(small.map(r => r.period), Math.round(27 * k), 400, cw - 24);
-    let y0 = TOP + Math.max(0, (free - gap * (C.length - 1)) / 2);
-    // Une seule plateforme : son nom est déjà dans le titre, la ligne du haut reste vide sauf pour une période commune
-    if (C.length === 1 && !C[0].period) y0 -= 40 * k;
-    C.forEach((c, i) => {
-      const L = shape(c, k), at = v => y0 + v;
-      if (i) { ctx.strokeStyle = '#221f29'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(PX, y0 - gap / 2); ctx.lineTo(W - PX, y0 - gap / 2); ctx.stroke(); }
-      if (C.length > 1) put(c.label, PX, at(L.name), Math.round((big ? 40 : 36) * k), 600, VIO);
-      if (c.period) put(c.period, C.length > 1 ? W - PX : PX, at(L.name), Math.round(30 * k), 400, INK2, C.length > 1 ? 'right' : 'left');
-      let rows = c.rows;
-      if (big) {
-        const r = rows[0], t = n(r.n);
-        put(t, PX - 4, at(L.hero), fit([t], Math.round(140 * k), 700, IW), 700, INK);
-        const lt = r.label + (r.period ? ', ' + r.period : '');
-        put(lt, PX, at(L.lab), fit([lt], Math.round(38 * k), 400, IW), 400, INK2);
-        rows = rows.slice(1);
-      }
-      rows.forEach((r, j) => {
-        const x = PX + j * cw;
-        put(n(r.n), x - 2, at(L.num), fn, 600, INK);
-        put(r.label, x, at(L.sub), fl, 400, INK2);
-        if (r.period) put(r.period, x, at(L.per), fp, 400, VIO);
-      });
-      cells(c.months, at(L.cells), L.h);
-      y0 += L.total + gap;
-    });
-    // Légende et signature discrète
-    put("Une case par mois. Vide : rien dans l'archive ce mois-là.", PX, H - 86, 26, 400, '#8a8496');
-    ctx.strokeStyle = '#6200ee'; ctx.lineWidth = 4;
-    ctx.beginPath(); ctx.ellipse(PX + 10, H - 47, 9, 12, 0, 0, Math.PI * 2); ctx.stroke();
-    put('Miroir', PX + 34, H - 38, 28, 600, INK2);
-    font(28, 600);
-    put(CARD_SITE, PX + 34 + ctx.measureText('Miroir').width + 16, H - 38, 28, 400, '#8a8496');
-    return cv;
-  }
-  const CARD_MAX = 4;
-  async function cardSheet(year0) {
-    const plats = platsWithData();
-    if (!plats.length) return toast("Pas encore d'activité importée.");
-    const sh = sheet('Ton année en image');
-    sh.lockClose = true;
-    sh.body.innerHTML = '<p class="hint">Calcul de ton année…</p>';
-    const label = Object.fromEntries(E.platforms().map(p => [p.id, p.short]));
-    const ys = new Set();
-    for (const id of plats) for (const y of E.cardYears(await cardRowsOf(id, 0))) ys.add(y);
-    if (sh.closed) return;
-    const years = [...ys].sort((a, b) => b - a);
-    if (!years.length) { sh.body.innerHTML = '<p class="empty">Aucune activité datée dans tes exports.</p>'; return; }
-    const st = { year: years.includes(year0) ? year0 : years[0], off: new Set(), blob: null, url: '', turn: 0 };
-    const free = () => { if (st.url) URL.revokeObjectURL(st.url); st.url = ''; st.blob = null; };
-    sh.onClose = free;
-    const draw = async () => {
-      const turn = ++st.turn, all = [];
-      for (const id of plats) { const c = E.yearCard(id, label[id] || id, await cardRowsOf(id, st.year), st.year); if (c) all.push(c); }
-      // Au moins une plateforme reste choisie
-      let C = all.filter(c => !st.off.has(c.id));
-      if (!C.length) { st.off.clear(); C = all; }
-      // Quatre au plus sur une image (5.3) : au-delà, les nombres deviendraient illisibles. Les autres restent à choisir
-      if (C.length > CARD_MAX) { for (const c of C.slice(CARD_MAX)) st.off.add(c.id); C = C.slice(0, CARD_MAX); }
-      st.on = C.length;
-      const blob = await new Promise(r => yearCanvas(st.year, C).toBlob(r, 'image/png'));
-      if (sh.closed || turn !== st.turn) return;
-      free();
-      if (!blob) { sh.body.innerHTML = '<p class="empty">Impossible de créer l\'image sur ce navigateur.</p>'; return; }
-      st.blob = blob; st.url = URL.createObjectURL(blob);
-      const ig = C.some(c => c.id === 'instagram') && S.accounts.length > 1;
-      sh.body.innerHTML = `<div class="chips small" role="group" aria-label="Année">${years.map(y => `<button class="chip${y === st.year ? ' on' : ''}" data-cyear="${y}" aria-pressed="${y === st.year}">${y}</button>`).join('')}</div>
-        ${all.length > 1 ? `<div class="chips small" role="group" aria-label="Plateformes sur l'image">${all.map(c => { const on = C.includes(c); return `<button class="chip${on ? ' on' : ''}" data-cplat="${esc(c.id)}" aria-pressed="${on}">${esc(c.label)}</button>`; }).join('')}</div>` : ''}
-        <img class="yearimg" width="1080" height="1350" alt="${esc(cardAlt(st.year, C))}">
-        <div class="actions"><button class="btn pri" data-cshare>${ICON.share}Partager</button><button class="btn" data-csave>${ICON.save}Enregistrer</button></div>
-        <p class="faint">Seulement des totaux et des dates : aucun nom, pseudo, mot, titre ni recherche n'est écrit sur l'image.${all.length > CARD_MAX ? ` ${n(CARD_MAX)} plateformes au plus par image : touche-les pour choisir.` : all.length > 1 ? ' Touche une plateforme pour la retirer.' : ''}${ig ? ` Instagram : ${S.sel === 'all' ? 'tes comptes réunis' : `compte <span class="pii">${esc(accLabel(S.sel))}</span> seulement`}, comme en haut de l'écran.` : ''}</p>
-        <p class="faint">Les dates sont celles de tes archives : une plateforme qui n'a gardé que quelques mois l'affiche.${C.some(c => c.id === 'snapchat') ? ' Snapchat n\'exporte presque aucun snap envoyé : seuls les reçus sont comptés.' : ''}${C.some(c => c.id === 'tiktok') ? ' TikTok compte une vidéo dès qu\'elle s\'affiche, même une seconde.' : ''}</p>`;
-      $('.yearimg', sh.body).src = st.url;
-    };
-    sh.body.addEventListener('click', async e => {
-      const y = e.target.closest('[data-cyear]'), p = e.target.closest('[data-cplat]');
-      if (y) { st.year = +y.dataset.cyear; return draw(); }
-      if (p) { const id = p.dataset.cplat; if (st.off.has(id)) { if (st.on >= CARD_MAX) return toast(`${n(CARD_MAX)} plateformes au plus par image : retires-en une d'abord.`); st.off.delete(id); } else st.off.add(id); return draw(); }
-      if (!st.blob) return;
-      const name = `miroir-bilan-${st.year}.png`;
-      if (e.target.closest('[data-csave]')) { saveImage(st.blob, name); return toast('Image enregistrée : ' + name); }
-      if (e.target.closest('[data-cshare]') && (await sendImage(st.blob, name, 'Mon année ' + st.year)) === 'fichier') toast('Image enregistrée : ' + name);
-    });
-    return draw();
+  function igResume() {
+    const sc = scope(), t = sumTotals(sc), months = {}, hours = new Array(24).fill(0), snap = sc.map(x => x.relSnap && x.relSnap.date).filter(Boolean).sort().pop();
+    const F = new Set(sc.flatMap(x => [...x.F.keys()])).size, G = new Set(sc.flatMap(x => [...x.G.keys()])).size, act = [[t.like, 'like donné', 'likes donnés'], [t.msgs, 'message', 'messages'], [t.comment, 'commentaire', 'commentaires'], [t.story, 'réaction aux stories', 'réactions aux stories'], [t.threads, 'conversation', 'conversations'], [t.saved, 'enregistrement', 'enregistrements']];
+    for (const x of sc) for (const [k, v] of Object.entries(E.igActivity(x.agg).months)) months[k] = (months[k] || 0) + v;
+    sumHeat(sc, g => g.heat).forEach((v, i) => { hours[i % 24] += v; }); clockArr(sc, 'msg').forEach((v, i) => { hours[i % 24] += v; });
+    const top = act[0][0] >= act[1][0] ? act[0] : act[1];
+    return { ...(snap ? { n: F, label: F > 1 ? 'abonnés' : 'abonné', per: `${pl(G, 'abonnement', 'abonnements')}, au ${fday(snap)}`, tiles: act } : { n: top[0], label: top[0] > 1 ? top[2] : top[1], per: '', tiles: act.filter(a => a !== top) }), months, hours,
+      note: S.accounts.length > 1 ? (S.sel === 'all' ? 'Instagram : tes comptes réunis, comme en haut de l\'écran.' : 'Instagram : seulement le compte choisi en haut de l\'écran.') : '' };
   }
 
   /* ================= Étiquettes personnalisées ================= */
@@ -4328,7 +4073,7 @@
     if (a === 'lock-now') return lockNow();
     if (a === 'upd-check') return checkUpdate();
     if (a === 'anec-next') return nextFact();
-    if (a === 'anec-share') return shareFact();
+    if (a === 'anec-share') { const f = K.factOf(S.an); return f && CARDS.shareFact(f); }
     if (a === 'guide') return openGuide();
     if (a === 'sas') return openSas();
     if (a === 'upd-install' && S.waiting) { S.updating = true; S.waiting.postMessage('skip'); toast('Installation…'); return; }
@@ -4340,7 +4085,8 @@
     }
     if (a === 'diag') return copyText(await diagText(), 'Diagnostic', true);
     if (a === 'bilan') return bilanSheet(act.dataset.year ? +act.dataset.year : null);
-    if (a === 'bilan-img') return cardSheet(act.dataset.year ? +act.dataset.year : null);
+    if (a === 'bilan-img') return CARDS.openYear(act.dataset.year ? +act.dataset.year : null);
+    if (a === 'resume-img') return CARDS.openResume();
     if (a === 'labels') return labelsSheet();
     if (a === 'ghosts') { const G = ghostItems(scope()); return userListSheet('Abonnements fantômes', G, g => `Suivi depuis le ${fd(g.ts)}${g.back ? ' · te suit' : ''}`); }
     if (a === 'structure') return structureSheet();
@@ -4478,7 +4224,7 @@
   // le script hors ligne recharge ses fichiers puis la page se relance, une seule fois.
   function versionMismatch() {
     // Modules compris : chaque module moteur et son interface doivent porter la même version que l'appli
-    const modsOk = () => typeof miroirKit === 'function' && miroirKit.VERSION === APP_VERSION && typeof miroirGeste === 'function' && miroirGeste.VERSION === APP_VERSION && (typeof miroirSecrets !== 'function' || miroirSecrets.VERSION === APP_VERSION) && typeof E.platforms === 'function' && E.platforms().every(p => !p.ready || p.VERSION === APP_VERSION)
+    const modsOk = () => typeof miroirKit === 'function' && miroirKit.VERSION === APP_VERSION && typeof miroirGeste === 'function' && miroirGeste.VERSION === APP_VERSION && typeof miroirCards === 'function' && miroirCards.VERSION === APP_VERSION && (typeof miroirSecrets !== 'function' || miroirSecrets.VERSION === APP_VERSION) && typeof E.platforms === 'function' && E.platforms().every(p => !p.ready || p.VERSION === APP_VERSION)
       && Object.values(self.MIROIR_UI || {}).every(f => f.VERSION === APP_VERSION) && MODS.length === Object.keys(self.MIROIR_UI || {}).length;
     if (E.VERSION === APP_VERSION && modsOk()) return false;
     let tried = false;
@@ -4498,11 +4244,14 @@
     const U = {
       S, E, APP_VERSION, $, $$, esc, n, pl, fd, fdt, fday, size, DF, DTF, DAYF, MF, MSF, DAYS, ICON, main,
       avatar, hue, bigNum, sheet, dialog, toast, copyText, applyWidths, drawBars, heatHTML, placeHourLabels, bindTip, yearTicks,
-      mascot, markHide, nbspFr, shareFactObj, PLAT_ICON, backupReminder, yearTile, homeQuip, quipP, moreList, runTask, loadAll, render, refreshBehind, go, pickFile, fmtDur, pct,
+      mascot, markHide, nbspFr, PLAT_ICON, PLAT_NAME, backupReminder, homeQuip, quipP, moreList, runTask, loadAll, render, refreshBehind, go, pickFile, fmtDur, pct,
       monthLabel, dayLabel, emoShow, sheets: () => sheets,
       vibrate, me: ownSelf, metaGuide, uiOf: id => UIS[id] || null, // 5.3 : guide commun à Facebook et Messenger, et passage d'une fiche à l'autre
     };
     U.K = K = miroirKit(U);
+    Object.assign(U, { CARD_SITE, saveImage, platsWithData, cardRowsOf, resumeOf: id => (id === 'instagram' ? igResume() : UIS[id] && UIS[id].hasData() ? UIS[id].resume() : null), accLabel });
+    CARDS = miroirCards(U);
+    U.shareTiles = CARDS.tiles; U.shareFact = CARDS.shareFact;
     if (typeof miroirSecrets === 'function' && typeof miroirEggs === 'function') { SEC = miroirSecrets(U); U.tour = SEC.tour; }
     for (const [id, make] of Object.entries(self.MIROIR_UI || {})) {
       if (!E.MODULES[id]) continue;
