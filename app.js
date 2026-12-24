@@ -15,6 +15,8 @@
   const MODS = (typeof self !== 'undefined' && self.MIROIR_MODULES) || [];
   const E = engineMain(MODS);
   const THEME = self.miroirTheme || null; // thème : sans ce fichier, l'appli reste sombre
+  // 5.6 : français ou anglais (i18n.js, en.js). $t traduit un texte écrit ici, $x un texte arrivé tout fait du moteur ou de la base
+  const LG = self.miroirLangue, { $t, $x } = LG;
   // Dictionnaires sans prototype pour tout ce qui est rangé par pseudo ou par clé venue des archives (« constructor » est un pseudo
   // possible). Définis ici, pas pris au moteur : la page doit démarrer même face à un moteur d'une autre version, pour se réparer.
   const dict = () => Object.create(null);
@@ -24,14 +26,12 @@
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => [...r.querySelectorAll(s)];
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const NF = new Intl.NumberFormat('fr-FR');
-  // Milliers : espace insécable ordinaire. L'espace fine d'Intl (U+202F) se referme presque dans les grands chiffres resserrés (1290)
-  const n = x => NF.format(x || 0).replace(/\u202f/g, '\u00a0');
-  const DF = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' });
-  const DTF = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
-  const DAYF = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
-  const MF = new Intl.DateTimeFormat('fr-FR', { month: 'long', year: 'numeric' });
-  const MSF = new Intl.DateTimeFormat('fr-FR', { month: 'short', year: 'numeric' });
+  const n = x => LG.n(x);
+  const DF = LG.date({ day: 'numeric', month: 'short', year: 'numeric' });
+  const DTF = LG.date({ day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  const DAYF = LG.date({ weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  const MF = LG.date({ month: 'long', year: 'numeric' });
+  const MSF = LG.date({ month: 'short', year: 'numeric' });
   // Une date impossible (fichier abîmé) s'écrit « date inconnue » : sans ce garde-fou, elle faisait échouer tout l'écran
   const dfmt = (F, d, no) => (d && !isNaN(d) ? F.format(d) : no);
   const fd = ts => dfmt(DF, ts && new Date(ts * 1000), 'date inconnue');
@@ -41,7 +41,7 @@
   const num = x => +x || 0;
   // Lien venu d'une archive : seulement https vers Instagram (jamais « javascript: » ni un site déguisé en publication)
   const igLink = h => { try { const u = new URL(String(h)); return /^https?:$/.test(u.protocol) && /(^|\.)instagram\.com$/i.test(u.hostname) && !u.username ? 'https://' + u.host + u.pathname + u.search : ''; } catch (_) { return ''; } };
-  const pl = (k, one, many) => n(k) + ' ' + (k > 1 ? many : one);
+  const pl = (k, one, many) => n(k) + ' ' + LG.word(k, one, many); // les deux formes sont des clés de traduction, comme dans $t
   // Grand chiffre de l'accueil : taille réduite pour les très grands nombres, qui ne dépassent jamais de l'écran
   let bigShown = null; // grand chiffre de l'accueil affiché (clin d'œil des comptes ronds)
   function bigNum(x) {
@@ -50,10 +50,10 @@
     return `<div class="big${len >= 9 ? ' l9' : len >= 7 ? ' l7' : ''}">${esc(t)}</div>`;
   }
   function size(b) {
-    const u = ['o', 'Ko', 'Mo', 'Go', 'To'];
+    const u = LG.fr() ? ['o', 'Ko', 'Mo', 'Go', 'To'] : ['B', 'KB', 'MB', 'GB', 'TB'];
     let i = 0;
     while (b >= 1000 && i < 4) { b /= 1000; i++; }
-    return (i ? b.toLocaleString('fr-FR', { maximumFractionDigits: b < 10 ? 1 : 0 }) : Math.round(b)) + ' ' + u[i];
+    return (i ? LG.n(b, { maximumFractionDigits: b < 10 ? 1 : 0 }) : Math.round(b)) + ' ' + u[i];
   }
   function hue(s) { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return Math.abs(h) % 12; }
   const initials = u => (String(u).replace(/[^a-z0-9]/gi, '').slice(0, 2) || '?').toUpperCase();
@@ -423,8 +423,9 @@
   function render() {
     bigShown = null;
     if (SEC) SEC.day();
-    renderView();
+    const done = renderView();
     shellCheck();
+    return done;
   }
   // 5.1.2 : barre du bas toujours là. Après une mise à jour, une migration, un recalcul ou un redémarrage, rien ne doit la
   // laisser cachée (classe restée en place) ni hors de l'écran (page plus haute que l'écran visible, vu sur Android quand
@@ -462,7 +463,7 @@
     if (S.view !== 'relations') S.vl = null;
     if (S.view === 'reglages') return viewSettings();
     if (ui) return ui.view(S.view);
-    ({ accueil: viewHome, relations: viewRelations, activite: viewActivity, anecdotes: viewAnecdotes })[S.view]();
+    return ({ accueil: viewHome, relations: viewRelations, activite: viewActivity, anecdotes: viewAnecdotes })[S.view]();
   }
 
   /* ================= Accueil ================= */
@@ -716,7 +717,7 @@
   }
   // Couleurs des deux comptes (validées sur les deux thèmes, daltonisme compris) et de leur partie commune : jetons de style.css
   const COL = { a: 'var(--sa)', b: 'var(--sb)', both: 'var(--sc)' };
-  const MFU = new Intl.DateTimeFormat('fr-FR', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+  const MFU = LG.date({ month: 'long', year: 'numeric', timeZone: 'UTC' });
   // Date d'une borne d'historique : celle de l'instantané quand c'en est un, sinon la date elle-même
   const ht = (H, t) => { const i = H.T.indexOf(t); return i >= 0 ? fday(H.dates[i]) : fd(t); };
   // Courbe d'historique : points exacts aux instantanés, fourchette [certain, possible] entre eux, minimum avant le premier
@@ -1810,7 +1811,7 @@
     const d = Math.round(sec / 86400);
     if (d < 60) return pl(d, 'jour', 'jours');
     const mo = Math.round(d / 30.44);
-    return mo < 24 ? mo + ' mois' : (Math.round(mo / 12 * 10) / 10).toLocaleString('fr-FR') + ' ans';
+    return mo < 24 ? mo + ' mois' : LG.n(Math.round(mo / 12 * 10) / 10) + ' ans';
   }
   const pct = (a, b) => (b ? Math.round((100 * a) / b) : 0);
   // Nom affiché d'un pseudo : annuaire local d'abord, puis le nom vu dans une conversation reliée
@@ -2786,7 +2787,7 @@
     h += lockCard();
     h += `<div class="card"><h2>Stockage sur le téléphone</h2><p class="faint" id="store">Calcul…</p><div class="actions" id="store-act"></div></div>`;
     h += `<div class="card" id="sas-card"><h2>Rien ne sort du téléphone</h2><p class="faint">Tes archives sont lues directement par le navigateur de ce téléphone. L'appli n'a le droit de contacter aucun serveur (règle de sécurité <span class="mono">connect-src 'none'</span>) : rien n'est envoyé nulle part. Pour le vérifier, active le mode avion : tout continue de fonctionner.</p><div class="actions"><button class="btn sm" data-act="sas">Vie privée et limites</button></div></div>`;
-    h += grp('appli', 'Affichage et appli') + themeCard();
+    h += grp('appli', 'Affichage et appli') + langCard() + themeCard();
     h += `<div class="card" id="update-card"><h2>Mises à jour</h2><p class="faint"><span data-egg="version">Miroir ${APP_VERSION}</span>. Une nouvelle version s'installe d'elle-même au lancement suivant ; ici, tu peux la chercher tout de suite.</p>
       <div class="actions"><button class="btn sm" data-act="upd-check">Rechercher des mises à jour</button></div><div class="upd-res" id="upd-res" aria-live="polite"></div></div>`;
     if (S.installEvt) h += `<div class="card"><h2>Installer Miroir</h2><p class="faint">Ajoute l'appli à l'écran d'accueil : plein écran, hors ligne.</p><div class="actions"><button class="btn pri sm" data-act="install">Installer</button></div></div>`;
@@ -2820,6 +2821,26 @@
     const was = THEME.now();
     THEME.set(v);
     if (SEC) SEC.theme(was, v);
+  }
+
+  /* ---------- Langue (5.6) ----------
+   * Posée par i18n.js avant le premier affichage. Le titre reste dans les deux langues : on doit retrouver ce réglage même dans une langue qu'on ne lit pas */
+  const LANGS = LG.keep(() => [['auto', $t('Automatique')], ['fr', 'Français'], ['en', 'English']]);
+  const langCard = () => `<div class="card" id="lang-card"><h2><span lang="fr">Langue</span> · <span lang="en">Language</span></h2><p class="faint">${nbspFr('Automatique suit la langue de ton navigateur : français s\'il est en français, anglais sinon. Tes données ne changent pas, et il n\'y a rien à réimporter.')}</p>
+      <div class="seg theme-seg" role="group" aria-label="Langue">${LANGS.map(([k, l]) => `<button class="chip${LG.get() === k ? ' on' : ''}" data-lang-set="${k}"${k === 'auto' ? '' : ` lang="${k}"`} aria-pressed="${LG.get() === k}">${l}</button>`).join('')}</div></div>`;
+  // Tout ce qui est à l'écran est refait dans la nouvelle langue, sans perdre la place dans la page ; les fiches ouvertes se ferment
+  LG.onChange(async () => {
+    LG.page(document);
+    S.actCache = dict();
+    for (const sh of [...sheets]) sh.close();
+    if (S.booting || S.locked) return;
+    const at = main.scrollTop;
+    await render();
+    main.scrollTop = at;
+  });
+  function pickLang(v) {
+    if (LG.set(v)) return toast($t('Langue : français'));
+    $$('[data-lang-set]').forEach(b => { const on = b.dataset.langSet === LG.get(); b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
   }
 
   /* ---------- Rapport de structure anonyme (5.2.3) ----------
@@ -3465,7 +3486,7 @@
   const FACT = { none: 'Pas encore assez de données pour une anecdote sur ce compte. Il en faut un peu plus : des messages, des likes ou des abonnés importés.', src: 'data-fsrc', share: 'data-act="anec-share"', next: 'data-act="anec-next"',
     txt: { ctx: 'Lire le message', day: 'Lire ces messages', person: 'Voir sa fiche', conv: 'Ouvrir la conversation', search: 'Chercher dans tes messages', ghosts: 'Voir la liste', rel: 'Voir la liste', tab: 'Voir le détail' } };
   // Typographie française : espace insécable avant « : ; ! ? » et à l'intérieur des guillemets (pas de ligne qui commence par « : »)
-  const nbspFr = t => String(t).replace(/ ([:;!?»])/g, '\u202f$1').replace(/« /g, '«\u202f').replace(/(\d)\u202f(?=\d{3})/g, '$1\u00a0');
+  const nbspFr = t => (!LG.fr() ? String(t) : String(t).replace(/ ([:;!?»])/g, '\u202f$1').replace(/« /g, '«\u202f').replace(/(\d)\u202f(?=\d{3})/g, '$1\u00a0'));
   /* Image à partager : partage natif du téléphone, sinon téléchargement (cards.js) */
   function saveImage(blob, name) {
     const url = URL.createObjectURL(blob), a = document.createElement('a');
@@ -3686,7 +3707,7 @@
     const p = Math.round((100 * (cur - prev)) / prev);
     return p === 0 ? '<span class="faint">stable</span>' : `<b class="${p > 0 ? 'plus' : 'minus'}">${p > 0 ? '+' : '−'}${n(Math.abs(p))} %</b>`;
   }
-  const DAYFU = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  const DAYFU = LG.date({ weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
   const dayLabel = k => DAYFU.format(new Date(k + 'T12:00:00'));
   const monthLabel = k => MF.format(new Date(k + '-15T12:00:00'));
   function bilanText(Y, who) {
@@ -4097,6 +4118,8 @@
       toast('Import supprimé');
       return render();
     }
+    const lang = t.closest('[data-lang-set]');
+    if (lang) return pickLang(lang.dataset.langSet);
     const th = t.closest('[data-theme-set]');
     if (th && THEME) return pickTheme(th.dataset.themeSet);
     const plab = t.closest('[data-plab]');
@@ -4345,6 +4368,7 @@
   (async function init() {
     watchShell();
     shellCheck();
+    LG.page(document);
     if (versionMismatch()) { S.booting = false; return; }
     $$('#nav button').forEach(b => { const ic = b.querySelector('.ic'); if (ic) NAV_IG_IC[b.dataset.v] = ic.innerHTML; });
     buildUIs();

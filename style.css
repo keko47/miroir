@@ -841,6 +841,8 @@ button.hb:active { opacity: .7; }
 .frow.cmt .t { font-weight: 400; overflow-wrap: anywhere; }
 .foot { margin-top: 18px; }
 .chips.jump { position: sticky; top: -4px; z-index: 2; background: var(--bg); padding-bottom: 10px; }
+/* Raccourcis des Réglages : les quatre tiennent sur un écran de 360 px, dans les deux langues et dans le terminal vert */
+@media (max-width: 400px) { #settings .chips.jump { gap: 6px; } #settings .chips.jump .chip { flex: 1 0 auto; justify-content: center; padding: 0 9px; font-size: 13.5px; } :root.retro #settings .chips.jump { gap: 4px; } :root.retro #settings .chips.jump .chip { padding: 0 6px; font-size: 13px; } }
 .chips.jump, .tools { transition: box-shadow .15s; }
 .chips.jump.stuck, .tools.stuck { box-shadow: 0 1px 0 var(--line), 0 12px 14px -4px var(--bg); }
 

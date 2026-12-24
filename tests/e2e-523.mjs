@@ -35,7 +35,7 @@ const check = (name, fn) => { fn(); console.log('ok', name); };
 const errors = [], outside = [];
 const part = k => !process.env.MIROIR_PARTIES || process.env.MIROIR_PARTIES.includes(k); // MIROIR_PARTIES=12 : seulement ces parties
 async function open(o = {}) {
-  const ctx = await chromium.launchPersistentContext(mkdtempSync(join(work, 'p-')), { serviceWorkers: o.old ? 'block' : 'allow', acceptDownloads: true, viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, colorScheme: 'dark' });
+  const ctx = await chromium.launchPersistentContext(mkdtempSync(join(work, 'p-')), { locale: 'fr-FR', serviceWorkers: o.old ? 'block' : 'allow', acceptDownloads: true, viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, colorScheme: 'dark' });
   await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: URL0.slice(0, -1) });
   await ctx.addInitScript(() => { try { localStorage.setItem('miroir-sas', 'test'); } catch (_) { /* ignoré */ } });
   const page = ctx.pages()[0] || await ctx.newPage(), logs = [];

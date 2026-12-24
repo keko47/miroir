@@ -38,7 +38,7 @@ writeFileSync(dir, JSON.stringify(Object.fromEntries(Array.from({ length: 500 },
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css', '.png': 'image/png' };
 const server = http.createServer((req, res) => { let p = new URL(req.url, 'http://x').pathname; if (p === '/') p = '/index.html'; const f = join(ROOT, p); if (!existsSync(f)) { res.writeHead(404); return res.end(); } res.writeHead(200, { 'Content-Type': TYPES[extname(f)] || 'application/octet-stream' }); res.end(readFileSync(f)); });
 await new Promise(r => server.listen(0, '127.0.0.1', r));
-const ctx = await chromium.launchPersistentContext(mkdtempSync(join(tmpdir(), 'miroir-pp-')), { serviceWorkers: 'block', acceptDownloads: true, viewport: { width: 390, height: 844 } });
+const ctx = await chromium.launchPersistentContext(mkdtempSync(join(tmpdir(), 'miroir-pp-')), { locale: 'fr-FR', serviceWorkers: 'block', acceptDownloads: true, viewport: { width: 390, height: 844 } });
 await ctx.addInitScript(() => { try { localStorage.setItem('miroir-sas', 'test'); } catch (_) { /* ignoré */ } }); // écran de bienvenue : hors mesure
 const page = ctx.pages()[0];
 await page.goto(`http://127.0.0.1:${server.address().port}/`);

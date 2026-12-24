@@ -9,7 +9,7 @@
 <meta http-equiv="x-dns-prefetch-control" content="off">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Miroir</title>
+<title>Miroir : tes données, en face</title>
 <meta name="claude:search" content="Application mobile en français, installable, qui analyse les exports officiels de données Instagram (JSON), YouTube / YouTube Music (Google Takeout, historique JSON ou HTML) Snapchat (Mes données, JSON), TikTok (Télécharger tes données, JSON), Facebook et Messenger (export de Meta, JSON) et Netflix (archive ZIP ou liste CSV de l'historique), entièrement en local sur le téléphone. On y importe les archives ZIP brutes, même très lourdes : seuls les fichiers de données utiles sont lus. Instagram : abonnés et abonnements, arrivées et départs entre deux exports, activité, statistiques et recherche dans les messages. YouTube : chaînes et artistes préférés, morceaux, horloge d'écoute, phases d'obsession, abonnements fantômes, anecdotes. Snapchat : meilleurs amis, flammes reconstituées, snaps sans retour, amis ajoutés et partis, Souvenirs et leurs lieux, discussions. TikTok : vidéos ouvertes et sessions de visionnage (jamais de temps regardé inventé), j'aime et favoris, commentaires, recherches, messages et vidéos partagées retrouvées dans les j'aime, mutuels et abonnements sans retour, activité hors TikTok dédoublonnée. Facebook : réactions, commentaires, publications, recherches, Marketplace, amis et demandes, annonceurs, activité hors Facebook. Messenger : proches et groupes, rythmes, silences, délais de réponse, appels et réactions. Un seul ZIP de Meta pour les deux, dossiers sensibles jamais ouverts. Netflix : heures réellement regardées, séries et films, marathons, titres revus, Ma liste jamais lancée, recherches et notes, profils choisis à l'import. Les réimports fusionnent sans doublon. Interface sombre pour écran OLED (noir pur et accent violet), claire ou automatique au choix, sélecteur de plateforme en haut, navigation par onglets en bas.">
 <meta name="theme-color" content="#000000">
 <meta name="color-scheme" content="dark">
@@ -17,6 +17,8 @@
 <link rel="icon" href="icon-192.png" type="image/png">
 <link rel="apple-touch-icon" href="icon-192.png">
 <script src="theme.js"></script>
+<script src="en.js"></script>
+<script src="i18n.js"></script>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -26,24 +28,24 @@
       <svg viewBox="0 0 32 32" aria-hidden="true"><ellipse cx="16" cy="16" rx="10.5" ry="13.5" fill="#6200ee"/><ellipse cx="16" cy="16" rx="7.5" ry="10.5" fill="var(--bg)"/><path d="M11.5 17.5c.4-4.2 2.4-7.3 5.4-8.6" stroke="var(--acc2)" stroke-width="2" stroke-linecap="round" fill="none"/></svg>
       <span>Miroir</span>
     </div>
-    <button class="plat-pill hidden" id="btn-plat" aria-label="Changer de plateforme"></button>
-    <button class="icon-btn" id="btn-discreet" aria-pressed="false" aria-label="Mode discret : flouter noms, pseudos et messages">
+    <button class="plat-pill hidden" id="btn-plat" data-ta aria-label="Changer de plateforme"></button>
+    <button class="icon-btn" id="btn-discreet" aria-pressed="false" data-ta aria-label="Mode discret : flouter noms, pseudos et messages">
       <svg class="eye-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
       <svg class="eye-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.6 5.1A10.8 10.8 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-2.6 3.5M6.2 6.2C3.6 8 2 12 2 12s3.6 7 10 7a9.6 9.6 0 0 0 5.4-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2M3 3l18 18"/></svg>
     </button>
-    <button class="icon-btn" id="btn-search" aria-label="Chercher une personne">
+    <button class="icon-btn" id="btn-search" data-ta aria-label="Chercher une personne">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
     </button>
-    <button class="icon-btn" id="btn-settings" aria-label="Réglages : imports, sauvegarde, code, mode avancé">
+    <button class="icon-btn" id="btn-settings" data-ta aria-label="Réglages : imports, sauvegarde, code, mode avancé">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
     </button>
   </div>
-  <div id="switch" class="hidden" role="tablist" aria-label="Compte affiché"></div>
+  <div id="switch" class="hidden" role="tablist" data-ta aria-label="Compte affiché"></div>
   <div id="iprog" class="hidden"><i></i></div>
 </header>
-<div id="update" class="hidden"><span>Nouvelle version de Miroir prête.</span><button class="btn sm pri" id="btn-update">Mettre à jour</button></div>
-<main id="main"><p class="hint">Chargement…</p></main>
-<nav id="nav" aria-label="Sections">
+<div id="update" class="hidden"><span data-t>Nouvelle version de Miroir prête.</span><button class="btn sm pri" id="btn-update" data-t>Mettre à jour</button></div>
+<main id="main"><p class="hint" data-t>Chargement…</p></main>
+<nav id="nav" data-ta aria-label="Sections">
   <button data-v="accueil" class="on"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1h-5v-6h-4v6H5a1 1 0 0 1-1-1z"/></svg></span><span class="lab">Accueil</span></button>
   <button data-v="relations"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.6 3.3-5.5 6.5-5.5s5.9 1.9 6.5 5.5"/><path d="M16 4.8a3.5 3.5 0 0 1 0 6.4M18.5 14.8c1.7.8 2.8 2.5 3 5.2"/></svg></span><span class="lab">Relations</span></button>
   <button data-v="activite"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg></span><span class="lab">Activité</span></button>

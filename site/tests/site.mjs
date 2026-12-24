@@ -28,7 +28,7 @@ let n = 0;
 const ok = t => { n++; console.log('ok  ' + t); };
 
 async function open({ w = 390, h = 844, gc = 'fake', url = SITE, ctx, ...o } = {}) {
-  ctx = ctx || await browser.newContext({ viewport: { width: w, height: h }, ...o });
+  ctx = ctx || await browser.newContext({ locale: 'fr-FR', viewport: { width: w, height: h }, ...o });
   const errors = [], outside = [], sent = [];
   if (gc === 'real') await ctx.addInitScript(() => { window.goatcounter = { allow_local: true }; });
   await ctx.route(u => !u.href.startsWith(BASE) || (gc !== 'real' && u.href === SITE + 'count.js'), async route => {

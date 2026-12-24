@@ -102,7 +102,7 @@ const errors = [];
 // 5.1.2 : le sas d'entrée (vie privée) est déjà « vu » dans les contextes de test, sauf où il est lui-même vérifié (sas: true)
 const skipSas = ctx => ctx.addInitScript(() => { try { localStorage.setItem('miroir-sas', 'test'); } catch (_) { /* ignoré */ } });
 async function open(profile, o = {}) {
-  const ctx = await chromium.launchPersistentContext(profile, { serviceWorkers: 'block', acceptDownloads: true, viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, colorScheme: 'dark' });
+  const ctx = await chromium.launchPersistentContext(profile, { locale: 'fr-FR', serviceWorkers: 'block', acceptDownloads: true, viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, colorScheme: 'dark' });
   if (!o.sas) await skipSas(ctx);
   const page = ctx.pages()[0] || await ctx.newPage();
   page.on('pageerror', e => errors.push(String(e)));
@@ -817,7 +817,7 @@ const bk = join(work, 'sauvegarde.miroir');
 await dl.saveAs(bk);
 await toastWait(page, /Sauvegarde enregistrée/);
 const fresh9 = mkdtempSync(join(tmpdir(), 'miroir-restore-'));
-const ctxR = await chromium.launchPersistentContext(fresh9, { serviceWorkers: 'block', viewport: { width: 390, height: 844 } });
+const ctxR = await chromium.launchPersistentContext(fresh9, { locale: 'fr-FR', serviceWorkers: 'block', viewport: { width: 390, height: 844 } });
 await skipSas(ctxR);
 const pr = ctxR.pages()[0] || await ctxR.newPage();
 pr.on('pageerror', e => errors.push(String(e)));
@@ -2869,7 +2869,7 @@ await ctx.close();
   });
 
   // Mode avion, appli installée (script hors ligne actif) : elle s'ouvre, le QR code s'affiche, le partage marche
-  const ctxO = await chromium.launchPersistentContext(mkdtempSync(join(tmpdir(), 'miroir-avion-')), { viewport: { width: 390, height: 844 } });
+  const ctxO = await chromium.launchPersistentContext(mkdtempSync(join(tmpdir(), 'miroir-avion-')), { locale: 'fr-FR', viewport: { width: 390, height: 844 } });
   await skipSas(ctxO); const po = ctxO.pages()[0] || await ctxO.newPage(); po.on('pageerror', e => errors.push(String(e)));
   await po.goto(URL0); await po.waitForSelector('#guide'); await po.click('[data-guide-skip]'); await po.evaluate(() => navigator.serviceWorker.ready); await po.reload(); await po.waitForFunction(() => !!navigator.serviceWorker.controller);
   await ctxO.setOffline(true); await po.reload(); await po.waitForSelector('#btn-settings'); if (await po.$('#guide')) await po.click('[data-guide-skip]');
@@ -2882,7 +2882,7 @@ await ctx.close();
 /* ---------- 11. Bouton « Rechercher des mises à jour » (script hors ligne actif) ---------- */
 {
   ROOT = CUR; SWTAG = '';
-  const ctxU = await chromium.launchPersistentContext(mkdtempSync(join(tmpdir(), 'miroir-upd-')), { viewport: { width: 390, height: 844 } });
+  const ctxU = await chromium.launchPersistentContext(mkdtempSync(join(tmpdir(), 'miroir-upd-')), { locale: 'fr-FR', viewport: { width: 390, height: 844 } });
   await skipSas(ctxU);
   const pu = ctxU.pages()[0] || await ctxU.newPage();
   pu.on('pageerror', e => errors.push(String(e)));
