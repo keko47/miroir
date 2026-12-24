@@ -865,7 +865,7 @@ function youtubeEngine(core) {
 
   return {
     id: 'youtube', label: 'YouTube & YouTube Music', short: 'YouTube', VERSION, AGG_V, ACC, stores: STORES,
-    rebuiltKv: /^(ytagg|ytcorpus)\|/, aggvKv: /^ytaggv\|/, accStore: 'ytacc', wants: (e, z) => !!(z.single ? classifySingle(z.name, z.head) : classify(e.name)), detect, importArchives, aggregateAll, task,
+    rebuiltKv: /^(ytagg|ytcorpus)\|/, aggvKv: /^ytaggv\|/, accStore: 'ytacc', vol: { ytw: ['vidéo ou écoute', 'vidéos et écoutes'], yts: ['recherche', 'recherches'], ytc: ['commentaire', 'commentaires'] }, wants: (e, z) => !!(z.single ? classifySingle(z.name, z.head) : classify(e.name)), detect, importArchives, aggregateAll, task,
     api: {
       VERSION, AGG_V, ACC, cleanTitle, cleanArtist, keyOf, videoId, channelId, watchEntry, searchEntry, commentText, parseTime, classify, classifySingle,
       takeoutTime, htmlCell, htmlItems, tzShift, tzo, mergeBatch, activity, people, cardRows,

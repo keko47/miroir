@@ -2756,8 +2756,22 @@ function engineMain(platformModules) {
   // Clés de « kv » jamais reprises d'une sauvegarde : réglages propres à ce téléphone (un code de verrouillage glissé dans un
   // fichier piégé enfermerait dehors), et tout ce qui est recalculé juste après
   const skipKv = k => DEVICE_KV.has(k) || /^(corpus|agg|aggv|known)\|/.test(k) || PLATS.some(p => (p.rebuiltKv && p.rebuiltKv.test(k)) || (p.aggvKv && p.aggvKv.test(k)));
-  /* Restauration (5.2.3) : tout est lu, vérifié et nettoyé d'abord ; la base n'est touchée qu'ensuite, en une seule opération.
-     Un fichier abîmé, piégé ou une panne de place en plein milieu laissent la base actuelle exactement comme elle était. */
+  /* Aperçu d'une sauvegarde (5.4.1) : ce qu'elle contient, plateforme par plateforme, face à ce qui est déjà dans l'appli.
+     Compté sur les éléments vérifiés, donc exactement ce qui sera écrit. Chaque module dit ce qu'il range et où (vol). */
+  const IG_VOL = { id: 'instagram', accStore: 'accounts', vol: { msg: ['message', 'messages'], act: ['like, commentaire ou autre activité', 'likes, commentaires et autres activités'] } };
+  async function restoreSummary(db, recs) {
+    const count = s => (db.objectStoreNames.contains(s) ? reqP(db.transaction(s).objectStore(s).count()) : 0), size = s => (recs.get(s) || []).length, plats = [];
+    for (const p of [IG_VOL, ...PLATS]) {
+      const x = { id: p.id, accs: size(p.accStore), accsNow: await count(p.accStore), vol: [], more: 0 };
+      let here = 0, there = 0;
+      for (const [s, words] of Object.entries(p.vol || {})) { const k = size(s); here += await count(s); there += k; if (k) x.vol.push({ n: k, words }); }
+      x.more = Math.max(0, here - there); // éléments de l'appli que ce fichier n'a pas (au moins)
+      if (x.accs || there || x.accsNow || here) plats.push(Object.assign(x, { inFile: !!(x.accs || there), inApp: !!(x.accsNow || here) }));
+    }
+    return plats;
+  }
+  /* Restauration (5.2.3) : tout est lu, vérifié et nettoyé d'abord, puis montré (5.4.1) ; la base n'est touchée qu'après ta confirmation, en
+     une seule opération. Un fichier abîmé, piégé ou une panne de place en plein milieu laissent la base actuelle exactement comme elle était. */
   async function restore(file, password, io) {
     const { head, offset } = await readHeader(file);
     let payload = file.slice(offset);
@@ -2809,6 +2823,7 @@ function engineMain(platformModules) {
     if (sc > SCHEMA) throw new Error("Sauvegarde créée par une version plus récente de Miroir : mets l'appli à jour, puis restaure-la. Ta base n'a pas bougé.");
 
     let db = await openDB();
+    if (!(await io.ask({ kind: 'restore', date: head.date, appv: head.appv, enc: head.enc, size: file.size, records: n, odd: fix.n + gone, plats: await restoreSummary(db, recs) }))) { db.close(); return { cancelled: true }; }
     const keep = [];
     for (const k of DEVICE_KV) { const v = await kvGet(db, k); if (v != null) keep.push({ k, v }); }
     // L'annuaire n'est remplacé que si la sauvegarde en contient un

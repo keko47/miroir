@@ -3,12 +3,15 @@
 //  2. Le bandeau, la carte des Réglages (0, 1, 2, 42 secrets), les indices, la remise à zéro, la sauvegarde
 //     (MIROIR_ANCIENNES : dossiers d'anciennes versions séparés par « : », qui doivent pouvoir relire une sauvegarde de la 5.4.1)
 //  3. Les images à partager : résumés, bilans, anecdotes, dans les deux formats, et des cas extrêmes
+//  4. Premier lancement, guide, code, aperçu avant restauration, libellés jamais coupés en deux
+//     (MIROIR_PARTIES=34 : seulement ces parties)
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { bench } from './page.mjs';
 
 const B = await bench('541'), { CUR, check, open, six, save, importFiles, settings, plat, go, noToast, toastOf, closeSheets, raw, shot } = B;
+const part = k => !process.env.MIROIR_PARTIES || process.env.MIROIR_PARTIES.includes(k);
 const wait = (page, ms) => page.waitForTimeout(ms);
 // La base, sans ce que la navigation y range d'elle-même (plateforme affichée, texte d'accueil déjà lu)
 const data = j => { const o = JSON.parse(j); o.kv = o.kv.filter(r => !/^(platform|sasSeen|plat)/.test(r.k)); return o; };
@@ -16,7 +19,7 @@ const sameBase = (a, b) => { const x = data(a), y = data(b), diff = Object.keys(
 const hunt = page => page.evaluate(() => { try { return JSON.parse(localStorage.getItem('miroir-secrets')) || { f: [] }; } catch (_) { return { f: [] }; } });
 
 /* ================= 1. Les 42 secrets ================= */
-{
+if (part('1')) {
   const { ctx, page } = await open({ w: 412, touch: true }), cdp = await ctx.newCDPSession(page), log = [], pops = [];
   await page.evaluate(() => { navigator.vibrate = () => true; });
   const T = (type, ...pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y], id) => ({ x, y, id })) });
@@ -83,7 +86,7 @@ const hunt = page => page.evaluate(() => { try { return JSON.parse(localStorage.
   await ctx.close();
 }
 /* ================= 2. Le bandeau et la carte des Réglages ================= */
-{
+if (part('2')) {
   const { ctx, page } = await open({ w: 412 }), low = [], out = [], IDS = await page.evaluate(() => miroirEggs().LIST.map(x => x.id));
   await importFiles(page, six().slice(2, 5)); // YouTube et Snapchat
   const put = L => page.evaluate(f => { if (f.length) localStorage.setItem('miroir-secrets', JSON.stringify({ v: 1, f, h: [] })); else localStorage.removeItem('miroir-secrets'); }, L);
@@ -130,7 +133,7 @@ const hunt = page => page.evaluate(() => { try { return JSON.parse(localStorage.
   if (seen.length) check(`sauvegarde de la 5.4.1 avec des secrets, relue par ${seen.length} versions plus anciennes (${seen.map(x => x[0]).join(', ')}) : acceptée par toutes`, () => { for (const [v, r] of seen) assert.ok(Number.isInteger(r) && r >= 5, `${v} : ${r}`); });
 }
 /* ================= 3. Images à partager ================= */
-{
+if (part('3')) {
   // Chaque texte dessiné est noté avec sa place exacte, et chaque carte avec la sienne : rien ne doit être coupé, serré ni superposé
   const spy = () => { const P = CanvasRenderingContext2D.prototype, ft = P.fillText, rr = P.roundRect; window.__txt = []; window.__box = [];
     P.fillText = function (t, x, y) { if (this.canvas.width === 1080) { const m = this.getTransform(), w = this.measureText(t).width * m.a, X = m.a * x + m.e, Y = m.d * y + m.f, fs = parseFloat(this.font.match(/([\d.]+)px/)[1]) * m.a, a = this.textAlign, l = a === 'right' ? X - w : a === 'center' ? X - w / 2 : X; window.__txt.push({ t, l, r: l + w, b: Y + fs * 0.06, u: Y - fs * 0.74, fs: Math.round(fs) }); } return ft.apply(this, arguments); };
@@ -183,6 +186,77 @@ const hunt = page => page.evaluate(() => { try { return JSON.parse(localStorage.
   check(`anecdotes : ${facts.length} dessinées dans les deux formats ; « Flouter les noms » retire vraiment les noms de l'image et de sa description`, () => { assert.ok(facts.length > 30 && blurred); assert.notEqual(blurred[1], blurred[2]); assert.ok(blurred[2].length < blurred[1].length); assert.match(blurred[3], /ne sont pas dans l'image/); assert.equal(blurred[4], 'Une anecdote Miroir, noms floutés.'); });
   check('format : retenu d\'une fois sur l\'autre ; le fichier enregistré porte son format', () => { assert.ok(kept); assert.match(again, /story/); assert.match(dl.suggestedFilename(), /^miroir-anecdote-snap-.*-carre\.png$/); assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [1080, 1080]); });
   check('atelier de partage lisible en thème clair', () => assert.deepEqual(lowL, []));
+  await ctx.close();
+}
+/* ================= 4. Premier lancement, code, aperçu avant restauration ================= */
+if (part('4')) {
+  const low = [], out = [], retro = (page, on) => page.evaluate(v => document.documentElement.classList.toggle('retro', v), on);
+  // Un écran : textes lisibles en sombre, en clair et en terminal, rien qui dépasse, aucun mot coupé en deux
+  const cut = (page, sel) => page.evaluate(sel => { const bad = [], w = document.createTreeWalker(document.querySelector(sel), NodeFilter.SHOW_TEXT); while (w.nextNode()) { const t = w.currentNode, e = t.parentElement; if (!e.getClientRects().length || e.closest('.sr')) continue; const r = document.createRange(); for (const m of t.nodeValue.matchAll(/[\p{L}\d-]{4,}/gu)) { r.setStart(t, m.index); r.setEnd(t, m.index + m[0].length); const ys = new Set([...r.getClientRects()].filter(q => q.width > 1).map(q => Math.round(q.top))); if (ys.size > 1 && !m[0].includes('-')) bad.push(m[0]); } } return bad; }, sel);
+  async function look(page, name, sel, cap) {
+    for (const t of ['dark', 'light', 'retro']) {
+      if (t === 'retro') await retro(page, true); else await page.evaluate(v => self.miroirTheme.set(v), t); await wait(page, 120);
+      low.push(...await B.lowText(page, name + ' ' + t, sel)); if (cap !== false && t !== 'retro') await shot(page, `${name}-${t}`); if (t === 'retro') await retro(page, false);
+    }
+    out.push(...(await page.evaluate(([sel, name]) => { const box = document.querySelector(sel), L = [...box.querySelectorAll('*')].filter(e => { const r = e.getBoundingClientRect(); return r.width && !e.closest('svg') && (r.right > innerWidth + 0.5 || r.left < -0.5); }); return L.slice(0, 3).map(e => `${name} : ${e.className || e.tagName} dépasse`); }, [sel, name])), ...(await cut(page, sel)).map(w => `${name} : « ${w} » coupé`));
+    await page.evaluate(() => self.miroirTheme.set('dark'));
+  }
+  const fits = {}, tiles = {}, pins = {};
+  for (const [w, h] of [[390, 844], [360, 640], [320, 568]]) {
+    const { ctx, page } = await open({ first: true, sas: true, w, h }), k = `${w}x${h}`;
+    await page.waitForSelector('#sas'); await look(page, `entree-${k}`, '#sas'); await page.click('[data-sas-ok]'); await page.waitForSelector('#guide'); await look(page, `guide-${k}`, '#guide'); await page.click('[data-guide-skip]'); await page.waitForSelector('.welcome'); await look(page, `bienvenue-${k}`, '#main');
+    fits[k] = await page.evaluate(() => { const b = document.querySelector('.welcome [data-act="pick"]').getBoundingClientRect(), nav = document.querySelector('#nav').getBoundingClientRect(); return b.top > 0 && b.bottom <= nav.top; });
+    if (w === 390) {
+      // Chaque tuile ouvre la marche à suivre de sa plateforme ; tous les écrans du guide sont contrôlés
+      for (const id of B.PLATS) { await page.click(`.welcome [data-how="${id}"]`); await page.waitForSelector('#guide'); tiles[id] = await page.innerText('#guide .g-body'); for (let i = 2; i < 6; i++) { await look(page, `guide-${id}-${i}`, '#guide', id === 'tiktok'); if (!await page.$('[data-guide-next]')) break; await page.click('[data-guide-next]'); await wait(page, 80); } await page.click('[data-guide-skip]'); await page.waitForSelector('.welcome'); }
+    }
+    // Le code : choisir, confirmer, verrouiller ; tout tient sans défiler, touches assez grandes, refus dit en toutes lettres
+    await importFiles(page, [save((await import('./fixtures-tt.mjs')).tiktokExport1())]); await settings(page); await page.click('[data-act="pin-on"]'); await page.waitForSelector('.pin'); await look(page, `code-choix-${k}`, '.pin', w === 390); await page.keyboard.type('4207'); await page.keyboard.press('Enter'); await wait(page, 250); await page.keyboard.type('4207'); await page.waitForSelector('.pin', { state: 'detached' }); await wait(page, 300);
+    await page.reload(); await page.waitForSelector('.pin'); await page.keyboard.type('11'); await look(page, `code-${k}`, '.pin'); const main = await page.innerText('#main');
+    const box = () => page.evaluate(() => { const p = document.querySelector('.pin'), K = [...p.querySelectorAll('.pin-pad button')].map(b => b.getBoundingClientRect()); return { scroll: p.scrollHeight - p.clientHeight, small: Math.min(...K.map(r => Math.min(r.width, r.height))), in: K.every(r => r.top >= 0 && r.bottom <= innerHeight && r.right <= innerWidth) }; });
+    pins[k] = await box(); if (w === 390) { await page.setViewportSize({ width: h, height: w }); await wait(page, 150); pins.couché = await box(); await shot(page, 'code-couche'); await page.setViewportSize({ width: w, height: h }); }
+    await page.keyboard.type('11'); await page.waitForFunction(() => /Code incorrect/.test((document.querySelector('.pin-err') || {}).textContent || '')); await look(page, `code-refus-${k}`, '.pin', w === 390); for (const c of '4207') await page.click(`.pin [data-k="${c}"]`); await page.waitForSelector('.pin', { state: 'detached' }); await page.waitForSelector('#main .hero');
+    pins[k].hidden = !/vidéo|TikTok/.test(main); await ctx.close();
+  }
+  if (low.length || out.length) console.log([...new Set(low)].join('\n'), '\n' + [...new Set(out)].join('\n'));
+  check('premier lancement : le bouton d\'import visible sans défiler, même sur un petit écran ; chaque plateforme mène à sa marche à suivre', () => { for (const [k, v] of Object.entries(fits)) assert.ok(v, k); for (const [id, re] of Object.entries({ instagram: /Instagram/, youtube: /Google/, snapchat: /Snapchat/, tiktok: /TikTok/, facebook: /Facebook/, messenger: /Messenger/ })) assert.match(tiles[id], re, id); });
+  check('verrouillage : tout tient sans défiler, debout ou couché ; touches d\'au moins 44 points ; rien n\'est affiché derrière', () => { for (const [k, v] of Object.entries(pins)) { assert.ok(v.in && v.scroll <= 1, k + JSON.stringify(v)); assert.ok(v.small >= 44, k + JSON.stringify(v)); if (k !== 'couché') assert.ok(v.hidden, k); } });
+  check('entrée, guide des six plateformes, accueil vide et code : 4,5 de contraste en sombre, clair et terminal ; aucun mot coupé, rien ne dépasse', () => { assert.deepEqual([...new Set(low)], []); assert.deepEqual([...new Set(out)], []); });
+}
+if (part('4')) {
+  const { ctx, page } = await open(), bk = async (name, pw) => { await settings(page); const [dl] = await Promise.all([page.waitForEvent('download'), (async () => { await page.click('[data-act="backup"]'); await page.waitForSelector('.modal'); if (pw) { await page.fill('#dlg-in', pw); await page.click('.modal .btn.pri'); await page.waitForFunction(() => /Confirme/.test((document.querySelector('.modal h2') || {}).textContent)); await page.fill('#dlg-in', pw); } await page.click('.modal .btn.pri'); })()]), p = join(B.work, name + '.miroir'); await dl.saveAs(p); await B.idle(page); return p; };
+  const put = async f => { await settings(page); await page.setInputFiles('#restore-file', f); await page.waitForSelector('.modal'); }, modal = () => page.innerText('.modal').then(t => t.replace(/[\u00a0\u202f]/g, ' ')), press = i => page.click(`.modal [data-i="${i}"]`), low = [];
+  const L = six(), counts = j => { const o = JSON.parse(j), c = k => (o[k] || []).length; return { instagram: [c('msg'), c('act')], youtube: [c('ytw'), c('yts'), c('ytc')], snapchat: [c('scm'), c('scs'), c('scmem')], tiktok: [c('tta'), c('ttm')], facebook: [c('fba')], messenger: [c('msm'), c('msc')] }; };
+  // Appli vide : la sauvegarde figée de la 5.3.1, rien à perdre
+  const F531 = join(B.HERE, 'sauvegardes', 'miroir-5.3.1.miroir'); await put(F531); const m0 = await modal(), c0 = await page.getAttribute('.modal [data-i="0"]', 'class'), e0 = await raw(page); await press(1); await B.toastIs(page, /Restauration annulée/); const e1 = await raw(page);
+  // Six plateformes, deux sauvegardes (claire, chiffrée), puis des données en plus : ce qui serait perdu est écrit
+  await importFiles(page, L.filter(f => !/tiktok/i.test(f))); const clair = await bk('claire'), before = await raw(page), enc = await bk('chiffree', 'Mot de passe 1'); await importFiles(page, L.filter(f => /tiktok/i.test(f))); const full = await raw(page);
+  await put(clair); await page.waitForSelector('.bk-l'); const m1 = await modal(), c1 = await page.getAttribute('.modal [data-i="0"]', 'class'), during = await raw(page);
+  for (const t of ['dark', 'light']) { await page.evaluate(v => self.miroirTheme.set(v), t); await wait(page, 150); low.push(...await B.lowText(page, 'aperçu ' + t, '.modal')); await shot(page, 'apercu-' + t); } await page.evaluate(() => { self.miroirTheme.set('dark'); document.documentElement.classList.add('retro'); }); low.push(...await B.lowText(page, 'aperçu terminal', '.modal')); await page.evaluate(() => document.documentElement.classList.remove('retro'));
+  await page.setViewportSize({ width: 360, height: 600 }); await wait(page, 150); const small = await page.evaluate(() => { const m = document.querySelector('.modal').getBoundingClientRect(), B = [...document.querySelectorAll('.modal .btn')].map(b => b.getBoundingClientRect()), l = document.querySelector('.bk-l'); return { in: m.top >= 0 && m.bottom <= innerHeight && B.every(b => b.bottom <= innerHeight && b.top >= 0), scroll: l.scrollHeight > l.clientHeight }; }); await shot(page, 'apercu-petit'); await page.setViewportSize({ width: 390, height: 844 });
+  await press(1); await B.toastIs(page, /Restauration annulée : rien n'a changé/); await B.idle(page); const after = await raw(page);
+  // Chiffrée : le contenu n'apparaît qu'avec le bon mot de passe ; un mot de passe faux ou vide se retape
+  await put(enc); const p0 = await modal(); await press(0); await page.waitForSelector('.modal-err'); const p1 = await modal(); await page.fill('#dlg-in', 'raté'); await press(0); await page.waitForFunction(() => /incorrect/.test((document.querySelector('.modal-err') || {}).textContent || '')); const p2 = await modal(), wrong = await raw(page);
+  await page.fill('#dlg-in', 'Mot de passe 1'); await press(0); await page.waitForSelector('.bk-l'); const p3 = await modal(); await press(0); await B.toastIs(page, /Restauration terminée/); await B.idle(page); const back = await raw(page);
+  // Même contenu que l'appli : aucun avertissement ; et un fichier sans date reste lisible
+  await put(clair); await page.waitForSelector('.bk-l'); const m2 = await modal(); await press(1); await B.toastIs(page, /annulée/); await B.idle(page);
+  const buf = readFileSync(clair), nl = buf.indexOf(10, 18), head = JSON.parse(buf.subarray(18, nl)); delete head.date; delete head.appv; await put(save({ name: 'sans-date.miroir', buf: Buffer.concat([Buffer.from('MIROIR-SAUVEGARDE\n' + JSON.stringify(head) + '\n'), buf.subarray(nl + 1)]) })); await page.waitForSelector('.bk-l'); const m3 = await modal(); await press(1); await B.toastIs(page, /annulée/); await B.idle(page);
+  const name = { instagram: 'Instagram', youtube: 'YouTube', snapchat: 'Snapchat', tiktok: 'TikTok', facebook: 'Facebook', messenger: 'Messenger' }, C = counts(before);
+  check('aperçu avant restauration : date, version, plateformes et volumes exacts ; rien n\'est écrit tant que tu n\'as pas confirmé, ni si tu annules', () => {
+    assert.match(m1, /Ce que contient ce fichier\s+Sauvegarde du \d+ .+ 20\d\d, .+, Miroir 5\.4\.\d\./); assert.match(m1, /Confirmer la restauration/); assert.match(c1, /danger/); assert.equal(during, full); assert.equal(after, full);
+    for (const id of Object.keys(name)) { if (id === 'tiktok') continue; assert.ok(m1.includes(name[id]), id); for (const k of C[id]) if (k) assert.ok(new RegExp(`(?:^|\\D)${k} `).test(m1.split(name[id])[1]), `${id} ${k} : ${m1}`); }
+  });
+  check('aperçu : ce que l\'appli perdrait est dit, plateforme par plateforme ; rien à dire quand tout est dans le fichier', () => { assert.match(m1.split('TikTok')[1], /^\s*Absent du fichier : ses données seront effacées/); assert.ok(!/de plus|Absent/.test(m2), m2); assert.match(m2, /remplace tout/); });
+  check('aperçu dans une appli vide : sauvegarde figée de la 5.3.1, rien ne sera remplacé', () => { assert.match(m0, /Miroir 5\.3\.1/); assert.match(m0, /L'appli est vide : rien ne sera remplacé/); assert.match(c0, /pri/); assert.equal(e1, e0); });
+  check('sauvegarde chiffrée : contenu montré seulement avec le bon mot de passe ; faux ou vide, il se retape sans toucher à la base', () => { assert.match(p0, /Sauvegarde protégée/); assert.ok(!/Instagram|YouTube/.test(p0)); assert.match(p1, /Saisis le mot de passe/); assert.match(p2, /Mot de passe incorrect \(ou fichier abîmé\)\. Rien n'a changé/); assert.equal(wrong, full); assert.match(p3, /protégée par mot de passe/); sameBase(back, before); });
+  check('sauvegarde sans date ni version : dite telle quelle, jamais « 1970 »', () => { assert.match(m3, /Sauvegarde sans date\./); assert.ok(!/1970|Invalid|NaN|undefined/.test(m3)); });
+  check('aperçu : contraste, et boutons toujours visibles sur un petit écran (la liste défile seule)', () => { assert.deepEqual(low, []); assert.ok(small.in && small.scroll, JSON.stringify(small)); });
+  // Libellés sous les chiffres : aucun mot coupé, sur les six plateformes, tous les onglets, quatre largeurs
+  await importFiles(page, L.filter(f => /tiktok/i.test(f))); const cutW = [], act = {};
+  for (const w of [320, 360, 390, 430]) { await page.setViewportSize({ width: w, height: 844 }); for (const id of B.PLATS) { await plat(page, id); if (id === 'instagram') { const both = page.locator('#switch [data-acc="all"]'); if (await both.count()) await both.click(); await wait(page, 200); act[w] = await page.evaluate(() => { const t = [...document.querySelectorAll('.tile')].find(e => /tous exports fusionnés/.test(e.textContent)); t.scrollIntoView({ block: 'center' }); return t.innerText; }); await shot(page, 'activite-' + w); }
+    for (const v of B.VIEWS) { await go(page, v); cutW.push(...(await page.evaluate(() => { const bad = []; for (const e of document.querySelectorAll('#main .kv span, #main .kv b, #main .tile .l, #main .tile .d')) { if (!e.getClientRects().length) continue; const w = document.createTreeWalker(e, NodeFilter.SHOW_TEXT), r = document.createRange(); while (w.nextNode()) for (const m of w.currentNode.nodeValue.matchAll(/[\p{L}\d]{4,}/gu)) { r.setStart(w.currentNode, m.index); r.setEnd(w.currentNode, m.index + m[0].length); const q = [...r.getClientRects()].filter(z => z.width > 1); if (new Set(q.map(z => Math.round(z.top))).size > 1) bad.push(m[0]); const box = e.closest('.kv > *, .tile').getBoundingClientRect(); if (q.some(z => z.right > box.right - 2)) bad.push(m[0] + ' (déborde)'); } } return bad; })).map(x => `${id} ${v} ${w} : ${x}`)); } } }
+  if (cutW.length) console.log([...new Set(cutW)].join('\n'));
+  check('libellés sous les chiffres : aucun mot coupé ni débordant, six plateformes, de 320 à 430 points de large ; « commentaires » et « enregistrements » entiers', () => { assert.deepEqual([...new Set(cutW)], []); for (const t of Object.values(act)) { assert.match(t, /commentaires/); assert.match(t, /enregistrements/); assert.ok(!t.includes('\u00ad')); } });
   await ctx.close();
 }
 await B.end('5.4.1');

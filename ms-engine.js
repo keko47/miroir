@@ -503,7 +503,7 @@ function messengerEngine(core) {
 
   return {
     id: 'messenger', label: 'Messenger', short: 'Messenger', family: 'meta', VERSION, AGG_V, ACC, stores: STORES,
-    rebuiltKv: /^(msagg|mscorpus)\|/, aggvKv: /^msaggv\|/, accStore: 'msacc', wants: (e, z) => !!threadOf(e, z) || (!z.single && core.META_PROFILE.test(pathKey(e.name))), detect, importArchives, aggregateAll, task,
+    rebuiltKv: /^(msagg|mscorpus)\|/, aggvKv: /^msaggv\|/, accStore: 'msacc', vol: { msm: ['message', 'messages'], msc: ['discussion', 'discussions'] }, wants: (e, z) => !!threadOf(e, z) || (!z.single && core.META_PROFILE.test(pathKey(e.name))), detect, importArchives, aggregateAll, task,
     api: {
       VERSION, AGG_V, ACC, KIND_FR, BOX_FR, detect, isFlat, threadKey, threadOf, textClass, msgRec, newRead, wantFor, takeItems, guessMe, dateFromName, hostOf, isMap, scrubMaps, kindOf, dedupe,
       buildAgg, buildCorpus, chrono, convRecords, load, loadCorpus, stale, activity, people, cardRows, dkOf, ymOf, NO_FILE, OTHER,

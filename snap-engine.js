@@ -853,7 +853,7 @@ function snapchatEngine(core) {
 
   return {
     id: 'snapchat', label: 'Snapchat', short: 'Snapchat', VERSION, AGG_V, ACC, stores: STORES,
-    rebuiltKv: /^(scagg|sccorpus)\|/, aggvKv: /^scaggv\|/, accStore: 'scacc', wants: (e, z) => { const c = z.single ? classifySingle(z.name, z.head) : classify(e.name); return !!c && c.kind !== 'html' && c.kind !== 'other'; }, detect, importArchives, aggregateAll, task,
+    rebuiltKv: /^(scagg|sccorpus)\|/, aggvKv: /^scaggv\|/, accStore: 'scacc', vol: { scm: ['message', 'messages'], scs: ['snap', 'snaps'], scmem: ['Souvenir', 'Souvenirs'] }, wants: (e, z) => { const c = z.single ? classifySingle(z.name, z.head) : classify(e.name); return !!c && c.kind !== 'html' && c.kind !== 'other'; }, detect, importArchives, aggregateAll, task,
     api: {
       VERSION, AGG_V, ACC, fld, snapTime, numTime, whenOf, msgFam, isMsgFam, FAM_FR, classify, classifySingle, readFriends, readProfile, scoreNum, fixLegacyScore, srcLabel, latLon,
       convRec, memRec, newRead, mergeMsgs, buildAgg, buildCorpus, runs, day4, ALIAS_WIN, setAlias, otdItems, anecdotes, activity, people, cardRows, convRecords, dayRecords, load, loadCorpus, stale, dkOf, ymOf, KM,

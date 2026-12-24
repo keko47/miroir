@@ -244,7 +244,7 @@ if (V522 && existsSync(join(V522, 'engine.js'))) {
   const quota = await page.evaluate(b64 => new Promise(res => {
     const f = new File([Uint8Array.from(atob(b64), c => c.charCodeAt(0))], 'a.miroir'), src = 'let k = 0; const P = IDBObjectStore.prototype, put = P.put; P.put = function (...a) { if (++k === 40) throw new DOMException("plein", "QuotaExceededError"); return put.apply(this, a); };\n(' + engineMain + ')([' + self.MIROIR_MODULES.join(',') + '])';
     const w = new Worker(URL.createObjectURL(new Blob([src], { type: 'text/javascript' })));
-    w.onmessage = e => { if (e.data.type === 'done' || e.data.type === 'error') { w.terminate(); res(e.data); } }; w.postMessage({ type: 'restore', file: f, password: '' });
+    w.onmessage = e => { if (e.data.type === 'ask') w.postMessage({ type: 'answer', id: e.data.id, value: true }); if (e.data.type === 'done' || e.data.type === 'error') { w.terminate(); res(e.data); } }; w.postMessage({ type: 'restore', file: f, password: '' });
   }), g64);
   const b2 = await raw(page);
   check('plus de place au milieu d\'une restauration : tout est annulé, la base d\'avant est intacte', () => { assert.equal(quota.type, 'error'); assert.match(quota.message, /rien n'a été modifié/); assert.equal(b2, b1); });

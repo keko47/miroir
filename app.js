@@ -495,18 +495,19 @@
   }
   function viewHome() {
     if (!S.accounts.length) {
-      main.innerHTML = `<div class="view welcome">
-        <h1>Tes données Instagram, YouTube, Snapchat, TikTok, Facebook et Messenger, lues sur ton téléphone.</h1>
-        ${MIRROR_SVG}
-        <p class="muted">Importe l'export officiel d'Instagram, de Google (YouTube et YouTube Music), de Snapchat, de TikTok ou de Facebook (Messenger compris). Tout est analysé ici, rien ne sort de l'appareil.</p>
-        <ol class="steps">
-          <li>Télécharge l'archive ZIP reçue (Instagram, Snapchat, TikTok ou Facebook en JSON, ou Google Takeout), sans l'ouvrir.</li>
+      main.innerHTML = nbspFr(`<div class="view welcome">
+        <section class="wel-hero"><div class="wel-h"><h1>Tes données, lues sur ton téléphone.</h1>${MIRROR_SVG}</div>
+          <p>Importe l'archive officielle d'une plateforme, telle que tu l'as reçue. Tout est analysé ici, rien ne sort de l'appareil.</p>
+          <button class="btn pri full" data-act="pick">${ICON.upload}Importer mes archives</button></section>
+        <h2 class="wel-t">Comment obtenir mon archive ?</h2>
+        <div class="wel-p">${PLAT_ORDER.filter(id => id === 'instagram' || UIS[id]).map(id => `<button class="tile p-${id}" data-how="${id}"><span class="pav">${PLAT_ICON[id]}</span><span class="l">${PLAT_NAME[id]}</span></button>`).join('')}</div>
+        <section class="wel-c"><h2>Ensuite, trois gestes</h2><ol class="steps">
+          <li>Télécharge le fichier reçu sans l'ouvrir : un ZIP en JSON, ou un ZIP Google Takeout pour YouTube.</li>
           <li>Appuie sur « Importer » et sélectionne toutes les parties d'un coup : la plateforme est reconnue toute seule.</li>
           <li>Réimporte quand tu veux : seules les nouveautés sont ajoutées.</li>
-        </ol>
-        <button class="btn pri full" data-act="pick">${ICON.upload}Importer mes archives</button>
-        <button class="btn full" data-act="guide">Comment obtenir mon archive ?</button>
-      </div>`;
+        </ol></section>
+        <button class="change" data-act="restore"><span>Tu as déjà une sauvegarde de Miroir ?</span><b>Restaurer ›</b></button>
+      </div>`);
       return;
     }
     const sc = scope(), Q = igQuips(sc);
@@ -584,8 +585,8 @@
     const t = sumTotals(sc);
     if (!t.like && !t.comment && !t.msgs && !t.story) return `<div class="card"><h2>Activité</h2><p class="faint">Aucune activité importée pour l'instant. Un export complet ou partiel ajoutera likes, commentaires et messages.</p></div>`;
     return `<button class="card tile" data-goto="activite"><span class="l">Ton activité, tous exports fusionnés</span>
-      <div class="kv"><div><b>${n(t.like)}</b><span>likes donnés</span></div><div><b>${n(t.comment)}</b><span>commentaires</span></div><div><b>${n(t.story)}</b><span>réactions aux stories</span></div>
-      <div><b>${n(t.threads)}</b><span>conversations</span></div><div><b>${n(t.msgs)}</b><span>messages</span></div><div><b>${n(t.saved)}</b><span>enregistre&shy;ments</span></div></div></button>`;
+      <div class="kv two"><div><b>${n(t.like)}</b><span>likes donnés</span></div><div><b>${n(t.comment)}</b><span>commentaires</span></div><div><b>${n(t.story)}</b><span>réactions aux stories</span></div>
+      <div><b>${n(t.threads)}</b><span>conversations</span></div><div><b>${n(t.msgs)}</b><span>messages</span></div><div><b>${n(t.saved)}</b><span>enregistrements</span></div></div></button>`;
   }
 
   /* ================= Graphiques ================= */
@@ -1331,10 +1332,11 @@
     return api;
   }
   window.addEventListener('popstate', () => { if (ignorePop > 0) { ignorePop--; return; } const top = sheets[sheets.length - 1]; if (top) top.close(true); });
-  function dialog({ title, text, buttons, input, password, top }) {
+  // html : contenu déjà échappé, à la place du texte ; err : message d'erreur au-dessus du champ
+  function dialog({ title, text, html, err, buttons, input, password, top }) {
     return new Promise(res => {
       const w = document.createElement('div'); w.className = 'modal-wrap' + (top ? ' over-lock' : '');
-      w.innerHTML = `<div class="modal" role="alertdialog" aria-modal="true"><h2>${esc(title)}</h2>${text ? `<p>${esc(text)}</p>` : ''}${input ? `<input id="dlg-in" type="${password ? 'password' : 'text'}" placeholder="${esc(input)}" autocapitalize="off" autocomplete="${password ? 'new-password' : 'off'}" spellcheck="false">` : ''}<div class="btns">${buttons.map((b, i) => `<button class="btn ${b.cls || ''}" data-i="${i}">${esc(b.label)}</button>`).join('')}</div></div>`;
+      w.innerHTML = `<div class="modal${html ? ' wide' : ''}" role="alertdialog" aria-modal="true" aria-label="${esc(title)}"><h2>${esc(title)}</h2>${text ? `<p>${esc(text)}</p>` : ''}${html || ''}${err ? `<p class="modal-err" role="alert">${esc(err)}</p>` : ''}${input ? `<input id="dlg-in" type="${password ? 'password' : 'text'}" placeholder="${esc(input)}" autocapitalize="off" autocomplete="${password ? 'new-password' : 'off'}" spellcheck="false">` : ''}<div class="btns">${buttons.map((b, i) => `<button class="btn ${b.cls || ''}" data-i="${i}">${esc(b.label)}</button>`).join('')}</div></div>`;
       document.body.appendChild(w);
       w.addEventListener('click', e => {
         const b = e.target.closest('[data-i]');
@@ -3026,7 +3028,7 @@
           const now = Date.now();
           if (now - progT > 150) { progT = now; const box = $('#progress') || $('#mig'); if (box) { box.innerHTML = progressHTML(S.busy); applyWidths(box); } }
         } else if (d.type === 'ask') {
-          worker.postMessage({ type: 'answer', id: d.id, value: await (d.q.kind === 'plan' ? askPlan(d.q.groups) : d.q.kind === 'parts' ? askParts(d.q.gaps) : d.q.kind === 'format' ? formatAlert(d.q) : askAccount(d.q)) });
+          worker.postMessage({ type: 'answer', id: d.id, value: await (d.q.kind === 'plan' ? askPlan(d.q.groups) : d.q.kind === 'parts' ? askParts(d.q.gaps) : d.q.kind === 'format' ? formatAlert(d.q) : d.q.kind === 'restore' ? askRestore(d.q) : askAccount(d.q)) });
         } else if (d.type === 'done') { await end(); resolve({ res: d.res }); }
         else if (d.type === 'error') { await end(); resolve({ error: d.message, guard: d.guard }); }
       };
@@ -3198,17 +3200,39 @@
     go('reglages');
     setTimeout(() => { const b = $('#bk-note'); if (b) b.scrollIntoView({ block: 'center' }); }, 60);
   }
+  const bkWhen = h => (h.date ? `Sauvegarde du ${fdt(Date.parse(h.date) / 1000)}` : 'Sauvegarde sans date') + (h.appv ? `, Miroir ${h.appv}` : '');
+  /* Aperçu avant restauration (5.4.1) : ce que contient le fichier, plateforme par plateforme, et ce que l'appli y perdrait (dit en premier).
+     Appelé par le moteur une fois tout le fichier vérifié : rien n'est écrit avant « Confirmer la restauration ». */
+  function askRestore(q) {
+    const inFile = q.plats.filter(p => p.inFile), lost = q.plats.filter(p => !p.inFile), over = q.plats.some(p => p.inApp);
+    const row = (p, sub, warn) => `<li class="bk-p p-${p.id}${p.inFile ? '' : ' off'}"><span class="pav">${PLAT_ICON[p.id]}</span><span class="main"><b>${esc(PLAT_NAME[p.id])}</b>${sub.map(t => `<span class="s">${t}</span>`).join('')}${warn ? `<span class="s w">${warn}</span>` : ''}</span></li>`;
+    const vols = p => [...(p.accs > 1 ? [pl(p.accs, 'compte', 'comptes')] : []), ...p.vol.map(v => pl(v.n, v.words[0], v.words[1]))].map(t => t.replace(' ', '\u00a0')); // le nombre reste avec son mot
+    const html = `<p>${esc(bkWhen(q))}${q.enc ? ', protégée par mot de passe' : ''}. ${size(q.size)}, ${pl(q.records, 'élément vérifié', 'éléments vérifiés')}.</p>
+      <ul class="bk-l">${lost.map(p => row(p, [], 'Absent du fichier : ses données seront effacées de l\'appli.')).join('')}${inFile.map(p => row(p, [vols(p).join(' · ') || 'compte sans activité'], p.more ? `L'appli en a ${n(p.more)} de plus : ${p.more > 1 ? 'ils seront perdus' : 'il sera perdu'}.` : '')).join('') || '<li class="bk-p off"><span class="main"><b>Aucune plateforme</b><span class="s">Cette sauvegarde a été faite avec une appli vide.</span></span></li>'}</ul>
+      ${q.odd ? `<p class="faint">${pl(q.odd, 'valeur anormale sera écartée', 'valeurs anormales seront écartées')}.</p>` : ''}
+      <p class="faint">${over ? 'Restaurer remplace tout ce qui est dans l\'appli par le contenu de ce fichier. Impossible à annuler.' : 'L\'appli est vide : rien ne sera remplacé.'}</p>`;
+    $('#toast').innerHTML = '';
+    return dialog({ title: 'Ce que contient ce fichier', html: nbspFr(html), buttons: [{ label: 'Confirmer la restauration', value: true, cls: over ? 'danger' : 'pri' }, { label: 'Annuler', value: false }] });
+  }
   async function doRestore(file) {
     let head;
     const refuse = (msg, guard) => dialog({ title: 'Restauration refusée', text: msg + (guard && SEC ? ' ' + SEC.trap(guard) : ''), buttons: [{ label: 'Fermer', value: true, cls: 'pri' }] });
     try { head = (await E.readHeader(file)).head; } catch (e) { await refuse(e.message, e.guard); return; }
-    const ok = await dialog({ title: 'Restaurer cette sauvegarde ?', text: `Sauvegarde du ${fdt(Date.parse(head.date) / 1000)}${head.appv ? ', Miroir ' + head.appv : ''}${head.records != null ? ` (${n(head.records)} éléments)` : ''}. Elle est vérifiée en entier avant de remplacer toutes les données actuelles de l'appli.`, buttons: [{ label: 'Remplacer et restaurer', value: true, cls: 'danger' }, { label: 'Annuler', value: false }] });
-    if (!ok) return;
-    let pw = '';
-    if (head.enc) { pw = await dialog({ title: 'Mot de passe de la sauvegarde', input: 'Mot de passe', password: true, buttons: [{ label: 'Déverrouiller', value: '$input', cls: 'pri' }, { label: 'Annuler', value: false }] }); if (!pw) return; }
-    const r = await runTask('restore', { file, password: pw }, { phase: 'restore' });
-    if (!r) return;
-    if (r.error) { go('reglages'); if (/^Mot de passe/.test(r.error)) toast(r.error); else await refuse(r.error, r.guard); return; }
+    // Le fichier est lu et vérifié en entier, puis montré (askRestore) ; un mot de passe faux se retape, sans rien perdre
+    let r, err = '';
+    do {
+      let pw = '';
+      if (head.enc) {
+        pw = await dialog({ title: 'Sauvegarde protégée', text: nbspFr(`${bkWhen(head)}. Saisis son mot de passe : tu verras ce qu'elle contient avant de restaurer.`), err, input: 'Mot de passe', password: true, buttons: [{ label: 'Voir le contenu', value: '$input', cls: 'pri' }, { label: 'Annuler', value: false }] });
+        if (pw === false) return;
+        if (!pw) { err = 'Saisis le mot de passe choisi au moment de la sauvegarde.'; r = null; continue; }
+      }
+      r = await runTask('restore', { file, password: pw }, { phase: 'restore' });
+      if (!r) return;
+      err = r.error && /^Mot de passe/.test(r.error) ? r.error + ' Rien n\'a changé dans l\'appli.' : '';
+    } while (err);
+    if (r.error) { go('reglages'); await refuse(r.error, r.guard); return; }
+    if (r.res.cancelled) { go('reglages'); toast('Restauration annulée : rien n\'a changé'); return; }
     S.bkNote = null;
     if (SEC) SEC.merge(r.res.secrets); // les secrets de la sauvegarde s'ajoutent à ceux déjà trouvés ici
     const odd = (r.res.fixed || 0) + (r.res.dropped || 0);
@@ -3455,7 +3479,7 @@
   const GUIDE = [
     { mood: 'content', h: 'Bienvenue dans Miroir', body: () => `<p>Miroir analyse tes archives Instagram, YouTube et YouTube Music, Snapchat, TikTok, Facebook et Messenger <b>directement sur ce téléphone</b>.</p>
       <ul class="g-list"><li>Pas de serveur, pas de compte, pas de mot de passe.</li><li>Aucune connexion réseau : rien ne quitte l'appareil.</li><li>Tes données restent dans le navigateur, effaçables à tout moment depuis les Réglages.</li></ul>
-      <p class="g-q">Quelle archive veux-tu importer ?</p><div class="g-plats" role="radiogroup" aria-label="Plateforme">${[['instagram', 'Instagram', 'export JSON depuis l\'Espace Comptes de Meta'], ['youtube', 'YouTube et YouTube Music', 'export Google Takeout, le .zip tel quel'], ['snapchat', 'Snapchat', 'archive « Mes données » en JSON, le .zip tel quel'], ['tiktok', 'TikTok', '« Télécharger tes données » en JSON (pas TXT), le .zip tel quel'], ['facebook', 'Facebook', 'export JSON depuis l\'Espace Comptes de Meta'], ['messenger', 'Messenger', 'dans le même fichier que Facebook']].filter(([id]) => id === 'instagram' || UIS[id]).map(([id, l, d]) => `<button role="radio" aria-checked="${guidePlat === id}" class="${guidePlat === id ? 'on' : ''}" data-guide-plat="${id}"><span class="pav">${PLAT_ICON[id]}</span><span><b>${l}</b><span class="faint">${d}</span></span></button>`).join('')}${E.platforms().filter(p => !p.ready && !UIS[p.id]).map(p => `<button role="radio" aria-checked="false" disabled><span class="pav">${PLAT_ICON[p.id] || ''}</span><span><b>${esc(p.label)}</b><span class="faint">arrive avec Miroir ${esc(p.soon || '')}</span></span></button>`).join('')}</div>` },
+      <p class="g-q">Quelle archive veux-tu importer ?</p><div class="g-plats" role="radiogroup" aria-label="Plateforme">${[['instagram', 'Instagram', 'export JSON depuis l\'Espace Comptes de Meta'], ['youtube', 'YouTube et YouTube Music', 'export Google Takeout, le .zip tel quel'], ['snapchat', 'Snapchat', 'archive « Mes données » en JSON, le .zip tel quel'], ['tiktok', 'TikTok', '« Télécharger tes données » en JSON (pas TXT), le .zip tel quel'], ['facebook', 'Facebook', 'export JSON depuis l\'Espace Comptes de Meta'], ['messenger', 'Messenger', 'dans le même fichier que Facebook']].filter(([id]) => id === 'instagram' || UIS[id]).map(([id, l, d]) => `<button role="radio" aria-checked="${guidePlat === id}" class="p-${id}${guidePlat === id ? ' on' : ''}" data-guide-plat="${id}"><span class="pav">${PLAT_ICON[id]}</span><span><b>${l}</b><span class="faint">${d}</span></span></button>`).join('')}${E.platforms().filter(p => !p.ready && !UIS[p.id]).map(p => `<button role="radio" aria-checked="false" disabled><span class="pav">${PLAT_ICON[p.id] || ''}</span><span><b>${esc(p.label)}</b><span class="faint">arrive avec Miroir ${esc(p.soon || '')}</span></span></button>`).join('')}</div>` },
     { mood: 'pensif', h: 'Demande ton archive à Instagram', body: () => `<ol class="g-steps"><li>Ouvre l'<b>Espace Comptes</b> de Meta : bouton ci-dessous, ou Instagram › Paramètres › Espace Comptes.</li>
       <li><b>Vos informations et autorisations</b> › <b>Exporter vos informations</b> › <b>Créer une exportation</b>.</li><li>Choisis ton profil Instagram, puis <b>Exporter sur mon appareil</b>.</li></ol>
       <a class="btn full" data-guide-meta href="${META_DYI}" target="_blank" rel="noopener noreferrer">Ouvrir la page d'export de Meta</a><p class="faint">Elle s'ouvre dans ton navigateur, sur le site de Meta. Miroir n'y a pas accès.</p>` },
@@ -3502,7 +3526,7 @@
     const steps = guideSteps(), el = $('#guide'), st = steps[guideAt], last = guideAt === steps.length - 1;
     if (!el || !st) return;
     el.innerHTML = `<div class="g-top"><span class="faint num">${guideAt + 1} sur ${steps.length}</span><button class="btn sm" data-guide-skip>Passer</button></div>
-      <div class="g-body" data-step="${guideAt + 1}"><div class="g-mascot">${mascot(st.mood)}</div><h1>${st.h}</h1>${st.body()}</div>
+      <div class="g-body${guideAt ? ' p-' + guidePlat : ''}" data-step="${guideAt + 1}"><div class="g-hero">${mascot(st.mood)}<h1>${nbspFr(st.h)}</h1></div>${nbspFr(st.body())}</div>
       <div class="g-nav${last ? ' last' : ''}"><div class="g-dots" aria-hidden="true">${steps.map((_, k) => `<i${k === guideAt ? ' class="on"' : ''}></i>`).join('')}</div>
         <div class="g-btns">${guideAt ? '<button class="btn" data-guide-prev>Retour</button>' : ''}${last ? '<button class="btn pri" data-guide-import>Importer mon archive</button>' : '<button class="btn pri" data-guide-next>Suivant</button>'}</div></div>`;
     el.scrollTop = 0;
@@ -3531,9 +3555,9 @@
       document.body.append(el);
     }
     const mirror = '<svg viewBox="0 0 32 32" aria-hidden="true"><ellipse cx="16" cy="16" rx="10.5" ry="13.5" fill="#6200ee"/><ellipse cx="16" cy="16" rx="7.5" ry="10.5" fill="var(--bg)"/><path d="M11.5 17.5c.4-4.2 2.4-7.3 5.4-8.6" stroke="var(--acc2)" stroke-width="2" stroke-linecap="round" fill="none"/></svg>';
-    el.innerHTML = `<div class="g-body sas-body"><div class="sas-brand">${mirror}<span>Miroir</span></div>
+    el.innerHTML = nbspFr(`<div class="g-body sas-body"><header class="sas-hero"><div class="sas-brand">${mirror}<span>Miroir</span></div>
       <h1 id="sas-h">Avant d'entrer</h1>
-      <p>Miroir lit tes archives Instagram, YouTube, Snapchat, TikTok, Facebook et Messenger sur ce téléphone. Trois choses à savoir.</p>
+      <p>Miroir lit tes archives Instagram, YouTube, Snapchat, TikTok, Facebook et Messenger sur ce téléphone. Trois choses à savoir.</p></header>
       <section class="sas-sec" data-sas="local"><h2><span class="sas-n">1</span>Tout reste ici</h2><ul class="g-list">
         <li>Aucun serveur, aucun compte, aucune publicité ni mesure d'audience.</li>
         <li>La page s'interdit toute connexion réseau : même par erreur, rien ne peut partir.</li>
@@ -3552,7 +3576,7 @@
         <li>Exports en français ou en anglais.</li></ul>
         <p class="faint">Miroir ne comble jamais un trou par une estimation : sans la donnée, pas de chiffre.</p></section>
       <p class="faint">À revoir dans Réglages › Vie privée et limites.</p></div>
-      <div class="g-nav last"><div class="g-btns"><button class="btn pri" data-sas-ok>Entrer dans Miroir</button></div></div>`;
+      <div class="g-nav last"><div class="g-btns"><button class="btn pri" data-sas-ok>Entrer dans Miroir</button></div></div>`);
     el.querySelector('[data-sas-ok]').addEventListener('click', async () => {
       el.remove();
       try { localStorage.setItem(SAS_KEY, String(Date.now())); } catch (_) { /* la base suffit */ }
@@ -3800,6 +3824,7 @@
       document.addEventListener('keydown', onKey, true);
       paint();
       tick();
+      if (err) el.classList.add('no'); // le code refusé : les points font non de la tête
     });
   }
   // Écran de verrouillage : rien n'est lu ni affiché tant que le bon code n'est pas saisi

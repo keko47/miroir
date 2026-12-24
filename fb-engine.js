@@ -535,7 +535,7 @@ function facebookEngine(core) {
 
   return {
     id: 'facebook', label: 'Facebook', short: 'Facebook', family: 'meta', VERSION, AGG_V, ACC, stores: STORES,
-    rebuiltKv: /^(fbagg|fbcorpus)\|/, aggvKv: /^fbaggv\|/, accStore: 'fbacc', wants, detect, importArchives, aggregateAll, task,
+    rebuiltKv: /^(fbagg|fbcorpus)\|/, aggvKv: /^fbaggv\|/, accStore: 'fbacc', vol: { fba: ['réaction, publication ou autre activité', 'réactions, publications et autres activités'] }, wants, detect, importArchives, aggregateAll, task,
     api: {
       VERSION, AGG_V, ACC, REACT_FR, TYPE_FR, MARKET_FR, eventFr, detect, wants, fileKind, target, wallOf, codeOf, tmOf, newRead, wantFor, takeItems, takeEnd, convert, dateFromName, userHash,
       buildAgg, buildCorpus, chrono, timeline, isEmpty, load, loadCorpus, stale, activity, people, cardRows, dkOf, ymOf, NO_FILE, OTHER,

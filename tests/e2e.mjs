@@ -368,7 +368,7 @@ const guide = [];
 for (let i = 1; i <= 4; i++) {
   guide.push(await page.evaluate(() => {
     const g = document.querySelector('#guide'), sk = g.querySelector('[data-guide-skip]'), meta = g.querySelector('[data-guide-meta]'), r = sk.getBoundingClientRect();
-    return { step: g.querySelector('.g-body').dataset.step, text: g.innerText, skip: r.top >= 0 && r.bottom <= innerHeight && getComputedStyle(sk).visibility === 'visible', href: meta ? meta.href : '', target: meta ? meta.target : '' };
+    return { step: g.querySelector('.g-body').dataset.step, text: g.innerText.replace(/[\u00a0\u202f]/g, ' '), skip: r.top >= 0 && r.bottom <= innerHeight && getComputedStyle(sk).visibility === 'visible', href: meta ? meta.href : '', target: meta ? meta.target : '' };
   }));
   if (i === 2) await page.screenshot({ path: join(SHOTS, '50-guide-archive.png') });
   if (i < 4) await page.click('[data-guide-next]');
@@ -1589,11 +1589,11 @@ check('iPhone : marges de sécurité (barre d\'accueil, encoche) sur la barre d\
 await page.click('#btn-settings');
 await page.click('[data-act="guide"]');
 await page.waitForSelector('#guide [data-guide-plat="youtube"]');
-const gy0 = await page.innerText('#guide');
+const gy0 = (await page.innerText('#guide')).replace(/[\u00a0\u202f]/g, ' ');
 await page.click('[data-guide-plat="youtube"]');
 await page.screenshot({ path: join(SHOTS, '73-guide-choix.png') });
 const gy = [];
-for (let i = 0; i < 3; i++) { await page.click('[data-guide-next]'); gy.push(await page.evaluate(() => { const g = document.querySelector('#guide'), a = g.querySelector('[data-guide-takeout]'); return { step: g.querySelector('.g-body').dataset.step, text: g.innerText, href: a ? a.href : '', last: !!g.querySelector('[data-guide-import]') }; })); }
+for (let i = 0; i < 3; i++) { await page.click('[data-guide-next]'); gy.push(await page.evaluate(() => { const g = document.querySelector('#guide'), a = g.querySelector('[data-guide-takeout]'); return { step: g.querySelector('.g-body').dataset.step, text: g.innerText.replace(/[\u00a0\u202f]/g, ' '), href: a ? a.href : '', last: !!g.querySelector('[data-guide-import]') }; })); }
 await page.screenshot({ path: join(SHOTS, '74-guide-youtube.png') });
 await page.click('[data-guide-skip]');
 check('guide : choix Instagram, YouTube, Snapchat ou TikTok dès le premier écran, puis les étapes Google Takeout (JSON conseillé, HTML lu)', () => {
@@ -2100,7 +2100,7 @@ await ctx.close();
   await page.clock.setFixedTime(new Date('2026-12-20T10:00:00'));
   await page.goto(URL0);
   await page.waitForSelector('#sas [data-sas-ok]', { timeout: 60000 });
-  const sasTxt = await page.innerText('#sas');
+  const sasTxt = (await page.innerText('#sas')).replace(/[\u00a0\u202f]/g, ' ');
   const sasNav = await page.evaluate(() => { const r = document.querySelector('#sas [data-sas-ok]').getBoundingClientRect(); return r.bottom <= innerHeight && r.height > 30; });
   await page.screenshot({ path: join(SHOTS, '95-sas.png') });
   await page.click('#sas [data-sas-ok]');

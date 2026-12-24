@@ -713,7 +713,7 @@ function tiktokEngine(core) {
 
   return {
     id: 'tiktok', label: 'TikTok', short: 'TikTok', VERSION, AGG_V, ACC, stores: STORES,
-    rebuiltKv: /^(ttagg|ttcorpus)\|/, aggvKv: /^ttaggv\|/, accStore: 'ttacc', wants: (e, z) => z.single || TT_JSON.test(pathKey(e.name)), detect, importArchives, aggregateAll, task,
+    rebuiltKv: /^(ttagg|ttcorpus)\|/, aggvKv: /^ttaggv\|/, accStore: 'ttacc', vol: { tta: ['vidéo ouverte, j\'aime ou autre activité', 'vidéos ouvertes, j\'aime et autres activités'], ttm: ['message', 'messages'] }, wants: (e, z) => z.single || TT_JSON.test(pathKey(e.name)), detect, importArchives, aggregateAll, task,
     api: {
       VERSION, AGG_V, ACC, SESSION_GAP, KIND_FR, fld, ttTime, whenOf, intOf, videoId, msgClass, CDN, listKind, want, convName, actRec, msgRec, netRow, newRead, guessMe, takeItems, wantFor, addBatch, dateFromName,
       notePartner, singleIsTT, detect, sessionsOf, buildAgg, buildCorpus, convRecords, load, loadCorpus, stale, activity, people, cardRows, valueFr, valuesFr, dkOf, ymOf, TXT_ONLY,
