@@ -155,7 +155,7 @@ export async function run({ E, Fb, Ms, ctx, ok, eq, assert, chunked, readFileSyn
     eq([FA.comments.n, FA.posts.n, FA.searches.n, FA.searches.distinct, FA.searches.top[0][0], FA.searches.top[0][1]], [5, 4, 3, 2, 'crêperie ouverte', 2]);
     eq(FA.posts.types.map(t => t[0]).sort(), ['lien', 'photo', 'texte', 'video']); eq(FA.posts.sites, [['lemonde.fr', 1]]); eq(FA.groups, [['Vide-greniers du 47', 1]]); // commentaire exporté dans deux fichiers : compté une fois
     eq([FA.market.n, FA.market.viewed], [2, 1]); eq([FA.net.F.length, FA.silent], [5, ['Ami Silencieux']]);
-    eq([FA.ads.n, FA.ads.topics, FA.ads.touch.n], [2, ['Crêpes', 'Randonnée'], 1]); eq([FA.off.n, FA.off.nSources, Fb.eventFr('PAGE_VIEW')], [3, 2, 'Page vue']);
+    eq([FA.ads.n, FA.ads.topics, FA.ads.touch.n], [2, ['Crêpes', 'Randonnée'], 1]); eq([FA.off.n, FA.off.nSources], [3, 2]);
     eq(FA.clock.hours.reduce((a, b) => a + b), FA.n.R + FA.n.C + FA.n.P + FA.n.Q);
     // Date d'inscription gardée pour reconnaître le compte ; le nom du profil, jamais
     const acc = db.dump('fbacc')[0]; assert.ok(acc.since > 0 && !JSON.stringify(acc).includes(F.ME));

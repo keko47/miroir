@@ -160,6 +160,13 @@ function miroirKit(U) {
     return out + esc(x.slice(p));
   }
   const group = (title, k, rows, note) => `<h3 class="sec">${title} <span class="faint">${n(k)}</span></h3><div class="plist">${moreList(rows, 10)}</div>${note ? `<p class="faint">${note}</p>` : ''}`;
+  // Publicité dans la recherche (5.6) : un centre d'intérêt ou un type d'événement se trouve par le mot de l'archive ou par sa traduction.
+  // o.pubs() rend [[libellé brut, 'sujet' ou 'evenement', nombre]]
+  const noteLX = L => { const t = U.LX ? U.LX.note(L) : ''; return t ? `<p class="faint note-lx">${esc(t)}</p>` : ''; };
+  function pubs(L, q, contient, cls) {
+    const LX = U.LX, R = LX && q.trim() ? ['sujet', 'evenement'].flatMap(k => LX.trouve(L.filter(x => x[1] === k).map(x => x[0]), q, E.normText, contient, LX[k]).map(t => [t, k, (L.find(x => x[0] === t && x[1] === k) || [])[2]])) : [];
+    return { n: R.length, html: R.length ? group($t('Publicité'), R.length, R.map(([t, k, v]) => { const dit = LX[k](t); return `<div class="frow"><div class="main"><div class="t${cls && k === 'sujet' ? ' ' + cls : ''}">${esc(dit)}</div><div class="faint">${k === 'sujet' ? $t('centre d\'intérêt attribué') : $t('type d\'événement reçu')}${dit !== t ? ` · ${$t`dans l'archive : ${esc(t)}`}` : ''}</div></div>${v ? `<div class="end num">${n(v)}</div>` : ''}</div>`; })) : '' };
+  }
   async function search(o, q0) {
     const { p, st } = o, sh = sheet(o.title), has = () => S.ui.smode === 'contains';
     sh.body.innerHTML = `<label class="search">${ICON.search}<input type="search" id="${p}q" placeholder="${esc(o.ph)}" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
@@ -177,11 +184,11 @@ function miroirKit(U) {
       const t0 = performance.now();
       if (S.ui.fuzzy && !st.vocab) st.vocab = E.buildVocab(C.text);
       const plan = E.searchPlan(q, { mode: has() ? 'contains' : 'word', fuzzy: !!S.ui.fuzzy }, S.ui.fuzzy ? st.vocab : null);
-      const R = E.searchIn(C, plan, st.kind === 'all' ? {} : { ci: +st.kind }), G = [];
+      const R = st.kind === 'pub' ? { hits: [], total: 0 } : E.searchIn(C, plan, st.kind === 'all' ? {} : { ci: +st.kind }), G = [], ad = o.pubs && /^(all|pub)$/.test(st.kind) ? pubs(o.pubs(), q, has(), o.pubCls) : { n: 0, html: '' };
       for (const h of R.hits) (G[C.ci[h.i]] || (G[C.ci[h.i]] = [])).push(C.ref[h.i]);
-      const html = await o.draw(k => G[k] || [], C, plan);
+      const html = (R.total ? await o.draw(k => G[k] || [], C, plan) : '') + ad.html, tot = R.total + ad.n;
       if (my !== seq) return; // une frappe plus récente a pris la suite
-      box0.innerHTML = `<p class="faint search-count">${$t`${pl(R.total, 'résultat', 'résultats')} · ${Math.round(performance.now() - t0)} ms`}</p>${R.total ? html : `<p class="empty">${$t`Aucun résultat. Essaie un mot plus court.`}</p>`}`;
+      box0.innerHTML = `<p class="faint search-count">${$t`${pl(tot, 'résultat', 'résultats')} · ${Math.round(performance.now() - t0)} ms`}</p>${tot ? html : `<p class="empty">${$t`Aucun résultat. Essaie un mot plus court.`}</p>`}`;
       box(box0);
     };
     inp.addEventListener('input', () => { clearTimeout(tm); tm = setTimeout(run, 200); });
@@ -199,6 +206,6 @@ function miroirKit(U) {
     if (!q0) setTimeout(() => inp.focus(), 250);
   }
 
-  return { P, own, fdm, fdtm, fdk, HM, DMF, MSF, cap, dayName, dayTitle, range, ext, kvn, shuffle, applyHeights, box, rows, fill, podium, why, hero, tile, tiles, cover, coverRow, split, balrow, hbars, hoursHTML, spark, importRows, upkeep, imports, otdHTML, factOf, factHTML, nextFact, hlText, group, search, toast };
+  return { P, own, fdm, noteLX, pubs, fdtm, fdk, HM, DMF, MSF, cap, dayName, dayTitle, range, ext, kvn, shuffle, applyHeights, box, rows, fill, podium, why, hero, tile, tiles, cover, coverRow, split, balrow, hbars, hoursHTML, spark, importRows, upkeep, imports, otdHTML, factOf, factHTML, nextFact, hlText, group, search, toast };
 }
 miroirKit.VERSION = '5.5.0';

@@ -17,6 +17,7 @@
   const THEME = self.miroirTheme || null; // thème : sans ce fichier, l'appli reste sombre
   // 5.6 : français ou anglais (i18n.js, en.js). $t traduit un texte écrit ici, $x un texte arrivé tout fait du moteur ou de la base
   const LG = self.miroirLangue, { $t, $x, $k, word } = LG;
+  const LX = self.miroirMots; // lexique hors ligne (lexique.js) : centres d'intérêt et codes que les archives donnent en anglais
   // Dictionnaires sans prototype pour tout ce qui est rangé par pseudo ou par clé venue des archives (« constructor » est un pseudo
   // possible). Définis ici, pas pris au moteur : la page doit démarrer même face à un moteur d'une autre version, pour se réparer.
   const dict = () => Object.create(null);
@@ -1281,7 +1282,7 @@
         <p class="faint">${$t`Chaque carte a sa propre échelle : on compare les habitudes, pas les volumes.`}</p></div>
       <div class="card"><h2>${$t`Cercles`}</h2><p class="faint">${$t`Les 8 personnes les plus proches sur chaque compte (même score que « Ton cercle réel »).`}</p>${circHTML(ca, inB, la)}${circHTML(cb, inA, lb)}</div>
       <div class="card"><h2>${$t`Profils publicitaires`}</h2>${hasAds ? `<h3 class="sec">${$t`Centres d'intérêt et catégories`}</h3>${trio('i', iC, iA, iB, $t('centres'))}
-        ${iC.length ? `<div class="words">${iC.slice(0, 40).map(t => `<span class="word pub">${esc(t)}</span>`).join('')}</div>` : ''}
+        ${iC.length ? `<div class="words">${iC.slice(0, 40).map(LX.puce).join('')}</div>` : ''}
         <h3 class="sec">${$t`Annonceurs qui te ciblent`}</h3>${trio('a', aC, aA, aB, $t('annonceurs'))}
         <p class="faint">${$t`Une marque commune a une liste où figurent tes deux comptes (même e-mail ou même téléphone, le plus souvent).`}</p>` : `<p class="faint">${$t`Aucune donnée publicitaire dans les exports importés.`}</p>`}</div>`;
     applyWidths(sh.body);
@@ -2167,7 +2168,7 @@
     const P = await adProfile(a);
     const blocks = P.blocks, advCats = P.advCats, adv = P.adv, advRecs = P.advRecs;
     if (blocks.length) {
-      h += `<div class="card"><h2>${$t`Centres d'intérêt et catégories`}</h2><p class="faint">${$t`Comment Instagram te range pour choisir ce qu'il te montre et les pubs qu'il t'adresse.`}</p>${blocks.map(b => `<h3 class="sec">${esc(b.t)} · ${n(b.vals.length)}</h3><div class="words">${b.vals.slice(0, 120).map(t => `<span class="word pub">${esc(t)}</span>`).join('')}</div>`).join('')}</div>`;
+      h += `<div class="card"><h2>${$t`Centres d'intérêt et catégories`}</h2><p class="faint">${$t`Comment Instagram te range pour choisir ce qu'il te montre et les pubs qu'il t'adresse.`}</p>${blocks.map(b => `<h3 class="sec">${esc(b.t)} · ${n(b.vals.length)}</h3><div class="words">${b.vals.slice(0, 120).map(LX.puce).join('')}</div>`).join('')}${K.noteLX(blocks.flatMap(b => b.vals))}</div>`;
     }
     if (advCats.length) {
       const all = new Map();
@@ -2175,7 +2176,7 @@
       S.adv[a] = { cats: advCats, all };
       const multi2 = [...all.values()].filter(v => v > 1).length;
       h += `<div class="card"><h2>${pl(all.size, 'annonceur te cible', 'annonceurs te ciblent')}</h2><p class="faint">${$t`Marques qui ont transmis à Meta une liste de personnes où tu figures. Chacune peut apparaître dans plusieurs listes.`}</p>${quipP(E.quip('annonceurs', { n: all.size, abonnes: x.F.size }))}
-        <div class="plist">${advCats.map(c => `<div class="frow"><div class="main"><div class="t">${esc(c.short)}</div><div class="faint">${esc(c.label)}</div></div><div class="end num">${n(c.names.length)}</div></div>`).join('')}</div>
+        <div class="plist">${advCats.map(c => `<div class="frow"><div class="main"><div class="t">${esc(c.short)}</div>${LX.ici(c.label) ? `<div class="faint">${esc(LX.sujet(c.label))}</div>` : ''}</div><div class="end num">${n(c.names.length)}</div></div>`).join('')}</div>
         ${multi2 ? `<p class="faint">${$t`${pl(multi2, 'marque figure', 'marques figurent')} dans plusieurs listes.`}</p>` : ''}<div class="actions"><button class="btn sm" data-act="adv" data-acc="${esc(a)}">${$t`Voir et chercher les marques`}</button></div></div>`;
     }
     if (adv.length) {
@@ -2240,7 +2241,7 @@
     const sh = sheet(E.uniqueTitles(Object.keys((S.A[a].agg && S.A[a].agg.ev) || {}).concat(f)).get(f) || d.title || f);
     const recs = (await E.getAll(S.db, 'ev', E.prefix(a, f))).sort((p, q) => q.ts - p.ts);
     sh.body.innerHTML = `<p class="faint">${$t`${esc(d.text || '')} ${pl(recs.length, 'entrée', 'entrées')}, les 200 plus récentes affichées.`}</p>
-      <ul class="tl">${recs.slice(0, 200).map(r => `<li><span class="when">${fd(r.ts)}</span><span class="what">${E.lvPairs(r.j).filter(q => !/time|heure|timestamp|date/i.test(q.k)).slice(0, 6).map(q => `<span class="k">${$t`${esc(keyFr(q.k))} :`}</span> ${esc(String(q.v))}`).join('<br>')}</span></li>`).join('')}</ul>`;
+      <ul class="tl">${recs.slice(0, 200).map(r => `<li><span class="when">${fd(r.ts)}</span><span class="what">${E.lvPairs(r.j).filter(q => !/time|heure|timestamp|date/i.test(q.k)).slice(0, 6).map(q => `<span class="k">${$t`${esc(keyFr(q.k))} :`}</span> ${esc(LX.valeur(q.v))}`).join('<br>')}</span></li>`).join('')}</ul>`;
   }
   const latestImport = x => x.imports.find(i => i.jsonCount) || x.imports[0];
 
@@ -3990,7 +3991,8 @@
     const inp = $('input', sh.body), box = $('#sres', sh.body);
     const users = new Set();
     for (const a of S.accounts) { for (const u of knownUsers(a.u)) users.add(u); for (const u of S.A[a.u].byUser.keys()) users.add(u); }
-    const all = [...users];
+    const all = [...users], topics = []; // centres d'intérêt de tous les comptes, trouvés aussi par leur traduction
+    Promise.all(S.accounts.map(a => adProfile(a.u))).then(L => { topics.push(...[...new Set(L.flatMap(p => [...p.interests]))].map(t => [t, 'sujet'])); if (inp.value) draw(); }).catch(() => { /* sans eux, la recherche marche */ });
     const draw = () => {
       const q = inp.value.trim().replace(/^@/, '').toLowerCase();
       if (!q) {
@@ -4002,8 +4004,9 @@
       const us = all.filter(u => u.toLowerCase().includes(q) || (nq && E.norm(u).includes(nq))).sort((a, b) => (a.toLowerCase().startsWith(q) ? 0 : 1) - (b.toLowerCase().startsWith(q) ? 0 : 1) || a.length - b.length).slice(0, 50);
       const cs = [];
       for (const a of S.accounts) for (const c of S.A[a.u].convs) if (nq && (E.norm(c.title).includes(nq) || E.norm(c.other).includes(nq))) cs.push([a.u, c]);
+      const ad = K.pubs(topics, inp.value, true);
       box.innerHTML = (us.length ? `<div class="plist">${us.map(u => `<button class="prow" data-u="${esc(u)}">${avatar(u)}<div class="main">${nameT(u)}<div class="s">${nameS(u)}${esc(statusSummary(u))}</div></div></button>`).join('')}</div>` : '') +
-        (cs.length ? `<p class="sec">${$t`Conversations`}</p><div class="plist">${cs.slice(0, 20).map(([acc, c]) => `<button class="prow" data-oc="${esc(acc)}" data-c="${esc(c.c)}">${avatar(c.other || c.c)}<div class="main"><div class="t"><span class="pii">${esc(c.title || c.other)}</span></div><div class="s">${pl(c.n || 0, 'message', 'messages')} · ${c._u ? '<span class="pii">@' + esc(c._u) + '</span>' : c.group ? $t('groupe') : $t('non reliée')}${S.accounts.length > 1 ? ' · ' + esc(accLabel(acc)) : ''}</div></div></button>`).join('')}</div>` : '') || `<p class="empty">${$t`Aucun résultat.`}</p>`;
+        (cs.length ? `<p class="sec">${$t`Conversations`}</p><div class="plist">${cs.slice(0, 20).map(([acc, c]) => `<button class="prow" data-oc="${esc(acc)}" data-c="${esc(c.c)}">${avatar(c.other || c.c)}<div class="main"><div class="t"><span class="pii">${esc(c.title || c.other)}</span></div><div class="s">${pl(c.n || 0, 'message', 'messages')} · ${c._u ? '<span class="pii">@' + esc(c._u) + '</span>' : c.group ? $t('groupe') : $t('non reliée')}${S.accounts.length > 1 ? ' · ' + esc(accLabel(acc)) : ''}</div></div></button>`).join('')}</div>` : '') + ad.html || `<p class="empty">${$t`Aucun résultat.`}</p>`;
     };
     inp.addEventListener('input', draw);
     draw();
@@ -4351,7 +4354,7 @@
     const U = {
       S, E, APP_VERSION, $, $$, esc, n, pl, fd, fdt, fday, size, DF, DTF, DAYF, MF, MSF, DAYS, ICON, main,
       avatar, hue, bigNum, sheet, dialog, toast, copyText, applyWidths, drawBars, heatHTML, placeHourLabels, bindTip, yearTicks,
-      LG, $t, $x, $k, word, mascot, markHide, nbspFr, PLAT_ICON, PLAT_NAME, backupReminder, homeQuip, quipP, moreList, runTask, loadAll, render, refreshBehind, go, pickFile, fmtDur, pct,
+      LG, LX, $t, $x, $k, word, mascot, markHide, nbspFr, PLAT_ICON, PLAT_NAME, backupReminder, homeQuip, quipP, moreList, runTask, loadAll, render, refreshBehind, go, pickFile, fmtDur, pct,
       monthLabel, dayLabel, emoShow, sheets: () => sheets,
       vibrate, badLines, me: ownSelf, metaGuide, uiOf: id => UIS[id] || null, // 5.3 : guide commun à Facebook et Messenger, et passage d'une fiche à l'autre
     };

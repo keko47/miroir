@@ -10,7 +10,7 @@
  * le mode discret le floute, les chiffres et graphiques restent lisibles. */
 function tiktokUI(U, T) {
   'use strict';
-  const { S, E, $, esc, n, pl, size, DAYF, ICON, main, sheet, toast, drawBars, heatHTML, placeHourLabels, moreList, avatar, LG, $t, $x, $k, word } = U;
+  const { S, E, $, esc, n, pl, size, DAYF, ICON, main, sheet, toast, drawBars, heatHTML, placeHourLabels, moreList, avatar, LG, LX, $t, $x, $k, word } = U;
   const { P, fdm, fdtm, fdk, HM, dayTitle, dayName, ext, kvn, fill, split, balrow, hbars, hoursHTML, hlText, group } = U.K; // pièces communes (kit.js)
   const st = (S.P.tiktok = { acc: null, agg: null, mtab: 'people', ntab: 'mutual', q: '', corpus: null, vocab: null, kind: 'all' });
   const range = p => U.K.range(p && p[0], p && p[1]);
@@ -181,14 +181,15 @@ function tiktokUI(U, T) {
     draw('ttq-m', A.searches.months, $t('recherches')); draw('ttr-m', A.reposts.months, $t('republications'));
     if (A.off) draw('tto-m', A.off.months, $t('événements'));
   }
+  const evs = L => LX.fusion(L.map(([e, v]) => [$x(e), v])); // deux codes de même sens sont additionnés
   // Activité hors TikTok : ce que des applis, sites et annonceurs partenaires transmettent à TikTok
   function offHTML(O) {
     return `<div class="card" id="tt-hors"><h2>${$t`Activité hors TikTok`}</h2>
       <p class="faint">${$t`Ce que des applis, sites et annonceurs partenaires envoient à TikTok, même quand tu n'es pas sur TikTok.`}</p>
-      <div class="kv">${kvn(O.n, 'événement reçu par TikTok', 'événements reçus par TikTok')}${kvn(O.nSources, 'source extérieure', 'sources extérieures')}${kvn(O.events.length, "type d'événement", "types d'événement")}</div>
+      <div class="kv">${kvn(O.n, 'événement reçu par TikTok', 'événements reçus par TikTok')}${kvn(O.nSources, 'source extérieure', 'sources extérieures')}${kvn(evs(O.events).length, "type d'événement", "types d'événement")}</div>
       <p class="faint">${$t`${range([O.first, O.last]).replace(/^./, c => c.toUpperCase())}. TikTok exporte cette liste deux fois : chaque événement (date, source, type) n'est compté qu'une fois.`}</p>${U.quipP(E.quip('pistage', { n: O.n, src: O.nSources }))}${U.K.why($t('Ce qu\'ils envoient, et pourquoi'), $t('Ce que tu fais chez eux (ouvrir une appli, consulter un produit, acheter, t\'inscrire…), pour mesurer et cibler la publicité. TikTok le rattache à ton compte.'))}
-      <h3 class="sec">${$t`Qui envoie le plus`}</h3><div class="plist">${moreList(O.sources.map(s0 => `<div class="frow"><div class="main"><div class="t">${esc($x(s0[0]))}</div><div class="faint">${esc(s0[4].map(e => `${e[0]} (${n(e[1])})`).join(', '))} · ${U.K.range(s0[2], s0[3])}</div></div><div class="end num">${n(s0[1])}</div></div>`), 8)}</div>
-      <h3 class="sec">${$t`Types d'événement`}</h3>${hbars(O.events.slice(0, 12))}
+      <h3 class="sec">${$t`Qui envoie le plus`}</h3><div class="plist">${moreList(O.sources.map(s0 => `<div class="frow"><div class="main"><div class="t">${esc($x(s0[0]))}</div><div class="faint">${esc(s0[4].map(e => `${LX.evenement($x(e[0]))} (${n(e[1])})`).join(', '))} · ${U.K.range(s0[2], s0[3])}</div></div><div class="end num">${n(s0[1])}</div></div>`), 8)}</div>
+      <h3 class="sec">${$t`Types d'événement`}</h3>${hbars(evs(O.events).slice(0, 12))}
       <h3 class="sec">${$t`Mois par mois`}</h3><div class="chart" id="tto-m"></div></div>`;
   }
 
@@ -373,9 +374,10 @@ function tiktokUI(U, T) {
   }
 
   /* ---------- Recherche globale : messages écrits, comptes, commentaires, recherches ---------- */
+  const pubList = () => ((st.agg.off && st.agg.off.events) || []).map(([e, v]) => [$x(e), 'evenement', v]);
   function openSearch(q0) {
     if (!hasData()) return toast($t("Importe d'abord une archive TikTok."));
-    return U.K.search({ p: 'tts', st, title: $t('Rechercher dans TikTok'), ph: $t('Mot d\'un message, compte, commentaire, recherche'), kinds: [['all', $t('Tout')], ['0', $t('Messages')], ['1', $t('Comptes')], ['2', $t('Commentaires')], ['3', $t('Recherches')]],
+    return U.K.search({ p: 'tts', st, title: $t('Rechercher dans TikTok'), ph: $t('Mot d\'un message, compte, commentaire, recherche'), kinds: [['all', $t('Tout')], ['0', $t('Messages')], ['1', $t('Comptes')], ['2', $t('Commentaires')], ['3', $t('Recherches')], ...(pubList().length ? [['pub', $t('Publicité')]] : [])], pubs: pubList,
       load: () => T.loadCorpus(S.db), idle: C => $t`${n(C.msgs.length)} messages écrits, ${n(C.people.length)} comptes, ${n(C.cmts.length)} commentaires, ${n(C.srch.length)} recherches.`, draw: found }, q0);
   }
   async function found(G, C, plan) {

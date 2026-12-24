@@ -63,6 +63,41 @@ export async function run({ ok }) {
     eq(same.filter(k => !COMMUN.test(k) && !IDEM.has(k)), []);
   });
 
+  /* ---------- Lexique hors ligne ---------- */
+  const LXS = read('lexique.js'); vm.runInContext(LXS + '\nthis.makeLX = miroirLexique;', ctx);
+  const fr = lang().L, en = lang({ stored: 'en' }).L, F = ctx.makeLX(fr), A = ctx.makeLX(en);
+  const norm = t => String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  ok(`lexique : ${F.sujets} libellés et ${F.codes} codes, chacun une seule fois, sans case vide ni mot anglais laissé dans le français`, () => {
+    const L = LXS.match(/SUJETS = `([\s\S]*?)`/)[1].replace(/\n/g, '|').split('|').filter(Boolean), C = LXS.match(/CODES = `([\s\S]*?)`/)[1].split('|').map(x => x.trim()).filter(Boolean), k = t => t.toLowerCase().replace(/\s*&\s*/g, ' and ');
+    eq(L.filter(x => x.split('=').length !== 2 || x.split('=').some(y => !y.trim() || y !== y.trim())), []); eq(C.filter(x => x.split('=').length !== 3), []);
+    const twice = X => X.map(x => k(x.split('=')[0])).filter((x, i, T) => T.indexOf(x) !== i); eq(twice(L), []); eq(twice(C), []); eq([F.sujets, F.codes], [L.length, C.length]); assert.ok(F.taille > 1500);
+    eq(L.map(x => x.split('=')[1]).filter(x => x !== 'Rhythm and blues' && /\b(?:and|the|of|with|for|food|music|home|games|sports fans|lovers)\b/i.test(x)), []); eq(C.map(x => x.split('=')[0]).filter(x => !/^[A-Z][A-Z\d_]*$/.test(x)), []);
+  });
+  ok('lexique en français : catégories, chemins et codes ; esperluette, majuscules et tirets sans importance', () => {
+    const want = { 'Food & Drink': 'Alimentation et boissons', 'food and drink': 'Alimentation et boissons', 'Consumer Electronics': 'Électronique grand public', 'Shopping > Apparel': 'Achats › Vêtements', 'Hobbies/Gardening': 'Loisirs › Jardinage', 'Sports | Soccer': 'Sports › Football', 'Music - Jazz': 'Musique › Jazz', 'Birthday in August': 'Anniversaire en août', VIEW_CONTENT: 'Vue de contenu', 'Valentine’s Day': 'Saint-Valentin' };
+    for (const [k, v] of Object.entries(want)) eq([k, F.sujet(k)], [k, v]);
+    const ev = { VIEW_CONTENT: 'Vue de contenu', ADD_TO_CART: 'Ajout au panier', PURCHASE: 'Achat', PAGE_VIEW: 'Page vue', CUSTOM: 'Personnalisé', AddToCart: 'Ajout au panier', 'Page View': 'Page vue', fb_mobile_purchase: 'Achat', LaunchAPP: 'LaunchAPP' }; for (const [k, v] of Object.entries(ev)) if (k !== 'LaunchAPP') eq([k, F.evenement(k)], [k, v]);
+  });
+  ok('repli honnête : marques, personnes, villes, titres et catégories absentes rendus lettre pour lettre ; jamais de mot à mot', () => {
+    for (const t of ['LEGO', 'Beyoncé', 'AC/DC', 'Black Mirror', 'New York', 'Home Alone', 'The Walking Dead', 'Game of Thrones', 'Music lovers of Lyon', 'Crêpes', 'Jeux vidéo', '', ' ', 'MY_SHOP_EVENT', '24/7 Fitness Club', 'Sea - Watch']) eq([t, F.sujet(t), F.evenement(t)], [t, t, t]);
+    eq(F.sujet('Music > Beyoncé'), 'Musique › Beyoncé'); // le morceau connu est traduit, le nom reste
+    eq([F.note(['Food & Drink', 'LEGO']), F.note(['Crêpes', 'LEGO']), F.note(['Food & Drink', 'Music']), F.note([])].map(Boolean), [true, false, false, false]);
+  });
+  ok('lexique en anglais : le terme de l\'archive tel quel, les codes en mots lisibles', () => {
+    eq(['Food & Drink', 'Shopping > Apparel', 'Jeux vidéo', 'LEGO'].map(A.sujet), ['Food & Drink', 'Shopping > Apparel', 'Jeux vidéo', 'LEGO']); eq(['VIEW_CONTENT', 'ADD_TO_CART', 'PURCHASE', 'CUSTOM', 'MY_SHOP_EVENT', 'AddToCart', 'Boutique'].map(A.evenement), ['Content view', 'Add to cart', 'Purchase', 'Custom', 'My shop event', 'Add to cart', 'Boutique']);
+    eq([A.ici('Annonceurs dont vous avez consulté la boutique'), A.ici('Advertisers you visited'), F.ici('Annonceurs dont vous avez consulté la boutique'), F.ici('Advertisers you visited')], [false, true, true, false]);
+  });
+  ok('recherche bilingue : par le mot de l\'archive ou par sa traduction, accents et majuscules sans importance ; mot entier ou morceau', () => {
+    const L = ['Consumer Electronics', 'Food & Drink', 'LEGO', 'Video games'], E = ['ADD_TO_CART', 'AddToCart', 'PURCHASE'];
+    eq([F.trouve(L, 'electronique', norm), F.trouve(L, 'Electronics', norm), F.trouve(L, 'boissons drink', norm), F.trouve(L, 'electro', norm), F.trouve(L, 'electro', norm, true), F.trouve(L, '', norm), F.trouve(L, 'xyz', norm)], [['Consumer Electronics'], ['Consumer Electronics'], ['Food & Drink'], [], ['Consumer Electronics'], [], []]);
+    eq([F.trouve(E, 'panier', norm, false, F.evenement), F.trouve(E, 'cart', norm, false, F.evenement), F.trouve(E, 'achat', norm, false, F.evenement)], [['ADD_TO_CART', 'AddToCart'], ['ADD_TO_CART', 'AddToCart'], ['PURCHASE']]);
+    eq(F.fusion([['ADD_TO_CART', 3], ['AddToCart', 2], ['PURCHASE', 4], ['Boutique', 1]]), [['Ajout au panier', 5], ['Achat', 4], ['Boutique', 1]]);
+  });
+  ok('lexique à l\'affichage seulement : aucun moteur ne l\'appelle, ce qui entre en base reste le texte de l\'archive ; un libellé piégé est échappé', () => {
+    for (const f of ['engine.js', 'yt-engine.js', 'snap-engine.js', 'tt-engine.js', 'fb-engine.js', 'ms-engine.js', 'nf-engine.js']) assert.ok(!/miroirMots|miroirLexique|\bLX\b/.test(read(f)), f);
+    eq(F.puce('<img src=x onerror=alert(1)> & "Cie"'), '<span class="word pub">&lt;img src=x onerror=alert(1)&gt; &amp; &quot;Cie&quot;</span>'); for (const t of ['__proto__', 'constructor', 'toString', null, undefined, 0]) eq([F.sujet(t), F.evenement(t)], [t == null ? '' : String(t), t == null ? '' : String(t)]);
+  });
+
   /* ---------- Script hors ligne ---------- */
   const SW = read('sw.js'), SHELL = eval(SW.match(/const SHELL = (\[[^\]]+\])/)[1]), VER = SW.match(/miroir-(\d+\.\d+\.\d+)/)[1];
   // Un site de poche : ce que le navigateur a déjà en mémoire (http), ce que le site sert vraiment (site), et chaque demande notée

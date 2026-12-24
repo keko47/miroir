@@ -313,7 +313,7 @@ export async function run({ E, Tt, Y, Sc, ctx, vm, ok, eq, assert, chunked, read
     const scripts = [...html.matchAll(/<script src="([^"]+)"/g)].map(m => './' + m[1]);
     const shell = eval(files['sw.js'].match(/const SHELL = (\[[^\]]+\])/)[1]);
     eq(scripts.filter(s0 => shell.includes(s0)), scripts);
-    eq(scripts, ['./theme.js', './en.js', './i18n.js', './kit.js', './geste.js', './cards.js', './engine.js', './yt-engine.js', './yt-app.js', './snap-engine.js', './snap-app.js', './tt-engine.js', './tt-app.js', './fb-engine.js', './fb-app.js', './ms-engine.js', './ms-app.js', './nf-engine.js', './nf-app.js', './qr.js', './eggs.js', './secrets.js', './app.js']);
+    eq(scripts, ['./theme.js', './en.js', './i18n.js', './lexique.js', './kit.js', './geste.js', './cards.js', './engine.js', './yt-engine.js', './yt-app.js', './snap-engine.js', './snap-app.js', './tt-engine.js', './tt-app.js', './fb-engine.js', './fb-app.js', './ms-engine.js', './ms-app.js', './nf-engine.js', './nf-app.js', './qr.js', './eggs.js', './secrets.js', './app.js']);
     assert.match(readFileSync(new URL('README.md', here), 'utf8'), new RegExp('^## Nouveautés de la ' + V.replace(/\./g, '\\.'), 'm'));
     // Sauvegarde : les magasins TikTok en font partie, les statistiques sont recalculées à la restauration
     assert.ok(E.MODULES.tiktok.rebuiltKv.test('ttagg|tt') && E.MODULES.tiktok.rebuiltKv.test('ttcorpus|tt') && !E.MODULES.tiktok.rebuiltKv.test('ttprof|tt'));

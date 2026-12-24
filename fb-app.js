@@ -8,7 +8,7 @@
  * Tout ce qui nomme une personne, un groupe ou reprend un texte porte la classe pii : le mode discret le floute. */
 function facebookUI(U, T) {
   'use strict';
-  const { S, E, $, esc, n, pl, size, ICON, main, sheet, toast, drawBars, heatHTML, placeHourLabels, moreList, avatar, LG, $t, $x, $k, word } = U;
+  const { S, E, $, esc, n, pl, size, ICON, main, sheet, toast, drawBars, heatHTML, placeHourLabels, moreList, avatar, LG, LX, $t, $x, $k, word } = U;
   const { P, fdm, fdtm, fdk, range, cap, kvn, fill, hbars, hoursHTML, hlText, group } = U.K; // pièces communes (kit.js)
   const st = (S.P.facebook = { acc: null, agg: null, tab: 'close', q: '', corpus: null, vocab: null, kind: 'all' });
   const dayTitle = U.K.dayName; // sans majuscule : toujours au milieu d'une phrase
@@ -108,8 +108,8 @@ function facebookUI(U, T) {
         <h3 class="sec">${$t`Les plus récentes`}</h3><div class="plist">${moreList(Q.recent.map(q => frow(esc(q[1]), fdtm(q[0]), '', 1)), 5)}</div><h3 class="sec">${$t`Mois par mois`}</h3><div class="chart" id="fbq-m"></div></div>`;
     if (M.n) h += `<div class="card" id="fb-marketplace"><h2>${$t`Marketplace`}</h2><div class="kv">${M.types.map(([k, v]) => kvn(v, ...T.MARKET_FR[k])).join('')}${M.viewed ? kvn(M.viewed, 'article consulté', 'articles consultés') : ''}</div><p class="faint">${$t`Le nom de l'article et la date, rien d'autre : ni prix, ni vendeur, ni lieu.`}</p>
         <div class="plist">${moreList(M.recent.map(m => frow(m[1] ? esc(m[1]) : $t('Sans titre'), `${fdm(m[0])} · ${{ vente: $t('annonce'), achat: $t('achat'), enregistre: $t('enregistré'), vu: $t('consulté') }[m[2]] || $t('autre')}`, '', m[1] ? 1 : 0)), 5)}</div></div>`;
-    if (V.n) h += `<div class="card" id="fb-vus"><h2>${$t`Vus récemment`}</h2><p class="faint">${$t`Ce que Facebook note de tes dernières consultations : ${pl(V.n, 'élément', 'éléments')} ${span(V)}. Une consultation, pas une durée.`}</p>${hbars(V.cats.map(([l, v]) => [$x(l), v]))}
-        ${V.recent.length ? `<h3 class="sec">${$t`Les plus récents`}</h3><div class="plist">${moreList(V.recent.map(v => frow(esc(v[1]), `${fdtm(v[0])} · ${esc(v[2])}`, '', 1)), 5)}</div>` : ''}</div>`;
+    if (V.n) h += `<div class="card" id="fb-vus"><h2>${$t`Vus récemment`}</h2><p class="faint">${$t`Ce que Facebook note de tes dernières consultations : ${pl(V.n, 'élément', 'éléments')} ${span(V)}. Une consultation, pas une durée.`}</p>${hbars(LX.fusion(V.cats.map(([l, v]) => [$x(l), v]), LX.sujet))}
+        ${V.recent.length ? `<h3 class="sec">${$t`Les plus récents`}</h3><div class="plist">${moreList(V.recent.map(v => frow(esc(v[1]), `${fdtm(v[0])} · ${esc(LX.sujet($x(v[2])))}`, '', 1)), 5)}</div>` : ''}</div>`;
     if (C.n) {
       const wd = new Array(7).fill(0);
       C.heat.forEach((v, i) => { wd[Math.floor(i / 24)] += v; });
@@ -189,18 +189,18 @@ function facebookUI(U, T) {
 
   /* ---------- Publicité ---------- */
   // Types d'évènement en français : deux noms techniques de même sens sont additionnés
-  const evs = L => { const m = new Map(); for (const [e, v] of L) { const l = T.eventFr(e); m.set(l, (m.get(l) || 0) + v); } return [...m].sort((x, y) => y[1] - x[1]); };
+  const evs = L => LX.fusion(L.map(([e, v]) => [$x(e), v])); // deux codes de même sens sont additionnés
   function ads() {
     const A = st.agg, D = A.ads, O = A.off, I = D.touch;
     let h = `<div class="view tt meta"><h1 class="ttl">${$t`Publicité`}</h1><p class="lede">${$t`Les annonceurs qui ont tes informations, ce que Facebook pense t'intéresser, et ce que d'autres applis et sites lui racontent.`}</p>`;
     if (!D.n && !D.topics.length && !I.n && !O) h += `<p class="empty">${$t`Aucune information publicitaire dans tes exports.`}</p>`;
     if (D.n) h += `<div class="card" id="fb-annonceurs"><h2>${$t`Annonceurs qui ont tes informations`}</h2><div class="kv">${kvn(D.n, 'annonceur', 'annonceurs')}</div><p class="faint">${$t`D'où ils les tiennent : leur liste de clients, visite de leur site ou de leur appli, passage en magasin.`}</p>${U.quipP(E.quip('annonceurs', { n: D.n }))}
         ${D.why.some(Boolean) ? hbars([[$t('Liste de clients'), D.why[0]], [$t('Site ou appli'), D.why[1]], [$t('Magasin'), D.why[2]]].filter(x => x[1])) : ''}<div class="plist">${moreList(D.list.map(a => frow(esc(a[0]), [a[1] & 1 ? $t('liste de clients') : '', a[1] & 2 ? $t('site ou appli') : '', a[1] & 4 ? $t('magasin') : ''].filter(Boolean).join(' · ') || $t('raison non précisée'))), 8)}</div></div>`;
-    if (I.n) h += `<div class="card" id="fb-touches"><h2>${$t`Publicités avec lesquelles tu as interagi`}</h2><p class="faint">${pl(I.n, 'interaction', 'interactions')} ${span(I)}.</p><div class="plist">${moreList(I.recent.map(i => frow(esc(i[1]), `${fdm(i[0])}${i[2] ? ' · ' + esc(i[2]) : ''}`)), 6)}</div></div>`;
-    if (D.topics.length) h += `<div class="card" id="fb-interets"><h2>${$t`Tes centres d'intérêt, selon Facebook`}</h2><p class="faint">${$t`Déduits de ton activité pour choisir les publicités. Les étiquettes de profil (situation, études, santé…) ne sont pas gardées.`}</p><div class="words">${D.topics.slice(0, 120).map(t => `<span class="word pii">${esc(t)}</span>`).join('')}</div></div>`;
+    if (I.n) h += `<div class="card" id="fb-touches"><h2>${$t`Publicités avec lesquelles tu as interagi`}</h2><p class="faint">${pl(I.n, 'interaction', 'interactions')} ${span(I)}.</p><div class="plist">${moreList(I.recent.map(i => frow(esc(i[1]), `${fdm(i[0])}${i[2] ? ' · ' + esc(LX.sujet(i[2])) : ''}`)), 6)}</div></div>`;
+    if (D.topics.length) h += `<div class="card" id="fb-interets"><h2>${$t`Tes centres d'intérêt, selon Facebook`}</h2><p class="faint">${$t`Déduits de ton activité pour choisir les publicités. Les étiquettes de profil (situation, études, santé…) ne sont pas gardées.`}</p><div class="words">${D.topics.slice(0, 120).map(t => LX.puce(t, 'pii')).join('')}</div>${U.K.noteLX(D.topics)}</div>`;
     if (O) h += `<div class="card" id="fb-hors"><h2>${$t`Activité hors Facebook`}</h2><p class="faint">${$t`Des applis, des sites et des magasins envoient à Meta ce que tu fais chez eux (visiter une page, acheter, ouvrir une appli…), même quand tu n'es pas sur Facebook.`}</p>
         <div class="kv">${kvn(O.n, 'évènement reçu', 'évènements reçus')}${kvn(O.nSources, 'source extérieure', 'sources extérieures')}${kvn(evs(O.events).length, 'type d\'évènement', 'types d\'évènement')}</div><p class="faint">${cap(span(O))}.</p>${U.quipP(E.quip('pistage', { n: O.n, src: O.nSources, chez: 'Facebook' }))}
-        <h3 class="sec">${$t`Qui envoie le plus`}</h3><div class="plist">${moreList(O.sources.map(s => frow(esc($x(s[0])), `${esc(s[4].map(e => `${T.eventFr(e[0])} (${n(e[1])})`).join(', '))} · ${range(s[2], s[3])}`, n(s[1]))), 8)}</div><h3 class="sec">${$t`Types d'évènement`}</h3>${hbars(evs(O.events).slice(0, 12))}<h3 class="sec">${$t`Mois par mois`}</h3><div class="chart" id="fbo-m"></div></div>`;
+        <h3 class="sec">${$t`Qui envoie le plus`}</h3><div class="plist">${moreList(O.sources.map(s => frow(esc($x(s[0])), `${esc(s[4].map(e => `${LX.evenement($x(e[0]))} (${n(e[1])})`).join(', '))} · ${range(s[2], s[3])}`, n(s[1]))), 8)}</div><h3 class="sec">${$t`Types d'évènement`}</h3>${hbars(evs(O.events).slice(0, 12))}<h3 class="sec">${$t`Mois par mois`}</h3><div class="chart" id="fbo-m"></div></div>`;
     main.innerHTML = h + '</div>';
     fill(main);
     const c = $('#fbo-m');
@@ -208,9 +208,10 @@ function facebookUI(U, T) {
   }
 
   /* ---------- Recherche globale : commentaires, publications, recherches, personnes, Marketplace ---------- */
+  const pubList = () => [...st.agg.ads.topics.map(t => [t, 'sujet']), ...((st.agg.off && st.agg.off.events) || []).map(([e, v]) => [$x(e), 'evenement', v])];
   function openSearch(q0) {
     if (!hasData()) return toast($t("Importe d'abord une archive Facebook."));
-    return U.K.search({ p: 'fbs', st, title: $t('Rechercher dans Facebook'), ph: $t('Personne, commentaire, publication, recherche'), kinds: [['all', $t('Tout')], ['3', $t('Personnes')], ['0', $t('Commentaires')], ['1', $t('Publications')], ['2', $t('Recherches')], ['4', $t('Marketplace')]],
+    return U.K.search({ p: 'fbs', st, title: $t('Rechercher dans Facebook'), ph: $t('Personne, commentaire, publication, recherche'), kinds: [['all', $t('Tout')], ['3', $t('Personnes')], ['0', $t('Commentaires')], ['1', $t('Publications')], ['2', $t('Recherches')], ['4', $t('Marketplace')], ...(pubList().length ? [['pub', $t('Publicité')]] : [])], pubs: pubList, pubCls: 'pii',
       load: () => T.loadCorpus(S.db), idle: C => $t`${n(C.people.length)} personnes, ${n(C.items.length)} textes (commentaires, publications, recherches, Marketplace).`, draw: found }, q0);
   }
   function found(G, C, plan) {

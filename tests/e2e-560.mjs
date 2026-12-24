@@ -64,7 +64,9 @@ async function importEN(page, files, at = async () => {}) {
 
 /* ================= 2. Tous les écrans, en anglais ================= */
 const collect = (all, page, sel) => async nom => { const s = sel || (await page.evaluate(() => (document.querySelector('.modal-wrap') ? '.modal-wrap' : document.querySelector('.sheet.on') ? '.sheet.on' : 'body'))); for (const t of await releve(page, s === 'body' ? s : s + ', #toast')) if (!all.has(t)) all.set(t, nom); };
-const fuite = (all, db, plus = /^$/) => reste([...all.keys()], db).filter(t => !plus.test(t)).map(t => `${all.get(t)} : ${t}`);
+// Codes dits en clair par le lexique (VIEW_CONTENT → Content view)
+const CODES = readFileSync(join(CUR, 'lexique.js'), 'utf8').match(/CODES = `([\s\S]*?)`/)[1].split('|').map(x => x.split('=')[2]).join(' ; ');
+const fuite = (all, db, plus = /^$/) => reste([...all.keys()], db + CODES).filter(t => !plus.test(t)).map(t => `${all.get(t)} : ${t}`);
 if (part('2')) {
   const { ctx, page } = await open({ w: 412, init: marques }), all = new Map(); await importFiles(page, seven()); await english(page);
   const k = await fouille(page, B, collect(all, page)), bad = fuite(all, await raw(page), /^(?:France|Italy|Portugal|https:\/\/keko47\.github\.io\/miroir\/site\/|connect-src 'none'|· (?:iPhone\d|samsung ).*|· youtube\.com|· posts)$/); if (bad.length) console.log(bad.join('\n'));

@@ -120,10 +120,6 @@ function facebookEngine(core) {
   const CODES = { __proto__: null, like: 'LIKE', "j'aime": 'LIKE', 'j’aime': 'LIKE', love: 'LOVE', "j'adore": 'LOVE', 'j’adore': 'LOVE', haha: 'HAHA', wow: 'WOW', waouh: 'WOW', ouah: 'WOW', sorry: 'SAD', sad: 'SAD', triste: 'SAD', anger: 'ANGRY', angry: 'ANGRY', grrr: 'ANGRY', 'en colère': 'ANGRY', support: 'CARE', care: 'CARE', solidaire: 'CARE' };
   const codeOf = v => CODES[str(v).toLowerCase()] || 'AUTRE';
   const REACT_FR = LG.keep(() => ({ __proto__: null, LIKE: $t("J'aime"), LOVE: $t("J'adore"), HAHA: $t('Haha'), WOW: $t('Waouh'), SAD: $t('Triste'), ANGRY: $t('Grrr'), CARE: $t('Solidaire'), AUTRE: $t('Autre') }));
-  // Évènements envoyés par les sites et les applis : noms techniques de Meta, dits en français à l'affichage (la base garde l'original)
-  const EVENT_FR = LG.keep(() => ({ __proto__: null, PAGE_VIEW: $t('Page vue'), VIEW_CONTENT: $t('Contenu consulté'), PURCHASE: $t('Achat'), ADD_TO_CART: $t('Ajout au panier'), ADD_TO_WISHLIST: $t('Ajout aux envies'), INITIATE_CHECKOUT: $t('Commande commencée'), INITIATED_CHECKOUT: $t('Commande commencée'), ADD_PAYMENT_INFO: $t('Moyen de paiement ajouté'),
-    ACTIVATE_APP: $t('Appli ouverte'), INSTALL: $t('Appli installée'), MOBILE_APP_INSTALL: $t('Appli installée'), COMPLETE_REGISTRATION: $t('Inscription'), LEAD: $t('Coordonnées laissées'), SEARCH: $t('Recherche'), SUBSCRIBE: $t('Abonnement'), CONTACT: $t('Prise de contact'), LOGIN: $t('Connexion'), CUSTOM: $t('Autre évènement'), CUSTOM_EVENTS: $t('Autre évènement'), OTHER: $t('Autre évènement') }));
-  const eventFr = e => EVENT_FR[String(e || '').trim().toUpperCase().replace(/[\s-]+/g, '_').replace(/^FB_MOBILE_/, '')] || e;
   const TYPE_FR = LG.keep(() => ({ __proto__: null, texte: $t('textes'), photo: $t('photos'), video: $t('vidéos'), lien: $t('liens partagés'), autre: $t('autres') }));
   const MARKET_FR = { __proto__: null, vente: [$k('annonce publiée'), $k('annonces publiées')], achat: [$k('achat'), $k('achats')], enregistre: [$k('article enregistré'), $k('articles enregistrés')], autre: [$k('autre interaction'), $k('autres interactions')] };
 
@@ -546,7 +542,7 @@ function facebookEngine(core) {
     id: 'facebook', label: 'Facebook', short: 'Facebook', family: 'meta', VERSION, AGG_V, ACC, stores: STORES,
     rebuiltKv: /^(fbagg|fbcorpus)\|/, aggvKv: /^fbaggv\|/, accStore: 'fbacc', vol: { fba: [$k('réaction, publication ou autre activité'), $k('réactions, publications et autres activités')] }, wants, detect, importArchives, aggregateAll, task,
     api: {
-      VERSION, AGG_V, ACC, REACT_FR, TYPE_FR, MARKET_FR, eventFr, detect, wants, fileKind, target, wallOf, codeOf, tmOf, newRead, wantFor, takeItems, takeEnd, union, convert, dateFromName, userHash,
+      VERSION, AGG_V, ACC, REACT_FR, TYPE_FR, MARKET_FR, detect, wants, fileKind, target, wallOf, codeOf, tmOf, newRead, wantFor, takeItems, takeEnd, union, convert, dateFromName, userHash,
       buildAgg, buildCorpus, chrono, timeline, isEmpty, load, loadCorpus, stale, activity, people, cardRows, dkOf, ymOf, NO_FILE, OTHER,
     },
   };

@@ -5,7 +5,7 @@
  * le mode discret le floute, les chiffres et graphiques restent lisibles. */
 function snapchatUI(U, Sc) {
   'use strict';
-  const { S, E, $, esc, n, pl, size, DAYF, MF, ICON, main, sheet, toast, drawBars, heatHTML, placeHourLabels, moreList, avatar, LG, $t, $x, $k, word } = U;
+  const { S, E, $, esc, n, pl, size, DAYF, MF, ICON, main, sheet, toast, drawBars, heatHTML, placeHourLabels, moreList, avatar, LG, LX, $t, $x, $k, word } = U;
   const { P, fdm, fdtm, fdk, HM, dayTitle, dayName, ext, fill, split, balrow, hbars, hoursHTML, shuffle, hlText, group } = U.K; // pièces communes (kit.js)
   const st = (S.P.snapchat = { acc: null, agg: null, mode: 'all', tab2: 'top', sort: 'az', off: 0, an: null, corpus: null, vocab: null, kind: 'all' });
   const MODES = LG.keep(() => [['all', $t('Tout')], ['snaps', $t('Snaps')], ['msgs', $t('Messages')]]);
@@ -410,7 +410,7 @@ function snapchatUI(U, Sc) {
       h += `<div class="card" id="sc-profil"><h2>${$t`Ce que Snapchat sait de toi`}</h2><p class="faint">${$t`D'après les fichiers de profil de ton dernier export. Miroir n'en garde pas l'e-mail, le téléphone, la date de naissance ni les adresses IP.`}</p>
         <div class="kv">${A.created ? `<div><b>${esc(new Date(A.created).getFullYear())}</b><span>${$t`compte créé le ${fdm(A.created)}`}</span></div>` : ''}${Pr.score ? `<div><b>${n(Pr.score)}</b><span>${$t`Score Snap`}</span></div>` : ''}${A.friends ? `<div><b>${n(A.friends.n)}</b><span>${$t`amis`}</span></div>` : ''}</div>
         ${Pr.eng && Pr.eng.length ? `<h3 class="sec">${$t`Ton activité selon Snapchat`}</h3><div class="sublist">${Pr.eng.map(([l, v]) => `<div class="srow"><span>${esc($x(l).replace(/^./, c => c.toUpperCase()))}</span><span class="end num">${n(v)}</span></div>`).join('')}</div>` : ''}
-        ${Pr.interests && Pr.interests.length ? `<h3 class="sec">${$t`Centres d'intérêt qu'il t'attribue`}</h3><div class="words">${Pr.interests.map(t => `<span class="word pub">${esc(t)}</span>`).join('')}</div>` : ''}</div>`;
+        ${Pr.interests && Pr.interests.length ? `<h3 class="sec">${$t`Centres d'intérêt qu'il t'attribue`}</h3><div class="words">${Pr.interests.map(LX.puce).join('')}</div>${U.K.noteLX(Pr.interests)}` : ''}</div>`;
     }
     h += '</div>';
     main.innerHTML = h;
@@ -468,9 +468,10 @@ function snapchatUI(U, Sc) {
   }
 
   /* ---------- Recherche globale : messages écrits, amis, groupes ---------- */
+  const pubList = () => ((st.agg.profile && st.agg.profile.interests) || []).map(t => [t, 'sujet']);
   function openSearch(q0) {
     if (!hasData()) return toast($t("Importe d'abord une archive Snapchat."));
-    return U.K.search({ p: 'scs', st, title: $t('Rechercher dans Snapchat'), ph: $t('Mot d\'un message, ami, groupe'), kinds: [['all', $t('Tout')], ['0', $t('Messages')], ['1', $t('Amis')], ['2', $t('Groupes')]],
+    return U.K.search({ p: 'scs', st, title: $t('Rechercher dans Snapchat'), ph: $t('Mot d\'un message, ami, groupe'), kinds: [['all', $t('Tout')], ['0', $t('Messages')], ['1', $t('Amis')], ['2', $t('Groupes')], ...(pubList().length ? [['pub', $t('Publicité')]] : [])], pubs: pubList,
       load: () => Sc.loadCorpus(S.db), idle: C => $t`${n(C.msgs.length)} messages écrits, ${n(C.people.length)} amis, ${n(C.groups.length)} groupes.`, draw: found }, q0);
   }
   async function found(G, C, plan) {
