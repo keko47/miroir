@@ -157,7 +157,7 @@ function snapchatUI(U, Sc) {
     const match = (u, name) => !q || E.normText(name + ' ' + u).includes(q);
     let h = '';
     if (st.tab2 === 'top') {
-      const rows = (b ? b.ranks : []).filter(r => match(r[0], r[1])).map((r, i) => rankRow(r, i));
+      const rows = (b ? b.ranks : []).map((r, i) => [r, i]).filter(([r]) => match(r[0], r[1])).map(([r, i]) => rankRow(r, i)); // filtré, chacun garde son vrai rang
       h = `<div class="plist ranks">${moreList(rows, 25) || '<p class="empty">Personne ici.</p>'}</div>`;
     } else if (st.tab2 === 'series') {
       h = seriesHTML(A.series || []);

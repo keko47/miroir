@@ -179,6 +179,12 @@ for (const th of ['dark', 'light']) {
   if (low.length || out.length) console.log(low.length, low.slice(0, 40).join('\n'), out.join('\n'));
   check(`thème ${th === 'dark' ? 'sombre' : 'clair'}, ${k} écrans et fiches : chaque texte à 4,5 de contraste au moins (3 en grand), dégradés compris ; rien ne dépasse en largeur`, () => { assert.deepEqual(low, []); assert.deepEqual(out, []); });
 }
+{
+  // Classements : les trois premiers se détachent, et un filtre ne change pas le rang de quelqu'un
+  const got = []; for (const [p, v, inp, q, row] of [['youtube', 'relations', '#yrq', 'lomepal', '#yranks .prow'], ['snapchat', 'relations', '#scq', 'lucas', '#sclist .prow'], ['tiktok', 'activite', '#ttq', 'bob', '#ttlist .prow'], ['messenger', 'relations', '#msq', 'zo', '#mslist .prow']]) {
+    await plat(page, p); await go(page, v); await page.locator('#main [role="tab"]').first().click(); await page.waitForTimeout(200); const read = () => page.$$eval(row, L => L.slice(0, 4).map(e => [e.querySelector('.rkn').textContent, (e.className.match(/\br\d\b/) || ['-'])[0]])); const all = await read(); await page.fill(inp, q); await page.waitForTimeout(350); got.push([p, all, await read()]); await page.fill(inp, ''); }
+  check('classements : les trois premiers se détachent ; filtrée, une personne garde son vrai rang', () => { for (const [p, all, one] of got) { all.forEach(([r, c], i) => { assert.equal(+r, i + 1, p); assert.equal(c, i < 3 ? 'r' + (i + 1) : '-', p); }); assert.equal(one.length, 1, p); assert.ok(+one[0][0] > 1, p + ' ' + JSON.stringify(one)); } });
+}
 await ctx.close();
 
 /* ---------- 3. Le geste du sélecteur, au doigt (événements tactiles du navigateur) puis à la souris ---------- */

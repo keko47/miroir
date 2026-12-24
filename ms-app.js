@@ -99,10 +99,10 @@ function messengerUI(U, T) {
   function drawList() {
     const box = $('#mslist');
     if (!box) return;
-    const A = st.agg, q = E.normText(st.q || '').trim(), L = A[st.tab].filter(id => A.P[id] && (!q || E.normText(A.P[id].name).includes(q)));
+    const A = st.agg, q = E.normText(st.q || '').trim(), L = A[st.tab].filter(id => A.P[id]).map((id, i) => [id, i + 1]).filter(([id]) => !q || E.normText(A.P[id].name).includes(q));
     const sub = { people: p => `${pl(p.n, 'message', 'messages')} · dernier le ${fdm(p.last)}${more(p)}`, groups: p => `${pl(p.n, 'message', 'messages')}, dont ${n(p.me)} de toi${p.who && p.who[0] ? ` · le plus bavard : ${P(p.who[0][0])}` : ''} · dernier le ${fdm(p.last)}${more(p)}`,
       quiet: p => `${pl(p.n, 'message', 'messages')} · dernier le ${fdm(p.last)}`, side: p => `${pl(p.n, 'message reçu', 'messages reçus')} · ${esc(T.BOX_FR[p.box[0]] || '')} · le ${fdm(p.last)}` }[st.tab];
-    box.innerHTML = `<div class="plist${st.tab === 'people' ? ' ranks' : ''}">${moreList(L.map((id, i) => row(id, sub(A.P[id]), '', st.tab === 'people' ? i + 1 : 0)), 25) || '<p class="empty">Personne ici.</p>'}</div>`;
+    box.innerHTML = `<div class="plist${st.tab === 'people' ? ' ranks' : ''}">${moreList(L.map(([id, rank]) => row(id, sub(A.P[id]), '', st.tab === 'people' ? rank : 0)), 25) || '<p class="empty">Personne ici.</p>'}</div>`;
     fill(box);
   }
   const TL = { first: () => 'Premier message dans tes exports', last: () => 'Dernier message', year: x => `Votre année la plus bavarde : ${pl(x[2], 'message', 'messages')}`, day: x => `Journée record : ${pl(x[2], 'message', 'messages')}`, streak: x => `Début de votre plus longue série : ${pl(x[2], 'jour', 'jours')} de suite`,

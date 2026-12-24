@@ -5,7 +5,7 @@
  * le mode discret le floute, les chiffres et graphiques restent lisibles. */
 function youtubeUI(U, Y) {
   'use strict';
-  const { S, E, $, $$, esc, n, pl, fd, size, DAYF, MF, ICON, main, sheet, toast, applyWidths, drawBars, heatHTML, placeHourLabels, moreList } = U;
+  const { S, E, $, $$, esc, n, pl, fd, size, DAYF, MF, ICON, main, sheet, toast, drawBars, heatHTML, placeHourLabels, moreList } = U;
   const { P, fdm, fdtm, HM, dayTitle, ext, fill, hbars, hoursHTML, shuffle, hlText, group } = U.K; // pièces communes (kit.js)
   const st = (S.P.youtube = { acc: null, agg: null, mode: 'all', tab2: '', off: 0, an: null, corpus: null, vocab: null, kind: 'all' });
   const MODES = [['all', 'Les deux'], ['video', 'Vidéo'], ['music', 'Musique']];
@@ -145,7 +145,7 @@ function youtubeUI(U, Y) {
       }
     });
     box.innerHTML = moreList(rows, 25) || '<p class="empty">Rien ici.</p>';
-    applyWidths(box);
+    fill(box);
   }
 
   /* ---------- Fiches : chaîne ou artiste, titre ---------- */

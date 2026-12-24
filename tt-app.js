@@ -218,7 +218,7 @@ function tiktokUI(U, T) {
     const Mg = st.agg.msgs, q = E.normText(st.q || '').trim();
     let h = '';
     if (st.mtab === 'people') {
-      const rows = Mg.ranks.filter(r => !q || E.normText(r[1]).includes(q)).map((r, i) => `<button class="prow rk" data-ttc="${esc(r[0])}"><span class="rkn num">${i + 1}</span><div class="main"><div class="t">${P(r[1])}</div><div class="s">${pl(r[2], 'message', 'messages')} · ${pl(r[5], 'écrit', 'écrits')}, ${pl(r[6], 'vidéo', 'vidéos')}</div>${Mg.meKnown ? split(r[3], r[4]) : ''}</div></button>`);
+      const rows = Mg.ranks.map((r, i) => [r, i]).filter(([r]) => !q || E.normText(r[1]).includes(q)).map(([r, i]) => `<button class="prow rk" data-ttc="${esc(r[0])}"><span class="rkn num">${i + 1}</span><div class="main"><div class="t">${P(r[1])}</div><div class="s">${pl(r[2], 'message', 'messages')} · ${pl(r[5], 'écrit', 'écrits')}, ${pl(r[6], 'vidéo', 'vidéos')}</div>${Mg.meKnown ? split(r[3], r[4]) : ''}</div></button>`);
       h = `<div class="plist ranks">${moreList(rows, 25) || '<p class="empty">Personne ici.</p>'}</div>`;
     } else if (st.mtab === 'groups') {
       h = `<div class="plist">${moreList(Mg.groups.map(g => `<button class="prow" data-ttconv="${esc(g[0])}"><span class="pav">${NOTE}</span><div class="main"><div class="t">Groupe ${P(g[1])}</div><div class="s">${pl(g[2], 'message', 'messages')}, dont ${n(g[3])} de toi · ${pl(g[4], 'participant vu', 'participants vus')}${g[7] ? ` · le plus bavard : ${P(g[7][0])}` : ''} · dernier le ${fdm(g[6])}</div></div></button>`), 20) || '<p class="empty">Aucun groupe.</p>'}</div>`;
