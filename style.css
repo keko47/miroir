@@ -460,7 +460,9 @@ details[open] > summary.lnh::after { transform: rotate(225deg); margin-top: 4px;
 /* Aperçu avant restauration : une ligne par plateforme ; la liste défile seule, les boutons restent visibles */
 .modal.wide { display: flex; flex-direction: column; }
 .modal.wide > * { flex: none; }
-.modal.wide > .bk-l { flex: 0 1 auto; min-height: 132px; overflow-y: auto; border-radius: var(--r2); }
+.modal.wide > .bk-l { flex: 0 1 auto; align-content: start; overflow-y: auto; border-radius: var(--r2); }
+.modal.wide > .bk-l:has(> :nth-child(2)) { min-height: 132px; }
+@media (max-height: 700px) { .modal.wide { padding: 16px 18px; } .modal.wide > .bk-l:has(> :nth-child(2)) { min-height: 84px; } .modal.wide .btns { margin-top: 12px; } }
 .bk-l { list-style: none; padding: 0; margin: 14px 0 0; display: grid; gap: 8px; }
 .bk-p { display: flex; gap: 12px; align-items: flex-start; padding: 11px 12px; border-radius: var(--r2); background: var(--s2); }
 .bk-p .main { flex: 1; min-width: 0; }
@@ -468,6 +470,10 @@ details[open] > summary.lnh::after { transform: rotate(225deg); margin-top: 4px;
 .bk-p .s { display: block; color: var(--ink2); font-size: 14px; line-height: 1.4; }
 .bk-p .s.w { color: var(--drop); }
 .bk-p .pav { width: 36px; height: 36px; border-radius: 12px; }
+.bk-lost { margin-top: 14px; padding: 11px 12px 12px; border-radius: var(--r2); border: 1px solid rgba(var(--rd), .5); background: var(--s2); }
+.bk-lost b { display: block; font-weight: 600; font-size: 15px; color: var(--drop); }
+.bk-lost .s { display: block; margin-top: 2px; color: var(--ink2); font-size: 14px; line-height: 1.4; }
+.bk-lost + .bk-l { margin-top: 8px; }
 .modal p { color: var(--ink2); margin-top: 8px; font-size: 15px; }
 .modal .btns { display: flex; flex-direction: column; gap: 8px; margin-top: 18px; }
 .modal input { width: 100%; height: 48px; border-radius: var(--r2); border: 1px solid var(--line2); background: var(--s2); padding: 0 14px; margin-top: 12px; font-size: 16px; }
@@ -840,6 +846,7 @@ button.hb:active { opacity: .7; }
 @supports not (height: 100dvh) { .sheet { max-height: calc(94vh - var(--safe-t)); } }
 .sheet .body { padding-bottom: calc(var(--safe-b) + 28px); scroll-padding-bottom: calc(var(--safe-b) + 28px); }
 .modal-wrap { padding: max(24px, var(--safe-t)) max(24px, var(--safe-r)) max(24px, calc(var(--safe-b) + 16px)) max(24px, var(--safe-l)); }
+@media (max-height: 600px) { .modal-wrap { padding: max(10px, var(--safe-t)) max(14px, var(--safe-r)) max(10px, var(--safe-b)) max(14px, var(--safe-l)); } }
 #toast { bottom: calc(var(--safe-b) + 84px); left: max(16px, var(--safe-l)); right: max(16px, var(--safe-r)); }
 
 /* ---------- 5.1 : Snapchat ---------- */

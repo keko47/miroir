@@ -50,6 +50,13 @@ function miroirSecrets(U) {
     if (queue.length) popT = setTimeout(next, 500);
   }
   const KEYHOLE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="4.5"/><path d="m11.4 11.4 8.1 8.1M16 16l2.4-2.4M18.6 18.6l1.9-1.9"/></svg>';
+  // Boutons d'action réellement visibles dans la bande [y1, y2] : le bandeau ne doit pas se poser dessus
+  function busy(y1, y2) {
+    pop.style.visibility = 'hidden';
+    const L = [...document.querySelectorAll('.btn, .chip, .lnk, .seg2 button, .sheet.on [data-close], input')].some(e => { const r = e.getBoundingClientRect(); if (!r.width || r.bottom <= y1 || r.top >= y2) return false; const at = document.elementFromPoint(r.left + r.width / 2, Math.min(Math.max(r.top + r.height / 2, y1 + 1), y2 - 1)); return !!at && (at === e || e.contains(at)); });
+    pop.style.visibility = '';
+    return L;
+  }
   /* Bandeau et messages dans ce que tu vois vraiment : au-dessus du clavier, et dans la partie grossie si tu as zoomé.
    * Le message ordinaire (#toast) passe en dessous du bandeau : l'un n'efface jamais l'autre. */
   function float() {
@@ -59,7 +66,9 @@ function miroirSecrets(U) {
       el.style.cssText = `left: ${v.offsetLeft + 12 / k}px; right: auto; width: ${v.width * k - 24}px; bottom: ${low + (12 + up) / k}px; transform: scale(${1 / k}); transform-origin: 0 100%`;
     };
     place(t, 0);
-    if (pop) { const under = Math.max(t.firstElementChild ? t.firstElementChild.offsetHeight : 0, fl ? fl.offsetHeight : 0); place(pop, under ? under + 8 : 0); }
+    if (pop) { const under = Math.max(t.firstElementChild ? t.firstElementChild.offsetHeight : 0, fl ? fl.offsetHeight : 0); place(pop, under ? under + 8 : 0);
+      // En bas d'ordinaire ; sous les barres du haut quand il couvrirait des boutons et que la place y est libre
+      if (!off) { const h = pop.offsetHeight, low = H0 - h - 84, high = 10 + Math.max(...['#top', '#switch'].map(q => { const r = $(q).getBoundingClientRect(); return r.height && r.top < 140 ? r.bottom : 0; })); if (busy(low, low + h) && !busy(high, high + h)) pop.style.cssText = `bottom: auto; top: ${high}px`; } }
   }
   if (window.visualViewport) for (const e of ['resize', 'scroll']) visualViewport.addEventListener(e, float);
   new MutationObserver(float).observe($('#toast'), { childList: true });
