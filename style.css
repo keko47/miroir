@@ -599,6 +599,8 @@ body.discreet #toast.pii div { filter: blur(7px); user-select: none; }
 @keyframes mpop { 0% { transform: scale(.9) rotate(-4deg); } 55% { transform: scale(1.04) rotate(1.5deg); } 100% { transform: none; } }
 .bubble { position: relative; justify-self: stretch; margin-top: 20px; background: var(--s1); box-shadow: var(--elev); border-radius: 26px; padding: 22px; min-height: 160px; }
 .bubble::before { content: ''; position: absolute; top: -7px; left: 50%; width: 16px; height: 16px; margin-left: -8px; border-radius: 4px 0 0; background: var(--s1); transform: rotate(45deg); }
+/* Jamais un mot ou un « h » seul sur la dernière ligne */
+p, .hero .sub, .tile .sub { text-wrap: pretty; }
 .fact { font-size: 21px; line-height: 1.42; letter-spacing: -.01em; text-wrap: pretty; }
 .bubble.in .fact { animation: factin .32s var(--ease); }
 @keyframes factin { from { opacity: .15; transform: translateY(5px); } }
