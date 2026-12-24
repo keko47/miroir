@@ -6,10 +6,11 @@
  * 5.3 : Facebook (fb-engine.js, fb-app.js) et Messenger (ms-engine.js, ms-app.js), lus ensemble ou séparément dans le ZIP de Meta.
  * 5.3.1 : thème clair ou automatique (theme.js, jetons de style.css), dépôt de fichiers sur ordinateur, nouveaux clins d'œil.
  * 5.4.0 : cartes « Bento », teinte par plateforme, pièces communes (kit.js), changement rapide de plateforme au glisser-relâcher.
- * 5.4.1 : images à partager en deux formats (cards.js), chasse aux secrets (secrets.js), aperçu avant restauration, archives abîmées dites en clair.) */
+ * 5.4.1 : images à partager en deux formats (cards.js), chasse aux secrets (secrets.js), aperçu avant restauration, archives abîmées dites en clair.
+ * 5.5 : Netflix (nf-engine.js, nf-app.js), profils choisis avant l'import.) */
 (() => {
   'use strict';
-  const APP_VERSION = '5.4.1';
+  const APP_VERSION = '5.5.0';
   // Modules de plateforme chargés par la page (moteur) : passés au moteur ici et au fil d'arrière-plan à chaque tâche
   const MODS = (typeof self !== 'undefined' && self.MIROIR_MODULES) || [];
   const E = engineMain(MODS);
@@ -112,7 +113,7 @@
   let SEC = null; // les 42 secrets (secrets.js, eggs.js) : l'appli marche pareil sans eux
   // Interfaces des modules de plateforme (yt-app.js…), créées au lancement avec la boîte à outils commune
   const UIS = {};
-  const PLAT_ORDER = ['instagram', 'youtube', 'snapchat', 'tiktok', 'facebook', 'messenger'];
+  const PLAT_ORDER = ['instagram', 'youtube', 'snapchat', 'tiktok', 'facebook', 'messenger', 'netflix'];
   // Plateformes qui ont des données sur ce téléphone, dans l'ordre d'affichage
   const platsWithData = () => PLAT_ORDER.filter(p => (p === 'instagram' ? S.accounts.length > 0 : !!(UIS[p] && UIS[p].hasData())));
   const curUI = () => (S.plat && S.plat !== 'instagram' ? UIS[S.plat] || null : null);
@@ -311,13 +312,18 @@
   function renderSwitch() {
     const sw = $('#switch');
     const ui = curUI();
-    // Filtre rapide propre à la plateforme : comptes Public / Privé / Les deux (Instagram), Les deux / Vidéo / Musique (YouTube)
+    // Filtre rapide propre à la plateforme : comptes Public / Privé / Les deux (Instagram), Les deux / Vidéo / Musique (YouTube), profils (Netflix)
+    sw.classList.remove('many');
     if (ui) {
       const opts = ui.switchOpts();
       if (!opts || !opts.length) { sw.classList.add('hidden'); return; }
       sw.classList.remove('hidden');
       sw.setAttribute('aria-label', ui.switchLabel || 'Filtre');
-      sw.innerHTML = opts.map(([v, l, on]) => `<button role="tab" data-pf="${esc(v)}" class="${on ? 'on' : ''}" aria-selected="${!!on}">${esc(l)}</button>`).join('');
+      // [valeur, libellé, choisi, vrai si le libellé est un nom à flouter] ; au-delà de trois choix, la rangée défile de côté
+      sw.innerHTML = opts.map(([v, l, on, pii]) => `<button role="tab" data-pf="${esc(v)}" class="${on ? 'on' : ''}" aria-selected="${!!on}">${pii ? `<span class="pii">${esc(l)}</span>` : esc(l)}</button>`).join('');
+      sw.classList.toggle('many', opts.length > 3);
+      const on = $('.on', sw);
+      if (on && opts.length > 3) sw.scrollLeft = on.offsetLeft - (sw.clientWidth - on.offsetWidth) / 2;
       return;
     }
     sw.setAttribute('aria-label', 'Compte affiché');
@@ -335,8 +341,9 @@
     tiktok: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3v11.5a3.5 3.5 0 1 1-3.5-3.5"/><path d="M14 3c.4 2.7 2.3 4.6 5 5"/></svg>',
     facebook: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M12.2 20.4v-9.2c0-1.9 1-2.9 3-2.9M9.5 13h5"/></svg>',
     messenger: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5c5 0 8.7 3.5 8.7 8s-3.7 8-8.7 8c-.9 0-1.8-.1-2.6-.4L6 20.8v-3.3c-1.7-1.5-2.7-3.6-2.7-6 0-4.5 3.7-8 8.7-8z"/><path d="m7.8 13.2 2.7-2.8 3 2 2.7-2.7"/></svg>',
+    netflix: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M7.5 20V4l9 16V4"/></svg>',
   };
-  const PLAT_NAME = { instagram: 'Instagram', youtube: 'YouTube', snapchat: 'Snapchat', tiktok: 'TikTok', facebook: 'Facebook', messenger: 'Messenger' };
+  const PLAT_NAME = { instagram: 'Instagram', youtube: 'YouTube', snapchat: 'Snapchat', tiktok: 'TikTok', facebook: 'Facebook', messenger: 'Messenger', netflix: 'Netflix' };
   const NAV_IG = { accueil: 'Accueil', relations: 'Relations', activite: 'Activité', anecdotes: 'Anecdotes' };
   const NAV_IG_IC = {};
   // Icône, nom et teinte de la pastille : la plateforme affichée ou, pendant le geste, celle que tu vises
@@ -503,7 +510,7 @@
         <h2 class="wel-t">Comment obtenir mon archive ?</h2>
         <div class="wel-p">${PLAT_ORDER.filter(id => id === 'instagram' || UIS[id]).map(id => `<button class="tile p-${id}" data-how="${id}"><span class="pav">${PLAT_ICON[id]}</span><span class="l">${PLAT_NAME[id]}</span></button>`).join('')}</div>
         <section class="wel-c"><h2>Ensuite, trois gestes</h2><ol class="steps">
-          <li>Télécharge le fichier reçu sans l'ouvrir : un ZIP en JSON, ou un ZIP Google Takeout pour YouTube.</li>
+          <li>Télécharge le fichier reçu sans l'ouvrir : un ZIP en JSON, ou tel quel pour YouTube (Google Takeout) et Netflix.</li>
           <li>Appuie sur « Importer » et sélectionne toutes les parties d'un coup : la plateforme est reconnue toute seule.</li>
           <li>Réimporte quand tu veux : seules les nouveautés sont ajoutées.</li>
         </ol></section>
@@ -665,7 +672,7 @@
       const k = y + '-' + String(m).padStart(2, '0');
       pts.push({ t: new Date(y, m - 1, 15).getTime(), v: months[k] || 0, label: MF.format(new Date(y, m - 1, 15)) });
     }
-    box.innerHTML = `<svg role="img" aria-label="Nombre de ${esc(unit)} par mois"></svg><div class="tip"></div>`;
+    box.innerHTML = `<svg role="img" aria-label="Nombre ${/^[aàâeéèêhiîoôuy]/i.test(unit) ? "d'" : 'de '}${esc(unit)} par mois"></svg><div class="tip"></div>`;
     const svg = box.firstChild, tip = box.lastChild;
     let geo = null;
     const draw = () => {
@@ -1687,7 +1694,7 @@
       h += epochsCard(sc) + lostCard(sc) + ghostCard(sc) + clockCard(sc, A.clock);
       const words = mergeTop(sc, g => (A.words === 'mine' ? g.msg.wordsMine : g.msg.wordsAll), 40);
       h += `<div class="card"><h2>Mots les plus fréquents</h2><div class="chips small"><button class="chip${A.words === 'mine' ? ' on' : ''}" data-aw="mine">Les miens</button><button class="chip${A.words === 'all' ? ' on' : ''}" data-aw="all">Tous</button></div>
-        <div class="words">${words.map(([w, v]) => `<button class="word" data-word="${esc(w)}">${esc(w)} <b>${n(v)}</b></button>`).join('') || '<p class="faint">Aucun mot.</p>'}</div><p class="faint">Les mots courts et les mots vides du français (« le », « pour », « avec »…) sont exclus. Appuie sur un mot pour le chercher.</p></div>`;
+        <div class="words">${words.map(([w, v]) => `<button class="word" data-word="${esc(w)}">${esc(w)} <b>${n(v)}</b></button>`).join('') || '<p class="faint">Aucun mot.</p>'}</div><p class="faint">${nbspFr('Les mots courts et les mots vides du français (« le », « pour », « avec »…) sont exclus. Appuie sur un mot pour le chercher.')}</p></div>`;
       const emo = mergeTop(sc, g => (A.emo === 'mine' ? g.msg.emoMine : g.msg.emoAll), 24);
       h += `<div class="card"><h2>Emojis les plus utilisés</h2><div class="chips small"><button class="chip${A.emo === 'mine' ? ' on' : ''}" data-ae="mine">Les miens</button><button class="chip${A.emo === 'all' ? ' on' : ''}" data-ae="all">Tous</button></div>
         <div class="emos">${emo.map(([e, v]) => `<div><span class="e">${esc(emoShow(e))}</span><b>${n(v)}</b></div>`).join('') || '<p class="faint">Aucun emoji.</p>'}</div></div>`;
@@ -1789,7 +1796,7 @@
       <label class="field">Année<select data-sf="syear"><option value="">Toutes</option>${years.map(y => `<option${A.syear === y ? ' selected' : ''}>${y}</option>`).join('')}</select></label></div>
       <div class="chips small">${[['all', 'Tout le monde'], ['me', 'Moi'], ['them', "L'autre"]].map(([k, l]) => `<button class="chip${A.swho === k ? ' on' : ''}" data-swho="${k}">${l}</button>`).join('')}</div>
       <div class="chips small sopts">${[['word', 'Mot entier'], ['contains', 'Contient']].map(([k, l]) => `<button class="chip${(S.ui.smode === 'contains' ? 'contains' : 'word') === k ? ' on' : ''}" data-smode="${k}">${l}</button>`).join('')}<button class="chip${S.ui.fuzzy ? ' on' : ''}" data-sfuzzy aria-pressed="${!!S.ui.fuzzy}">Orthographe approchante</button></div>
-      <details class="fold"><summary class="faint">Comment la recherche trouve les mots</summary><p class="faint">Majuscules et accents ne comptent pas (« e » trouve « é », « c » trouve « ç »). Mot entier : « ami » ne remonte pas dans « amitié », mais trouve « l'ami ». « Contient » trouve aussi les bouts de mots. Orthographe approchante : pluriels, et une faute de frappe à partir de 5 lettres, parmi les mots de tes propres messages.</p></details>
+      <details class="fold"><summary class="faint">Comment la recherche trouve les mots</summary><p class="faint">${nbspFr('Majuscules et accents ne comptent pas (« e » trouve « é », « c » trouve « ç »). Mot entier : « ami » ne remonte pas dans « amitié », mais trouve « l\'ami ». « Contient » trouve aussi les bouts de mots. Orthographe approchante : pluriels, et une faute de frappe à partir de 5 lettres, parmi les mots de tes propres messages.')}</p></details>
       <div id="mres"></div></div>`;
   }
 
@@ -1848,7 +1855,7 @@
     if (!tot) return '';
     const rt = T.rt.filter(r => r.nMe || r.nThem);
     return `<div class="card"><h2>Dynamique</h2>
-      <div class="kv"><div><b>${pct(T.sent, tot)} %</b><span>des messages viennent de toi</span></div><div><b>${n(T.relMe)} / ${n(T.relThem)}</b><span>relances après 2 jours de silence : toi / les autres</span></div>
+      <div class="kv"><div><b>${pct(T.sent, tot)} %</b><span>des messages viennent de toi</span></div><div><b>${n(T.relMe)} / ${n(T.relThem)}</b><span>relances après 2 jours de silence\u00a0: toi / les autres</span></div>
       ${rt.length === 1 ? `<div><b>${fmtDur(rt[0].me)}</b><span>ton délai de réponse médian</span></div>` : ''}</div>
       ${rt.length ? `<table class="tbl"><thead><tr><th>Délai de réponse médian</th><th>toi</th><th>les autres</th></tr></thead><tbody>${rt.map(r => `<tr><th>${esc(rt.length > 1 ? accLabel(r.a) : 'conversations à deux')}</th><td class="num">${fmtDur(r.me)}</td><td class="num">${fmtDur(r.them)}</td></tr>`).join('')}</tbody></table>` : ''}
       <p class="faint">Délai : entre un message de l'autre et ta réponse, dans les conversations à deux. Au-delà de 2 jours, ce n'est plus une réponse mais une relance.</p></div>`;
@@ -2212,7 +2219,7 @@
       const verTxt = d => { const v = [...d.vers].sort((p, q) => p - q); return v.length > 1 ? `${n(v.length)} versions de l'appli (${v[0]} → ${v[v.length - 1]})` : v.length ? `appli version ${v[0]}` : ''; };
       h += `<div class="card"><h2>${pl(ev.login_activity.n, 'connexion enregistrée', 'connexions enregistrées')}</h2><p class="faint">Du ${fd(ev.login_activity.tmin)} au ${fd(ev.login_activity.tmax)} · ${pl(dev.size, 'appareil ou navigateur', 'appareils ou navigateurs')} · ${pl(ips.size, 'adresse IP différente', 'adresses IP différentes')} (sans localisation : il faudrait une base externe).</p>
         <div class="plist">${[...dev.values()].sort((p, q) => q.last - p.last).slice(0, 12).map(d => `<div class="frow"><div class="main"><div class="t">${esc(d.label)}</div><div class="faint">${esc([...d.os].filter(o => !d.label.endsWith(o)).join(', '))}${[...d.os].some(o => !d.label.endsWith(o)) && d.vers.size ? ' · ' : ''}${esc(verTxt(d))}</div></div><div class="end">${pl(d.n, 'fois', 'fois')}<br>dernière : ${fd(d.last)}</div></div>`).join('')}</div>
-        <details class="fold"><summary class="faint">Les 15 dernières connexions</summary><ul class="tl">${rows.slice(0, 15).map(r => `<li><span class="when">${fd(r.ts)}</span><span class="what">${esc(r.label)}${r.ver ? ' ' + num(r.ver) : ''}${r.ip ? ` · <span class="mono">${esc(r.ip)}</span>` : ''}</span></li>`).join('')}</ul></details></div>`;
+        <details class="fold"><summary class="faint">Les 15 dernières connexions</summary><ul class="tl">${rows.slice(0, 15).map(r => `<li><span class="when">${fd(r.ts)}</span><span class="what">${esc(r.label)}${r.ver ? ' ' + num(r.ver) : ''}${r.ip ? `\u00a0· <span class="mono">${esc(r.ip)}</span>` : ''}</span></li>`).join('')}</ul></details></div>`;
     }
     return h || '<p class="faint">Aucune donnée de ce type dans les exports importés.</p>';
   }
@@ -2278,7 +2285,7 @@
     const s0 = convStats(x);
     return `<div class="card"><h2>Conversations et pseudos${multi() ? ` <span class="faint">${esc(accLabel(x.a.u))}</span>` : ''}</h2><p class="faint">Instagram enregistre les conversations par nom affiché, pas par pseudo.</p>
       <div class="kv"><div><b>${n(s0.linked)}</b><span>reliées</span></div><div><b>${n(s0.probable)}</b><span>liens probables</span></div><div><b>${n(s0.todo)}</b><span>à traiter</span></div></div>
-      <details class="fold"><summary>Détail</summary><p class="faint">Un lien n'est posé tout seul que sur une preuve qui ne désigne qu'une personne ; le reste t'est proposé.</p><div class="kv"><div><b>${n(s0.ambigu)}</b><span>plusieurs pistes</span></div><div><b>${n(s0.none)}</b><span>sans piste</span></div><div><b>${n(s0.supprime)}</b><span>comptes supprimés</span></div><div><b>${n(s0.moi)}</b><span>entre tes comptes</span></div><div><b>${n(s0.small)}</b><span>petits échanges</span></div><div><b>${n(s0.groups)}</b><span>groupes</span></div></div></details>
+      <details class="fold"><summary>Détail</summary><p class="faint">Un lien n'est posé tout seul que sur une preuve qui ne désigne qu'une personne\u00a0; le reste t'est proposé.</p><div class="kv"><div><b>${n(s0.ambigu)}</b><span>plusieurs pistes</span></div><div><b>${n(s0.none)}</b><span>sans piste</span></div><div><b>${n(s0.supprime)}</b><span>comptes supprimés</span></div><div><b>${n(s0.moi)}</b><span>entre tes comptes</span></div><div><b>${n(s0.small)}</b><span>petits échanges</span></div><div><b>${n(s0.groups)}</b><span>groupes</span></div></div></details>
       <div class="actions">${s0.probable ? `<button class="btn sm pri" data-act="batch" data-acc="${esc(x.a.u)}">Valider en lot (${n(s0.probable)})</button>` : ''}${s0.todo + s0.small ? `<button class="btn sm${s0.probable ? '' : ' pri'}" data-act="triage" data-acc="${esc(x.a.u)}">Relier en série</button>` : ''}<button class="btn sm" data-act="threads" data-acc="${esc(x.a.u)}">Toutes les conversations</button></div></div>`;
   }
   // Mode avancé (Réglages) : dernière archive, rapport de lecture, fichiers bruts et journaux horodatés d'un compte
@@ -2309,7 +2316,7 @@
         const titles = E.uniqueTitles(g.files.map(f => f.p));
         t += `<details class="fold"><summary><b>${esc(g.title)}</b> <span class="badge">${n(g.files.length)}</span>${g.files.some(rdWarn) ? ' <span class="badge warn">à vérifier</span>' : ''}</summary>${key === 'threads' ? '<p class="faint">Threads est une appli séparée : ces fichiers ne comptent jamais dans tes chiffres Instagram.</p>' : ''}${g.files.map(f => {
           const dsc = E.describe(f.p), rd = rdShort(f);
-          return `<button class="frow" data-raw="${esc(f.p)}" data-acc="${esc(x.a.u)}"><div class="main"><div class="t">${esc(titles.get(f.p))}</div><div class="faint">${esc(dsc.text || 'Fichier non documenté.')}</div>${rd ? `<div class="faint">${rdWarn(f) ? '<span class="badge warn">à vérifier</span> ' : ''}${esc(rd)}</div>` : ''}<div class="mono">${esc(f.p)}</div></div><div class="end">${f.count != null ? pl(f.count, 'élément', 'éléments') : ''}${f.tmax ? `<br>${fd(f.tmin)}<br>→ ${fd(f.tmax)}` : ''}</div></button>`;
+          return `<button class="frow" data-raw="${esc(f.p)}" data-acc="${esc(x.a.u)}"><div class="main"><div class="t">${esc(nbspFr(titles.get(f.p)))}</div><div class="faint">${esc(nbspFr(dsc.text || 'Fichier non documenté.'))}</div>${rd ? `<div class="faint">${rdWarn(f) ? '<span class="badge warn">à vérifier</span> ' : ''}${esc(rd)}</div>` : ''}<div class="mono">${esc(f.p)}</div></div><div class="end">${f.count != null ? pl(f.count, 'élément', 'éléments') : ''}${f.tmax ? `<br>${fd(f.tmin)}<br>→ ${fd(f.tmax)}` : ''}</div></button>`;
         }).join('')}</details>`;
       }
       t += '</div>';
@@ -2722,7 +2729,7 @@
   // Réglages : tout ce qui sert à entretenir l'appli, rangé à part des quatre onglets
   // Plateformes : celles qui ont des données, celles qu'on peut ajouter, celles qui arrivent
   // Une ligne par plateforme : ce qu'elle contient ; dépliée, ses imports, et de quoi recalculer ou effacer
-  const PLAT_CARD = { instagram: 'ig-card', youtube: 'yt-card', snapchat: 'sc-card', tiktok: 'tt-card', facebook: 'fb-card', messenger: 'ms-card' };
+  const PLAT_CARD = { instagram: 'ig-card', youtube: 'yt-card', snapchat: 'sc-card', tiktok: 'tt-card', facebook: 'fb-card', messenger: 'ms-card', netflix: 'nf-card' };
   function platCard() {
     const list = E.platforms(), avail = platsWithData();
     return `<div class="card" id="plat-card"><h2>Plateformes</h2><p class="faint">Appuie sur une ligne pour voir ses imports, recalculer ou effacer.</p><div class="lns">${PLAT_ORDER.map(id => {
@@ -2759,6 +2766,7 @@
     ['tiktok', 'TikTok', 'ZIP « TikTok_Data », format JSON', 'JSON, pas TXT ; ou le fichier user_data_tiktok.json seul. Le lien de TikTok expire au bout de 4 jours.'],
     ['facebook', 'Facebook', 'ZIP de Meta, format JSON', 'JSON, pas HTML. Le même fichier contient Messenger. Photos, vidéos et dossiers sensibles ne sont jamais ouverts.'],
     ['messenger', 'Messenger', 'Le même ZIP que Facebook', 'Un seul fichier à importer pour les deux : Miroir les sépare tout seul.'],
+    ['netflix', 'Netflix', 'ZIP demandé à Netflix, ou liste rapide', 'Le ZIP donne tout : heures, durées, profils, recherches, notes et Ma liste. NetflixViewingHistory.csv, prêt tout de suite, n\'a qu\'un titre et une date par ligne. Le ZIP peut le compléter plus tard, sans doublon.'],
   ];
   async function viewSettings() {
     const busy = S.busy, lb = S.lastBackup;
@@ -2769,7 +2777,7 @@
       <div class="drop-zone"><button class="btn pri" data-act="pick"${busy ? ' disabled' : ''}>${ICON.upload}Choisir les fichiers</button>
       <p>Plusieurs parties ? Sélectionne-les toutes d'un coup, ou plus tard : elles se complètent.</p><p class="pc">Sur ordinateur, tu peux aussi les déposer n'importe où dans la page.</p></div>
       <div id="progress">${busy ? progressHTML(busy) : ''}</div>${!busy && S.lastImport ? resultsHTML(S.lastImport) : ''}
-      <h3 class="sec">Quel fichier, pour quelle plateforme ?</h3><div class="lns">${HOW.map(([id, l, s, d]) => `<details class="ln pl p-${id}"><summary class="lnh"><span class="pav">${PLAT_ICON[id]}</span><span class="main"><span class="t">${l}</span><span class="s">${s}</span></span></summary><div class="lnb"><p class="faint">${d}</p><div class="actions"><button class="btn sm" data-how="${id}">Comment l'obtenir</button></div></div></details>`).join('')}</div></div>`;
+      <h3 class="sec">Quel fichier, pour quelle plateforme ?</h3><div class="lns">${HOW.map(([id, l, s, d]) => `<details class="ln pl p-${id}"><summary class="lnh"><span class="pav">${PLAT_ICON[id]}</span><span class="main"><span class="t">${l}</span><span class="s">${s}</span></span></summary><div class="lnb"><p class="faint">${nbspFr(d)}</p><div class="actions"><button class="btn sm" data-how="${id}">Comment l'obtenir</button></div></div></details>`).join('')}</div></div>`;
     h += platCard();
     h += grp('protection', 'Sauvegarde et protection');
     h += `<div class="card" id="backup-card"><h2>Sauvegarde</h2><p class="faint">${lb ? `Dernière sauvegarde : ${fdt(lb.at / 1000)} (${size(lb.size)}${lb.enc ? ', protégée par mot de passe' : ''}).` : 'Aucune sauvegarde pour l\'instant.'} Un fichier enregistré dans tes téléchargements : toute ta base (historique fusionné, étiquettes, liens), compressée et, si tu veux, chiffrée. C'est elle qui te la rend si ton navigateur vide ses données.</p>
@@ -2851,7 +2859,7 @@
   /* ---------- Partager Miroir (5.2.2) ----------
    * Seulement l'adresse du site de présentation : rien des données. Le QR code est calculé dans la page (qr.js) ;
    * le partage passe par le téléphone, sans que Miroir ne contacte quoi que ce soit. */
-  const SHARE_TXT = "Miroir lit tes archives Instagram, YouTube, Snapchat, TikTok, Facebook et Messenger directement sur ton téléphone. Rien n'est envoyé nulle part.";
+  const SHARE_TXT = "Miroir lit tes archives Instagram, YouTube, Snapchat, TikTok, Facebook, Messenger et Netflix directement sur ton téléphone. Rien n'est envoyé nulle part.";
   const canShareLink = () => { try { return typeof navigator.share === 'function' && (typeof navigator.canShare !== 'function' || navigator.canShare({ title: 'Miroir', text: SHARE_TXT, url: SITE_URL })); } catch (_) { return false; } };
   function shareCard() {
     let qr = '';
@@ -3042,7 +3050,7 @@
           const now = Date.now();
           if (now - progT > 150) { progT = now; const box = $('#progress') || $('#mig'); if (box) { box.innerHTML = progressHTML(S.busy); applyWidths(box); } }
         } else if (d.type === 'ask') {
-          worker.postMessage({ type: 'answer', id: d.id, value: await (d.q.kind === 'plan' ? askPlan(d.q.groups) : d.q.kind === 'parts' ? askParts(d.q.gaps) : d.q.kind === 'format' ? formatAlert(d.q) : d.q.kind === 'restore' ? askRestore(d.q) : askAccount(d.q)) });
+          worker.postMessage({ type: 'answer', id: d.id, value: await (d.q.kind === 'plan' ? askPlan(d.q.groups) : d.q.kind === 'parts' ? askParts(d.q.gaps) : d.q.kind === 'format' ? formatAlert(d.q) : d.q.kind === 'restore' ? askRestore(d.q) : d.q.kind === 'profils' ? askProfiles(d.q) : askAccount(d.q)) });
         } else if (d.type === 'done') { await end(); resolve({ res: d.res }); }
         else if (d.type === 'error') { await end(); resolve({ error: d.message, guard: d.guard }); }
       };
@@ -3142,6 +3150,38 @@
       draw();
     });
   }
+  /* Profils d'une archive Netflix (5.5) : une même archive réunit ceux de toute la famille. Seuls les profils déjà suivis ici sont cochés d'avance :
+     pour les autres, c'est à toi de le dire. Ceux qui restent de côté n'entrent pas dans la base, pas même leur nom. */
+  function askProfiles(q) {
+    return new Promise(resolve => {
+      const L = q.list, on = new Set(L.filter(p => p.known).map(p => p.u)), sh = sheet('Avant d\'importer');
+      let ans = null;
+      sh.onClose = () => resolve(ans);
+      // Période en bref : « mars 2026 », « mars 2025 à juin 2026 » sur moins de deux ans, sinon les années
+      const per = p => { const a = new Date(p.first), b = new Date(p.last), y = b.getFullYear() - a.getFullYear(), m = d => MSF.format(d); return y > 1 ? `${a.getFullYear()} à ${b.getFullYear()}` : m(a) === m(b) ? m(b) : `${m(a)} à ${m(b)}`; };
+      const vols = p => [[p.n ? pl(p.n, 'visionnage', 'visionnages') : 'Aucun visionnage', p.n && per(p)], [p.s && pl(p.s, 'recherche', 'recherches'), p.r && pl(p.r, 'note', 'notes')], [p.l && pl(p.l, 'titre', 'titres') + ' dans Ma liste']].map(l => l.filter(Boolean).map(t => t.replace(/ /g, '\u00a0')).join(' · ')).filter(Boolean);
+      const row = p => `<label class="prow brow"><input type="checkbox" data-prof="${esc(p.u)}"${on.has(p.u) ? ' checked' : ''}><div class="main"><div class="t">${p.name ? `<span class="pii">${esc(p.name)}</span>` : 'Profil sans nom'}</div>${vols(p).map(t => `<div class="s">${t}</div>`).join('')}${p.known ? `<div class="status"><span class="badge acc">${p.quick ? 'Suivi par ta liste rapide' : 'Déjà importé'}</span></div>` : ''}</div></label>`;
+      sh.body.innerHTML = nbspFr(`<p class="lede tight">Cette archive Netflix réunit ${n(L.length)} profils. Coche ceux que tu veux garder.</p>
+        <div class="plist picks p-netflix"><label class="prow brow all"><input type="checkbox" data-all><div class="main"><div class="t">Tous les profils</div></div></label>${L.map(row).join('')}</div>
+        <p class="faint">Des autres, rien ne sera enregistré, pas même leur nom. Tu pourras en ajouter un plus tard : réimporte la même archive, rien ne sera compté deux fois.</p>
+        <div class="actions sticky-act"><button class="btn pri" data-go></button><button class="btn" data-cancel>Annuler</button></div>`);
+      const draw = () => {
+        const all = $('[data-all]', sh.body), b = $('[data-go]', sh.body);
+        all.checked = on.size === L.length; all.indeterminate = on.size > 0 && on.size < L.length;
+        for (const i of $$('[data-prof]', sh.body)) i.checked = on.has(i.dataset.prof);
+        b.disabled = !on.size; b.textContent = on.size > 1 ? `Importer ${n(on.size)} profils` : on.size ? 'Importer ce profil' : 'Importer';
+      };
+      sh.body.addEventListener('change', e => {
+        const t = e.target;
+        if (t.dataset.prof) { if (t.checked) on.add(t.dataset.prof); else on.delete(t.dataset.prof); } else if (t.hasAttribute('data-all')) { on.clear(); if (t.checked) for (const p of L) on.add(p.u); }
+        draw();
+      });
+      sh.body.addEventListener('click', e => {
+        if (e.target.closest('[data-go]')) { ans = L.map(p => p.u).filter(u => on.has(u)); sh.close(); } else if (e.target.closest('[data-cancel]')) sh.close();
+      });
+      draw();
+    });
+  }
   // Nouvelle version en attente : l'installer d'abord est proposé, avant tout import (bouton ou dépôt)
   async function importReady() {
     if (!S.waiting) return true;
@@ -3222,10 +3262,10 @@
   function askRestore(q) {
     const inFile = q.plats.filter(p => p.inFile), lost = q.plats.filter(p => !p.inFile), over = q.plats.some(p => p.inApp);
     const row = (p, sub, warn) => `<li class="bk-p p-${p.id}"><span class="pav">${PLAT_ICON[p.id]}</span><span class="main"><b>${esc(PLAT_NAME[p.id])}</b>${sub.map(t => `<span class="s">${t}</span>`).join('')}${warn ? `<span class="s w">${warn}</span>` : ''}</span></li>`;
-    const vols = p => [...(p.accs > 1 ? [pl(p.accs, 'compte', 'comptes')] : []), ...p.vol.map(v => pl(v.n, v.words[0], v.words[1]))].map(t => t.replace(' ', '\u00a0')); // le nombre reste avec son mot
+    const word = p => p.words || ['compte', 'comptes'], vols = p => [...(p.accs > 1 ? [pl(p.accs, word(p)[0], word(p)[1])] : []), ...p.vol.map(v => pl(v.n, v.words[0], v.words[1]))].map(t => t.replace(' ', '\u00a0')); // le nombre reste avec son mot
     const html = `<p>${esc(bkWhen(q))}${q.enc ? ', protégée par mot de passe' : ''}. ${size(q.size).replace(' ', '\u00a0')}, ${pl(q.records, 'élément vérifié', 'éléments vérifiés').replace(' ', '\u00a0')}${inFile.length > 1 ? `, ${inFile.length}\u00a0plateformes` : ''}.</p>
       ${lost.length ? `<div class="bk-lost"><b>${lost.length > 1 ? 'Absents' : 'Absent'} de ce fichier</b><span class="s">${esc(lost.map(p => PLAT_NAME[p.id]).join(', '))} : ${lost.length > 1 ? 'leurs' : 'ses'} données seront effacées de l'appli.</span></div>` : ''}
-      <ul class="bk-l">${inFile.map(p => row(p, [vols(p).join(' · ') || 'compte sans activité'], p.more ? `L'appli en a ${n(p.more)} de plus : ${p.more > 1 ? 'ils seront perdus' : 'il sera perdu'}.` : '')).join('') || '<li class="bk-p off"><span class="main"><b>Aucune plateforme</b><span class="s">Cette sauvegarde a été faite avec une appli vide.</span></span></li>'}</ul>
+      <ul class="bk-l">${inFile.map(p => row(p, [vols(p).join('\u00a0· ') || word(p)[0] + ' sans activité'], p.more ? `L'appli en a ${n(p.more)} de plus : ${p.more > 1 ? 'ils seront perdus' : 'il sera perdu'}.` : '')).join('') || '<li class="bk-p off"><span class="main"><b>Aucune plateforme</b><span class="s">Cette sauvegarde a été faite avec une appli vide.</span></span></li>'}</ul>
       ${q.odd ? `<p class="faint">${pl(q.odd, 'valeur anormale sera écartée', 'valeurs anormales seront écartées')}.</p>` : ''}
       <p class="faint">${over ? 'Restaurer remplace tout ce qui est dans l\'appli par le contenu de ce fichier. Impossible à annuler.' : 'L\'appli est vide : rien ne sera remplacé.'}</p>`;
     $('#toast').innerHTML = '';
@@ -3494,9 +3534,9 @@
    * Affiché tout seul au premier lancement, base vide seulement ; « Passer » toujours visible ;
    * à revoir depuis Réglages › Guide de démarrage. */
   const GUIDE = [
-    { mood: 'content', h: 'Bienvenue dans Miroir', body: () => `<p>Miroir analyse tes archives Instagram, YouTube et YouTube Music, Snapchat, TikTok, Facebook et Messenger <b>directement sur ce téléphone</b>.</p>
+    { mood: 'content', h: 'Bienvenue dans Miroir', body: () => `<p>Miroir analyse tes archives Instagram, YouTube et YouTube Music, Snapchat, TikTok, Facebook, Messenger et Netflix <b>directement sur ce téléphone</b>.</p>
       <ul class="g-list"><li>Pas de serveur, pas de compte, pas de mot de passe.</li><li>Aucune connexion réseau : rien ne quitte l'appareil.</li><li>Tes données restent dans le navigateur, effaçables à tout moment depuis les Réglages.</li></ul>
-      <p class="g-q">Quelle archive veux-tu importer ?</p><div class="g-plats" role="radiogroup" aria-label="Plateforme">${[['instagram', 'Instagram', 'export JSON depuis l\'Espace Comptes de Meta'], ['youtube', 'YouTube et YouTube Music', 'export Google Takeout, le .zip tel quel'], ['snapchat', 'Snapchat', 'archive « Mes données » en JSON, le .zip tel quel'], ['tiktok', 'TikTok', '« Télécharger tes données » en JSON (pas TXT), le .zip tel quel'], ['facebook', 'Facebook', 'export JSON depuis l\'Espace Comptes de Meta'], ['messenger', 'Messenger', 'dans le même fichier que Facebook']].filter(([id]) => id === 'instagram' || UIS[id]).map(([id, l, d]) => `<button role="radio" aria-checked="${guidePlat === id}" class="p-${id}${guidePlat === id ? ' on' : ''}" data-guide-plat="${id}"><span class="pav">${PLAT_ICON[id]}</span><span><b>${l}</b><span class="faint">${d}</span></span></button>`).join('')}${E.platforms().filter(p => !p.ready && !UIS[p.id]).map(p => `<button role="radio" aria-checked="false" disabled><span class="pav">${PLAT_ICON[p.id] || ''}</span><span><b>${esc(p.label)}</b><span class="faint">arrive avec Miroir ${esc(p.soon || '')}</span></span></button>`).join('')}</div>` },
+      <p class="g-q">Quelle archive veux-tu importer ?</p><div class="g-plats" role="radiogroup" aria-label="Plateforme">${[['instagram', 'Instagram', 'export JSON depuis l\'Espace Comptes de Meta'], ['youtube', 'YouTube et YouTube Music', 'export Google Takeout, le .zip tel quel'], ['snapchat', 'Snapchat', 'archive « Mes données » en JSON, le .zip tel quel'], ['tiktok', 'TikTok', '« Télécharger tes données » en JSON (pas TXT), le .zip tel quel'], ['facebook', 'Facebook', 'export JSON depuis l\'Espace Comptes de Meta'], ['messenger', 'Messenger', 'dans le même fichier que Facebook'], ['netflix', 'Netflix', 'le ZIP demandé à Netflix, ou la liste rapide de l\'historique']].filter(([id]) => id === 'instagram' || UIS[id]).map(([id, l, d]) => `<button role="radio" aria-checked="${guidePlat === id}" class="p-${id}${guidePlat === id ? ' on' : ''}" data-guide-plat="${id}"><span class="pav">${PLAT_ICON[id]}</span><span><b>${l}</b><span class="faint">${d}</span></span></button>`).join('')}${E.platforms().filter(p => !p.ready && !UIS[p.id]).map(p => `<button role="radio" aria-checked="false" disabled><span class="pav">${PLAT_ICON[p.id] || ''}</span><span><b>${esc(p.label)}</b><span class="faint">arrive avec Miroir ${esc(p.soon || '')}</span></span></button>`).join('')}</div>` },
     { mood: 'pensif', h: 'Demande ton archive à Instagram', body: () => `<ol class="g-steps"><li>Ouvre l'<b>Espace Comptes</b> de Meta : bouton ci-dessous, ou Instagram › Paramètres › Espace Comptes.</li>
       <li><b>Vos informations et autorisations</b> › <b>Exporter vos informations</b> › <b>Créer une exportation</b>.</li><li>Choisis ton profil Instagram, puis <b>Exporter sur mon appareil</b>.</li></ol>
       <a class="btn full" data-guide-meta href="${META_DYI}" target="_blank" rel="noopener noreferrer">Ouvrir la page d'export de Meta</a><p class="faint">Elle s'ouvre dans ton navigateur, sur le site de Meta. Miroir n'y a pas accès.</p>` },
@@ -3574,7 +3614,7 @@
     const mirror = '<svg viewBox="0 0 32 32" aria-hidden="true"><ellipse cx="16" cy="16" rx="10.5" ry="13.5" fill="#6200ee"/><ellipse cx="16" cy="16" rx="7.5" ry="10.5" fill="var(--bg)"/><path d="M11.5 17.5c.4-4.2 2.4-7.3 5.4-8.6" stroke="var(--acc2)" stroke-width="2" stroke-linecap="round" fill="none"/></svg>';
     el.innerHTML = nbspFr(`<div class="g-body sas-body"><header class="sas-hero"><div class="sas-brand">${mirror}<span>Miroir</span></div>
       <h1 id="sas-h">Avant d'entrer</h1>
-      <p>Miroir lit tes archives Instagram, YouTube, Snapchat, TikTok, Facebook et Messenger sur ce téléphone. Trois choses à savoir.</p></header>
+      <p>Miroir lit tes archives Instagram, YouTube, Snapchat, TikTok, Facebook, Messenger et Netflix sur ce téléphone. Trois choses à savoir.</p></header>
       <section class="sas-sec" data-sas="local"><h2><span class="sas-n">1</span>Tout reste ici</h2><ul class="g-list">
         <li>Aucun serveur, aucun compte, aucune publicité ni mesure d'audience.</li>
         <li>La page s'interdit toute connexion réseau : même par erreur, rien ne peut partir.</li>
@@ -3583,13 +3623,14 @@
         <li>Ouvre Miroir une fois avec du réseau : il s'enregistre sur le téléphone.</li>
         <li>Active le mode avion.</li>
         <li>Relance Miroir, importe une archive et parcours tout : tout marche sans réseau.</li></ol>
-        <p class="faint">Les seuls liens vers l'extérieur (page d'export de Meta, carte d'un Souvenir, profil Snapchat, vidéo TikTok) s'ouvrent dans ton navigateur, et seulement si tu appuies dessus.</p></section>
+        <p class="faint">Les liens vers l'extérieur (page d'export d'une plateforme, carte d'un Souvenir, profil, chaîne ou vidéo) s'ouvrent dans ton navigateur, et seulement si tu appuies dessus.</p></section>
       <section class="sas-sec" data-sas="limites"><h2><span class="sas-n">3</span>Ce que les exports ne disent pas</h2><ul class="g-list">
         <li><b>Instagram</b> : tes abonnés sont une photo au jour de l'export ; arrivées et départs se voient d'un export complet à l'autre.</li>
         <li><b>Snapchat</b> : chaque export ne garde qu'une partie de l'historique, et presque aucun snap que tu envoies (seulement ceux enregistrés).</li>
         <li><b>YouTube</b> : rien de ce qui a été effacé ou mis en pause dans ton historique Google.</li>
         <li><b>TikTok</b> : l'historique de visionnage ne couvre que les derniers mois et compte chaque vidéo ouverte, même une seconde : un nombre de vidéos, jamais un temps regardé. Format JSON seulement.</li>
         <li><b>Facebook et Messenger</b> : Meta ne dit pas toujours à qui s'adresse une réaction ; et les discussions passées au chiffrement de bout en bout s'arrêtent, dans l'export, au jour de ce passage.</li>
+        <li><b>Netflix</b> : la liste rapide n'a qu'un titre et une date par ligne ; les heures, les durées et les profils ne sont que dans l'archive complète, qui peut mettre jusqu'à 30 jours à arriver.</li>
         <li>Exports en français ou en anglais.</li></ul>
         <p class="faint">Miroir ne comble jamais un trou par une estimation : sans la donnée, pas de chiffre.</p></section>
       <p class="faint">À revoir dans Réglages › Vie privée et limites.</p></div>
@@ -4271,7 +4312,7 @@
     if (E.VERSION === APP_VERSION && modsOk()) return false;
     let tried = false;
     try { tried = sessionStorage.getItem('miroir-fix') === APP_VERSION; sessionStorage.setItem('miroir-fix', APP_VERSION); } catch (_) { /* ignoré */ }
-    const what = E.VERSION !== APP_VERSION ? `L'interface (${esc(APP_VERSION)}) et le moteur (${esc(E.VERSION || 'ancien')}) ne viennent pas de la même version.` : 'Un module de plateforme (YouTube, Snapchat, TikTok, Facebook ou Messenger) ne vient pas de la même version que l\'appli, ou manque.';
+    const what = E.VERSION !== APP_VERSION ? `L'interface (${esc(APP_VERSION)}) et le moteur (${esc(E.VERSION || 'ancien')}) ne viennent pas de la même version.` : 'Un module de plateforme (YouTube, Snapchat, TikTok, Facebook, Messenger ou Netflix) ne vient pas de la même version que l\'appli, ou manque.';
     main.innerHTML = `<div class="view"><div class="card"><h2>Mise à jour incomplète</h2><p class="faint">${what} ${tried ? "Ferme complètement l'appli puis rouvre-la ; si ça persiste, attends quelques minutes (le site met parfois du temps à se mettre à jour partout)." : 'Réparation en cours…'}</p></div></div>`;
     if (!tried && navigator.serviceWorker && navigator.serviceWorker.controller) {
       navigator.serviceWorker.addEventListener('message', ev => { if (ev.data === 'refreshed') location.reload(); });

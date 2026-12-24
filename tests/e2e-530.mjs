@@ -48,7 +48,7 @@ async function importFiles(page, files) {
   if (await page.$('.sheet.on [data-go]')) { await page.click('[data-go]'); await toast(page, /Import (terminé|interrompu|annulé)|Rien n'a été importé/); }
   await idle(page); return page.innerText('#import-card');
 }
-async function plat(page, id) { await closeSheets(page); await page.click('#nav [data-v="accueil"]'); await page.click('#btn-plat'); await page.waitForSelector(`.sheet.on [data-plat="${id}"]`); await page.waitForTimeout(350); await page.click(`[data-plat="${id}"]`); await page.waitForTimeout(450); }
+async function plat(page, id) { await closeSheets(page); await page.click('#nav [data-v="accueil"]'); await page.click('#btn-plat'); await page.waitForSelector(`.sheet.on [data-plat="${id}"]`); await page.waitForTimeout(350); await page.click(`.sheet.on [data-plat="${id}"]`); await page.waitForTimeout(450); }
 const go = async (page, v) => { await page.click(`#nav [data-v="${v}"]`); await page.waitForTimeout(200); };
 const VIEWS = ['accueil', 'relations', 'activite', 'anecdotes'];
 // Toute la base, sans les horodatages de calcul ; only : seulement ces magasins et ces clés
@@ -58,9 +58,9 @@ const raw = page => page.evaluate(async () => {
   db.close();
   return JSON.stringify(o, (k, v) => (k === 'at' ? 0 : v && v.buffer ? [...v] : v));
 }).then(JSON.parse);
-const NEW = ['fba', 'fbn', 'fbacc', 'msm', 'msc', 'msacc'], META_KV = /^(?:fb|ms)(?:agg|aggv|corpus|ads)\|/;
-// Ce qui n'est ni Facebook ni Messenger : doit rester identique
-const others = d => JSON.stringify(Object.fromEntries(Object.entries(d).filter(([s]) => !NEW.includes(s) && s !== 'version').map(([s, L]) => [s, s === 'kv' ? L.filter(r => !META_KV.test(r.k)) : L])));
+const NEW = ['fba', 'fbn', 'fbacc', 'msm', 'msc', 'msacc'], NF = ['nfw', 'nfs', 'nfr', 'nfl', 'nfacc'], META_KV = /^(?:fb|ms)(?:agg|aggv|corpus|ads)\|/;
+// Ce qui n'est ni Facebook ni Messenger : doit rester identique (les magasins de Netflix, venus avec la 5.5, sont vérifiés à part : vides)
+const others = d => JSON.stringify(Object.fromEntries(Object.entries(d).filter(([s]) => !NEW.includes(s) && !NF.includes(s) && s !== 'version').map(([s, L]) => [s, s === 'kv' ? L.filter(r => !META_KV.test(r.k)) : L])));
 const meta = d => JSON.stringify([...NEW.map(s => (/acc$/.test(s) ? d[s].map(r => ({ ...r, imports: 0 })) : d[s])), d.kv.filter(r => META_KV.test(r.k))]);
 const { LEA, THEO, ZOE } = F.NAMES;
 
@@ -76,16 +76,16 @@ if (V523 && existsSync(join(V523, 'engine.js'))) {
   const t0 = await page.textContent('#toast'), d1 = await raw(page), homes = {};
   for (const p of ['instagram', 'youtube', 'snapchat', 'tiktok']) { await plat(page, p); homes[p] = (await page.innerText('#main')).length; }
   check('5.2.3 installée et remplie (quatre plateformes) mise à jour en ' + CURV + ' : base identique à l\'octet près, sans réimport ni recalcul, puis relancée sans réseau', () => {
-    assert.match(v0, /5\.2\.3/); assert.ok(v1.includes(CURV), v1); assert.deepEqual([d0.version, d1.version], [6, 7]); assert.equal(others(d1), others(d0)); for (const s of NEW) { assert.equal(d0[s], undefined); assert.deepEqual(d1[s], []); }
+    assert.match(v0, /5\.2\.3/); assert.ok(v1.includes(CURV), v1); assert.deepEqual([d0.version, d1.version], [6, 8]); assert.equal(others(d1), others(d0)); for (const s of [...NEW, ...NF]) { assert.equal(d0[s], undefined); assert.deepEqual(d1[s], []); }
     assert.ok(!/Calcul|incompl/.test(t0), t0); for (const [p, k] of Object.entries(homes)) assert.ok(k > 200, p);
   });
   const card = await importFiles(page, [save(F.metaUnified())]), d2 = await raw(page);
   check('import Facebook et Messenger sur cette base : Instagram, YouTube, Snapchat et TikTok inchangés à l\'octet près', () => { assert.match(card, /Facebook[\s\S]*Messenger/); assert.equal(others(d2), others(d1)); assert.equal(d2.msm.length, 289); });
   await plat(page, 'instagram'); const ig = await page.innerText('#main'); await go(page, 'relations'); const rel = await page.innerText('#main');
   check('six plateformes côte à côte : Instagram s\'affiche comme avant', () => { assert.match(ig, /abonnés/); assert.match(rel, /mutuel|abonn/i); });
-  // Bilan en image : quatre plateformes au plus
+  // Bilan en image : toutes les plateformes de l'année d'abord ; en retirer une suffit pour changer l'image
   await plat(page, 'messenger'); await page.click('[data-act="bilan-img"]'); await page.waitForSelector('.yearimg'); await page.waitForTimeout(400); const bil = await page.innerText('.sheet.on'), nOn = await page.locator('.sheet.on [data-cplat].on').count(); await page.screenshot({ path: join(SHOTS, '146-bilan-six.png') });
-  check('bilan en image avec six plateformes : proposé, sans dépasser quatre par image', () => { for (const p of ['YouTube', 'Snapchat', 'TikTok', 'Facebook', 'Messenger']) assert.ok(bil.includes(p), bil); assert.equal(nOn, 4); assert.match(bil, /4 plateformes au plus par image/); });
+  check('bilan en image avec six plateformes : toutes celles de l\'année y sont d\'abord, à retirer d\'une touche', () => { const L = ['YouTube', 'Snapchat', 'TikTok', 'Facebook', 'Messenger']; for (const p of L) assert.ok(bil.includes(p), bil); assert.equal(nOn, L.length); assert.match(bil, /Touche une plateforme pour la retirer/); });
   await ctx.close();
 }
 
@@ -101,7 +101,7 @@ if (V523 && existsSync(join(V523, 'engine.js'))) {
   const card = await importFiles(page, [save(F.metaUnified())]), d1 = await raw(page), all = JSON.stringify(d1);
   await page.screenshot({ path: join(SHOTS, '141-import-meta.png') });
   check('ZIP unifié : les deux plateformes importées, dossiers lus annoncés, réactions en double écartées, médias et fichiers sensibles laissés fermés', () => {
-    assert.match(card, /Réactions : 50 réactions ajoutées/); assert.match(card, /fichiers numérotés lus, copie générique laissée de côté/); assert.match(card, /289 messages ajoutés, dans 10 discussions/); assert.match(card, /Boîte de réception : 6[\s\S]*Avant le chiffrement de bout en bout : 1[\s\S]*Archivées : 1[\s\S]*Filtrées : 1[\s\S]*Demandes de messages : 1/);
+    assert.match(card, /Réactions : 50 réactions ajoutées/); assert.match(card, /fichiers numérotés lus, copie générique laissée de côté/); assert.match(card, /289 messages ajoutés, dans 10 discussions/); assert.match(card, /Boîte de réception\s: 6[\s\S]*Avant le chiffrement de bout en bout\s: 1[\s\S]*Archivées\s: 1[\s\S]*Filtrées\s: 1[\s\S]*Demandes de messages\s: 1/);
     assert.match(card, /Jamais ouverts : sécurité et connexions, paiements, lieux, contacts \(\d+ fichiers laissés fermés\)/); assert.match(card, /médias ignorés sans être ouverts/); assert.ok(!/Illisible/.test(card), card); assert.ok(!d1.act.length && !d1.msg.length && !d1.accounts.length); // rien côté Instagram
     for (const [k, v] of Object.entries(F.SECRETS)) assert.ok(!all.includes(v), k); assert.ok(!/Ã[\u0080-\u00bf]/.test(all));
   });
@@ -174,7 +174,7 @@ if (V523 && existsSync(join(V523, 'engine.js'))) {
   check('parties 1 et 3 sans la 2 : signalé avant d\'écrire', () => { assert.match(q, /Il manque la partie 2/); for (const k of NEW) assert.equal(d0[k].length, 0); });
   const old = await importFiles(page, [save(F.metaOld())]); await ctx.close();
   const e = await one([F.e2eeZip()]);
-  check('ancienne arborescence et archive des discussions chiffrées : importées', () => { assert.match(old, /4 réactions ajoutées/); assert.match(old, /5 messages ajoutés/); assert.match(e.cards[0], /Discussions chiffrées : 2/); });
+  check('ancienne arborescence et archive des discussions chiffrées : importées', () => { assert.match(old, /4 réactions ajoutées/); assert.match(old, /5 messages ajoutés/); assert.match(e.cards[0], /Discussions chiffrées\s: 2/); });
 }
 
 /* ---------- 4. Les sauvegardes figées de chaque version : même base qu'avec la 5.2.3 ---------- */
@@ -185,7 +185,7 @@ if (V523 && existsSync(join(V523, 'engine.js'))) {
     const err = await page.evaluate(b => new Promise(res => { const w = new Worker(URL.createObjectURL(new Blob(['(' + engineMain + ')([' + self.MIROIR_MODULES.join(',') + '])'], { type: 'text/javascript' }))); w.onmessage = e => { if (e.data.type === 'ask') w.postMessage({ type: 'answer', id: e.data.id, value: true }); if (e.data.type === 'done' || e.data.type === 'error') { w.terminate(); res(e.data.type === 'error' ? e.data.message : ''); } }; w.postMessage({ type: 'restore', file: new File([Uint8Array.from(atob(b), c => c.charCodeAt(0))], 'a.miroir'), password: '' }); }), readFileSync(join(HERE, 'sauvegardes', f)).toString('base64'));
     const d = await raw(page); await ctx.close(); return { err, d };
   };
-  for (const f of files) { const a = await by(resolve(V523), f), b = await by(CUR, f); if (a.err || b.err || others(a.d) !== others(b.d) || NEW.some(s => b.d[s].length)) diff.push([f, a.err, b.err]); }
+  for (const f of files) { const a = await by(resolve(V523), f), b = await by(CUR, f); if (a.err || b.err || others(a.d) !== others(b.d) || [...NEW, ...NF].some(s => b.d[s].length)) diff.push([f, a.err, b.err]); }
   ROOT = CUR;
   check(`${files.length} sauvegardes figées (${files[0].match(/\d+\.\d+\.\d+/)[0]} à ${files[files.length - 1].match(/\d+\.\d+\.\d+/)[0]}) : chacune donne la même base, à l'octet près, qu'avec la 5.2.3`, () => { assert.deepEqual(diff, []); assert.ok(files.length >= 15); });
 }

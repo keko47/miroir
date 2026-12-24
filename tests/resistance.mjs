@@ -1,7 +1,10 @@
-// Tests de résistance des six analyseurs (5.4.1), sur le vrai fil d'arrière-plan et une base en mémoire. Lancement :
+// Tests de résistance des sept analyseurs (5.4.1, Netflix en 5.5.0), sur le vrai fil d'arrière-plan et une base en mémoire. Lancement :
 //   node tests/resistance.mjs            : tous les cas, valeurs abîmées par échantillon (~2 min)
 //   node tests/resistance.mjs --tout     : chaque champ de chaque fichier, avec chaque valeur (long)
 //   node tests/resistance.mjs tiktok,messenger   : seulement ces plateformes
+//   MIROIR_PARTIES=1 node tests/resistance.mjs   : seulement ces parties (1 : l'archive elle-même, 2 : ses fichiers, 3 : leurs valeurs, 4 : doublons et
+//   comptes vides, 5 : téléphone plein). Pour aller plus vite : la partie 1 d'un côté, les autres plateforme par plateforme, en même temps
+// Netflix a en plus sa propre suite, sur ce que les tableaux ont de particulier : tests/resistance-nf.mjs.
 // Règles vérifiées à chaque import : jamais d'erreur brute du navigateur, jamais d'échec silencieux, jamais de NaN ni de date impossible en
 // base, rien de perdu de ce qui était déjà importé, aucun faux départ dans les listes d'abonnés ou d'amis, et une base toujours sauvegardable.
 import assert from 'node:assert/strict';
@@ -13,12 +16,14 @@ import { ytTakeout } from './fixtures-yt.mjs';
 import { snapExports } from './fixtures-snap.mjs';
 import { tiktokExport1 } from './fixtures-tt.mjs';
 import { facebookOnly, messengerOnly } from './fixtures-meta.mjs';
+import { archive as nfArchive, household, U } from './fixtures-nf.mjs';
 import { BAD, parsed, damage, emptied } from './abime.mjs';
 
 const TOUT = process.argv.includes('--tout'), PICK = process.argv.slice(2).find(a => !a.startsWith('--'));
-const SRC = { instagram: [exportA()], youtube: ytTakeout().parts, snapchat: [snapExports().exp1], tiktok: [tiktokExport1()], facebook: [facebookOnly()], messenger: [messengerOnly()] };
+const SRC = { instagram: [exportA()], youtube: ytTakeout().parts, snapchat: [snapExports().exp1], tiktok: [tiktokExport1()], facebook: [facebookOnly()], messenger: [messengerOnly()],
+  netflix: [nfArchive(household({ from: U(2026, 11, 20), to: U(2026, 12, 19, 21), scale: 0.4, seed: 5 }))] };
 const PLATS = PICK ? PICK.split(',') : Object.keys(SRC), B = s => Buffer.from(s), T0 = Date.now();
-let done = 0, runs = 0;
+let done = 0, runs = 0; const part = k => !process.env.MIROIR_PARTIES || process.env.MIROIR_PARTIES.includes(k);
 // MIROIR_ROOT=<ancienne version> MIROIR_CONSTAT=1 : ne s'arrête pas au premier défaut, les compte
 const CONSTAT = !!process.env.MIROIR_CONSTAT; let faults = 0;
 const check = (name, fn) => { try { fn(); } catch (e) { if (!CONSTAT) throw e; faults++; console.log('DÉFAUT', name, '\n   ', String(e.actual ?? e.message).split('\n').slice(0, 14).join('\n    ').slice(0, 1800)); return; } done++; console.log('ok', name); };
@@ -46,7 +51,7 @@ function sane(all, before) {
     const b = badNum(r); if (b) bad.push(`${s}${s === 'kv' ? ' ' + String(r.k).split('|')[0] : ''}${b}`);
     for (const k of DATED) if (typeof r[k] === 'number' && (r[k] < 0 || (r[k] > 1e11 ? r[k] : r[k] * 1000) > FAR)) bad.push(`${s}.${k} : date ${r[k] < 0 ? 'négative' : 'future'}`);
   }
-  if (before) for (const s of Object.keys(before)) { if (s === 'imports') continue; const K = new Set(all[s].map(r => keyOf(s, r))); for (const r of before[s]) if (!K.has(keyOf(s, r))) bad.push(`${s} : élément perdu`); }
+  if (before) for (const s of Object.keys(before)) { if (s === 'imports') continue; const K = new Set(all[s].map(r => keyOf(s, r))), gone = before[s].filter(r => !K.has(keyOf(s, r))); if (gone.length > (s === 'nfl' ? 1 : 0)) for (const r of gone) bad.push(`${s} : élément perdu`); } // Ma liste est un état : le titre abîmé, et lui seul, y change
   return bad;
 }
 // Listes de personnes datées, par plateforme : le nombre du dernier instantané de chaque liste
@@ -57,6 +62,7 @@ const NET = {
   tiktok: d => { const s = d.ttn.slice().sort((a, b) => (a.date < b.date ? 1 : -1))[0]; return s ? [s.F, s.G].map(L => (L ? L.length : null)) : []; },
   facebook: d => { const s = d.fbn.slice().sort((a, b) => (a.date < b.date ? 1 : -1))[0]; return s ? ['F', 'W', 'G'].map(k => (s[k] ? s[k].length : null)) : []; },
   messenger: () => [],
+  netflix: d => [d.nfl.length], // Ma liste : un titre qui manque passerait pour un titre retiré
 };
 const saves = async (t, name) => { // une base, quelle qu'elle soit, doit pouvoir être sauvegardée puis relue à l'identique
   const b = await t.task('backup', { password: '' }); if (b.error) return `${name} : sauvegarde impossible, ${b.error}`;
@@ -80,7 +86,7 @@ const ARCH = {
   'image renommée': [() => Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), rnd]), /n'est pas un ZIP/], 'PDF renommé': [() => B('%PDF-1.4\n1 0 obj'), /pas un ZIP|trop petit/], 'page web renommée': [() => B('<!DOCTYPE html><html><body>Connexion requise</body></html>'), /page web, pas une archive/],
   'mot de passe': [crypt, /protégée par un mot de passe/],
 };
-{
+if (part('1')) {
   const bad = []; let n = 0;
   for (const p of PLATS) for (const [k, [make, re]] of Object.entries(ARCH)) {
     const t = await start(p), w = JSON.stringify(t.db.all()), z = SRC[p][0], a = await t.import([{ name: z.name, buf: make(z.buf, z.name) }]), S = said(a); n++; runs++;
@@ -90,7 +96,7 @@ const ARCH = {
   check(`archives illisibles : ${n} cas (${Object.keys(ARCH).length} par plateforme), chacune refusée avec sa raison et quoi faire, base intacte à l'octet près`, () => assert.equal(show(bad), ''));
 }
 // Archive d'une plateforme sous le nom d'une autre : reconnue par son contenu, jamais mêlée
-{
+if (part('1')) {
   const bad = []; for (const p of PLATS) for (const q of PLATS) { if (p === q) continue; const t = thread(), a = await t.import([{ name: SRC[q][0].name, buf: SRC[p][0].buf }]); runs++; if (a.error || said(a).some(m => RAW.test(m))) bad.push(`${p} sous le nom de ${q} : ${said(a)}`); const got = a.res ? [...((a.res.results || []).length ? ['instagram'] : []), ...(a.res.mods || []).map(m => m.plat)] : []; if (got.some(x => x !== p)) bad.push(`${p} sous le nom de ${q} : lue comme ${got}`); }
   check('mauvais nom : une archive nommée comme celle d\'une autre plateforme est reconnue par son contenu', () => assert.equal(show(bad), ''));
 }
@@ -103,10 +109,10 @@ const RAWS = {
 };
 // Ces états-là ne peuvent pas passer inaperçus dans un JSON qui sert vraiment
 const LOUD = new Set(['vide', 'blancs', 'null', 'texte', 'nombre', 'coupé à 30 %', 'coupé à 90 %', 'coupé à la fin', 'guillemets simples', 'UTF16', 'gzip', 'page web']);
-for (const p of PLATS) {
+if (part('2')) for (const p of PLATS) {
   const bad = [], z0 = SRC[p][0], L = readZip(z0.buf), net0 = NET[p](good[p].db.all()), silent = []; let n = 0;
   const zipOf = (i, buf) => [{ name: later(z0.name), buf: makeZip(buf === null ? L.filter((_, j) => j !== i) : L.map((e, j) => (j === i ? [e[0], buf] : e))) }, ...SRC[p].slice(1).map(z => ({ name: later(z.name), buf: z.buf }))];
-  const strip = d => { const o = structuredClone(d); o.imports = []; for (const s of ['accounts', 'ytacc', 'scacc', 'ttacc', 'fbacc', 'msacc']) o[s] = []; o.kv = []; o.inv = []; return JSON.stringify(o, (k, v) => (k === 'at' || k === 'id' && /\|\d{13}$/.test(v) || k === 'imp' || k === 's' && /\|\d{13}$/.test(v) ? 0 : v)); };
+  const strip = d => { const o = structuredClone(d); o.imports = []; for (const s of ['accounts', 'ytacc', 'scacc', 'ttacc', 'fbacc', 'msacc', 'nfacc']) o[s] = []; o.kv = []; o.inv = []; return JSON.stringify(o, (k, v) => (k === 'at' || k === 'id' && /\|\d{13}$/.test(v) || k === 'imp' || k === 's' && /\|\d{13}$/.test(v) ? 0 : v)); };
   const f0 = thread(); await f0.import(zipOf(-1, B(''))); const whole = strip(f0.db.all());
   for (const [i, [name, b]] of L.entries()) {
     if (!/\.(json|csv|html)$/i.test(name)) continue;
@@ -115,8 +121,10 @@ for (const p of PLATS) {
       const t = await start(p), w = t.db.all(), a = await t.import(zipOf(i, make(b))), S = said(a), all = t.db.all(), f = name.split('/').pop(); n++; runs++;
       if (a.error) bad.push(`${f}, ${k} : tout s'arrête, ${a.error}`); if (S.some(m => RAW.test(m))) bad.push(`${f}, ${k}, message brut : ${S.find(m => RAW.test(m))}`);
       bad.push(...sane(all, w).map(x => `${f}, ${k} : ${x}`));
-      if (used && LOUD.has(k) && /\.json$/i.test(name) && !S.length) silent.push(`${f}, ${k}`);
-      const net = NET[p](all); if (LOUD.has(k) || k === '{}') net.forEach((v, j) => { if (v != null && net0[j] != null && v < net0[j]) bad.push(`${f}, ${k} : liste de personnes passée de ${net0[j]} à ${v} (faux départs)`); });
+      // Un tableau sans guillemet, ou coupé pile entre deux lignes, est un tableau sain : rien à en dire
+      const x = make(b), same = x.equals(b) || (k.startsWith('coupé') && x.at(-1) === 10);
+      if (used && LOUD.has(k) && (/\.json$/i.test(name) || (p === 'netflix' && !same)) && !S.length) silent.push(`${f}, ${k}`);
+      const net = NET[p](all); if (LOUD.has(k) || k === '{}') net.forEach((v, j) => { if (v != null && net0[j] != null && v < net0[j]) bad.push(`${f}, ${k} : liste passée de ${net0[j]} à ${v} (${p === 'netflix' ? 'Ma liste amputée' : 'faux départs'})`); });
     }
   }
   check(`${p}, fichiers internes : ${n} imports avec un fichier vide, coupé, brouillé ou remplacé ; rien de perdu, aucun faux départ, aucun message en anglais`, () => assert.equal(show(bad), ''));
@@ -124,7 +132,7 @@ for (const p of PLATS) {
 }
 
 /* ================= 3. Les valeurs : chaque champ, avec le pire ================= */
-for (const p of PLATS) {
+if (part('3')) for (const p of PLATS) {
   const F = parsed(SRC[p].map(z => ({ name: later(z.name), buf: z.buf })));
   const most = Math.max(...F.flatMap(z => z.list.map(f => f.P.length))), rounds = TOUT ? most : Math.min(most, 5), bad = []; let n = 0, k0 = 0, sv = 0;
   for (const [kind, v] of Object.entries(BAD)) for (let i = 0; i < rounds; i++) {
@@ -140,8 +148,8 @@ for (const p of PLATS) {
 }
 
 /* ================= 4. Doublons et comptes vides ================= */
-for (const p of PLATS) {
-  const t = await start(p), at = d => { const o = structuredClone(d); o.imports = []; for (const s of ['ytacc', 'scacc', 'ttacc', 'fbacc', 'msacc']) for (const r of o[s]) delete r.imports; o.inv = []; return JSON.stringify(o, (k, v) => (k === 'at' ? 0 : k === 'imp' ? 0 : v)); }, w = at(t.db.all());
+if (part('4')) for (const p of PLATS) {
+  const t = await start(p), at = d => { const o = structuredClone(d); o.imports = []; for (const s of ['ytacc', 'scacc', 'ttacc', 'fbacc', 'msacc', 'nfacc']) for (const r of o[s]) delete r.imports; o.inv = []; return JSON.stringify(o, (k, v) => (k === 'at' ? 0 : k === 'imp' ? 0 : v)); }, w = at(t.db.all());
   const again = await t.import(SRC[p]), w2 = at(t.db.all()), copy = await t.import([...SRC[p], ...SRC[p].map(z => ({ name: z.name.replace(/\.zip$/, ' (1).zip'), buf: z.buf }))]), w3 = at(t.db.all()), u = thread(); await u.import([...SRC[p], ...SRC[p]]); runs += 3;
   const count = d => Object.fromEntries(Object.entries(d).filter(([s]) => !/^(imports|inv|kv)$/.test(s)).map(([s, L]) => [s, L.length]));
   check(`${p}, doublons : même archive réimportée, copie « (1) » jointe, même fichier choisi deux fois ; la base ne change pas`, () => { assert.ok(!said(again).length && !said(copy).length, said(again).concat(said(copy)).join()); assert.equal(w2, w); assert.equal(w3, w); assert.deepEqual(count(u.db.all()), count(good[p].db.all())); });
@@ -152,7 +160,7 @@ for (const p of PLATS) {
 }
 
 /* ================= 5. Plus de place au milieu d'un import ================= */
-for (const p of PLATS) {
+if (part('5')) for (const p of PLATS) {
   const t = await start(p), w = t.db.all(), tx = t.db.transaction.bind(t.db); let left = 3;
   t.db.transaction = (names, mode) => { const x = tx(names, mode); if (mode === 'readwrite') { const st = x.objectStore; x.objectStore = n => { const o = st(n), put = o.put, add = o.add, full = () => { if (left-- <= 0) throw Object.assign(new Error('The quota has been exceeded.'), { name: 'QuotaExceededError' }); }; o.put = v => { full(); return put(v); }; o.add = v => { full(); return add(v); }; return o; }; } return x; };
   const a = await t.import(SRC[p].map(z => ({ name: later(z.name), buf: z.buf }))); runs++; t.db.transaction = tx;

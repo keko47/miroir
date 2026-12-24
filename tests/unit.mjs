@@ -5,9 +5,9 @@ import assert from 'node:assert/strict';
 
 const here = new URL('..', import.meta.url);
 const ctx = vm.createContext({ TextDecoder, TextEncoder, TextDecoderStream, ReadableStream, TransformStream, DecompressionStream, Response, Blob, console, crypto: globalThis.crypto, btoa, atob });
-// Moteur commun + modules YouTube, Snapchat, TikTok, Facebook et Messenger, comme dans l'appli (engineMain(modules))
-vm.runInContext(readFileSync(new URL('engine.js', here), 'utf8') + '\n' + readFileSync(new URL('yt-engine.js', here), 'utf8') + '\n' + readFileSync(new URL('snap-engine.js', here), 'utf8') + '\n' + readFileSync(new URL('tt-engine.js', here), 'utf8') + '\n' + readFileSync(new URL('fb-engine.js', here), 'utf8') + '\n' + readFileSync(new URL('ms-engine.js', here), 'utf8') + '\nthis.E = engineMain([youtubeEngine, snapchatEngine, tiktokEngine, facebookEngine, messengerEngine]);', ctx);
-const E = ctx.E, Y = E.MODULES.youtube.api, Sc = E.MODULES.snapchat.api, Tt = E.MODULES.tiktok.api, Fb = E.MODULES.facebook.api, Ms = E.MODULES.messenger.api;
+// Moteur commun + modules YouTube, Snapchat, TikTok, Facebook, Messenger et Netflix, comme dans l'appli (engineMain(modules))
+vm.runInContext(readFileSync(new URL('engine.js', here), 'utf8') + '\n' + readFileSync(new URL('yt-engine.js', here), 'utf8') + '\n' + readFileSync(new URL('snap-engine.js', here), 'utf8') + '\n' + readFileSync(new URL('tt-engine.js', here), 'utf8') + '\n' + readFileSync(new URL('fb-engine.js', here), 'utf8') + '\n' + readFileSync(new URL('ms-engine.js', here), 'utf8') + '\n' + readFileSync(new URL('nf-engine.js', here), 'utf8') + '\nthis.E = engineMain([youtubeEngine, snapchatEngine, tiktokEngine, facebookEngine, messengerEngine, netflixEngine]);', ctx);
+const E = ctx.E, Y = E.MODULES.youtube.api, Sc = E.MODULES.snapchat.api, Tt = E.MODULES.tiktok.api, Fb = E.MODULES.facebook.api, Ms = E.MODULES.messenger.api, Nf = E.MODULES.netflix.api;
 let n = 0;
 const ok = (name, fn) => { fn(); n++; console.log('ok', name); };
 
@@ -711,9 +711,9 @@ ok('recherche YouTube : titres, chaînes et artistes, recherches et commentaires
   assert.ok(find('relativ', { mode: 'contains' }).length >= 2);
   eq(C.items.find(it => it[0] === 'DAMBALLAH')[4], 20);
 });
-ok('plateformes : Instagram, YouTube, Snapchat, TikTok (depuis la 5.2), Facebook et Messenger (depuis la 5.3) et Takeout sans YouTube reconnus', () => {
+ok('plateformes : Instagram, YouTube, Snapchat, TikTok (depuis la 5.2), Facebook et Messenger (depuis la 5.3), Netflix (depuis la 5.5) et Takeout sans YouTube reconnus', () => {
   const z = (names, name) => ({ name: name || 'x.zip', entries: names.map(n0 => ({ name: n0, usize: 1, csize: 1 })) });
-  eq(E.platforms().map(p => [p.id, p.ready]), [['instagram', true], ['youtube', true], ['snapchat', true], ['tiktok', true], ['facebook', true], ['messenger', true]]);
+  eq(E.platforms().map(p => [p.id, p.ready]), [['instagram', true], ['youtube', true], ['snapchat', true], ['tiktok', true], ['facebook', true], ['messenger', true], ['netflix', true]]);
   eq(E.detectPlatform(z(['personal_information/personal_information/personal_information.json', 'your_instagram_activity/likes/liked_posts.json'])), 'instagram');
   eq(E.detectPlatform(z(['Takeout/YouTube et YouTube Music/historique/watch-history.json', 'Takeout/YouTube et YouTube Music/vidéos/a.mp4'])), 'youtube');
   eq(E.detectPlatform(z(['json/account.json', 'json/chat_history.json', 'chat_media/a.jpg'])), 'snapchat');
@@ -1182,5 +1182,6 @@ await import(new URL('tests/unit-530.mjs', here)).then(m => m.run({ E, Fb, Ms, c
 await import(new URL('tests/unit-531.mjs', here)).then(m => m.run({ E, vm, ok, eq, assert, readFileSync, here }));
 await import(new URL('tests/unit-540.mjs', here)).then(m => m.run({ E, vm, ok, eq, assert, readFileSync, here }));
 await import(new URL('tests/unit-541.mjs', here)).then(m => m.run({ E, vm, ok, eq, assert, readFileSync, here }));
+await import(new URL('tests/unit-550.mjs', here)).then(m => m.run({ E, Nf, ok, eq, assert, chunked, readFileSync, here }));
 
 console.log(`\n${n} groupes de tests réussis`);

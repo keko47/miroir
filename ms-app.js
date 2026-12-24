@@ -237,8 +237,8 @@ function messengerUI(U, T) {
   }
   function resultHTML(r) {
     const L = [`Messages : ${pl(r.added, 'message ajouté', 'messages ajoutés')}${r.known ? `, ${n(r.known)} déjà connu${r.known > 1 ? 's' : ''}` : ''}, dans ${pl(r.convs, 'discussion', 'discussions')}`];
-    const bx = Object.keys(T.BOX_FR).filter(b => r.boxes[b]).map(b => `${T.BOX_FR[b]} : ${n(r.boxes[b])}`);
-    if (bx.length) L.push('Dossiers lus : ' + bx.join(' · '));
+    const bx = Object.keys(T.BOX_FR).filter(b => r.boxes[b]).map(b => `${T.BOX_FR[b]}\u00a0: ${n(r.boxes[b])}`);
+    if (bx.length) L.push('Dossiers lus : ' + bx.join('\u00a0· '));
     if (r.period && r.period[0]) L.push('Période de cette archive : ' + range(r.period[0], r.period[1]));
     if (!r.meKnown) L.push('Ton nom n\'a pas pu être distingué : envoyés et reçus ne sont pas séparés');
     L.push('Jamais gardés : photos, vidéos, vocaux, positions partagées, paiements, liens d\'invitation');
@@ -286,5 +286,5 @@ function messengerUI(U, T) {
 
   return { id: 'messenger', label: 'Messenger', nav, sens, resume, me: () => st.agg.me || [], switchLabel: 'Filtre', load, hasData, summary, switchOpts, setFilter, view, click, openSearch, settingsHTML, resultHTML, guide, personSheet, convSheet, cardRows: () => (hasData() ? T.cardRows(st.agg) : []) };
 }
-messengerUI.VERSION = '5.4.1';
+messengerUI.VERSION = '5.5.0';
 if (typeof self !== 'undefined') (self.MIROIR_UI = self.MIROIR_UI || {}).messenger = messengerUI;

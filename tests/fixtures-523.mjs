@@ -107,6 +107,13 @@ export const evilBackup = () => { const a = 'test_public', S = a + '|2026-12-01|
   { s: 'convs', v: { a, c: 'c1', folders: ['abonne1_1'], title: XSS, parts: [XSS, 'Moi'], box: XSS, n: XSS } },
   { s: 'kv', v: { k: 'labels', v: { defs: [{ id: 'l1', name: XSS, c: XSS }, { id: XSS, name: 'x', c: 1 }], by: { abonne_1: ['l1', XSS] }, next: XSS } } },
   { s: 'kv', v: { k: 'lock', v: { v: 1, salt: 'AAAA', iter: 1, hash: 'x', len: 4, delay: 0 } } }, { s: 'kv', v: { k: 'agg|' + a, v: { people: XSS } } }, { s: 'kv', v: { k: 'ui', v: { advanced: true, plat: XSS } } },
+  // Netflix (5.5) : deux profils aux noms piégés, des lignes au mauvais type, une durée sans fin, une note à dix chiffres
+  ...['n1', '__proto__'].flatMap((a, k) => { const tm = i => (T0 + i * 3000) * 1000, nf = (s, v) => ({ s, v: { a, ...v } }); return [
+    { s: 'nfacc', v: { u: a, name: k ? '__proto__' : XSS, list: XSS, whole: XSS, imports: [null, [XSS], { at: XSS, date: XSS, parts: XSS, files: XSS, added: XSS, seen: XSS, size: XSS, media: XSS, mediaSize: XSS, errors: XSS, older: XSS }] } },
+    ...Array.from({ length: 6 }, (_, i) => nf('nfw', { tm: tm(i), h: 'h' + i, t: i < 4 ? `${XSS} : Saison 1 : ${XSS} (Épisode ${i})` : XSS, s: i === 3 ? 1e20 : 2900, b: i === 4 ? -5 : 2900, d: XSS, c: XSS, x: 3, k: i === 5 ? XSS : '' })), nf('nfw', { tm: tm(9), h: 't', t: { x: XSS }, s: XSS, b: [XSS], x: XSS, nl: XSS, q: XSS, k: {}, d: 1, c: [] }),
+    ...[XSS, 'constructor', ''].map((q, i) => nf('nfs', { tm: tm(20 + i), h: 's' + i, q, d: XSS, k: i ? 'play' : XSS })), ...[['star', 4102444800], ['star', 5], ['thumb', 3], ['thumb', 5], ['__proto__', 1], [XSS, XSS]].map(([kind, v], i) => nf('nfr', { tm: tm(30 + i), h: 'r' + i, t: XSS + i, k: kind, v })),
+    nf('nfl', { id: 'l1', t: XSS, d: XSS }), nf('nfl', { id: 'l2', t: 3, d: [] })]; }),
+  { s: 'kv', v: { k: 'nfagg|n1', v: { n: XSS } } }, { s: 'kv', v: { k: 'nfaggv|nf', v: 99 } },
   { s: 'kv', v: { k: 'schema', v: 5 } }, { s: 'magasin_inconnu', v: { a: 1 } }]); };
 
 /* ---------- Secrets semés partout, à ne jamais retrouver dans le rapport de structure ---------- */

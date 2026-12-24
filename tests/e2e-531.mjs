@@ -12,6 +12,7 @@ import { exportA, exportB, exportA3, igHtmlOnly } from './fixtures.mjs';
 import { ytTakeout } from './fixtures-yt.mjs';
 import { snapExports } from './fixtures-snap.mjs';
 import { tiktokExport1 } from './fixtures-tt.mjs';
+import * as N from './fixtures-nf.mjs';
 
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || '/opt/npm-tools/node_modules/playwright/index.mjs');
 const CUR = resolve(new URL('..', import.meta.url).pathname), HERE = resolve(new URL('.', import.meta.url).pathname), SEUL = /e2e-531/.test(process.argv[1] || '');
@@ -56,7 +57,7 @@ async function importFiles(page, files) {
   await idle(page); return page.innerText('#import-card');
 }
 const PLATS = ['instagram', 'youtube', 'snapchat', 'tiktok', 'facebook', 'messenger'], VIEWS = ['accueil', 'relations', 'activite', 'anecdotes'];
-async function plat(page, id) { await closeSheets(page); await page.click('#nav [data-v="accueil"]'); await page.click('#btn-plat'); await page.waitForSelector(`.sheet.on [data-plat="${id}"]`); await page.waitForTimeout(350); await page.click(`[data-plat="${id}"]`); await page.waitForTimeout(450); }
+async function plat(page, id) { await closeSheets(page); await page.click('#nav [data-v="accueil"]'); await page.click('#btn-plat'); await page.waitForSelector(`.sheet.on [data-plat="${id}"]`); await page.waitForTimeout(350); await page.click(`.sheet.on [data-plat="${id}"]`); await page.waitForTimeout(450); }
 const go = async (page, v) => { await page.click(`#nav [data-v="${v}"]`); await page.waitForTimeout(250); };
 const raw = page => page.evaluate(async () => {
   const db = await new Promise((res, rej) => { const r = indexedDB.open('miroir'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }), o = { version: db.version };
@@ -64,6 +65,8 @@ const raw = page => page.evaluate(async () => {
   db.close();
   return JSON.stringify(o, (k, v) => (k === 'at' ? 0 : v && v.buffer ? [...v] : v));
 });
+// La 5.5 passe la base en v8, avec cinq magasins de plus (Netflix). Pour comparer à une base d'avant : vides, puis mis à part
+const avant = s => { const o = JSON.parse(s); for (const k of ['nfw', 'nfs', 'nfr', 'nfl', 'nfacc']) { if (o[k] && o[k].length) return k + ' : pas vide'; delete o[k]; } delete o.version; return JSON.stringify(o); };
 const six = () => [exportA(), exportB(), ...ytTakeout().parts, snapExports().exp1, tiktokExport1(), F.metaUnified()].map(save);
 const setTheme = async (page, v) => { await settings(page); await page.click(`[data-theme-set="${v}"]`); await page.waitForTimeout(80); };
 const seen = page => page.evaluate(() => ({ t: document.documentElement.dataset.theme, bg: getComputedStyle(document.body).backgroundColor, bar: document.querySelector('meta[name="theme-color"]').content, on: [...document.querySelectorAll('[data-theme-set].on')].map(b => b.dataset.themeSet + ':' + b.getAttribute('aria-pressed')).join() }));
@@ -109,9 +112,12 @@ const { ctx, page } = await (async () => { if (OLD) ROOT = V530; return open(); 
     const d0 = await raw(page), vides = []; let k = 0;
     ROOT = CUR; await page.reload(); await page.waitForSelector('#main .hero, #main .card'); await page.waitForTimeout(500); const t0 = await toastOf(page), d1 = await raw(page);
     await tour(page, async e => { k++; const t = await page.innerText('#main'); if (t.length < 60 || /undefined|NaN|\[object/.test(t)) vides.push(e); });
-    check(`base de la 5.3.0 ouverte telle quelle : identique à l'octet près, aucun recalcul ; ${k} écrans affichés, aucun vide ni cassé`, () => { assert.equal(d1, d0); assert.ok(!/Calcul|incompl/.test(t0), t0); assert.deepEqual(vides, []); assert.ok(k >= 40, String(k)); });
+    check(`base de la 5.3.0 ouverte telle quelle : identique à l'octet près, aucun recalcul ; ${k} écrans affichés, aucun vide ni cassé`, () => { assert.equal(avant(d1), avant(d0)); assert.deepEqual([d0, d1].map(d => JSON.parse(d).version), [7, 8]); assert.ok(!/Calcul|incompl/.test(t0), t0); assert.deepEqual(vides, []); assert.ok(k >= 40, String(k)); });
   }
 }
+
+// La suite se fait à sept plateformes : la 5.3.0 ne connaissait pas Netflix
+await importFiles(page, [save(N.archive(N.onlyProfile(N.household({ from: N.U(2025, 1, 1) }), 'Camille')))]); PLATS.push('netflix');
 
 /* ---------- 2. Le réglage : sombre par défaut, clair, automatique ---------- */
 {
@@ -143,7 +149,7 @@ const { ctx, page } = await (async () => { if (OLD) ROOT = V530; return open(); 
     .concat([...document.querySelectorAll('svg:not(.qr) :is(path, circle, ellipse, rect, polygon)')].filter(e => { if (e.closest('.hidden, .qrbox') || !e.getClientRects().length || !e.closest('body')) return false; const b = e.getBoundingClientRect(), c = getComputedStyle(e); return b.width * b.height > 60 && c.fill === 'rgb(0, 0, 0)' && +c.fillOpacity > 0.3; }).map(e => `${w} : dessin noir ${e.outerHTML.slice(0, 60)}`)), where);
   const look = async (w, sel) => { k++; low.push(...await lowText(page, w, sel)); dark.push(...await black(w)); };
   await tour(page, async w => { await look(w); await page.screenshot({ path: join(SHOTS, `clair-${w}.png`), animations: 'disabled' }); });
-  check(`thème clair, ${k} écrans des six plateformes : chaque texte à 4,5 de contraste au moins (3 en grand), aucune surface restée noire`, () => { assert.deepEqual(low, []); assert.deepEqual(dark, []); assert.ok(k >= 40); });
+  check(`thème clair, ${k} écrans des sept plateformes : chaque texte à 4,5 de contraste au moins (3 en grand), aucune surface restée noire`, () => { assert.deepEqual(low, []); assert.deepEqual(dark, []); assert.ok(k >= 50); });
 
   /* Fiches, questions, alertes, guide, sas, verrou */
   k = 0; const shot = async (n, sel) => { await page.waitForTimeout(450); await look(n, sel); await page.screenshot({ path: join(SHOTS, `clair-fiche-${n}.png`), animations: 'disabled' }); };
@@ -243,10 +249,10 @@ const { ctx, page } = await (async () => { if (OLD) ROOT = V530; return open(); 
 
   // Réseau coupé : une fois
   await settings(page); await noToast(page); await ctx.setOffline(true); await toastIs(page, /Réseau coupé\. Différence constatée : aucune\./, 5000); await ctx.setOffline(false); await noToast(page); await ctx.setOffline(true); await page.waitForTimeout(300); const again = await toastOf(page); await ctx.setOffline(false);
-  // Heures et dates : nuit blanche, vendredi 13, 1er avril, sur les six accueils
+  // Heures et dates : nuit blanche, vendredi 13, 1er avril, sur les sept accueils
   const homes = {}; for (const [n, t] of [['nuit', new Date(2026, 11, 23, 3, 30)], ['v13', new Date(2026, 10, 13, 12)], ['midi', NOON]]) { await page.clock.setFixedTime(t); homes[n] = []; for (const p of PLATS) { await plat(page, p); homes[n].push((await page.locator('.quip.home').allInnerTexts()).map(t => t.replace(/[\u00a0\u202f]/g, ' '))); } if (n === 'nuit') await page.screenshot({ path: join(SHOTS, '161-toujours-debout.png') }); }
   await page.clock.setFixedTime(new Date(2027, 3, 1, 12)); await go(page, 'relations'); const av = await page.evaluate(() => [document.body.classList.contains('avril'), getComputedStyle(document.querySelector('.brand svg')).transform]); await page.clock.setFixedTime(NOON); await go(page, 'accueil'); const av2 = await page.evaluate(() => document.body.classList.contains('avril'));
-  check('réseau coupé : dit une fois ; nuit blanche et vendredi 13 sur les six accueils, constats habituels le reste du temps ; 1er avril discret et passager', () => { assert.equal(again, ''); for (const L of homes.nuit) assert.deepEqual(L, ['Toujours debout ?']); for (const L of homes.v13) assert.deepEqual(L, ['Vendredi 13. Évite juste de me casser.']); assert.ok(!/debout|Vendredi/.test(JSON.stringify(homes.midi))); assert.deepEqual(av, [true, 'matrix(-1, 0, 0, 1, 0, 0)']); assert.equal(av2, false); });
+  check('réseau coupé : dit une fois ; nuit blanche et vendredi 13 sur les sept accueils, constats habituels le reste du temps ; 1er avril discret et passager', () => { assert.equal(again, ''); for (const L of homes.nuit) assert.deepEqual(L, ['Toujours debout ?']); for (const L of homes.v13) assert.deepEqual(L, ['Vendredi 13. Évite juste de me casser.']); assert.ok(!/debout|Vendredi/.test(JSON.stringify(homes.midi))); assert.deepEqual(av, [true, 'matrix(-1, 0, 0, 1, 0, 0)']); assert.equal(av2, false); });
 }
 await ctx.close();
 
@@ -272,7 +278,7 @@ if (OLD) {
     const err = await p.evaluate(b => new Promise(res => { const w = new Worker(URL.createObjectURL(new Blob(['(' + engineMain + ')([' + self.MIROIR_MODULES.join(',') + '])'], { type: 'text/javascript' }))); w.onmessage = e => { if (e.data.type === 'ask') w.postMessage({ type: 'answer', id: e.data.id, value: true }); if (e.data.type === 'done' || e.data.type === 'error') { w.terminate(); res(e.data.type === 'error' ? e.data.message : ''); } }; w.postMessage({ type: 'restore', file: new File([Uint8Array.from(atob(b), x => x.charCodeAt(0))], 'a.miroir'), password: '' }); }), readFileSync(join(HERE, 'sauvegardes', f)).toString('base64'));
     const d = await raw(p); await c.close(); return { err, d };
   };
-  for (const f of files) { const a = await by(V530, f), b = await by(CUR, f); if (a.err || b.err || a.d !== b.d) diff.push([f, a.err, b.err]); }
+  for (const f of files) { const a = await by(V530, f), b = await by(CUR, f); if (a.err || b.err || avant(a.d) !== avant(b.d)) diff.push([f, a.err, b.err]); }
   ROOT = CUR;
   check(`${files.length} sauvegardes figées (${files[0].match(/\d+\.\d+\.\d+/)[0]} à ${files[files.length - 1].match(/\d+\.\d+\.\d+/)[0]}) : chacune donne la même base, à l'octet près, qu'avec la 5.3.0`, () => { assert.deepEqual(diff, []); assert.ok(files.length >= 16); });
 }

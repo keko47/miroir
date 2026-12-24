@@ -1,7 +1,7 @@
 {
   "name": "Miroir — tes données Instagram, YouTube, Snapchat et TikTok",
   "short_name": "Miroir",
-  "description": "Analyse locale et privée de tes exports Instagram, YouTube et YouTube Music, Snapchat et TikTok.",
+  "description": "Analyse locale et privée de tes exports Instagram, YouTube et YouTube Music, Snapchat, TikTok, Facebook, Messenger et Netflix.",
   "lang": "fr",
   "start_url": "./",
   "scope": "./",

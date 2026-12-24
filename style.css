@@ -1,4 +1,4 @@
-/* Miroir 5.4.1 — des cartes sur un fond : noir absolu pour écran OLED, ou lavande très clair.
+/* Miroir 5.5.0 — des cartes sur un fond : noir absolu pour écran OLED, ou lavande très clair.
    Toute couleur passe par un jeton défini ci-dessous, une fois par thème : aucune règle ne connaît le thème affiché.
    Profondeur : une ombre retire de la lumière, et sur un noir éteint il n'y a rien à retirer. Le thème sombre empile donc des surfaces
    de plus en plus claires ; le thème clair pose des cartes blanches sur un fond teinté, avec une ombre légère.
@@ -32,6 +32,7 @@
   --p-tiktok: #45eddf; --r-tiktok: 69, 237, 223; --t-tiktok: #182b2f;
   --p-facebook: #8ab8ff; --r-facebook: 138, 184, 255; --t-facebook: #24293a;
   --p-messenger: #c47fe6; --r-messenger: 196, 127, 230; --t-messenger: #2e2238;
+  --p-netflix: #ff3b47; --r-netflix: 255, 59, 71; --t-netflix: #2e1116;
 }
 /* Thème clair (posé par theme.js sur <html>). Textes : 4,5 de contraste au moins ; graphiques : 3 au moins, séries distinctes
    aussi en cas de daltonisme. L'accent est le violet foncé de Miroir : le violet clair du thème sombre serait illisible ici. */
@@ -56,6 +57,7 @@
   --p-tiktok: #006d75; --r-tiktok: 0, 109, 117; --t-tiktok: #dbf4f4;
   --p-facebook: #16458f; --r-facebook: 22, 69, 143; --t-facebook: #e3ecfb;
   --p-messenger: #8d3abd; --r-messenger: 141, 58, 189; --t-messenger: #f3e6fb;
+  --p-netflix: #930713; --r-netflix: 147, 7, 19; --t-netflix: #fde3e4;
 }
 /* Teinte de la plateforme affichée (attribut data-plat, posé par app.js sur la page et sur chaque ligne du sélecteur) ou de celle
    dont parle un bloc (classes p-…). --pa : texte, icônes et tracés ; --pr : la même en nombres ; --pt : fond teinté ;
@@ -67,11 +69,15 @@
 [data-plat="tiktok"], .p-tiktok { --pa: var(--p-tiktok); --pr: var(--r-tiktok); --pt: var(--t-tiktok); }
 [data-plat="facebook"], .p-facebook { --pa: var(--p-facebook); --pr: var(--r-facebook); --pt: var(--t-facebook); }
 [data-plat="messenger"], .p-messenger { --pa: var(--p-messenger); --pr: var(--r-messenger); --pt: var(--t-messenger); }
+[data-plat="netflix"], .p-netflix { --pa: var(--p-netflix); --pr: var(--r-netflix); --pt: var(--t-netflix); }
 /* Réglages : ils appartiennent à Miroir, pas à une plateforme */
 body.reg, #sas, #guide, .pin, .welcome { --pa: var(--acc2); --pr: var(--rv); --pt: var(--accw); }
 :root, [data-plat], .pl { --pf: var(--pa); --po: var(--pt); --pw: 0px; --k1: rgba(var(--pr), .24); --k2: rgba(var(--pr), .46); --k3: rgba(var(--pr), .72); --k4: var(--pa); }
 /* Snapchat en clair : un jaune lisible sur blanc serait un kaki. Le trait et le texte sont foncés, les surfaces restent jaunes. */
 :root[data-theme="light"]:not(.retro) :is([data-plat="snapchat"]:not(.reg), .p-snapchat) { --pf: #f6df4e; --po: #574c00; --pw: 1px; --k1: #fdf2b4; --k2: #f3da4c; --k3: #b59a17; --k4: #574c00; }
+/* Netflix : son rouge exact remplit les barres, dans les deux thèmes. Écrit en petit il manquerait de contraste (3,6 sur une carte sombre pour 4,5
+   demandés) : le texte et les icônes prennent une teinte plus claire, et un carmin foncé en thème clair. */
+:root:not(.retro) :is([data-plat="netflix"]:not(.reg), .p-netflix) { --pf: #e50914; --po: #fff; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 * { box-sizing: border-box; min-width: 0; -webkit-tap-highlight-color: transparent; }
 html, body { height: 100%; }
@@ -116,6 +122,10 @@ body.discreet #btn-discreet .eye-off { display: block; }
 #switch, .seg2 { display: flex; gap: 4px; margin: 4px calc(var(--pad) - 12px) 10px 0; padding: 4px; border-radius: 18px; background: var(--s1); box-shadow: var(--elev); }
 #switch button, .seg2 button { flex: 1 1 auto; height: 38px; padding: 0 10px; border-radius: 14px; font-size: 15px; color: var(--ink2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: color .2s, background .2s; }
 #switch button.on, .seg2 button.on { color: var(--pa); background: var(--pt); font-weight: 600; }
+/* Plus de trois choix (profils Netflix) : la rangée défile de côté, un nom à rallonge est coupé */
+#switch.many { overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; }
+#switch.many::-webkit-scrollbar { display: none; }
+#switch.many button { flex: 1 0 auto; max-width: 46%; padding: 0 11px; }
 #iprog { position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; background: transparent; }
 #iprog i { display: block; height: 100%; width: 0; background: var(--acc2); transition: width .3s var(--ease); }
 .top-back { display: flex; align-items: center; gap: 6px; height: 44px; color: var(--ink2); font-size: 15px; margin-left: -8px; }
@@ -132,6 +142,7 @@ body.discreet #btn-discreet .eye-off { display: block; }
 #nav button.on { color: var(--ink); font-weight: 600; }
 #nav button.on span.ic { color: var(--pa); background: var(--pt); }
 #nav .lab { height: 20px; line-height: 20px; max-width: 100%; padding: 0 2px; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 340px) { #nav .lab { padding: 0; font-size: 11px; letter-spacing: -.01em; } }
 
 /* ---------- Cartes ---------- */
 .view { animation: fade .2s var(--ease); max-width: 760px; margin: 0 auto; }
@@ -173,7 +184,7 @@ body.discreet #btn-discreet .eye-off { display: block; }
 .kv b { display: block; font-size: 21px; font-weight: 600; letter-spacing: -.02em; font-variant-numeric: tabular-nums; line-height: 1.2; overflow-wrap: anywhere; }
 .kv span { display: block; font-size: 13px; color: var(--ink2); line-height: 1.3; margin-top: 2px; }
 .kv.two { grid-template-columns: repeat(2, minmax(0, 1fr)); } /* libellés longs */
-@media (max-width: 350px) { .kv { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 350px) { .kv { grid-template-columns: repeat(2, minmax(0, 1fr)); } .kv > :nth-child(3):last-child { grid-column: 1 / -1; } }
 .kv > button:active { opacity: .7; }
 .kv.big3 b { font-size: 26px; }
 .view > .kv > div { background: var(--s1); box-shadow: var(--elev); }
@@ -226,6 +237,9 @@ body.discreet #btn-discreet .eye-off { display: block; }
 .plus { color: var(--keep); }
 .minus { color: var(--drop); }
 .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
+/* Libellé trop long pour un petit écran : le bouton prend une ligne de plus */
+.actions .btn { height: auto; min-height: 46px; padding-top: 6px; padding-bottom: 6px; line-height: 1.3; }
+.actions .btn.sm { min-height: 40px; }
 
 /* ---------- Graphiques ---------- */
 .chart { position: relative; margin-top: 10px; touch-action: pan-y pinch-zoom; }
@@ -425,6 +439,7 @@ details[open] > summary.lnh::after { transform: rotate(225deg); margin-top: 4px;
 .lnb .chip.on { background: var(--pt); }
 .lnb .btn.danger { background: none; }
 .acc-b + .acc-b { border-top: 1px solid var(--line2); margin-top: 16px; padding-top: 14px; }
+.acc-b > .faint + .snap { margin-top: 8px; }
 .upd-res { margin-top: 12px; font-size: 15px; }
 .upd-res b { font-weight: 600; }
 
@@ -435,10 +450,12 @@ details[open] > summary.lnh::after { transform: rotate(225deg); margin-top: 4px;
 .wel-h .mirror { flex: none; width: 108px; height: 124px; margin: -4px -8px -4px 0; }
 .wel-hero p { color: var(--ink2); font-size: 16px; line-height: 1.45; margin: 12px 0 16px; }
 .wel-t { font-size: 17px; margin: 18px 4px 10px; }
-.wel-p { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--gap); margin: 0 0 var(--gap); }
-.wel-p .tile { align-items: center; gap: 9px; padding: 14px 6px 12px; text-align: center; }
+/* Sept plateformes sur deux rangées, quatre puis trois ; une seule rangée sur un grand écran */
+.wel-p { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: var(--gap); margin: 0 0 var(--gap); }
+.wel-p .tile { grid-column: span 4; align-items: center; gap: 9px; padding: 14px 2px 12px; text-align: center; }
+.wel-p .tile:nth-child(-n + 4) { grid-column: span 3; }
 .wel-p .tile::after { display: none; }
-.wel-p .tile .l { padding: 0; font-size: 14px; color: var(--ink); }
+.wel-p .tile .l { padding: 0; font-size: 13px; color: var(--ink); }
 .wel-c { background: var(--s1); box-shadow: var(--elev); border-radius: var(--r); padding: 16px 18px 6px; margin: 0 0 var(--gap); }
 .wel-c h2 { font-size: 17px; }
 /* Étapes numérotées : une seule carte, une ligne par étape ; mêmes pastilles sur l'écran d'entrée et dans le guide */
@@ -447,7 +464,8 @@ details[open] > summary.lnh::after { transform: rotate(225deg); margin-top: 4px;
 .steps li + li, .g-steps li + li { border-top: 1px solid var(--line); }
 .steps li::before, .g-steps li::before, .steps li::before, .g-steps li::before, .sas-n { display: grid; place-items: center; flex: none; width: 28px; height: 28px; border-radius: 10px; background: var(--pt); color: var(--pa); font-weight: 600; font-size: 14px; }
 .steps li::before, .g-steps li::before { content: counter(s); position: absolute; left: 0; top: 10px; }
-@media (min-width: 720px) { .wel-p { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+/* La dernière, seule sur sa ligne, l'occupe en entier */
+@media (min-width: 720px) { .wel-p { grid-template-columns: repeat(7, minmax(0, 1fr)); } .wel-p .tile, .wel-p .tile:nth-child(-n + 4) { grid-column: auto; } }
 @media (max-width: 350px) { .wel-h h1 { font-size: 25px; } .wel-h .mirror { width: 84px; height: 96px; } }
 
 /* ---------- Dialogues, messages furtifs, bannière ---------- */
@@ -531,6 +549,11 @@ mark { background: rgba(var(--rv), .35); color: var(--ink); border-radius: 3px; 
 .tri-msgs { margin-top: 8px; }
 .brow { cursor: pointer; }
 .brow input { width: 22px; height: 22px; flex: none; accent-color: var(--acc2); margin-right: 4px; }
+/* Profils à importer : chaque ligne dit tout son contenu, quitte à passer à la ligne */
+.picks .prow { padding: 12px 0; }
+.picks .prow + .prow { border-top: 1px solid var(--line); }
+.picks .s { white-space: normal; line-height: 1.4; }
+.picks .all { min-height: 52px; }
 .sticky-act { position: sticky; bottom: 0; padding: 12px 0 4px; background: linear-gradient(transparent, var(--bg) 30%); }
 
 /* ---------- Historique, comparaison ---------- */
@@ -697,6 +720,9 @@ p, .hero .sub, .tile .sub { text-wrap: pretty; }
 #guide .g-body > p.faint, #guide .g-body > p.g-q { margin: 14px 4px 10px; }
 #guide .g-body > p.g-q { color: var(--ink); font-weight: 600; font-size: 17px; }
 #guide .g-body > .btn.full { margin: 0 0 2px; }
+/* Un intertitre appartient au bloc qui le suit, pas à celui qui le précède */
+#guide .g-body > h2 { margin: 24px 4px 8px; }
+#guide .g-body > .g-hero + h2 { margin-top: 16px; }
 .g-choice { display: grid; gap: 14px; padding: 16px; margin: 0 0 var(--gap); background: var(--s1); box-shadow: var(--elev); border-radius: var(--r); }
 .g-choice > div { display: grid; grid-template-columns: 26px 1fr; column-gap: 8px; align-items: baseline; }
 .g-choice .faint { grid-column: 2; }
@@ -732,6 +758,15 @@ a.btn { color: var(--ink); text-decoration: none; }
 .pav.big svg { width: 28px; height: 28px; }
 .plat-row[disabled] { opacity: .45; }
 .plat-row .end { font-size: 14px; color: var(--acc2); }
+/* Écran étroit : la deuxième ligne prend toute la largeur, sous le lien, au lieu d'être coupée */
+@media (max-width: 480px) {
+  .plat-row { display: grid; grid-template-columns: 42px minmax(0, 1fr) auto; gap: 0 12px; }
+  .plat-row .pav { grid-area: 1 / 1 / span 2; }
+  .plat-row .main { display: contents; }
+  .plat-row .t { grid-area: 1 / 2; align-self: end; white-space: normal; }
+  .plat-row .s { grid-area: 2 / 2 / auto / span 2; align-self: start; white-space: normal; text-wrap: pretty; }
+  .plat-row .end { grid-area: 1 / 3; align-self: end; }
+}
 .h-ic { display: inline-grid; place-items: center; width: 22px; margin-right: 8px; vertical-align: -3px; color: var(--pa); }
 .h-ic svg { width: 20px; height: 20px; }
 
@@ -789,6 +824,9 @@ button.hb:active { opacity: .7; }
 .rk.r1 .rkn { background: var(--pf); color: var(--po); }
 .rk.r2 .rkn, .rk.r3 .rkn { background: var(--pt); color: var(--pa); }
 .rk.r1 .t { font-size: 19px; letter-spacing: -.01em; }
+/* Netflix : un titre de film se lit en entier, deux volets d'une saga ne diffèrent souvent que par la fin */
+[data-plat="netflix"] :is(.rk, .drow) .t { white-space: normal; text-wrap: pretty; line-height: 1.3; }
+[data-plat="netflix"] .tile .v.vt { -webkit-line-clamp: 3; }
 .rk .bar-track { margin-top: 6px; }
 .ranks { margin-top: 4px; }
 .ent-head { display: flex; gap: 14px; align-items: center; padding: 6px 0 4px; }
@@ -963,6 +1001,8 @@ body.flip #main { transform: scaleX(-1); }
 
 /* ---------- 5.3 : Facebook et Messenger (mêmes écrans que TikTok : classes « tt » et « meta ») ---------- */
 .meta .card[id^="fb-"], .meta .card[id^="ms-"] { scroll-margin-top: 64px; }
+.nf .card[id^="nf-"] { scroll-margin-top: 64px; }
+.nf > .chips + .card { margin-top: 10px; }
 .meta .chips + .search, .meta .chips + #fblist { margin-top: 14px; }
 .meta .hbars + .chart, .meta .chart + .sec, .meta .kv + .hbars { margin-top: 18px; }
 .meta .frow.cmt .t { overflow-wrap: anywhere; }
@@ -1058,7 +1098,9 @@ details.hunt-cat li .btn { height: 44px; margin: -8px -10px -8px 0; padding: 0 1
   --p-tiktok: #45ff78; --r-tiktok: 69, 255, 120; --t-tiktok: #0a2a13;
   --p-facebook: #45ff78; --r-facebook: 69, 255, 120; --t-facebook: #0a2a13;
   --p-messenger: #45ff78; --r-messenger: 69, 255, 120; --t-messenger: #0a2a13;
+  --p-netflix: #45ff78; --r-netflix: 69, 255, 120; --t-netflix: #0a2a13;
 }
 :root.retro body { font-family: ui-monospace, "Roboto Mono", Menlo, Consolas, monospace; letter-spacing: -.03em; }
 :root.retro .av { background: #06280f !important; color: #7dff9b !important; }
+:root.retro #switch.many button { padding: 0 9px; } /* lettres à chasse fixe, plus larges */
 :root.retro body::before { content: ""; position: fixed; inset: 0; z-index: 70; pointer-events: none; background: repeating-linear-gradient(rgba(0, 0, 0, .28) 0 1px, transparent 1px 3px); }

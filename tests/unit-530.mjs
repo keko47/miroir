@@ -273,6 +273,6 @@ export async function run({ E, Fb, Ms, ctx, ok, eq, assert, chunked, readFileSyn
     eq([E.MODULES.facebook.accStore, E.MODULES.messenger.accStore], ['fbacc', 'msacc']);
     for (const [m, L] of [['facebook', ['fbagg|fb', 'fbcorpus|fb']], ['messenger', ['msagg|ms', 'mscorpus|ms']]]) for (const k of L) assert.ok(E.MODULES[m].rebuiltKv.test(k));
     assert.ok(!E.MODULES.facebook.rebuiltKv.test('fbads|fb')); // annonceurs et centres d'intérêt : seule trace, donc sauvegardés
-    for (const f of ['fb-app.js', 'ms-app.js', 'kit.js']) { const s = readFileSync(new URL(f, here), 'utf8'); assert.ok(!/\sstyle="|\son\w+="/.test(s), f); }
+    for (const f of ['fb-app.js', 'ms-app.js', 'nf-app.js', 'kit.js']) { const s = readFileSync(new URL(f, here), 'utf8'); assert.ok(!/\sstyle="|\son\w+="/.test(s), f); }
   });
 }

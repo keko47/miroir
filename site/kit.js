@@ -1,4 +1,4 @@
-/* Miroir 5.4.1 — pièces communes aux six plateformes : carte d'ouverture, tuiles, barres, horloge, « Ce jour-là », anecdotes, recherche.
+/* Miroir 5.5.0 — pièces communes aux sept plateformes : carte d'ouverture, tuiles, barres, horloge, « Ce jour-là », anecdotes, recherche.
  * Avant, chaque module en avait sa copie. Une nouvelle plateforme les reçoit toutes par la boîte à outils (U.K).
  * Rien ici ne lit ni n'écrit la base. Tout texte venu d'une archive arrive déjà échappé, ou passe par P() ou esc().
  * Largeurs et hauteurs : des attributs data-w et data-hh, posés en JavaScript (la politique de sécurité interdit les attributs style). */
@@ -82,14 +82,14 @@ function miroirKit(U) {
 
   /* ---------- Barres et horloge ---------- */
   // Une explication de méthode : repliée sous ce qu'elle explique, le chiffre passe d'abord
-  const why = (title, html) => `<details class="fold why"><summary>${title}</summary><p class="faint">${html}</p></details>`;
+  const why = (title, html) => `<details class="fold why"><summary>${title}</summary><p class="faint">${U.nbspFr(html)}</p></details>`;
   // Barre partagée : violet ce qui vient de toi, vert ce qui vient de l'autre
   const split = (a, b, lab) => { const t = Math.max(1, a + b); return `<span class="split" role="img" aria-label="${lab || `${n(a)} de toi, ${n(b)} de l'autre`}"><i class="me" data-w="${(100 * a) / t}"></i><i class="th" data-w="${(100 * b) / t}"></i></span>`; };
   const balrow = (l, a, b) => `<div class="balrow"><span class="l">${l}</span>${split(a, b)}<span class="v num">${n(a)} / ${n(b)}</span></div>`;
-  // Barres horizontales : [libellé, valeur, 'mu' pour la 2e série, vrai si le libellé est à flouter]. La plus longue est en gras
-  function hbars(entries) {
+  // Barres horizontales : [libellé, valeur, 'mu' pour la 2e série, vrai si le libellé est à flouter]. La plus longue est en gras. fmt : la valeur en clair (une durée)
+  function hbars(entries, fmt) {
     const max = Math.max(1, ...entries.map(e => e[1])), top = entries.length > 2 ? entries.findIndex(e => e[1] === max) : -1, duo = entries.some(e => e[2]);
-    return `<div class="hbars${duo ? ' duo' : ''}">${entries.map(([l, v, cls, pii], i) => `<div class="hb${i === top ? ' mx' : ''}"><span class="hl${pii ? ' pii' : ''}">${esc(l)}</span><span class="ht"><i${cls ? ` class="${esc(cls)}"` : ''} data-w="${(100 * v) / max}"></i></span><span class="hv num">${n(v)}</span></div>`).join('')}</div>`;
+    return `<div class="hbars${duo ? ' duo' : ''}">${entries.map(([l, v, cls, pii], i) => `<div class="hb${i === top ? ' mx' : ''}"><span class="hl${pii ? ' pii' : ''}">${esc(l)}</span><span class="ht"><i${cls ? ` class="${esc(cls)}"` : ''} data-w="${(100 * v) / max}"></i></span><span class="hv num">${fmt ? esc(fmt(v)) : n(v)}</span></div>`).join('')}</div>`;
   }
   // 24 colonnes, l'heure de pointe nommée au-dessus de la sienne ; owl : remarque quand la nuit pèse au moins 15 %
   function clock(hours) {
@@ -99,16 +99,15 @@ function miroirKit(U) {
   }
   function hoursHTML(hours, unit, owl) {
     const tot = hours.reduce((a, b) => a + b, 0), bi = hours.indexOf(Math.max(...hours)), night = tot ? Math.round((100 * hours.slice(0, 5).reduce((a, b) => a + b, 0)) / tot) : 0;
-    return clock(hours) + (tot ? `<p class="faint">Pic vers ${bi} h. ${night} % ${unit ? esc(unit) + ' ' : ''}entre minuit et 5 h${owl && night >= 15 ? ' : un vrai oiseau de nuit' : ''}.</p>` : '');
+    return clock(hours) + (tot ? `<p class="faint">Pic vers ${bi}\u00a0h. ${night}\u00a0% ${unit ? esc(unit) + ' ' : ''}entre minuit et 5\u00a0h${owl && night >= 15 ? '\u00a0: un vrai oiseau de nuit' : ''}.</p>` : '');
   }
 
   /* ---------- Réglages ---------- */
   // Ce que déplie la ligne d'une plateforme : ses imports, puis recalculer et effacer. a : préfixe de ses boutons ; line(i) : le détail d'un import
-  function imports(o) {
-    const L = (o.acc.imports || []).slice().reverse();
-    return `<p class="faint">${o.acc.user ? `<span class="pii">@${esc(o.acc.user)}</span> · ` : o.who ? P(o.acc.name) + ' · ' : ''}${pl(L.length, 'import', 'imports')}</p>${L.map(i => `<div class="snap"><div class="main"><div>${esc(fdk(i.date))}${i.older ? ' <span class="badge">Plus ancien</span>' : ''}</div><div class="faint">${pl((i.parts || []).length, 'fichier', 'fichiers')} · ${U.size(+i.size || 0)} · ${o.line(i)}</div></div></div>`).join('')}
-      <div class="actions"><button class="btn sm" data-${o.a}recalc>Recalculer les statistiques</button><button class="btn sm danger" data-${o.a}wipe>Effacer ${esc(o.label)}</button></div>`;
-  }
+  const importRows = (acc, line) => (acc.imports || []).slice().reverse().map(i => `<div class="snap"><div class="main"><div>${esc(fdk(i.date))}${i.older ? ' <span class="badge">Plus ancien</span>' : ''}</div><div class="faint">${pl((i.parts || []).length, 'fichier', 'fichiers')} · ${U.size(+i.size || 0)} · ${line(i)}</div></div></div>`).join('');
+  const upkeep = (a, label) => `<div class="actions"><button class="btn sm" data-${a}recalc>Recalculer les statistiques</button><button class="btn sm danger" data-${a}wipe>Effacer ${esc(label)}</button></div>`;
+  const imports = o => `<p class="faint">${o.acc.user ? `<span class="pii">@${esc(o.acc.user)}</span> · ` : o.who ? P(o.acc.name) + ' · ' : ''}${pl((o.acc.imports || []).length, 'import', 'imports')}</p>${importRows(o.acc, o.line)}
+      ${upkeep(o.a, o.label)}`;
 
   /* ---------- « Ce jour-là » : la même date, les années précédentes ----------
    * o : off (décalage en jours), items, attr (attribut des flèches), intro, rows(lignes d'une année) */
@@ -133,8 +132,8 @@ function miroirKit(U) {
   function factHTML(A, o) {
     const f = factOf(A);
     if (!f) return `${U.mascot('pensif')}<div class="bubble"><p class="fact">${o.none}</p></div>`;
-    const sk = f.src && Object.keys(f.src)[0];
-    return `${U.mascot(f.mood)}<div class="bubble" data-fact="${esc(f.id)}"><p class="fact">${U.markHide(U.nbspFr(f.text), f.hide)}</p>${sk ? `<button class="fact-src" ${o.src}="${esc(sk)}">${o.txt[sk] || 'Voir'} ›</button>` : ''}</div>
+    const sk = f.src && Object.keys(f.src)[0]; // un nom à flouter est cherché avec les espaces insécables que la phrase vient de recevoir (« Dune : … »)
+    return `${U.mascot(f.mood)}<div class="bubble" data-fact="${esc(f.id)}"><p class="fact">${U.markHide(U.nbspFr(f.text), (f.hide || []).map(U.nbspFr))}</p>${sk ? `<button class="fact-src" ${o.src}="${esc(sk)}">${o.txt[sk] || 'Voir'} ›</button>` : ''}</div>
       <div class="anec-nav"><span class="faint num">${n(A.pos + 1)} sur ${n(A.facts.length)}</span><span class="anec-btns"><button class="btn" ${o.share}>${ICON.share}Partager</button>${A.facts.length > 1 ? `<button class="btn pri" ${o.next}>Une autre</button>` : ''}</span></div>`;
   }
   function nextFact(A, o) {
@@ -197,6 +196,6 @@ function miroirKit(U) {
     if (!q0) setTimeout(() => inp.focus(), 250);
   }
 
-  return { P, fdm, fdtm, fdk, HM, DMF, MSF, cap, dayName, dayTitle, range, ext, kvn, shuffle, applyHeights, box, rows, fill, podium, why, hero, tile, tiles, cover, coverRow, split, balrow, hbars, hoursHTML, spark, imports, otdHTML, factOf, factHTML, nextFact, hlText, group, search, toast };
+  return { P, fdm, fdtm, fdk, HM, DMF, MSF, cap, dayName, dayTitle, range, ext, kvn, shuffle, applyHeights, box, rows, fill, podium, why, hero, tile, tiles, cover, coverRow, split, balrow, hbars, hoursHTML, spark, importRows, upkeep, imports, otdHTML, factOf, factHTML, nextFact, hlText, group, search, toast };
 }
-miroirKit.VERSION = '5.4.1';
+miroirKit.VERSION = '5.5.0';

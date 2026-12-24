@@ -55,7 +55,7 @@ function facebookUI(U, T) {
   const prow = (name, sub, end) => `<button class="prow" data-fbp="${esc('n:' + name)}">${avatar(name)}<div class="main"><div class="t">${P(name)}</div><div class="s">${sub}</div></div>${end ? `<span class="end num">${end}</span>` : ''}</button>`;
 
   /* ---------- Accueil ---------- */
-  const TL = { since: () => 'Inscription sur Facebook', friend: x => `Ton plus ancien ami encore là : ${P(x[2])}`, post: () => 'Première publication de l\'archive', comment: () => 'Premier commentaire de l\'archive', react: () => 'Première réaction de l\'archive', search: () => 'Première recherche de l\'archive',
+  const TL = { since: () => 'Inscription sur Facebook', friend: x => `Ton plus ancien ami encore là\u00a0: ${P(x[2])}`, post: () => 'Première publication de l\'archive', comment: () => 'Premier commentaire de l\'archive', react: () => 'Première réaction de l\'archive', search: () => 'Première recherche de l\'archive',
     day: x => `Journée record : ${pl(x[2], 'action', 'actions')}`, year: x => `Ton année la plus active : ${pl(x[2], 'action', 'actions')}` };
   function home() {
     const A = st.agg, C = A.clock, N = A.net, F = N && N.F;
@@ -278,5 +278,5 @@ function facebookUI(U, T) {
 
   return { id: 'facebook', label: 'Facebook', nav, sens, resume, me: () => [st.acc.name], switchLabel: 'Filtre', load, hasData, summary, switchOpts, setFilter, view, click, openSearch, settingsHTML, resultHTML, guide, personSheet, cardRows: () => (hasData() ? T.cardRows(st.agg) : []) };
 }
-facebookUI.VERSION = '5.4.1';
+facebookUI.VERSION = '5.5.0';
 if (typeof self !== 'undefined') (self.MIROIR_UI = self.MIROIR_UI || {}).facebook = facebookUI;

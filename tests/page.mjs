@@ -9,6 +9,7 @@ import { exportA, exportB } from './fixtures.mjs';
 import { ytTakeout } from './fixtures-yt.mjs';
 import { snapExports } from './fixtures-snap.mjs';
 import { tiktokExport1 } from './fixtures-tt.mjs';
+import * as N from './fixtures-nf.mjs';
 
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || '/opt/npm-tools/node_modules/playwright/index.mjs');
 export async function bench(tag, dir) {
@@ -21,7 +22,7 @@ export async function bench(tag, dir) {
   const URL0 = `http://127.0.0.1:${server.address().port}/`, work = mkdtempSync(join(tmpdir(), `miroir-${tag}-`));
   const save = f => { const p = join(mkdtempSync(join(work, 'f-')), f.name); writeFileSync(p, f.buf); return p; };
   const check = (name, fn) => { fn(); console.log('ok', name); };
-  const errors = [], outside = [], NOON = new Date(2026, 11, 22, 12), LONG = 90000;
+  const errors = [], outside = [], NOON = new Date(2026, 11, 22, 12), LONG = +process.env.MIROIR_ATTENTE || 90000; // MIROIR_ATTENTE : attente maximale en ms, pour échouer vite en mettant un test au point
   async function open(o = {}) {
     const ctx = await chromium.launchPersistentContext(mkdtempSync(join(work, 'p-')), { serviceWorkers: 'block', acceptDownloads: true, viewport: { width: o.w || 390, height: o.h || 844 }, deviceScaleFactor: o.dpr || 2, hasTouch: !!o.touch, colorScheme: o.scheme || 'dark', reducedMotion: o.calm ? 'reduce' : 'no-preference', timezoneId: 'Europe/Paris', locale: 'fr-FR' });
     if (o.sas) await ctx.addInitScript(() => { window.__sas = true; });
@@ -31,11 +32,11 @@ export async function bench(tag, dir) {
       const W = window.Worker; window.Worker = class extends W { postMessage(m, t) { if (window.__lag && m && m.type) setTimeout(() => super.postMessage(m), window.__lag); else super.postMessage(m, t); } };
       let s = 7; Math.random = () => { s = (s * 16807) % 2147483647; return s / 2147483647; }; // anecdotes dans le même ordre d'une version à l'autre
     });
-    const page = ctx.pages()[0] || await ctx.newPage();
+    const page = ctx.pages()[0] || await ctx.newPage(); if (process.env.MIROIR_ATTENTE) page.setDefaultTimeout(LONG);
     page.on('pageerror', e => errors.push(String(e.stack || e)));
-    page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+    page.on('console', m => { if (m.type() === 'error' || /Interface du module ignorée/.test(m.text())) errors.push(m.text()); }); // une plateforme qui ne démarre pas ne fait qu'un avertissement dans l'appli
     page.on('request', q => { if (!q.url().startsWith(URL0) && !/^(blob|data):/.test(q.url())) outside.push(q.url()); });
-    await page.clock.setFixedTime(o.at || NOON);
+    if (o.at !== 0) await page.clock.setFixedTime(o.at || NOON); // 0 : la vraie horloge, pour les mesures
     if (o.init) await ctx.addInitScript(o.init);
     await page.goto(URL0); if (o.first) return { ctx, page };
     await page.waitForSelector('#guide'); if (!o.guide) await page.click('[data-guide-skip]');
@@ -48,14 +49,21 @@ export async function bench(tag, dir) {
   const idle = page => page.waitForFunction(() => document.querySelector('#iprog').classList.contains('hidden') && !document.querySelector('#import-card .prog'));
   const closeSheets = async page => { for (let i = 0; i < 10; i++) { const more = await page.evaluate(() => { const L = document.querySelectorAll('.sheet.on [data-close]'); if (L.length) L[L.length - 1].click(); return L.length; }); if (!more) break; await page.waitForTimeout(380); } };
   async function settings(page) { await closeSheets(page); await page.click('#btn-settings'); await page.waitForSelector('#theme-card, #import-card'); await noToast(page); }
-  async function importFiles(page, files) {
+  async function importFiles(page, files, o = {}) {
+    const done = async () => !(await page.$('.sheet.on [data-go]'));
     await settings(page); await page.setInputFiles('#file', files);
     await page.waitForFunction(() => document.querySelector('.sheet.on [data-go]') || /Import (terminé|interrompu|annulé)|Rien n'a été importé/.test(document.querySelector('#toast').textContent), null, { timeout: LONG });
-    if (await page.$('.sheet.on [data-go]')) { await page.waitForTimeout(350); await page.click('[data-go]'); await toastIs(page, /Import (terminé|interrompu|annulé)|Rien n'a été importé/); }
+    // Fiches posées avant l'import (période d'Instagram, profils de Netflix) : tout accepter. Netflix : tous les profils, sauf choix contraire (o.profils : leurs noms)
+    for (let k = 0; k < 3 && !(await done()); k++) {
+      await page.waitForTimeout(350);
+      if (await page.$('.sheet.on [data-all]')) { if (o.profils) for (const l of await page.$$('.sheet.on .picks label:not(.all)')) { const t = (await l.innerText()).split('\n')[0], c = await l.$('input'); if ((await c.isChecked()) !== o.profils.includes(t)) await c.click(); } else if (!(await page.isChecked('.sheet.on [data-all]'))) await page.click('.sheet.on [data-all]'); }
+      await page.click('.sheet.on [data-go]'); await page.waitForTimeout(400);
+      await page.waitForFunction(() => document.querySelector('.sheet.on [data-go]') || /Import (terminé|interrompu|annulé)|Rien n'a été importé/.test(document.querySelector('#toast').textContent), null, { timeout: LONG });
+    }
     await idle(page); return page.innerText('#import-card');
   }
-  const PLATS = ['instagram', 'youtube', 'snapchat', 'tiktok', 'facebook', 'messenger'], VIEWS = ['accueil', 'relations', 'activite', 'anecdotes'];
-  async function plat(page, id) { await closeSheets(page); await page.click('#nav [data-v="accueil"]'); await page.click('#btn-plat'); await page.waitForSelector(`.sheet.on [data-plat="${id}"]`); await page.waitForTimeout(350); await page.click(`.sheet.on [data-plat="${id}"]`); await page.waitForTimeout(450); }
+  const PLATS = ['instagram', 'youtube', 'snapchat', 'tiktok', 'facebook', 'messenger', 'netflix'], VIEWS = ['accueil', 'relations', 'activite', 'anecdotes'];
+  async function plat(page, id) { await closeSheets(page); await page.click('#nav [data-v="accueil"]'); await page.click('#btn-plat'); await page.waitForSelector(`.sheet.on [data-plat="${id}"]`); await page.waitForTimeout(350); await page.click(`.sheet.on [data-plat="${id}"]`); await page.waitForTimeout(450); if (await page.evaluate(() => document.body.dataset.plat) !== id) throw new Error(id + ' : pas de données, l\'écran n\'a pas changé'); }
   const go = async (page, v) => { await page.click(`#nav [data-v="${v}"]`); await page.waitForTimeout(250); };
   const raw = page => page.evaluate(async () => {
     const db = await new Promise((res, rej) => { const r = indexedDB.open('miroir'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }), o = { version: db.version };
@@ -63,7 +71,7 @@ export async function bench(tag, dir) {
     db.close();
     return JSON.stringify(o, (k, v) => (k === 'at' ? 0 : v && v.buffer ? [...v] : v));
   });
-  const six = () => [exportA(), exportB(), ...ytTakeout().parts, snapExports().exp1, tiktokExport1(), F.metaUnified()].map(save);
+  const six = () => [exportA(), exportB(), ...ytTakeout().parts, snapExports().exp1, tiktokExport1(), F.metaUnified()].map(save), seven = () => [...six(), save(N.archive(N.household({ from: N.U(2024, 9, 1) })))];
   const setTheme = async (page, v) => { await settings(page); await page.click(`[data-theme-set="${v}"]`); await page.waitForTimeout(80); };
   const seen = page => page.evaluate(() => ({ t: document.documentElement.dataset.theme, bg: getComputedStyle(document.body).backgroundColor, bar: document.querySelector('meta[name="theme-color"]').content, on: [...document.querySelectorAll('[data-theme-set].on')].map(b => b.dataset.themeSet + ':' + b.getAttribute('aria-pressed')).join() }));
 
@@ -90,8 +98,18 @@ export async function bench(tag, dir) {
   }, [where, sel]);
   // Ce qui dépasse de l'écran en largeur (hors rangées qui défilent)
   const wide = (page, where) => page.evaluate(w => [...document.querySelectorAll('#main *')].filter(e => { const r = e.getBoundingClientRect(); return r.width && !e.closest('.chips, .seg2, svg, .pre') && ![...function* (x) { while ((x = x.parentElement) && x.id !== 'main') yield x; }(e)].some(x => getComputedStyle(x).overflowX !== 'visible') && (r.right > innerWidth + 0.5 || r.left < -0.5); }).map(e => `${w} : ${e.className || e.tagName}`).slice(0, 4), where);
+  // Ligne qui commence par une ponctuation : il manquait une espace insécable
+  const loose = (page, where, sel = '#main') => page.evaluate(([where, sel]) => {
+    const out = new Set(), w = document.createTreeWalker([...document.querySelectorAll(sel)].pop(), NodeFilter.SHOW_TEXT), r = document.createRange();
+    const box = (n, i) => { r.setStart(n, i); r.setEnd(n, i + 1); return r.getBoundingClientRect(); };
+    while (w.nextNode()) {
+      const n = w.currentNode; if (!n.parentElement.getClientRects().length || n.parentElement.closest('svg')) continue;
+      for (const m of n.nodeValue.matchAll(/\S\s+[:;?!»·]/g)) { const a = box(n, m.index), b = box(n, m.index + m[0].length - 1); if (a.width && b.width && b.top > a.bottom - 2) out.add(`${where} : ${n.nodeValue.replace(/\s+/g, ' ').trim().slice(0, 80)}`); }
+    }
+    return [...out];
+  }, [where, sel]);
   const shot = (page, name, o = {}) => page.screenshot({ path: join(SHOTS, `${tag}-${name}.png`), animations: 'disabled', ...o });
   // Dernière vérification d'une suite : rien n'est sorti du site, rien n'a échoué en silence
   const end = async ver => { server.close(); const { default: assert } = await import('node:assert/strict'); check(`${ver} : aucune requête hors du site, aucune erreur JavaScript`, () => { assert.deepEqual(outside, []); assert.deepEqual(errors.filter(e => !/favicon|Failed to load resource|ERR_INTERNET_DISCONNECTED/.test(e)), []); }); };
-  return { CUR, HERE, SHOTS, SEUL, URL0, work, save, check, errors, outside, NOON, LONG, open, toastIs, noToast, toastOf, idle, closeSheets, settings, importFiles, PLATS, VIEWS, plat, go, raw, six, setTheme, seen, lowText, wide, shot, end, server };
+  return { CUR, HERE, SHOTS, SEUL, URL0, work, save, check, errors, outside, NOON, LONG, open, toastIs, noToast, toastOf, idle, closeSheets, settings, importFiles, PLATS, VIEWS, plat, go, raw, six, seven, setTheme, seen, lowText, wide, loose, shot, end, server };
 }

@@ -467,5 +467,5 @@ function tiktokUI(U, T) {
 
   return { id: 'tiktok', label: 'TikTok', nav, sens, resume, me: () => [st.acc.user, st.acc.name], switchLabel: 'Filtre', load, hasData, summary, switchOpts, setFilter, view, click, openSearch, settingsHTML, resultHTML, guide, personSheet, convSheet, accountSheet, cardRows: year => (hasData() ? T.cardRows(st.agg, year) : []) };
 }
-tiktokUI.VERSION = '5.4.1';
+tiktokUI.VERSION = '5.5.0';
 if (typeof self !== 'undefined') (self.MIROIR_UI = self.MIROIR_UI || {}).tiktok = tiktokUI;

@@ -1,4 +1,4 @@
-/* Miroir 5.4.1 — les images à partager : une anecdote, le bilan d'une année, le résumé d'une plateforme.
+/* Miroir 5.5.0 — les images à partager : une anecdote, le bilan d'une année, le résumé d'une plateforme.
  * Dessinées dans la page (zone de dessin du navigateur), sans serveur ni image extérieure. Toujours sur fond noir, quel que soit le thème.
  * Deux formats, chacun avec sa mise en page : Story (9:16) et Carré (1:1).
  * L'image est faite pour être publiée. Bilan et résumé ne reçoivent que des libellés fixes, des nombres et des dates : aucun nom, pseudo (pas
@@ -13,7 +13,7 @@ function miroirCards(U) {
   };
   // Les couleurs du thème sombre de style.css (un test vérifie qu'elles n'en divergent pas)
   const INK = '#f4f2f7', INK2 = '#b3adc0', INK3 = '#9b95a8', S1 = '#121017', S2 = '#1c1924', S3 = '#28242f', LINE = '#26222e', VIO = '#a77bff', ACC = '#6200ee';
-  const TONE = { instagram: ['#ee6fa0', '#331e2c'], youtube: ['#ff8f73', '#332224'], snapchat: ['#f4df66', '#2b2720'], tiktok: ['#45eddf', '#182b2f'], facebook: ['#8ab8ff', '#24293a'], messenger: ['#c47fe6', '#2e2238'], miroir: [VIO, '#251745'] };
+  const TONE = { instagram: ['#ee6fa0', '#331e2c'], youtube: ['#ff8f73', '#332224'], snapchat: ['#f4df66', '#2b2720'], tiktok: ['#45eddf', '#182b2f'], facebook: ['#8ab8ff', '#24293a'], messenger: ['#c47fe6', '#2e2238'], netflix: ['#ff3b47', '#2e1116'], miroir: [VIO, '#251745'] };
   const tone = p => TONE[p] || TONE.miroir;
   const FAMILY = 'system-ui, "Google Sans Text", Roboto, -apple-system, "Segoe UI", sans-serif';
 
@@ -129,7 +129,7 @@ function miroirCards(U) {
     return runs.filter(r => r.t);
   }
   function drawFact(f, plat, blur, fmt) {
-    const D = pen(fmt), { F, ctx } = D, M = F.m, W = F.w - 2 * M, story = F.id === 'story', runs = textRuns(nbspFr(f.text), f.hide), LH = 1.32, name = PLAT_NAME[plat] || 'Miroir';
+    const D = pen(fmt), { F, ctx } = D, M = F.m, W = F.w - 2 * M, story = F.id === 'story', runs = textRuns(nbspFr(f.text), (f.hide || []).map(nbspFr)), LH = 1.32, name = PLAT_NAME[plat] || 'Miroir';
     let y = F.top, h;
     if (story) {
       // La carte du petit miroir, puis le texte ; les deux ensemble au milieu de l'écran
@@ -227,21 +227,24 @@ function miroirCards(U) {
     return D.cv;
   }
 
-  /* ================= Le bilan d'une année, une à quatre plateformes ================= */
-  function drawYear(year, C, fmt) {
+  /* ================= Le bilan d'une année, une à sept plateformes =================
+   * Une seule : sa carte en grand. Deux à quatre : une carte chacune. Cinq et plus : une ligne chacune, toutes de la même taille.
+   * shown reçoit combien de nombres chaque ligne a pu montrer : la description de l'image ne dit rien de plus que l'image */
+  function drawYear(year, C, fmt, shown = {}) {
     if (C.length === 1) {
       const c = C[0], [h, ...rest] = c.rows;
       return drawSolo({ plat: c.id, kicker: 'Mon année sur ' + c.label, title: String(year), n: h.n, label: h.label, per: c.period || h.period, tiles: rest.map(r => [r.n, r.label, r.period]),
         charts: [{ title: 'Mois par mois', note: h.label, list: c.months, marks: MONTHS }] }, fmt);
     }
-    const D = pen(fmt), { F } = D, M = F.m, W = F.w - 2 * M, G = 20, story = F.id === 'story', half = (W - G) / 2;
-    // En-tête : l'année en très grand
-    const hh = story ? 300 : 152, p0 = story ? 48 : 34, ms = story ? 226 : 122, mx = F.w - M - p0 - ms * 0.83;
+    const D = pen(fmt), { F } = D, M = F.m, W = F.w - 2 * M, story = F.id === 'story', many = C.length > 4, G = many ? (story ? 16 : 12) : 20, half = (W - G) / 2;
+    // En-tête : l'année en très grand, un peu moins haut quand il y a beaucoup de lignes à loger dessous
+    const hh = story ? (many ? 244 : 300) : many ? 126 : 152, p0 = story ? 48 : 34, ms = story ? (many ? 186 : 226) : many ? 104 : 122, mx = F.w - M - p0 - ms * 0.83;
     D.panel(M, F.top, W, hh, 'miroir');
-    D.put('Mon année sur les réseaux', M + p0, F.top + (story ? 74 : 50), story ? 38 : 29, 500, INK2);
-    D.put(String(year), M + p0 - 6, F.top + hh - (story ? 78 : 26), story ? 170 : 92, 600, INK);
+    // Netflix n'est pas un réseau : avec lui, le titre change d'un mot
+    D.put(C.some(c => c.id === 'netflix') ? 'Mon année en ligne' : 'Mon année sur les réseaux', M + p0, F.top + (story ? (many ? 64 : 74) : many ? 42 : 50), story ? 38 : 29, 500, INK2);
+    D.put(String(year), M + p0 - 6, F.top + hh - (story ? (many ? 70 : 78) : many ? 20 : 26), story ? (many ? 128 : 170) : many ? 68 : 92, 600, INK);
     const legend = ['Une barre par mois,', 'chaque plateforme à son échelle.'];
-    if (story) D.put(legend.join(' '), M + p0, F.top + hh - 34, 27, 400, INK3); else legend.forEach((t, i) => D.put(t, mx - 26, F.top + hh / 2 - 4 + i * 32, 24, 400, INK3, 'right'));
+    if (story) D.put(legend.join(' '), M + p0, F.top + hh - (many ? 28 : 34), 27, 400, INK3); else legend.forEach((t, i) => D.put(t, mx - 26, F.top + hh / 2 - 4 + i * 32, 24, 400, INK3, 'right'));
     D.mirror('fier', mx, F.top + (hh - ms) / 2, ms);
     /* Une carte par plateforme : le premier nombre en grand, les autres dessous, les douze mois en bas. Dans une petite carte, le libellé
      * passe à côté du nombre. Chaque nombre garde sa vraie période quand elles diffèrent */
@@ -275,9 +278,34 @@ function miroirCards(U) {
       const b0 = Math.max(yy, lyy) + (small ? 18 : 28), bh = bot - b0;
       if (bh >= 20) D.bars(c.months, x + p, b0, iw, bh, col, bh > 96 ? MONTHS : null);
     }
-    if (C.length === 2) { if (story) C.forEach((c, i) => card(c, M, Y0 + i * ((H - G) / 2 + G), W, (H - G) / 2)); else C.forEach((c, i) => card(c, M + i * (half + G), Y0, half, H)); }
+    /* Une ligne par plateforme : son nom et son premier nombre à gauche, ses douze mois à droite. Les nombres suivants viennent dessous,
+     * tant qu'ils tiennent à une taille lisible */
+    function band(c, x, y, w, h) {
+      const p = story ? 28 : 18, [col] = tone(c.id), [a, ...rest] = c.rows, room = h - 2 * p, k = Math.min(1.3, room / 116), bs = Math.min(92, room), bw = w * 0.31, bx = x + w - p - bw, tx = x + p + bs + (story ? 28 : 22), tw = bx - tx - 28, per = c.period || a.period;
+      D.panel(x, y, w, h, c.id); D.badge(c.id, x + p, y + (h - bs) / 2, bs);
+      const fN = Math.round(Math.max(27, Math.min(36, 30 * k))), fL = story ? 28 : 26, fO = 25, third = room >= 104 && rest.length > 0, lw = D.width(a.label, fL, 500), fB = D.fit(n(a.n), Math.round(Math.max(46, 62 * k)), 600, Math.max(tw * 0.3, tw - lw - 14)), g = Math.max(12, (room - (fN + fB + (third ? fO : 0)) * 0.75) / (third ? 3 : 2.4));
+      let yy = y + (h - (fN + fB + (third ? fO : 0)) * 0.75 - g * (third ? 2 : 1)) / 2 + fN * 0.75;
+      D.put(c.label, tx, yy, fN, 600, col);
+      if (per) { const lx = D.width(c.label, fN, 600) + 16; D.put(per, tx + lx, yy, D.fit(per, 25, 400, tw - lx), 400, INK3); }
+      yy += g + fB * 0.75;
+      const nw = D.width(n(a.n), fB, 600);
+      D.put(n(a.n), tx - fB * 0.03, yy, fB, 600, INK); D.put(a.label, tx + nw + 14, yy, D.fit(a.label, fL, 500, tw - nw - 14), 500, INK);
+      shown[c.id] = 1;
+      if (third) {
+        yy += g + fO * 0.75;
+        let lx = tx;
+        for (const r of rest) {
+          const t = r.label + (r.period ? ` (${r.period})` : ''), v = D.width(n(r.n), fO, 600) + 8, all = v + D.width(t, fO, 400);
+          if (lx + all > tx + tw) break; // plutôt un nombre de moins qu'un nombre illisible
+          D.put(n(r.n), lx, yy, fO, 600, INK2); D.put(t, lx + v, yy, fO, 400, INK2); lx += all + 24; shown[c.id]++;
+        }
+      }
+      D.bars(c.months, bx, y + p, bw, room, col, null);
+    }
+    if (many) { const h = (H - G * (C.length - 1)) / C.length; C.forEach((c, i) => band(c, M, Y0 + i * (h + G), W, h)); }
+    else if (C.length === 2) { if (story) C.forEach((c, i) => card(c, M, Y0 + i * ((H - G) / 2 + G), W, (H - G) / 2)); else C.forEach((c, i) => card(c, M + i * (half + G), Y0, half, H)); }
     else if (C.length === 3) { const h1 = story ? H * 0.42 : H * 0.47; card(C[0], M, Y0, W, h1); C.slice(1).forEach((c, i) => card(c, M + i * (half + G), Y0 + h1 + G, half, H - h1 - G)); }
-    else C.slice(0, 4).forEach((c, i) => card(c, M + (i % 2) * (half + G), Y0 + Math.floor(i / 2) * ((H - G) / 2 + G), half, (H - G) / 2));
+    else C.forEach((c, i) => card(c, M + (i % 2) * (half + G), Y0 + Math.floor(i / 2) * ((H - G) / 2 + G), half, (H - G) / 2));
     D.sign();
     return D.cv;
   }
@@ -363,20 +391,19 @@ function miroirCards(U) {
   }
 
   /* ---------- Le bilan d'une année ---------- */
-  const CARD_MAX = 4;
   const cardAlt = (year, C) => `Mon année ${year}. ` + C.map(c => `${c.label}${c.period ? ', ' + c.period : ''} : ${c.rows.map(r => `${n(r.n)} ${r.label}${r.period ? ` (${r.period})` : ''}`).join(', ')}.`).join(' ');
   async function openYear(year0) {
     const plats = U.platsWithData();
     if (!plats.length) return toast("Pas encore d'activité importée.");
     const label = Object.fromEntries(E.platforms().map(p => [p.id, p.short])), off = new Set();
-    let years = null, year = 0, on = 0;
+    let years = null, year = 0;
     return studio({ title: 'Ton année en image', share: () => 'Mon année ' + year, file: () => 'miroir-bilan-' + year,
       click: e => {
         const y = e.target.closest('[data-cyear]'), p = e.target.closest('[data-cplat]');
         if (y) { year = +y.dataset.cyear; return true; }
         if (!p) return false;
         const id = p.dataset.cplat;
-        if (!off.has(id)) off.add(id); else if (on >= CARD_MAX) { toast(`${n(CARD_MAX)} plateformes au plus par image : retires-en une d'abord.`); return false; } else off.delete(id);
+        if (!off.delete(id)) off.add(id);
         return true;
       },
       paint: async st => {
@@ -384,22 +411,20 @@ function miroirCards(U) {
         if (!years.length) return { empty: 'Aucune activité datée dans tes exports.' };
         const all = [];
         for (const id of plats) { const c = E.yearCard(id, label[id] || id, await U.cardRowsOf(id, year), year); if (c) all.push(c); }
-        // Au moins une plateforme reste choisie ; quatre au plus sur une image (5.3) : au-delà, les nombres deviendraient illisibles
+        // Au moins une plateforme reste choisie ; toutes le sont d'abord
         let C = all.filter(c => !off.has(c.id));
         if (!C.length) { off.clear(); C = all; }
-        if (C.length > CARD_MAX) { for (const c of C.slice(CARD_MAX)) off.add(c.id); C = C.slice(0, CARD_MAX); }
-        on = C.length;
-        const ig = C.some(c => c.id === 'instagram') && S.accounts.length > 1;
-        return { cv: drawYear(year, C, st.fmt), alt: cardAlt(year, C),
+        const ig = C.some(c => c.id === 'instagram') && S.accounts.length > 1, shown = {}, cv = drawYear(year, C, st.fmt, shown), seen = C.map(c => ({ ...c, rows: c.rows.slice(0, shown[c.id] || c.rows.length) }));
+        return { cv, alt: cardAlt(year, seen),
           top: `<div class="chips small" role="group" aria-label="Année">${years.map(y => `<button class="chip${y === year ? ' on' : ''}" data-cyear="${y}" aria-pressed="${y === year}">${y}</button>`).join('')}</div>
             ${all.length > 1 ? `<div class="chips small" role="group" aria-label="Plateformes sur l'image">${all.map(c => { const k = C.includes(c); return `<button class="chip${k ? ' on' : ''}" data-cplat="${esc(c.id)}" aria-pressed="${k}">${esc(c.label)}</button>`; }).join('')}</div>` : ''}`,
-          notes: `<p class="faint">Seulement des totaux et des dates : aucun nom, pseudo, mot, titre ni recherche n'est écrit sur l'image.${all.length > CARD_MAX ? ` ${n(CARD_MAX)} plateformes au plus par image : touche-les pour choisir.` : all.length > 1 ? ' Touche une plateforme pour la retirer.' : ''}${ig ? ` Instagram : ${S.sel === 'all' ? 'tes comptes réunis' : `compte <span class="pii">${esc(U.accLabel(S.sel))}</span> seulement`}, comme en haut de l'écran.` : ''}</p>
+          notes: `<p class="faint">Seulement des totaux et des dates : aucun nom, pseudo, mot, titre ni recherche n'est écrit sur l'image.${all.length > 1 ? ' Touche une plateforme pour la retirer.' : ''}${seen.some((c, i) => c.rows.length < C[i].rows.length) ? ' Faute de place, certaines n\'y gardent que leurs premiers nombres : avec quatre plateformes ou moins, ils y sont tous.' : ''}${ig ? ` Instagram : ${S.sel === 'all' ? 'tes comptes réunis' : `compte <span class="pii">${esc(U.accLabel(S.sel))}</span> seulement`}, comme en haut de l'écran.` : ''}</p>
             <p class="faint">Les dates sont celles de tes archives : une plateforme qui n'a gardé que quelques mois l'affiche.${C.some(c => c.id === 'snapchat') ? ' Snapchat n\'exporte presque aucun snap envoyé : seuls les reçus sont comptés.' : ''}${C.some(c => c.id === 'tiktok') ? ' TikTok compte une vidéo dès qu\'elle s\'affiche, même une seconde.' : ''}</p>` };
       } });
   }
   // Les deux tuiles « à partager » d'un accueil
-  const tiles = () => `<div class="row2"><button class="tile" data-act="resume-img"><span class="l">À partager</span><span class="v vt">Mon résumé ${esc(PLAT_NAME[S.plat || 'instagram'])}</span><span class="d">Chiffres clés et rythme, sans aucun nom</span></button><button class="tile" data-act="bilan-img"><span class="l">Bilan annuel</span><span class="v vt">Ton année en image</span><span class="d">Toutes plateformes réunies, sans aucun nom</span></button></div>`;
+  const tiles = () => `<div class="row2"><button class="tile x2" data-act="resume-img"><span class="l">À partager</span><span class="v vt">Mon résumé ${esc(PLAT_NAME[S.plat || 'instagram'])}</span><span class="d">Chiffres clés et rythme, sans aucun nom</span></button><button class="tile x2" data-act="bilan-img"><span class="l">Bilan annuel</span><span class="v vt">Ton année en image</span><span class="d">Toutes plateformes réunies, sans aucun nom</span></button></div>`;
 
   return { shareFact, openResume, openYear, tiles, draw: { fact: drawFact, year: drawYear, resume: drawResume }, FORMATS, TONE };
 }
-miroirCards.VERSION = '5.4.1';
+miroirCards.VERSION = '5.5.0';

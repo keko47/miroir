@@ -45,6 +45,6 @@ export async function run({ E, vm, ok, eq, assert, readFileSync, here }) {
   ok('barres : la plus longue en gras, deux séries en violet et vert, libellés échappés', () => {
     const h = K.hbars([['a', 1], ['<b>', 5], ['c', 2]]); eq(h.match(/class="hb mx"><span class="hl">&#60;b&#62;/g).length, 1); assert.ok(!h.includes('hbars duo')); assert.ok(K.hbars([['a', 1], ['b', 2, 'mu']]).includes('hbars duo'));
     // Une liste de paires peut porter un troisième élément : il ne doit jamais passer pour une classe
-    for (const f of ['tt-app.js', 'fb-app.js', 'ms-app.js']) for (const m of src(f).matchAll(/hbars\(([A-Za-z.]+)\)/g)) assert.ok(false, `${f} : ${m[0]} donne une liste brute à hbars`);
+    for (const f of ['tt-app.js', 'fb-app.js', 'ms-app.js', 'nf-app.js']) for (const m of src(f).matchAll(/hbars\(([A-Za-z.]+)\)/g)) assert.ok(false, `${f} : ${m[0]} donne une liste brute à hbars`);
   });
 }

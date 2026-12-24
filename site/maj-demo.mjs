@@ -9,6 +9,7 @@ const here = f => new URL(f, import.meta.url), src = f => readFileSync(here(f), 
 const IDS = { '#top': '.d-top', '#main': '.d-main', '#nav': '.d-nav', '#switch': '.d-switch', '#toast': '.d-toast', '#btn-plat': '.plat-pill' };
 const used = new Set((src('demo.js') + src('../kit.js') + src('../geste.js')).match(/[\w-]+/g));
 for (const [k, a, b] of [['h', 0, 11], ['r', 1, 3], ['q', 0, 4]]) for (let i = a; i <= b; i++) used.add(k + i); // avatars, podium, chaleur : classes composées par le code
+for (const [, id] of src('../style.css').matchAll(/\.p-(\w+) \{ --pa/g)) used.add('p-' + id); // teinte de chaque plateforme, composée elle aussi
 
 function blocks(css) {
   const out = []; let i = 0;
@@ -21,11 +22,12 @@ function blocks(css) {
 }
 function split(sel) { const L = []; let d = 0, s = ''; for (const c of sel) { if (c === '(' || c === '[') d++; else if (c === ')' || c === ']') d--; if (c === ',' && !d) { L.push(s.trim()); s = ''; } else s += c; } return L.concat(s.trim()); }
 function selector(s) {
+  s = s.replace(/^:root:not\(\.retro\) /, '').replace(/:not\(\.reg\)/g, ''); // la démo n'a ni terminal vert, ni écran Réglages
   if (/data-theme|\.retro|html|::-webkit-details|:root\.|body\.(?!discreet)|^\*|^body$/.test(s)) return '';
   for (const [a, b] of Object.entries(IDS)) s = s.replaceAll(a, b);
   if (/#[a-z]/i.test(s) || !(s.match(/\.[a-z][\w-]*/gi) || []).every(c => used.has(c.slice(1)))) return '';
   if (s === ':root') return '.mi';
-  if (/^\[data-plat/.test(s)) return `.mi${s}, .mi ${s}`; // le téléphone entier, ou une ligne de la liste des plateformes
+  if (/^(?::is\()?\[data-plat/.test(s)) return `.mi${s}, .mi ${s}`; // le téléphone entier, ou une ligne de la liste des plateformes
   if (s.startsWith('body.discreet')) return '.mi.discreet' + s.slice(13);
   return '.mi ' + s;
 }
