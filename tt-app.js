@@ -411,7 +411,7 @@ function tiktokUI(U, T) {
     if (r.media) L.push(`${pl(r.media, 'fichier ignoré', 'fichiers ignorés')} sans être ouvert${r.media > 1 ? 's' : ''} (${size(r.mediaSize)})`);
     if (r.txt) L.push(`${pl(r.txt, 'fichier TXT ignoré', 'fichiers TXT ignorés')} : Miroir lit le JSON`);
     if (r.older) L.push('Archive plus ancienne que la dernière importée : rien de remplacé, seuls les éléments manquants ont été ajoutés');
-    for (const e of r.errors || []) L.push('Illisible : ' + e);
+    L.push(...U.badLines(r));
     return `<div class="res"><b>TikTok</b>${r.user ? ` · <span class="pii">@${esc(r.user)}</span>` : ''} · export du ${esc(fdk(r.date))} · ${pl(r.parts, 'fichier', 'fichiers')} (${size(r.size)})<br><span class="faint">${L.map(esc).join('<br>')}</span></div>`;
   }
 

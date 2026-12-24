@@ -38,7 +38,7 @@ function messengerEngine(core) {
     if (!(t > 0)) return 0;
     if (t < 1e11) t *= 1000;
     t = Math.floor(t);
-    return t < core.MAX_TS * 1000 ? t : 0;
+    return t < core.lastTs() * 1000 ? t : 0;
   }
 
   /* ---------- Reconnaissance ---------- */
@@ -190,7 +190,7 @@ function messengerEngine(core) {
   // Participants d'une discussion, sans rien lire d'autre
   async function partsOf(x) {
     const R = newRead(), w = wantFor(R);
-    await core.jsonDeep(await core.entryStream(x.z.file, x.e), items => { takeItems(items, R, ACC, x.c); }, (p, t) => (p[0] === 'messages' ? 0 : w(p, t)), 500, core.fixMoji);
+    await core.jsonDeep(await core.entryStream(x.z.file, x.e), items => { takeItems(items, R, ACC, x.c); }, (p, t) => (p[0] === 'messages' ? 0 : w(p, t)), 500, core.fixMoji).catch(() => { /* fichier abîmé : ce qui a été lu suffit */ });
     return R.parts;
   }
   const NO_FILE = 'Aucune discussion Messenger au format JSON (message_1.json) dans cette archive : seulement leurs photos, vidéos ou vocaux, que Miroir n\'ouvre pas. Importe aussi la partie qui contient les données.';
@@ -235,7 +235,7 @@ function messengerEngine(core) {
       post(text, i === 0);
       try {
         await core.jsonDeep(await core.entryStream(x.z.file, x.e, nb => { bytes += nb; }), async items => { const L = takeItems(items, R, a, x.c); for (const r of L) { M.push(r); if (!first || r.tm < first) first = r.tm; } if (M.length >= 4000) await flush(old); post(text); }, wantFor(R), 2000, core.fixMoji);
-      } catch (e) { errors.push(`fichier ${x.n} d'une discussion (${BOX_FR[x.box]}) : ${e.message || e}`); }
+      } catch (e) { errors.push(`fichier ${x.n} d'une discussion (${BOX_FR[x.box]}) : ${core.why(e)}`); }
       seen += R.seen; undated += R.undated; if (R.latest > latest) latest = R.latest;
       if (x.date > date) date = x.date;
       let C = conv.get(x.c);

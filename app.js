@@ -2937,6 +2937,17 @@
       <div class="faint">${p.phase === 'import' ? `${n(p.done)} / ${n(p.total)} fichiers de données · ${size(p.bytes)} sur ${size(p.totalBytes)}` : flow ? `${n(p.done)} entrées lues · ${size(p.bytes)} sur ${size(p.totalBytes)} de données` : esc(p.text || '')}</div>
       ${p.phase === 'import' || flow ? `<div class="file">${esc(p.text || '')}</div>` : ''}${wait ? `<p class="quip">${esc(wait)}</p>` : ''}<p class="faint">Garde l'appli ouverte pendant l'opération.</p></div>`;
   }
+  // Ce qui n'a pas pu être lu, dit partout de la même façon (5.4.1) : éléments sans date, fichiers abîmés, regroupés par raison ;
+  // le nom du fichier seulement, jamais celui de son dossier (il porte souvent un pseudo)
+  function badLines(r) {
+    const L = r.undated ? [pl(r.undated, 'élément sans date lisible, écarté', 'éléments sans date lisible, écartés')] : [], by = new Map(), all = r.bad || (Array.isArray(r.errors) ? r.errors : []);
+    for (const e of all) { const i = e.indexOf(' : '), k = (i < 0 ? e : e.slice(0, i).split('/').pop() + e.slice(i)); by.set(k, (by.get(k) || 0) + 1); }
+    const G = [...by], more = (r.bad ? r.errors : all.length) - G.slice(0, 8).reduce((t, g) => t + g[1], 0);
+    for (const [k, c] of G.slice(0, 8)) L.push(`${/ : lu en partie/.test(k) ? 'Abîmé' : 'Illisible'} : ${k}${c > 1 ? ` (${n(c)} fichiers)` : ''}`);
+    if (more > 0) L.push(`et ${pl(more, 'autre fichier abîmé', 'autres fichiers abîmés')}`);
+    if (r.relBad) L.push("Liste d'abonnés ou d'abonnements abîmée : pas d'instantané cette fois, pour ne compter aucun faux départ. Réimporte une archive complète.");
+    return L;
+  }
   function resultsHTML(r) {
     let h = '';
     if (r.cancelled) h += '<div class="res">Import annulé : rien n\'a été modifié.</div>';
@@ -2951,8 +2962,8 @@
       if (x.moved) lines.push(`${pl(x.moved, 'entrée déplacée', 'entrées déplacées')} des historiques vers l'activité ou les relations (rien de perdu)`);
       const an = Object.values(x.anon || {}).reduce((t2, v) => t2 + v, 0);
       if (an) lines.push(`${pl(an, 'élément gardé', 'éléments gardés')} sans pseudo (auteur inconnu) : détail dans le rapport de lecture (Réglages, mode avancé)`);
-      if (x.errors) lines.push(pl(x.errors, 'fichier illisible', 'fichiers illisibles'));
-      h += `<div class="res"><b><span class="pii">@${esc(x.acc)}</span></b> · export du ${fday(x.date)} · ${pl(x.parts, 'partie', 'parties')} · ${esc(MODE_TXT[x.mode] || '')}<br><span class="faint">${lines.map(esc).join('<br>')}</span></div>`;
+      if (x.errors) lines.push(pl(x.errors, 'fichier illisible', 'fichiers illisibles') + ', le reste est importé', ...badLines(x));
+      h += `<div class="res"><b><span class="pii">@${esc(x.acc)}</span></b> · export du ${fday(x.date)} · ${pl(x.parts, 'partie', 'parties')} · ${esc(MODE_TXT[x.mode] || '')}<br><span class="faint">${lines.map(l => esc(nbspFr(l))).join('<br>')}</span></div>`;
     }
     if (r.links && r.results && r.results.length) { const L = r.links; h += `<div class="res">Conversations : ${n(L.sur + L.moi)} reliées automatiquement, ${n(L.probable)} liens probables, ${n(L.ambigu)} à plusieurs pistes, ${n(L.supprime)} comptes supprimés.</div>`; }
     for (const m of r.mods || []) h += UIS[m.plat] ? UIS[m.plat].resultHTML(m) : `<div class="res"><b>${esc(m.label || m.plat)}</b> importé.</div>`;
@@ -3178,7 +3189,9 @@
     const none = r.res && !r.res.cancelled && !(r.res.results || []).length && !(r.res.mods || []).length && (r.res.errors || []).length;
     // Rien d'autre que du HTML (ou du TXT) dans la sélection : l'alerte s'ouvre maintenant, la tâche est déjà finie et la base intacte
     if (none && r.res.format && r.res.format.length) { await formatAlert({ files: r.res.format, rest: [] }); return; }
-    toast(r.error ? 'Import interrompu' : r.res.cancelled ? 'Import annulé' : none ? "Rien n'a été importé : voir le détail" : 'Import terminé : Miroir est à jour');
+    // Des fichiers abîmés dans une archive par ailleurs lisible : le message ne dit pas que tout va bien
+    const hurt = !r.error && [...(r.res.results || []), ...(r.res.mods || [])].some(x => (Array.isArray(x.errors) ? x.errors.length : x.errors));
+    toast(r.error ? 'Import interrompu' : r.res.cancelled ? 'Import annulé' : none ? "Rien n'a été importé : voir le détail" : hurt ? 'Import terminé, sauf des fichiers abîmés : voir le détail' : 'Import terminé : Miroir est à jour');
   }
   async function doBackup() {
     const pw = await dialog({ title: 'Sauvegarder', text: 'Sans mot de passe, le fichier n\'est pas chiffré : quiconque l\'ouvre peut lire tes messages. Avec, impossible de le restaurer si tu l\'oublies. Le dossier Téléchargements est souvent synchronisé avec Google Drive ou iCloud : range le fichier dans un endroit sûr.', input: 'Mot de passe (facultatif)', password: true, buttons: [{ label: 'Sauvegarder', value: '$input', cls: 'pri' }, { label: 'Annuler', value: false }] });
@@ -4271,7 +4284,7 @@
       avatar, hue, bigNum, sheet, dialog, toast, copyText, applyWidths, drawBars, heatHTML, placeHourLabels, bindTip, yearTicks,
       mascot, markHide, nbspFr, PLAT_ICON, PLAT_NAME, backupReminder, homeQuip, quipP, moreList, runTask, loadAll, render, refreshBehind, go, pickFile, fmtDur, pct,
       monthLabel, dayLabel, emoShow, sheets: () => sheets,
-      vibrate, me: ownSelf, metaGuide, uiOf: id => UIS[id] || null, // 5.3 : guide commun à Facebook et Messenger, et passage d'une fiche à l'autre
+      vibrate, badLines, me: ownSelf, metaGuide, uiOf: id => UIS[id] || null, // 5.3 : guide commun à Facebook et Messenger, et passage d'une fiche à l'autre
     };
     U.K = K = miroirKit(U);
     Object.assign(U, { CARD_SITE, saveImage, platsWithData, cardRowsOf, resumeOf: id => (id === 'instagram' ? igResume() : UIS[id] && UIS[id].hasData() ? UIS[id].resume() : null), accLabel });

@@ -391,7 +391,7 @@ function youtubeUI(U, Y) {
     if (r.noWatch && !r.added.w) L.push("Pas d'historique des vidéos regardées dans cette archive : dans Takeout, vérifie que « historique » est coché sous « Toutes les données YouTube incluses »");
     if (r.media) L.push(`${pl(r.media, 'fichier ignoré', 'fichiers ignorés')} sans être ouvert${r.media > 1 ? 's' : ''} (vidéos, images, pages sans données : ${size(r.mediaSize)})`);
     if (r.older) L.push('Archive plus ancienne que la dernière importée : rien de remplacé, seuls les éléments manquants ont été ajoutés');
-    for (const e of r.errors || []) L.push('Illisible : ' + e);
+    L.push(...U.badLines(r));
     return `<div class="res"><b>YouTube et YouTube Music</b>${r.name ? ` · ${P(r.name)}` : ''} · archive du ${esc(new Date(r.date + 'T12:00:00').toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' }))} · ${pl(r.parts, 'fichier', 'fichiers')} (${size(r.size)})<br><span class="faint">${L.map(esc).join('<br>')}</span></div>`;
   }
 

@@ -33,11 +33,11 @@ function youtubeEngine(core) {
   const GONE = /^(?:une vid[ée]o qui a [ée]t[ée] (?:supprim[ée]e|retir[ée]e)|a video that has been removed|une vid[ée]o (?:priv[ée]e|indisponible)|a private video|an? (?:unavailable|deleted) video)\.?$/i;
   const AD = /google ads|annonces google|google adverts|anuncios de google/i;
   const TOPIC = /(?<!\s)\s+-\s+(?:topic|sujet|thema|tema|t[óo]pico|argomento)$/i;
-  const cleanTitle = t => String(t || '').normalize('NFC').replace(/\s+/g, ' ').trim().replace(PFX_WATCH, '');
-  const cleanArtist = s => String(s || '').normalize('NFC').replace(/\s+/g, ' ').trim().replace(TOPIC, '').trim();
+  const cleanTitle = t => core.txt(t).normalize('NFC').replace(/\s+/g, ' ').trim().replace(PFX_WATCH, '');
+  const cleanArtist = s => core.txt(s).normalize('NFC').replace(/\s+/g, ' ').trim().replace(TOPIC, '').trim();
   // Clé de regroupement : sans casse ni accents ; « DamsoVEVO » rejoint « Damso » (chaîne officielle des clips)
   const keyOf = name => { let s = String(name || ''); if (s.endsWith('VEVO') && /\S\S$/.test(s.slice(0, -4))) s = s.slice(0, -4); return normText(s).trim(); };
-  const okTm = t => (t > 0 && t < core.MAX_TS * 1000 ? t : 0); // date plausible (avant 2100), sinon 0
+  const okTm = t => (t > 0 && t < core.lastTs() * 1000 ? t : 0); // date plausible (jamais dans l'avenir), sinon 0
   const isUrl = s => /^https?:\/\//i.test(s);
   function videoId(u) {
     const m = String(u || '').match(/[?&]v=([\w-]{6,})/) || String(u || '').match(/youtu\.be\/([\w-]{6,})/) || String(u || '').match(/\/(?:shorts|live|embed)\/([\w-]{6,})/);
@@ -51,7 +51,7 @@ function youtubeEngine(core) {
     if (!it || typeof it !== 'object') return null;
     const tm = okTm(Date.parse(it.time));
     if (!(tm > 0)) return null;
-    const raw = String(it.title || '').normalize('NFC').trim();
+    const raw = core.txt(it.title).normalize('NFC').trim();
     if (PFX_SEARCH.test(raw)) return null;
     if (!PFX_WATCH.test(raw) && !it.titleUrl) return null;
     let t = cleanTitle(raw);
@@ -71,7 +71,7 @@ function youtubeEngine(core) {
     if (!it || typeof it !== 'object' || isAd(it)) return null;
     const tm = okTm(Date.parse(it.time));
     if (!(tm > 0)) return null;
-    const raw = String(it.title || '').normalize('NFC').replace(/\s+/g, ' ').trim();
+    const raw = core.txt(it.title).normalize('NFC').replace(/\s+/g, ' ').trim();
     let q = PFX_SEARCH.test(raw) ? raw.replace(PFX_SEARCH, '') : '';
     if (!q) { const m = String(it.titleUrl || '').match(/[?&]search_query=([^&]+)/); if (m) { try { q = decodeURIComponent(m[1].replace(/\+/g, ' ')); } catch (_) { q = ''; } } }
     q = q.trim();
@@ -287,11 +287,14 @@ function youtubeEngine(core) {
 
   /* ---------- Tableaux CSV : colonnes reconnues en français et en anglais ---------- */
   const col = (head, re) => head.findIndex(h => re.test(pathKey(h)));
+  // Dernière ligne plus courte que les titres : le tableau a été coupé en route
+  const shortRow = T => T.rows.length > 0 && T.rows[T.rows.length - 1].length < T.head.length;
   function readSubs(text) {
     const out = [];
     for (const T of core.csvTables(text)) {
       const ic = col(T.head, /(channel id|id de la chaine)/), iu = col(T.head, /(channel url|url de la chaine)/), it = col(T.head, /(channel title|titre de la chaine|nom de la chaine)/);
       if (it < 0) continue;
+      out.known = true; out.cut = shortRow(T);
       for (const r of T.rows) { const c = cleanArtist(r[it]); if (c) out.push({ c, id: (r[ic] || '').trim() || channelId(r[iu]), k: keyOf(c) }); }
     }
     return out;
@@ -306,7 +309,7 @@ function youtubeEngine(core) {
         const x = commentText(r[ix]);
         if (!x) continue;
         const tm = parseTime(r[its]);
-        const rec = { a: a || ACC, id: (r[iid] || '').trim() || h53(tm + '|' + x), tm, x };
+        const cid = (r[iid] || '').trim(), rec = { a: a || ACC, id: cid && cid.length <= 300 ? cid : h53(tm + '|' + x), tm, x };
         const v = (r[iv] || '').trim();
         if (v) rec.v = v;
         if (ip >= 0 && (r[ip] || '').trim()) rec.p = 1;
@@ -447,6 +450,7 @@ function youtubeEngine(core) {
     const count = async () => ({ w: await core.countOf(db, 'ytw', core.prefix(a)), s: await core.countOf(db, 'yts', core.prefix(a)), c: await core.countOf(db, 'ytc', core.prefix(a)) });
     const before = await count();
     const seen = { w: 0, s: 0, c: 0, ads: 0, gone: 0 }, errors = [], kinds = {};
+    let undated = 0; // éléments sans date lisible : écartés, et dits
     // Pages HTML lues : entrées, heures sans fuseau lisible (heure du téléphone), dates illisibles, recalage du fuseau
     const H = { files: 0, w: 0, s: 0, guess: 0, bad: 0, shift: 0, local: false, up: 0 };
     for (const x of list) kinds[x.c.kind] = (kinds[x.c.kind] || 0) + 1;
@@ -461,12 +465,21 @@ function youtubeEngine(core) {
     for (const x of list.filter(y => !(y.c.kind === 'watch' || y.c.kind === 'search'))) {
       try {
         const text = await core.entryText(x.z.file, x.e);
+        // Un tableau vide ou remplacé par une page web n'efface jamais ce qui était connu
+        if (!text.replace(/^\uFEFF/, '').trim()) throw new Error('fichier vide');
+        if (/^\uFEFF?\s*</.test(text)) throw new Error('page web à la place des données');
         if (x.c.kind === 'channel') profile = readChannel(text) || profile;
-        else if (x.c.kind === 'subs') subs = (subs || []).concat(readSubs(text));
+        else if (x.c.kind === 'subs') {
+          const L = readSubs(text);
+          // Un tableau abîmé ne remplace pas la liste connue : les absents passeraient pour des désabonnements
+          if (!L.known) throw new Error('contenu inattendu');
+          if (L.cut) throw new Error('tableau incomplet, la fin manque : liste d\'abonnements inchangée');
+          subs = (subs || []).concat(L);
+        }
         else if (x.c.kind === 'library') lib = (lib || []).concat(readLibrary(text));
         else if (x.c.kind === 'comments') for (const r of readComments(text, a)) comments.push(r);
         else if (x.c.kind === 'playlist') { const p = readPlaylist(text, x.c.base); if (p.items.length || p.wl) pls.push(p); }
-      } catch (e) { errors.push(x.c.rel + ' : ' + (e.message || e)); }
+      } catch (e) { errors.push(x.c.rel + ' : ' + core.why(e)); }
     }
     const cs = mergeComments([comments]);
     seen.c = cs.length;
@@ -492,7 +505,7 @@ function youtubeEngine(core) {
         const recs = [];
         for (const it of items) {
           const r = make(it, a);
-          if (!r) continue;
+          if (!r) { if (!st.html && it && typeof it === 'object' && !okTm(Date.parse(it.time))) undated++; continue; }
           if (it.html) { r.x = 1; if (it.tzg) H.guess++; }
           recs.push(r); if (r.ad) seen.ads++; if (r.g) seen.gone++;
         }
@@ -507,7 +520,7 @@ function youtubeEngine(core) {
         const s = await core.entryStream(x.z.file, x.e, nb => { bytes += nb; });
         if (x.c.html) { H.files++; const r = await htmlItems(s, onBatch); H.bad += r.bad; }
         else await core.jsonItems(s, onBatch);
-      } catch (e) { errors.push(x.c.rel + ' : ' + (e.message || e)); }
+      } catch (e) { errors.push(x.c.rel + ' : ' + core.why(e)); }
       H.up += st.up;
     }
     post('Calcul des statistiques YouTube…', true);
@@ -519,7 +532,7 @@ function youtubeEngine(core) {
     acct.imports = (acct.imports || []).concat([{ at, date, older, parts: zips.map(z => z.name), size, media, mediaSize, files: kinds, added, seen, errors: errors.length, html, htmlDup }]);
     await core.putOne(db, 'ytacc', acct);
     await aggregate(db, a, io);
-    return { date, older, parts: zips.length, size, media, mediaSize, files: kinds, added, known: { w: seen.w - added.w, s: seen.s - added.s, c: seen.c - added.c }, seen, errors, subs: subs ? subs.length : null, pl: pls.length, lib: lib ? lib.length : null, name: acct.name,
+    return { date, older, parts: zips.length, size, media, mediaSize, files: kinds, added, known: { w: seen.w - added.w, s: seen.s - added.s, c: seen.c - added.c }, seen, errors, undated, subs: subs ? subs.length : null, pl: pls.length, lib: lib ? lib.length : null, name: acct.name,
       html, htmlDup, upgraded: H.up, noWatch: !kinds.watch };
   }
 

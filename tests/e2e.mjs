@@ -52,6 +52,7 @@
 // 22 (5.3.0). Facebook et Messenger, base 5.2.3 ouverte telle quelle, sauvegardes figées comparées à la 5.2.3 : tests/e2e-530.mjs (variable MIROIR_523 : dossier de la 5.2.3).
 // 23 (5.3.1). Thème clair, dépôt de fichiers, code de Miroir refusé, clins d'œil : tests/e2e-531.mjs (variable MIROIR_530 : dossier de la 5.3.0).
 // 24 (5.4.0). Refonte : chiffres et boutons comparés à la 5.3.1, contrastes dans les deux thèmes, geste du sélecteur : tests/e2e-540.mjs.
+// 25 (5.4.1). Les 42 secrets, images à partager, premier lancement, aperçu de restauration, archives abîmées : tests/e2e-541.mjs.
 // Lancement : node tests/e2e.mjs <dossier V2> <dossier 3.0> <dossier 3.0.1> <dossier 3.1> <dossier 3.2> <dossier 4.0> <dossier 4.1> <dossier 5.0> <dossier 5.1.1> <dossier 5.1.2> <dossier 5.2.0> <dossier 5.2.1> [dossier des captures]
 import http from 'node:http';
 import { readFileSync, writeFileSync, mkdtempSync, mkdirSync, existsSync } from 'node:fs';
@@ -2924,4 +2925,6 @@ await import('./e2e-523.mjs');
 await import('./e2e-530.mjs');
 await import('./e2e-531.mjs');
 await import('./e2e-540.mjs');
+process.env.MIROIR_ANCIENNES ??= process.argv.slice(2, 14).join(':'); // chacune doit relire une sauvegarde de la 5.4.1
+await import('./e2e-541.mjs');
 console.log('\nCaptures :', SHOTS);

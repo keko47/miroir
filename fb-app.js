@@ -238,11 +238,10 @@ function facebookUI(U, T) {
     line('Publicités touchées', 'I', 'interaction', 'interactions', 1); line('Activité hors Facebook', 'O', 'évènement', 'évènements');
     if (r.net) L.push(`Listes du ${fdk(r.date)} : ${[['F', 'ami', 'amis'], ['W', 'abonné', 'abonnés'], ['G', 'compte suivi', 'comptes suivis'], ['S', 'demande envoyée', 'demandes envoyées'], ['D', 'demande reçue', 'demandes reçues'], ['X', 'ami retiré', 'amis retirés']].filter(x => r.net[x[0]] != null).map(x => pl(r.net[x[0]], x[1], x[2])).join(', ')}`);
     if (r.adv) L.push(pl(r.adv, 'annonceur qui a tes informations', 'annonceurs qui ont tes informations'));
-    if (r.undated) L.push(pl(r.undated, 'élément sans date lisible, écarté', 'éléments sans date lisible, écartés'));
     L.push(`Jamais ouverts : sécurité et connexions, paiements, lieux, contacts${r.shut ? ` (${pl(r.shut, 'fichier laissé fermé', 'fichiers laissés fermés')})` : ''}`);
     if (r.media) L.push(`${pl(r.media, 'média ignoré', 'médias ignorés')} sans être ouvert${r.media > 1 ? 's' : ''} (${size(r.mediaSize)})`);
     if (r.older) L.push('Archive plus ancienne que la dernière importée : rien de remplacé, seuls les éléments manquants ont été ajoutés');
-    for (const e of r.errors || []) L.push('Illisible : ' + e);
+    L.push(...U.badLines(r));
     return `<div class="res"><b>Facebook</b> · export du ${esc(fdk(r.date))} · ${pl(r.parts, 'fichier', 'fichiers')} (${size(r.size)})<br><span class="faint">${L.map(esc).join('<br>')}</span></div>`;
   }
 

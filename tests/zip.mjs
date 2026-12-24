@@ -1,5 +1,5 @@
 // Petit écrivain de ZIP (méthode « deflate ») pour fabriquer des exports de test.
-import { deflateRawSync } from 'node:zlib';
+import { deflateRawSync, inflateRawSync } from 'node:zlib';
 
 const CRC = new Uint32Array(256).map((_, n) => {
   let c = n;
@@ -37,4 +37,13 @@ export function makeZip(entries) {
   end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(entries.length, 8); end.writeUInt16LE(entries.length, 10);
   end.writeUInt32LE(cd.length, 12); end.writeUInt32LE(offset, 16);
   return Buffer.concat([...locals, cd, end]);
+}
+// L'inverse, pour un ZIP écrit par makeZip : [[chemin, Buffer], …]
+export function readZip(buf) {
+  const out = []; let p = buf.readUInt32LE(buf.length - 6);
+  while (buf.readUInt32LE(p) === 0x02014b50) {
+    const cs = buf.readUInt32LE(p + 20), nl = buf.readUInt16LE(p + 28), at = buf.readUInt32LE(p + 42), name = buf.toString('utf8', p + 46, p + 46 + nl), d = at + 30 + buf.readUInt16LE(at + 26) + buf.readUInt16LE(at + 28);
+    out.push([name, inflateRawSync(buf.subarray(d, d + cs))]); p += 46 + nl;
+  }
+  return out;
 }

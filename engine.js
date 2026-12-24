@@ -130,6 +130,10 @@ function engineMain(platformModules) {
   const bare = o => (o && typeof o === 'object' && !Array.isArray(o) ? Object.setPrototypeOf(o, null) : o);
   function guardErr(kind, msg) { const e = new Error(msg); e.guard = kind; return e; }
   const MAX_TS = 4102444800; // 1er janvier 2100 : une date au-delà est abîmée ou piégée (elle ferait tracer des milliers d'années)
+  /* À l'import (5.4.1), une date plus loin que demain est impossible : aucune archive ne raconte l'avenir. Elle étirerait les courbes sur
+     des dizaines d'années vides. Deux jours de marge pour les fuseaux ; la date de cette version sert de plancher, pour qu'un téléphone à
+     l'horloge en retard ne fasse perdre aucune vraie date. En secondes. */
+  const RELEASED = Date.UTC(2026, 11, 24) / 1000, lastTs = () => Math.min(MAX_TS, Math.max(Date.now() / 1000, RELEASED) + 2 * 86400);
   const LIMITS = {
     text: 4e8,        // fichier lu d'un bloc
     entry: 2e9,       // fichier lu en flux
@@ -150,6 +154,23 @@ function engineMain(platformModules) {
       return out;
     };
   }
+  /* ---------- Erreurs dites en clair (5.4.1) ----------
+   * Une archive abîmée déclenche toutes sortes d'erreurs du navigateur, en anglais (JSON coupé, décompression, fichier déplacé…).
+   * Aucune n'est montrée telle quelle : readErr pour une lecture d'octets qui casse, why pour tout le reste. */
+  const GONE_FILE = /^(NotReadableError|NotFoundError|SecurityError|AbortError)$/, MOVED = 'fichier devenu inaccessible : déplacé, supprimé, ou pas encore téléchargé sur ce téléphone';
+  const readErr = e => (e && (e.guard || e.said) ? e : Object.assign(new Error(e && GONE_FILE.test(e.name) ? MOVED : 'données compressées abîmées'), { said: true }));
+  const why = e => (!e ? 'erreur inconnue' : e.guard || e.said || (e.name === 'Error' && !e.code) ? e.message : GONE_FILE.test(e.name) ? MOVED : e.name === 'SyntaxError' ? 'JSON abîmé' : /^(QuotaExceededError)$/.test(e.name) ? "plus assez d'espace de stockage" : 'contenu inattendu');
+  // Fin d'une lecture en flux : ce qui était lisible a déjà été remis ; ce qui manque est dit, jamais passé sous silence
+  function streamEnd(r) {
+    if (r.first == null) throw new Error('fichier vide');
+    if (!r.root) throw new Error(r.first === '<' ? 'page web à la place des données' : 'contenu inattendu');
+    const L = [];
+    if (r.bad) L.push(r.bad > 1 ? `${r.bad} éléments abîmés ignorés` : 'un élément abîmé ignoré');
+    if (r.odd) L.push('texte mal formé');
+    if (!r.closed) L.push('fichier incomplet, la fin manque');
+    if (L.length) throw Object.assign(new Error('lu en partie (' + L.join(' ; ') + ')'), { part: true });
+  }
+  const chunk = async rd => { try { return await rd.read(); } catch (e) { throw readErr(e); } };
   const metered = (stream, m) => stream.pipeThrough(new TransformStream({ transform(ch, c) { m(ch.byteLength); c.enqueue(ch); } }));
   // Clé JSON piégée, y compris écrite avec des échappements (« \u005f_proto__ »)
   const jsonKey = w => [...w].map(c => { const h = c.charCodeAt(0).toString(16).padStart(4, '0'); return `(?:${c}|\\\\u${[...h].map(x => (/[a-f]/.test(x) ? `[${x}${x.toUpperCase()}]` : x)).join('')})`; }).join('');
@@ -183,19 +204,25 @@ function engineMain(platformModules) {
 
   async function readZipIndex(file) {
     try { return await zipIndex(file); }
-    catch (e) { if (e instanceof RangeError) throw new Error('Sommaire ZIP incohérent : fichier abîmé ou modifié.'); throw e; }
+    catch (e) { if (e instanceof RangeError) throw new Error('Sommaire ZIP incohérent : fichier abîmé ou modifié.'); throw e && e.name !== 'Error' ? readErr(e) : e; }
   }
   // Rend la liste des fichiers ; .odd : chemins anormaux écartés (« ../ », racine…), jamais lus ni gardés
   async function zipIndex(file) {
     const size = file.size;
-    if (size < 22) throw new Error('Fichier trop petit pour être un ZIP.');
+    if (!size) throw new Error("Fichier vide (0 octet) : le téléchargement n'a pas abouti. Retélécharge-le, puis réessaie.");
+    if (size < 22) throw new Error('Fichier trop petit pour être un ZIP : le téléchargement n\'a pas abouti. Retélécharge-le, puis réessaie.');
     const tailLen = Math.min(size, 65535 + 22 + 20);
     const tail = await bytes(file, size - tailLen, size);
     let eo = -1;
     for (let i = tailLen - 22; i >= 0; i--) {
       if (u32(tail, i) === 0x06054b50 && i + 22 + u16(tail, i + 20) <= tailLen) { eo = i; break; }
     }
-    if (eo < 0) throw new Error('Sommaire ZIP introuvable : fichier incomplet (téléchargement interrompu ?) ou pas un ZIP.');
+    if (eo < 0) {
+      const h = await peekText(file, 64), t = h.replace(/^\uFEFF/, '').trimStart();
+      if (/^PK/.test(h)) throw new Error("Archive incomplète : le téléchargement s'est arrêté en route. Retélécharge-la en entier, puis importe-la sans l'ouvrir.");
+      if (t[0] === '<') throw new Error("C'est une page web, pas une archive : le lien de téléchargement a sans doute expiré. Reconnecte-toi au site d'origine et retélécharge l'archive.");
+      throw new Error("Ce fichier n'est pas un ZIP, malgré son nom. Choisis l'archive telle que la plateforme te l'a donnée.");
+    }
     // Vraie archive en volumes (.z01, .z02… puis .zip) : le sommaire est dans le dernier, les données dans les autres
     const disk = u16(tail, eo + 4);
     if (disk && disk !== 0xffff) throw new Error('Morceau d\'une archive coupée en volumes (.z01, .z02…) : réunis-les d\'abord en un seul ZIP avec une appli de décompression, puis importe-le.');
@@ -206,7 +233,7 @@ function engineMain(platformModules) {
       const z = await bytes(file, zo, zo + 56);
       if (u32(z, 0) === 0x06064b50) { count = u64(z, 32); cdSize = u64(z, 40); cdOff = u64(z, 48); }
     }
-    if (cdOff + cdSize > size) throw new Error('Sommaire ZIP incohérent : fichier probablement tronqué.');
+    if (cdOff + cdSize > size) throw new Error('Sommaire ZIP incohérent : archive incomplète ou abîmée. Retélécharge-la.');
     if (cdSize > LIMITS.index) throw guardErr('bombe', 'Sommaire ZIP démesuré : fichier refusé, rien n\'a été écrit.');
     const cd = await bytes(file, cdOff, cdOff + cdSize);
     const entries = [];
@@ -233,23 +260,24 @@ function engineMain(platformModules) {
       if (!name.endsWith('/')) { if (unsafePath(name)) odd++; else entries.push({ name, method, csize, usize, off, enc: !!(flags & 1) }); }
       p += 46 + nlen + elen + clen;
     }
-    if (count && !entries.length && !odd) throw new Error('Sommaire ZIP illisible.');
+    if (!entries.length && !odd) throw new Error(!count ? 'Ce ZIP est vide : il ne contient aucun fichier.' : p ? 'Ce ZIP ne contient que des dossiers vides.' : 'Sommaire ZIP illisible : archive abîmée. Retélécharge-la.');
     // Fichiers qui se partagent les mêmes octets : impossible dans une vraie archive, classique dans une bombe
     if (packed > cdOff) throw guardErr('bombe', 'Bombe ZIP : les fichiers de cette archive se recouvrent. Rien n\'a été écrit.');
     entries.odd = odd;
     return entries;
   }
+  const LOCKED = 'protégé par un mot de passe';
   async function readEntryText(file, e) {
-    if (e.enc) throw new Error('fichier chiffré');
+    if (e.enc) throw new Error(LOCKED);
     const h = await bytes(file, e.off, e.off + 30);
-    if (u32(h, 0) !== 0x04034b50) throw new Error('en-tête local invalide');
+    if (u32(h, 0) !== 0x04034b50) throw new Error('données compressées abîmées');
     const start = e.off + 30 + u16(h, 26) + u16(h, 28);
     const blob = file.slice(start, start + e.csize);
     let stream;
     if (e.method === 0) stream = blob.stream();
     else if (e.method === 8) stream = metered(blob.stream().pipeThrough(new DecompressionStream('deflate-raw')), meter(e.csize, LIMITS.text));
     else throw new Error('compression non gérée (méthode ' + e.method + ')');
-    return new Response(stream).text();
+    try { return await new Response(stream).text(); } catch (err) { throw readErr(err); }
   }
   // Fichier choisi seul (JSON ou CSV, sans ZIP autour) : une « entrée » qui couvre tout le fichier
   const SINGLE = -1;
@@ -260,9 +288,9 @@ function engineMain(platformModules) {
     let s;
     if (e.method === SINGLE) s = file.stream();
     else {
-      if (e.enc) throw new Error('fichier chiffré');
+      if (e.enc) throw new Error(LOCKED);
       const h = await bytes(file, e.off, e.off + 30);
-      if (u32(h, 0) !== 0x04034b50) throw new Error('en-tête local invalide');
+      if (u32(h, 0) !== 0x04034b50) throw new Error('données compressées abîmées');
       const start = e.off + 30 + u16(h, 26) + u16(h, 28);
       s = file.slice(start, start + e.csize).stream();
     }
@@ -273,9 +301,10 @@ function engineMain(platformModules) {
   }
   /* Contrôle d'une archive reconnue, avant toute écriture en base : chaque fichier de données qui sera lu est déplié pour de vrai
      (taille réelle, pas celle annoncée) et parcouru à la recherche d'une clé JSON piégée. Les médias ne sont jamais ouverts.
-     Un fichier simplement illisible n'est pas une attaque : l'import le signalera lui-même. */
+     Un fichier simplement illisible n'est pas une attaque : l'import le signalera lui-même. Rend { n, ok, why } : fichiers à lire,
+     fichiers lisibles, et la première raison d'un échec ; quand rien n'est lisible, l'archive est refusée avant toute écriture (5.4.1). */
   async function guardArchive(z, wanted, tick) {
-    const list = z.entries.filter(wanted);
+    const list = z.entries.filter(wanted), R = { n: 0, ok: 0, why: '', enc: 0 }, fail = (e, m) => { R.n++; if (e.enc) R.enc++; if (!R.why) R.why = m; };
     let total = 0;
     for (const e of list) {
       total += e.usize;
@@ -285,25 +314,31 @@ function engineMain(platformModules) {
     let read = 0, out = 0;
     for (const e of list) {
       const json = /\.json$/i.test(e.name) || (e.method === SINGLE && /^[\s\uFEFF]*[[{]/.test(z.head || ''));
-      if (e.method === SINGLE && !json) continue;
+      if (e.method === SINGLE && !json) { if (z.head && z.head.trim()) { R.n++; R.ok++; } else fail(e, 'fichier vide'); continue; }
       let s;
-      try { s = await entryStream(z.file, e, nb => { read += nb; if (tick) tick(read, all); }); } catch (_) { continue; }
+      try { s = await entryStream(z.file, e, nb => { read += nb; if (tick) tick(read, all); }); } catch (err) { fail(e, why(err)); continue; }
       const rd = s.getReader(), dec = new TextDecoder('latin1');
-      let tail = '';
+      let tail = '', first = '';
       try {
         for (;;) {
-          const { value, done } = await rd.read();
+          const { value, done } = await chunk(rd);
           if (done) break;
           out += value.byteLength;
+          if (!first) first = new TextDecoder('latin1').decode(value.subarray(0, 4096)).replace(/^\u00ef\u00bb\u00bf/, '').trimStart()[0] || '';
           if (out > LIMITS.total) throw guardErr('bombe', `Bombe ZIP : plus de ${mo(LIMITS.total)} une fois dépliés. Rien n'a été écrit.`);
           if (!json) continue;
           const t = tail + dec.decode(value, { stream: true });
           if (hasProtoKey(t)) throw guardErr('proto', PROTO_MSG);
           tail = t.slice(-160);
         }
-      } catch (err) { rd.cancel().catch(() => { /* déjà fini */ }); if (err && err.guard) throw err; }
+        if (!first) fail(e, 'fichier vide'); else if (json && first !== '{' && first !== '[') fail(e, first === '<' ? 'page web à la place des données' : 'contenu inattendu'); else { R.n++; R.ok++; }
+      } catch (err) { rd.cancel().catch(() => { /* déjà fini */ }); if (err && err.guard) throw err; fail(e, why(err)); }
     }
+    return R;
   }
+  // Aucun fichier lisible : l'archive entière est refusée, avec la raison et ce qu'il faut faire
+  const deadZip = (z, R) => (R.enc === R.n ? "Archive protégée par un mot de passe : Miroir ne peut pas l'ouvrir. Décompresse-la avec ce mot de passe, refais un ZIP sans mot de passe, puis importe-le." : z.single ? `Fichier illisible : ${R.why}. Rien n'en a été importé.`
+    : `Archive abîmée : ${R.n > 1 ? `aucun de ses ${R.n} fichiers de données n'est lisible` : 'son fichier de données est illisible'} (${R.why}). Retélécharge-la, puis importe-la sans l'ouvrir. Rien n'en a été importé.`);
   // Début d'un fichier (pour reconnaître un JSON ou un CSV choisi seul), sans le lire en entier
   async function peekText(file, n) { return UTF8.decode(new Uint8Array(await file.slice(0, n || 65536).arrayBuffer())); }
 
@@ -316,17 +351,19 @@ function engineMain(platformModules) {
     const reader = stream.pipeThrough(new TextDecoderStream('utf-8')).getReader();
     let mode = 0; // 0 : début, 1 : liste, 2 : objet entier
     let depth = 0, inStr = false, escp = false, start = -1, buf = '', items = [], total = 0, whole = '';
+    const R = { first: null, root: false, closed: false, bad: 0 }, one = t => { try { items.push(JSON.parse(t)); } catch (_) { R.bad++; } }; // un élément abîmé n'arrête pas les suivants
     const flush = async () => { if (items.length) { const b = items; items = []; total += b.length; await onBatch(b); } };
     for (;;) {
-      const { value, done } = await reader.read();
+      const { value, done } = await chunk(reader);
       if (done) break;
       if (mode === 2) { whole += value; continue; }
       let s = buf ? buf + value : value, i = buf ? buf.length : 0;
       if (mode === 0) {
         const t = s.replace(/^\uFEFF/, '').trimStart();
         if (!t) { buf = ''; continue; }
+        R.first = t[0];
         if (t[0] !== '[') { mode = 2; whole = t; continue; }
-        s = t; i = 1; depth = 1; mode = 1;
+        s = t; i = 1; depth = 1; mode = 1; R.root = true;
       }
       const L = s.length;
       for (; i < L; i++) {
@@ -341,19 +378,20 @@ function engineMain(platformModules) {
         if (c === 123 || c === 91) { if (depth === 1 && start < 0) start = i; depth++; continue; } // { [
         if (c === 125 || c === 93) { // } ]
           depth--;
-          if (depth === 1 && start >= 0) { items.push(JSON.parse(s.slice(start, i + 1))); start = -1; if (items.length >= batch) await flush(); }
-          else if (depth === 0 && start >= 0) { items.push(JSON.parse(s.slice(start, i).trim())); start = -1; }
+          if (depth === 1 && start >= 0) { one(s.slice(start, i + 1)); start = -1; if (items.length >= batch) await flush(); }
+          else if (depth === 0) { if (start >= 0) { one(s.slice(start, i).trim()); start = -1; } R.closed = true; }
           continue;
         }
         if (depth === 1) {
-          if (c === 44) { if (start >= 0) { items.push(JSON.parse(s.slice(start, i).trim())); start = -1; } } // , après une valeur simple
+          if (c === 44) { if (start >= 0) { one(s.slice(start, i).trim()); start = -1; } } // , après une valeur simple
           else if (start < 0 && c > 32) start = i;
         }
       }
       if (start >= 0) { buf = s.slice(start); start = 0; } else buf = '';
     }
-    if (mode === 2) { const j = JSON.parse(whole); for (const it of Array.isArray(j) ? j : recordsOf(j)) items.push(it); }
+    if (mode === 2 && R.first === '{') { const j = JSON.parse(whole); R.root = R.closed = true; for (const it of recordsOf(j)) items.push(it); }
     await flush();
+    streamEnd(R);
     return total;
   }
 
@@ -369,14 +407,16 @@ function engineMain(platformModules) {
     let top = 0, depth = 0, inStr = false, escp = false, ph = 'key', key = '', inArr = false, arrD = 0;
     let kS = -1, eS = -1, wS = -1, buf = '', items = [], total = 0, done = false;
     const flush = async () => { if (items.length) { const b = items; items = []; total += b.length; await onBatch(b); } };
-    const elem = (s, a, b) => { items.push([key, JSON.parse(s.slice(a, b).trim())]); };
+    const R = { first: null, root: false, closed: false, bad: 0 }, one = (t, w) => { try { const v = JSON.parse(t); items.push(w ? [key, v, true] : [key, v]); } catch (_) { R.bad++; } }; // un élément abîmé n'arrête pas les suivants
+    const elem = (s, a, b) => one(s.slice(a, b).trim());
     for (;;) {
-      const { value, done: end } = await reader.read();
+      const { value, done: end } = await chunk(reader);
       if (end || done) break;
       let s = buf ? buf + value : value, i = buf.length;
       if (!top) {
         const t = s.replace(/^\uFEFF/, '').trimStart();
         if (!t) { buf = ''; continue; }
+        R.first = t[0]; R.root = t[0] === '{' || t[0] === '[';
         s = t; i = 1;
         if (t[0] === '{') { top = 1; depth = 1; ph = 'key'; }
         else if (t[0] === '[') { top = 2; depth = 1; inArr = true; arrD = 1; key = ''; }
@@ -391,8 +431,8 @@ function engineMain(platformModules) {
           else if (c === 34) {
             inStr = false;
             if (top === 1 && depth === 1 && !inArr) {
-              if (ph === 'key' && kS >= 0) { key = JSON.parse(s.slice(kS, i + 1)); kS = -1; ph = 'colon'; }
-              else if (ph === 'wstr') { items.push([key, JSON.parse(s.slice(wS, i + 1)), true]); wS = -1; ph = 'key'; }
+              if (ph === 'key' && kS >= 0) { try { key = JSON.parse(s.slice(kS, i + 1)); } catch (_) { key = ''; R.bad++; } kS = -1; ph = 'colon'; }
+              else if (ph === 'wstr') { one(s.slice(wS, i + 1), true); wS = -1; ph = 'key'; }
             }
           }
           continue;
@@ -422,20 +462,21 @@ function engineMain(platformModules) {
         if (ph === 'whole') {
           if (c === 34) inStr = true;
           else if (c === 123 || c === 91) depth++;
-          else if (c === 125 || c === 93) { depth--; if (depth === 1) { items.push([key, JSON.parse(s.slice(wS, i + 1)), true]); wS = -1; ph = 'key'; } }
+          else if (c === 125 || c === 93) { depth--; if (depth === 1) { one(s.slice(wS, i + 1), true); wS = -1; ph = 'key'; } }
           continue;
         }
         if (ph === 'wprim') {
-          if (c === 44 || c === 125) { items.push([key, JSON.parse(s.slice(wS, i).trim()), true]); wS = -1; ph = 'key'; if (c === 125) { done = true; break; } }
+          if (c === 44 || c === 125) { one(s.slice(wS, i).trim(), true); wS = -1; ph = 'key'; if (c === 125) { done = true; break; } }
           continue;
         }
         if (c <= 32) continue;
         if (ph === 'key') {
           if (c === 34) { kS = i; inStr = true; }
           else if (c === 125) { done = true; break; } // fin de l'objet
+          else if (c !== 44) R.odd = true;
           continue;
         }
-        if (ph === 'colon') { if (c === 58) ph = 'value'; continue; }
+        if (ph === 'colon') { if (c === 58) ph = 'value'; else R.odd = true; continue; }
         if (ph === 'value') {
           if (c === 91) { inArr = true; arrD = 2; depth = 2; }
           else if (c === 123) { wS = i; depth = 2; ph = 'whole'; }
@@ -452,6 +493,7 @@ function engineMain(platformModules) {
     }
     reader.cancel().catch(() => { /* déjà fini */ });
     await flush();
+    R.closed = done; streamEnd(R);
     return total;
   }
 
@@ -464,12 +506,14 @@ function engineMain(platformModules) {
    * valeurs simples dont want(chemin de la clé, 's') veut (les autres ne sont jamais décodées). Un null, une liste vide ou une section absente ne remettent rien. Seul le jeton en cours est gardé en
    * mémoire ; chaînes, échappements, crochets et accolades dans les textes sont sans effet.
    * fix (5.3) : réparation du texte brut de chaque jeton avant décodage (fixMoji pour les exports Meta). Un jeton est toujours
-   * complet : une lettre accentuée n'est jamais coupée en deux par le découpage du fichier. Avec fix, un fichier coupé net est
-   * signalé par une erreur, une fois remis ce qui a pu être lu. */
+   * complet : une lettre accentuée n'est jamais coupée en deux par le découpage du fichier.
+   * Les trois lecteurs en flux finissent de la même façon (streamEnd, 5.4.1) : fichier vide, coupé, ou avec des éléments
+   * abîmés → une erreur, une fois remis tout ce qui a pu être lu. */
   async function jsonDeep(stream, onBatch, want, batch, fix) {
     batch = batch || 2000;
     want = want || (() => 2);
-    const parse = fix ? x => JSON.parse(fix(x)) : JSON.parse;
+    const R = { first: null, root: false, closed: false, bad: 0 }, BAD = {}; // un jeton abîmé n'arrête pas les suivants : il est compté
+    const parse = x => { try { return JSON.parse(fix ? fix(x) : x); } catch (_) { R.bad++; return BAD; } };
     const reader = stream.pipeThrough(new TextDecoderStream('utf-8')).getReader();
     // Cadres ouverts : a (liste ?), p (chemin), k (clé en cours), ph (objet : 0 clé, 1 deux-points, 2 valeur), m (0 ignoré, 1, 2)
     const st = [];
@@ -480,21 +524,21 @@ function engineMain(platformModules) {
     const take = (s, e) => {
       const f = st[st.length - 1], a = cS;
       cS = -1;
-      if (cU === 'k') { f.k = parse(s.slice(a, e)); f.ph = 1; return; }
-      if (cU === 'e') { if (f.m) items.push([f.p, parse(s.slice(a, e).trim()), 'e']); return; }
+      if (cU === 'k') { const k = parse(s.slice(a, e)); f.k = k === BAD ? '' : k; f.ph = 1; return; }
+      if (cU === 'e') { if (f.m) { const v = parse(s.slice(a, e).trim()); if (v !== BAD) items.push([f.p, v, 'e']); } return; }
       f.ph = 0;
       // Valeur simple : décodée seulement si sa clé est voulue (want(chemin, 's')) ; les autres ne sont jamais lues
-      if (f.m === 2) { const p = f.p.concat(f.k); if (want(p, 's')) items.push([p, parse(s.slice(a, e).trim()), 's']); }
+      if (f.m === 2) { const p = f.p.concat(f.k); if (want(p, 's')) { const v = parse(s.slice(a, e).trim()); if (v !== BAD) items.push([p, v, 's']); } }
     };
     const pop = () => { st.pop(); if (!st.length) done = true; };
     for (;;) {
-      const { value, done: fin } = await reader.read();
+      const { value, done: fin } = await chunk(reader);
       if (fin) break;
       let s = buf ? buf + value : value, i = buf.length;
       if (!started) {
         const t = s.replace(/^\uFEFF/, '').trimStart();
         if (!t) { buf = ''; continue; }
-        s = t; i = 0; started = true;
+        s = t; i = 0; started = true; R.first = t[0]; R.root = t[0] === '{' || t[0] === '[';
       }
       const L = s.length;
       for (; i < L; i++) {
@@ -527,10 +571,10 @@ function engineMain(platformModules) {
         }
         if (f.ph === 0) {
           if (c === 125) { pop(); if (done) break; continue; }
-          if (c === 34) { cS = i; cT = 's'; cU = 'k'; escp = false; }
+          if (c === 34) { cS = i; cT = 's'; cU = 'k'; escp = false; } else if (c !== 44) R.odd = true;
           continue;
         }
-        if (f.ph === 1) { if (c === 58) f.ph = 2; continue; }
+        if (f.ph === 1) { if (c === 58) f.ph = 2; else R.odd = true; continue; }
         if (c === 123 || c === 91) {
           const a = c === 91, p = f.p.concat(f.k);
           f.ph = 0;
@@ -546,7 +590,7 @@ function engineMain(platformModules) {
     }
     reader.cancel().catch(() => { /* déjà fini */ });
     await flush();
-    if (fix && started && !done) throw new Error('fichier incomplet, la fin manque');
+    R.closed = done; streamEnd(R);
     return total;
   }
 
@@ -604,7 +648,7 @@ function engineMain(platformModules) {
     if (typeof v === 'string' && /^\d{9,13}$/.test(v)) v = +v;
     if (typeof v !== 'number' || !(v > 0)) return 0;
     const t = v > 1e12 ? Math.round(v / 1000) : v;
-    return t < MAX_TS ? t : 0; // date impossible (abîmée ou piégée) : élément gardé, sans date
+    return t < lastTs() ? t : 0; // date impossible (abîmée, piégée ou dans l'avenir) : élément gardé, sans date
   }
   const NOT_PROFILE = new Set(['p', 'reel', 'reels', 'stories', 'explore', 'tv', 'direct', 'accounts']);
   function fromHref(h) {
@@ -1161,7 +1205,9 @@ function engineMain(platformModules) {
   }
 
   // Noms affichés. Exact : seules les formes Unicode équivalentes sont unifiées (accents décomposés compris).
-  const nameExact = s => String(s || '').normalize('NFC').replace(/\s+/g, ' ').trim();
+  // Un texte attendu : un objet ou une liste à sa place (export abîmé) ne devient jamais « [object Object] » à l'écran (5.4.1)
+  const txt = v => (typeof v === 'string' ? v : typeof v === 'number' && Number.isFinite(v) ? String(v) : '');
+  const nameExact = s => txt(s).normalize('NFC').replace(/\s+/g, ' ').trim();
   // Simplifié : polices stylisées (NFKC), petites capitales, accents, émojis et ponctuation retirés
   const SMALL_CAPS = { 'ᴀ': 'a', 'ʙ': 'b', 'ᴄ': 'c', 'ᴅ': 'd', 'ᴇ': 'e', 'ꜰ': 'f', 'ɢ': 'g', 'ʜ': 'h', 'ɪ': 'i', 'ᴊ': 'j', 'ᴋ': 'k', 'ʟ': 'l', 'ᴍ': 'm', 'ɴ': 'n', 'ᴏ': 'o', 'ᴘ': 'p', 'ǫ': 'q', 'ʀ': 'r', 'ꜱ': 's', 'ᴛ': 't', 'ᴜ': 'u', 'ᴠ': 'v', 'ᴡ': 'w', 'ʏ': 'y', 'ᴢ': 'z' };
   const SMALL_RE = new RegExp('[' + Object.keys(SMALL_CAPS).join('') + ']', 'gu');
@@ -1763,7 +1809,7 @@ function engineMain(platformModules) {
           : 'Fichier non reconnu : pour Instagram, choisis le ZIP de l\'export ; pour YouTube, le ZIP Google Takeout ou watch-history (.json ou .html) ; pour Snapchat, le ZIP « mydata » ou un de ses fichiers JSON ; pour TikTok, le ZIP « TikTok_Data » au format JSON ou user_data_tiktok.json ; pour Facebook et Messenger, le ZIP de Meta au format JSON.';
         else if (z.entries.some(e => /^takeout\//i.test(e.name))) z.err = "Archive Google Takeout sans YouTube : dans Takeout, coche « YouTube et YouTube Music ».";
         else z.plat = 'instagram'; // format inconnu : lu comme Instagram, comme avant la 5.0 (aucune régression)
-      } catch (e) { z.err = e.message || String(e); z.guard = e.guard; }
+      } catch (e) { z.err = why(e); z.guard = e.guard; }
       all.push(z);
     }
     const errOf = () => all.filter(z => z.err).map(z => Object.assign({ name: z.name, err: z.err }, z.guard ? { guard: z.guard } : null));
@@ -1785,9 +1831,10 @@ function engineMain(platformModules) {
     for (const z of all) {
       if (z.err) continue;
       const L = (z.plats || [z.plat]).map(platOf).filter(P => P && P.wants), wanted = L.length ? e => L.some(P => P.wants(e, z)) : e => z.single || /\.json$/i.test(e.name);
-      let last = 0;
-      try { await guardArchive(z, wanted, (b, t) => { const now = Date.now(); if (now - last > 120) { last = now; io.progress({ phase: 'scan', text: 'Contrôle de ' + z.name, done: b, total: t, bytes: b, totalBytes: t }); } }); }
-      catch (e) { z.err = e.message || String(e); z.guard = e.guard; }
+      let last = 0, R = null;
+      try { R = await guardArchive(z, wanted, (b, t) => { const now = Date.now(); if (now - last > 120) { last = now; io.progress({ phase: 'scan', text: 'Contrôle de ' + z.name, done: b, total: t, bytes: b, totalBytes: t }); } }); }
+      catch (e) { z.err = why(e); z.guard = e.guard; }
+      if (R && R.n && !R.ok) z.err = deadZip(z, R); // rien de lisible : refusée ici, base intacte
     }
     if (all.length && all.every(z => z.err)) return { results: [], mods: [], errors: errOf(), format };
     const db = await openDB();
@@ -1811,7 +1858,7 @@ function engineMain(platformModules) {
       const zs = all.filter(z => !z.err && (z.plats || [z.plat]).includes(p.id));
       if (!zs.length) continue;
       try { out.mods.push(Object.assign({ plat: p.id, label: p.label }, await p.importArchives(db, zs, io))); }
-      catch (e) { const quota = e && (e.name === 'QuotaExceededError' || /quota/i.test(e.message || '')); if (quota) throw e; out.errors.push({ name: p.label, err: e.message || String(e) }); }
+      catch (e) { const quota = e && (e.name === 'QuotaExceededError' || /quota/i.test(e.message || '')); if (quota) throw e; out.errors.push({ name: p.label, err: why(e) }); }
     }
     db.close();
     out.errors = errOf().concat(out.errors);
@@ -1831,13 +1878,15 @@ function engineMain(platformModules) {
         if (!json.length) {
           z.err = z.entries.some(e => /\.html?$/i.test(e.name))
             ? 'Export au format HTML : redemande-le au format JSON (« format de fichier de données »).'
-            : 'Aucun fichier de données JSON dans ce ZIP.';
+            : (z.entries.find(e => /\.zip$/i.test(e.name)) || {}).name ? 'Ce ZIP en contient un autre : décompresse-le une fois, puis importe celui qui est à l\'intérieur, sans l\'ouvrir.'
+              : 'Aucune donnée reconnue dans ce ZIP (ni fichier JSON, ni export Google Takeout). Si c\'est une partie qui ne contient que des photos ou des vidéos, importe-la avec les autres.';
         }
         // Profil Instagram, jamais celui de Threads (même nom de fichier, ailleurs dans l'archive)
         const pis = json.filter(e => /(^|\/)personal_information\.json$/i.test(e.name) && !isThreadsPath(e.name));
         const pe = pis.find(e => /personal_information\/personal_information\.json$/i.test(e.name)) || pis[0];
-        if (pe) z.info = personalInfo(JSON.parse(fixMoji(await readEntryText(z.file, pe))));
-      } catch (e) { z.err = e.message || String(e); }
+        // Profil illisible : le nom de l'archive ou ta réponse dit à quel compte elle appartient ; le reste s'importe (signalé à la lecture)
+        if (pe) try { z.info = personalInfo(JSON.parse(fixMoji(await readEntryText(z.file, pe)))); } catch (_) { z.info = null; }
+      } catch (e) { z.err = why(e); }
     }
     const ok = zips.filter(z => !z.err);
     for (const z of ok) z.acc = (z.info && z.info.u) || z.hintUser || null;
@@ -1884,7 +1933,7 @@ function engineMain(platformModules) {
           try {
             const [, items] = relLists(JSON.parse(fixMoji(await readEntryText(x.z.file, x.e))), baseOf(x.p))[0] || [null, []];
             for (const it of items) { const r = relItem(it); if (r) { n++; if (r.ts && r.ts < min) min = r.ts; } }
-          } catch (_) { /* l'erreur sera signalée à l'import */ }
+          } catch (_) { sum.bad = true; /* l'erreur sera signalée à l'import */ }
         }
         sum.followers = n; sum.minFollow = min === Infinity ? 0 : min;
       }
@@ -1897,6 +1946,9 @@ function engineMain(platformModules) {
       } else if (sum.followers != null && recent && !sum.prev && sum.followers >= 30) {
         sum.warn = 'Tous les abonnements de cet export datent de moins de 13 mois. Si tu as demandé une période limitée à Instagram, choisis « Période partielle ».';
       }
+      // Liste vide alors que tu avais des abonnés (5.4.1) : le plus souvent, un export limité ou un fichier vide
+      if (sum.bad) { sum.followers = null; sum.safe = true; sum.warn = 'Un fichier de la liste d\'abonnés est abîmé, illisible. « Période partielle » est choisie par prudence (aucun faux départ). Pour un nouvel instantané, retélécharge l\'archive.'; }
+      else if (sum.followers === 0 && sum.prev && sum.prev.followers > 0) { sum.safe = true; sum.warn = `La liste d'abonnés de cet export est vide, alors que le dernier instantané en comptait ${sum.prev.followers}. « Période partielle » est choisie par prudence (aucun faux départ).`; }
       // Une liste d'abonnés incomplète ferait croire à des départs : « Période partielle » est alors proposée d'office
       if (sum.rels && (sum.gap.length || sum.cut)) {
         sum.safe = true;
@@ -1978,7 +2030,13 @@ function engineMain(platformModules) {
     // Instantané de relations : seulement « Depuis le début » avec la liste d'abonnés ou d'abonnements.
     // Même compte + même date (parties importées séparément, ou réimport) : on complète le même instantané.
     let snapId = null;
-    if (mode === 'full' && hasFollow) {
+    /* Une liste d'abonnés ou d'abonnements illisible ferait passer tout le monde pour parti (5.4.1) : pas d'instantané cette fois,
+       les personnes lisibles sont gardées comme dans une période partielle. */
+    let relBad = false;
+    if (mode === 'full') for (const x of list.filter(y => isFollowPath(y.p))) {
+      try { if (!relLists(JSON.parse(fixMoji(await readEntryText(x.z.file, x.e))), baseOf(x.p)).some(([, L]) => Array.isArray(L))) relBad = true; } catch (_) { relBad = true; }
+    }
+    if (mode === 'full' && hasFollow && !relBad) {
       const same = (await getAll(db, 'snaps', acc, 'acc')).find(s => s.date === date);
       snapId = same ? same.id : id;
     }
@@ -2006,13 +2064,14 @@ function engineMain(platformModules) {
     const totalBytes = list.reduce((a, x) => a + x.e.csize, 0) || 1;
     let doneBytes = 0, done = 0, lastPost = 0;
     await pool(list, 4, async item => {
-      let json = null;
-      try { json = JSON.parse(fixMoji(await readEntryText(item.z.file, item.e))); } catch (err) { imp.errors.push(item.p + ' : ' + (err.message || err)); }
+      let json, read = false;
+      try { json = JSON.parse(fixMoji(await readEntryText(item.z.file, item.e))); read = true; } catch (err) { imp.errors.push(item.p + ' : ' + why(err)); }
       // Un fichier à la structure anormale est signalé et n'arrête pas les autres
-      if (json !== null) try {
+      if (read) try {
+        if (!json || typeof json !== 'object') throw new Error('contenu inattendu');
         if (tooDeep(json, LIMITS.depth)) throw new Error('structure anormalement imbriquée, fichier ignoré');
         handleFile(id, item.p, json, item.e, st, sink);
-      } catch (err) { imp.errors.push(item.p + ' : ' + (err.message || err)); }
+      } catch (err) { imp.errors.push(item.p + ' : ' + why(err)); }
       await sink.maybeFlush();
       doneBytes += item.e.csize; done++;
       const now = Date.now();
@@ -2092,7 +2151,7 @@ function engineMain(platformModules) {
     return {
       acc, date, mode, older, parts: imp.parts.length, kind: imp.kind, snap: !!snapId, followers: sn ? sn.stats.followers : null,
       following: sn ? sn.stats.following : null, added, known: { act: seen.act - added.act, msg: seen.msg - added.msg, ev: seen.ev - added.ev },
-      relx: st.relx, renamed: st.renamed, errors: imp.errors.length, anon: st.anon, moved,
+      relx: st.relx, renamed: st.renamed, errors: imp.errors.length, bad: imp.errors.slice(0, 12), relBad, anon: st.anon, moved,
     };
   }
 
@@ -2738,7 +2797,8 @@ function engineMain(platformModules) {
     for (const k of [].concat(STORES[s].keyPath)) {
       const x = v[k];
       if (NUM_KEYS.has(k)) { if (typeof x !== 'number' || !Number.isFinite(x)) return 0; if (k !== 'o' && !(x >= 0 && x < (k === 'tm' ? MAX_TS * 1000 : MAX_TS))) return 1; }
-      else if (typeof x !== 'string' || x.length > 20000) return 0;
+      else if (typeof x !== 'string') return 0;
+      else if (x.length > 20000) return 1; // identifiant démesuré, venu d'un export abîmé : cet élément seul est écarté, pas toute la sauvegarde (5.4.1)
     }
     const T = TYPES[s] || (STORES[s].types || {});
     for (const k in T) if (v[k] != null && !okType(T[k], v[k])) { delete v[k]; fix.n++; }
@@ -3698,9 +3758,9 @@ function engineMain(platformModules) {
    * n'empêche pas Instagram de fonctionner : il est simplement absent (l'interface le signale). */
   const core = {
     VERSION, IS_WORKER, openDB, getAll, getOne, putOne, putMany, delKeys, countOf, kvGet, kvSet, prefix, reqP, txDone,
-    readEntryText, entryText, entryStream, jsonItems, jsonGroups, jsonDeep, parseCSV, csvTables, peekText, pathKey, h53, norm, normText, eachWord, eachEmoji,
+    readEntryText, entryText, entryStream, jsonItems, jsonGroups, jsonDeep, why, parseCSV, csvTables, peekText, pathKey, h53, norm, normText, eachWord, eachEmoji,
     nameKey, searchPlan, searchIn, buildVocab, hlRanges, onThisDay, ymd, median, longestStreak, dayNum, pool, durFr, fdl, fdk, NF0, DAYS_FR, MFL, quip, quipLine,
-    dict, bare, MAX_TS, // 5.2.3 : dictionnaires sans prototype, date maximale plausible
+    dict, bare, MAX_TS, lastTs, txt, // 5.2.3 : dictionnaires sans prototype, date maximale plausible
     // 5.3 : lecture des archives Facebook et Messenger, et analyse fine des conversations partagée avec Instagram
     fixMoji, lvPairs, normTs, isFbZip, metaDenied, metaProfile, META_PROFILE, addFresh, nameExact, msgClass, cleanMsgText, convDeep, relationBalance,
   };
@@ -3729,7 +3789,7 @@ function engineMain(platformModules) {
     openDB, getAll, getOne, putOne, putMany, delKeys, countOf, kvGet, kvSet, prefix, snapRange, reqP, txDone,
     deleteImport, clearActivity, deleteAccount, readHeader,
     structureReport, structKey, structPath, structName, structAudit, structClean,
-    dict, bare, hasProtoKey, tooDeep, unsafePath, ownCode, partOf, missingParts, guardArchive, cleanRecord, LIMITS, MAX_TS, BACKUP_V,
+    dict, bare, hasProtoKey, tooDeep, unsafePath, ownCode, partOf, missingParts, guardArchive, cleanRecord, LIMITS, MAX_TS, lastTs, why, readErr, normTs, txt, BACKUP_V,
     readZipIndex, readEntryText, fixMoji, personalInfo, relLists, relItem, ownerOf, ownerOfV2, rankTwin, tsOf, textOf, hrefOf, shortcode,
     actKind, scanStats, realCount, recordsOf, tsOfEv, labelInventory, relFileCat, VERSION, norm, normText, looksUser, describe, folderOf, eachWord, eachEmoji, h53, canon, STORES, LEGACY, SCHEMA,
     lvPairs, userFromUrl, uaInfo, nameExact, nameKey, skeleton, evKey, isThreadsPath, buildDir, linkAll, computeLinksAll,

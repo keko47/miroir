@@ -4,11 +4,19 @@
 //     (MIROIR_ANCIENNES : dossiers d'anciennes versions séparés par « : », qui doivent pouvoir relire une sauvegarde de la 5.4.1)
 //  3. Les images à partager : résumés, bilans, anecdotes, dans les deux formats, et des cas extrêmes
 //  4. Premier lancement, guide, code, aperçu avant restauration, libellés jamais coupés en deux
+//  5. Archives abîmées, dans la vraie appli : ce qui est dit, et tous les écrans parcourus sans « NaN », « undefined » ni date impossible
 //     (MIROIR_PARTIES=34 : seulement ces parties)
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { bench } from './page.mjs';
+import { BAD, parsed, damage, emptied } from './abime.mjs';
+import { makeZip, readZip } from './zip.mjs';
+import { exportA } from './fixtures.mjs';
+import { ytTakeout } from './fixtures-yt.mjs';
+import { snapExports } from './fixtures-snap.mjs';
+import { tiktokExport1 } from './fixtures-tt.mjs';
+import { metaUnified } from './fixtures-meta.mjs';
 
 const B = await bench('541'), { CUR, check, open, six, save, importFiles, settings, plat, go, noToast, toastOf, closeSheets, raw, shot } = B;
 const part = k => !process.env.MIROIR_PARTIES || process.env.MIROIR_PARTIES.includes(k);
@@ -257,6 +265,57 @@ if (part('4')) {
     for (const v of B.VIEWS) { await go(page, v); cutW.push(...(await page.evaluate(() => { const bad = []; for (const e of document.querySelectorAll('#main .kv span, #main .kv b, #main .tile .l, #main .tile .d')) { if (!e.getClientRects().length) continue; const w = document.createTreeWalker(e, NodeFilter.SHOW_TEXT), r = document.createRange(); while (w.nextNode()) for (const m of w.currentNode.nodeValue.matchAll(/[\p{L}\d]{4,}/gu)) { r.setStart(w.currentNode, m.index); r.setEnd(w.currentNode, m.index + m[0].length); const q = [...r.getClientRects()].filter(z => z.width > 1); if (new Set(q.map(z => Math.round(z.top))).size > 1) bad.push(m[0]); const box = e.closest('.kv > *, .tile').getBoundingClientRect(); if (q.some(z => z.right > box.right - 2)) bad.push(m[0] + ' (déborde)'); } } return bad; })).map(x => `${id} ${v} ${w} : ${x}`)); } } }
   if (cutW.length) console.log([...new Set(cutW)].join('\n'));
   check('libellés sous les chiffres : aucun mot coupé ni débordant, six plateformes, de 320 à 430 points de large ; « commentaires » et « enregistrements » entiers', () => { assert.deepEqual([...new Set(cutW)], []); for (const t of Object.values(act)) { assert.match(t, /commentaires/); assert.match(t, /enregistrements/); assert.ok(!t.includes('\u00ad')); } });
+  await ctx.close();
+}
+/* ================= 5. Archives abîmées dans l'appli ================= */
+if (part('5')) {
+  const SRC = [exportA(), ...ytTakeout().parts, snapExports().exp1, tiktokExport1(), metaUnified()], F = parsed(SRC), sp = t => t.replace(/[\u00a0\u202f]/g, ' ');
+  const LEAK = String.raw`\bNaN\b|\bundefined\b|\bnull\b|Invalid|\[object|Infinity|\b(?:1969|1970|2096|2999|5138)\b`;
+  // Textes, étiquettes et tracés de l'écran : aucune valeur qui fuit (skip : la chaîne injectée elle-même, qui a le droit d'être un nom)
+  const leaks = (page, skip) => page.evaluate(([src, skip]) => {
+    const re = new RegExp(src), out = [];
+    for (const root of [document.querySelector('#main'), ...document.querySelectorAll('.sheet.on')]) {
+      const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT); while (w.nextNode()) out.push(w.currentNode.nodeValue);
+      for (const e of root.querySelectorAll('[aria-label],[alt]')) out.push(e.getAttribute('aria-label') || '', e.getAttribute('alt') || '');
+      for (const e of root.querySelectorAll('svg *')) for (const a of e.attributes) if (/NaN|undefined|Infinity/.test(a.value)) out.push('NaN dans un tracé : ' + a.name);
+    }
+    return [...new Set(out.filter(t => re.test(t) && !(skip && t.includes(skip))).map(t => t.trim().slice(0, 80)))];
+  }, [LEAK, skip]);
+  async function crawl(page, skip, tag) {
+    const bad = []; let n = 0;
+    for (const id of B.PLATS) {
+      await closeSheets(page); await page.click('#nav [data-v="accueil"]'); if (await page.evaluate(() => document.querySelector('#btn-plat').classList.contains('hidden'))) { if (id !== 'instagram') continue; } else { await page.click('#btn-plat'); await page.waitForSelector('.sheet.on [data-plat]'); const b = await page.$(`.sheet.on [data-plat="${id}"]`); if (!b) { await closeSheets(page); continue; } await wait(page, 320); await b.click(); await wait(page, 350); }
+      for (const v of B.VIEWS) {
+        await go(page, v); await page.evaluate(() => document.querySelectorAll('#main details').forEach(d => { d.open = true; })); n++; bad.push(...(await leaks(page, skip)).map(t => `${tag}, ${id} ${v} : ${t}`));
+        const k = await page.evaluate(() => { let k = 0; document.querySelectorAll('#main .chip, #main button.tile, #main .prow, #main button.frow').forEach(e => { if (e.getClientRects().length && k < 7) e.dataset.fz = k++; }); return k; });
+        for (let i = 0; i < k; i++) { if (!await page.evaluate(i => { const e = document.querySelector(`#main [data-fz="${i}"]`); if (!e || /data-act="(?:pick|backup|restore|resume-img|bilan-img)"/.test(e.outerHTML.slice(0, 200))) return false; e.click(); return true; }, i)) continue; await wait(page, 100); n++; bad.push(...(await leaks(page, skip)).map(t => `${tag}, ${id} ${v} › : ${t}`)); if (await page.$('.sheet.on')) await closeSheets(page); if (await page.evaluate(v => !document.querySelector(`#nav [data-v="${v}"].on`), v)) { await go(page, v); break; } }
+      }
+    }
+    return { bad, n };
+  }
+  const bad = [], cards = {}; let seen = 0;
+  for (const [k, at] of [['comptes vides', 0], ['nul', 119], ['fatras', 38], ['date de 2999', 238], ['géant', 57], ['négatif', 11]]) {
+    const { ctx, page } = await open(), n0 = B.errors.length, L = (k === 'comptes vides' ? emptied(SRC) : damage(F, BAD[k], at)).map(save); cards[k] = sp(await importFiles(page, L)); await shot(page, 'abime-' + k.replace(/\s/g, '-'));
+    const c = await crawl(page, typeof BAD[k] === 'string' ? BAD[k].slice(0, 12) : '', k); bad.push(...c.bad, ...B.errors.slice(n0).map(e => `${k}, erreur : ${e.slice(0, 160)}`)); seen += c.n; await ctx.close();
+  }
+  if (bad.length) console.log([...new Set(bad)].slice(0, 30).join('\n'));
+  check(`comptes entièrement vides et valeurs impossibles : six plateformes, ${seen} écrans, filtres et fiches parcourus sans « NaN », « undefined », date impossible ni erreur`, () => { assert.deepEqual([...new Set(bad)], []); for (const [k, t] of Object.entries(cards)) assert.ok(!/\bNaN\b|undefined|\[object|interrompu/.test(t), k + t); });
+
+  // Ce qui est dit : archive coupée, fichier abîmé, liste d'abonnés illisible ; et la base d'avant, intacte
+  const { ctx, page } = await open({ dpr: 2 }); await importFiles(page, [save(exportA()), save(tiktokExport1())]); const w = JSON.parse(await raw(page)), ig = exportA(), zip = readZip(ig.buf), swap = (re, f) => makeZip(zip.map(([n, b]) => [n, re.test(n) ? f(b) : b]));
+  const half = b => b.subarray(0, b.length >> 1), nm = ig.name.replace('2026-12-01', '2026-12-08'), T = tiktokExport1(), one = n => ({ name: n, buf: T.buf.subarray(0, 900) });
+  const r1 = sp(await importFiles(page, [save(one(T.name))])), same = JSON.parse(await raw(page));
+  // Liste d'abonnés illisible : « Période partielle » est déjà choisie, avec la raison
+  await settings(page); await page.setInputFiles('#file', save({ name: nm, buf: swap(/followers_1\.json$|personal_information\.json$|liked_posts\.json$/, half) })); await page.waitForSelector('.sheet.on [data-go]'); await wait(page, 350); const plan = sp(await page.innerText('.sheet.on')), mode = await page.textContent('.sheet.on .seg2 .on'); await shot(page, 'abime-choix'); await page.click('[data-go]'); await B.toastIs(page, /Import terminé, sauf des fichiers abîmés/); await B.idle(page);
+  const r2 = sp(await page.innerText('#import-card')); await page.evaluate(() => document.querySelector('.res').scrollIntoView({ block: 'center' })); await shot(page, 'abime-carte'); const low = await B.lowText(page, 'carte', '#import-card');
+  // Liste d'abonnements illisible, import « Depuis le début » : pas d'instantané non plus
+  const r4 = sp(await importFiles(page, [save({ name: nm.replace('2026-12-08', '2026-12-09'), buf: swap(/following\.json$/, half) })])), after = JSON.parse(await raw(page));
+  const r3 = sp(await importFiles(page, [save({ name: T.name.replace(/\d+/, '1797999999'), buf: makeZip(readZip(T.buf).map(([n, b]) => [n, /\.json$/.test(n) ? half(b) : b])) })])), last = JSON.parse(await raw(page)), nets = d => d.ttn.map(x => [x.F && x.F.length, x.G && x.G.length].join());
+  await plat(page, 'instagram'); const gone = await page.innerText('#main');
+  check('archive coupée : refusée en clair, la base ne bouge pas d\'un octet', () => { assert.match(r1, /Archive incomplète : le téléchargement s'est arrêté en route/); for (const k of Object.keys(w)) if (k !== 'kv') assert.deepEqual(same[k], w[k], k); });
+  check('fichiers abîmés dans une bonne archive : nommés un par un avec la raison, sans dossier ni message en anglais ; le reste est importé', () => { assert.match(r2, /4 fichiers illisibles, le reste est importé/); for (const n of ['followers_1.json', 'personal_information.json', 'liked_posts.json']) assert.match(r2, new RegExp(`Illisible : ${n.replace('.', '\\.')} : JSON abîmé`)); assert.match(r2, /personal_information\.json : JSON abîmé \(2 fichiers\)/); assert.ok(!/Unexpected|position|connections\//.test(r2), r2); assert.deepEqual(low, []); });
+  check('liste d\'abonnés illisible : pas d\'instantané, aucun faux départ, et c\'est expliqué', () => { assert.match(plan, /Un fichier de la liste d'abonnés est abîmé/); assert.match(mode, /Période partielle/); assert.match(r4, /Liste d'abonnés ou d'abonnements abîmée : pas d'instantané cette fois/); assert.equal(after.snaps.length, w.snaps.length); assert.ok(!/partis?\b/.test(gone), gone.slice(0, 400)); });
+  check('fichier TikTok coupé : ce qui précède est gardé, c\'est dit, et la liste d\'abonnés connue ne rétrécit pas', () => { assert.match(r3, /Abîmé : user_data_tiktok\.json : lu en partie \(fichier incomplet, la fin manque\)/); assert.deepEqual(nets(last).slice(0, 1), nets(w)); assert.equal(last.ttn.length, w.ttn.length); });
   await ctx.close();
 }
 await B.end('5.4.1');

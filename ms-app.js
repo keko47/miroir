@@ -241,11 +241,10 @@ function messengerUI(U, T) {
     if (bx.length) L.push('Dossiers lus : ' + bx.join(' · '));
     if (r.period && r.period[0]) L.push('Période de cette archive : ' + range(r.period[0], r.period[1]));
     if (!r.meKnown) L.push('Ton nom n\'a pas pu être distingué : envoyés et reçus ne sont pas séparés');
-    if (r.undated) L.push(`${pl(r.undated, 'message sans date lisible, écarté', 'messages sans date lisible, écartés')}`);
     L.push('Jamais gardés : photos, vidéos, vocaux, positions partagées, paiements, liens d\'invitation');
     if (r.media) L.push(`${pl(r.media, 'média ignoré', 'médias ignorés')} sans être ouvert${r.media > 1 ? 's' : ''} (${size(r.mediaSize)})`);
     if (r.older) L.push('Archive plus ancienne que la dernière importée : rien de remplacé, seuls les messages manquants ont été ajoutés');
-    for (const e of r.errors || []) L.push('Illisible : ' + e);
+    L.push(...U.badLines(r));
     return `<div class="res"><b>Messenger</b> · export du ${esc(fdk(r.date))} · ${pl(r.parts, 'fichier', 'fichiers')} (${size(r.size)})<br><span class="faint">${L.map(esc).join('<br>')}</span></div>`;
   }
 

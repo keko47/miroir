@@ -1,5 +1,5 @@
 // Tests unitaires de la 5.4.1 : registre des 42 secrets, chacun de ses déclencheurs, et la chasse (lancés par unit.mjs)
-export async function run({ vm, ok, eq, assert, readFileSync, here }) {
+export async function run({ E, vm, ok, eq, assert, readFileSync, here }) {
   const src = f => readFileSync(new URL(f, here), 'utf8');
   let clock = 1e12;
   const fresh = () => new vm.Script(src('eggs.js') + '\nmiroirEggs').runInNewContext({ console: { log() {} }, Date: { now: () => clock }, Intl })();
@@ -69,5 +69,35 @@ export async function run({ vm, ok, eq, assert, readFileSync, here }) {
     for (const x of G.LIST) if (!typed.has(x.id) && !['final', 'rond', 'insomnie', 'vendredi13', 'ampoule', 'flashbang', 'peinture'].includes(x.id)) assert.ok(page.includes(`found('${x.id}'`), x.id);
     assert.ok(/found\(r\.id/.test(page) && /found\(m\.id/.test(page)); assert.ok(src('kit.js').includes('U.tour()') && src('geste.js').includes('o.out(path, k)'));
     assert.ok(!/indexedDB|kvSet|kvGet|innerHTML = .*i\.value/.test(page)); assert.ok(!/\bfetch\s*\(|XMLHttpRequest|sendBeacon/.test(page + src('eggs.js')));
+  });
+
+  // Lecteurs en flux : le même texte, coupé en morceaux au hasard ; ce qui est lisible est remis, ce qui manque est dit
+  const flow = (t, k) => new ReadableStream({ start(c) { const u = new TextEncoder().encode(t); for (let i = 0; i < u.length; i += k) c.enqueue(u.slice(i, i + k)); c.close(); } });
+  const read = async (fn, t, k, ...o) => { const L = []; let err = ''; try { await fn(flow(t, k), async b => { L.push(...b); }, ...o); } catch (e) { err = e.message; } return { L, err }; };
+  const CASES = { '': /^fichier vide$/, ' \n ': /^fichier vide$/, 'null': /^contenu inattendu$/, '42': /^contenu inattendu$/, '<!DOCTYPE html>': /^page web à la place des données$/ }, out = [];
+  for (const k of [1, 3, 7, 4096]) {
+    for (const [t, re] of Object.entries(CASES)) for (const fn of ['jsonItems', 'jsonGroups', 'jsonDeep']) { const r = await read(E[fn], t, k); out.push([`${fn} ${JSON.stringify(t)} ${k}`, !r.L.length && re.test(r.err), r.err]); }
+    const a = await read(E.jsonItems, '[{"a":1},{"a":NaN},{"a":3}]', k), b = await read(E.jsonItems, '[{"a":1},{"a":2},{"a"', k), c = await read(E.jsonItems, '[{"a":1},{"a":2}]', k), z = await read(E.jsonItems, '[]', k);
+    out.push(['élément abîmé', JSON.stringify(a.L) === '[{"a":1},{"a":3}]' && a.err === 'lu en partie (un élément abîmé ignoré)', a.err], ['liste coupée', b.L.length === 2 && b.err === 'lu en partie (fichier incomplet, la fin manque)', b.err], ['liste saine', c.L.length === 2 && !c.err, c.err], ['liste vide', !z.err, z.err]);
+    const g = await read(E.jsonGroups, '{"x":[{"a":1},{"a":oups},{"a":3}],"y":[{"a":4}]}', k), h = await read(E.jsonGroups, '{"x":[{"a":1}],"y":[{"a":', k), i = await read(E.jsonGroups, "{'x':[{'a':1}]}", k), j = await read(E.jsonGroups, '{"x":[],"y":null}', k);
+    out.push(['groupes, élément abîmé', g.L.map(r => r[0]).join('') === 'xxy' && /un élément abîmé/.test(g.err), g.err], ['groupes coupés', h.L.length === 1 && /la fin manque/.test(h.err), h.err], ['groupes, mauvais guillemets', /mal formé|abîmé/.test(i.err), i.err], ['groupes sains', !j.err, j.err]);
+    const d = await read(E.jsonDeep, '{"p":{"L":[{"a":1},{"a":-},{"a":3}]},"q":{"M":[{"b":2}]}}', k), e = await read(E.jsonDeep, '{"p":{"L":[{"a":1},{"a":2}', k), f = await read(E.jsonDeep, "{'p':{'L':[1]}}", k), m = await read(E.jsonDeep, '{"p":{"L":[]},"q":null}', k);
+    out.push(['imbriqué, élément abîmé', d.L.length === 3 && d.err === 'lu en partie (un élément abîmé ignoré)', d.err], ['imbriqué coupé', e.L.length === 2 && /la fin manque/.test(e.err), e.err], ['imbriqué, mauvais guillemets', /texte mal formé/.test(f.err), f.err], ['imbriqué sain', !m.err, m.err]);
+  }
+  ok(`lecture en flux : ${out.length} cas (fichier vide, coupé, page web, élément abîmé, mauvais guillemets), quel que soit le découpage`, () => { for (const [n, good, err] of out) assert.ok(good, n + ' : ' + err); });
+  ok('erreurs du navigateur : jamais montrées telles quelles', () => {
+    for (const e of [new SyntaxError('Unexpected token'), new TypeError("Cannot read properties of null (reading 'x')"), new RangeError('Invalid array length'), Object.assign(new Error('x'), { name: 'NotReadableError' }), Object.assign(new Error('incorrect header check'), { code: 'Z_DATA_ERROR' })]) { const t = E.why(e); assert.ok(/^(?:JSON abîmé|contenu inattendu|fichier devenu inaccessible)/.test(t), t); }
+    assert.equal(E.why(new Error('Message de Miroir.')), 'Message de Miroir.'); assert.equal(E.readErr(new TypeError('terminated')).message, 'données compressées abîmées');
+  });
+  ok('dates : une date dans l\'avenir vaut « sans date », sur les six plateformes ; un téléphone à l\'horloge en retard ne perd aucune vraie date', () => {
+    const now = Date.now() / 1000, far = now + 30 * 86400; assert.equal(E.normTs(Math.floor(far)), 0); assert.ok(E.normTs(Math.floor(now)) > 0); assert.equal(E.normTs(-5), 0); assert.ok(E.lastTs() >= Date.UTC(2026, 11, 24) / 1000);
+    const M = E.MODULES, iso = new Date(far * 1000).toISOString(); assert.equal(M.youtube.api.watchEntry({ time: iso, title: 'Vous avez regardé X', titleUrl: 'https://www.youtube.com/watch?v=abcdefghijk' }), null); assert.equal(M.tiktok.api.ttTime(iso.slice(0, 19).replace('T', ' ')), 0); assert.equal(M.facebook.api.tmOf({ timestamp: Math.floor(far) }), 0);
+  });
+  ok('un objet à la place d\'un texte ne devient jamais « [object Object] » ; deux copies d\'une liste d\'amis comptent une fois, deux homonymes restent deux', () => {
+    eq([E.txt({}), E.txt([1]), E.txt(null), E.txt('a'), E.txt(5), E.nameExact({}), E.nameExact([['x']])], ['', '', '', 'a', '5', '', '']);
+    const U = E.MODULES.facebook.api.union, L = [['Léa', 1], ['Léa', 1], ['Zoé', 2]]; eq(U(null, L), L); eq(U(L, L), L); eq(U(L, [['Léa', 1], ['Ali', 3]]), [...L, ['Ali', 3]]);
+  });
+  ok('identifiant démesuré dans une sauvegarde : cet élément est écarté, la sauvegarde reste valable ; une clé du mauvais type la refuse toujours', () => {
+    const f = { n: 0 }; assert.equal(E.cleanRecord('ytc', { a: 'yt', id: 'x'.repeat(30000), x: 'a' }, f), 1); assert.equal(E.cleanRecord('ytc', { a: 'yt', id: 5 }, f), 0); assert.equal(typeof E.cleanRecord('ytc', { a: 'yt', id: 'x', x: 'a' }, f), 'object');
   });
 }
