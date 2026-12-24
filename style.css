@@ -973,6 +973,7 @@ body.wizz { animation: wizz .6s linear; }
 .hunt-cat li b { font-size: 15px; font-weight: 600; }
 .hunt-cat li:not(.on) { grid-template-columns: 1fr auto; align-items: center; }
 .hunt-cat li:not(.on) b { color: var(--ink3); letter-spacing: .12em; }
+details.hunt-cat li .btn { height: 44px; margin: -8px -10px -8px 0; padding: 0 10px; border: 0; background: none; box-shadow: none; color: var(--acc2); font-weight: 500; }
 .hunt-cat li:not(.on) .faint { grid-column: 1 / -1; }
 .hunt-end { display: flex; align-items: center; gap: 14px; padding: 12px 16px; margin-top: 12px; border-radius: 18px; background: var(--accw); }
 .hunt-end .mascot { width: 76px; flex: none; }

@@ -3184,7 +3184,7 @@
       const pw2 = await dialog({ title: 'Confirme le mot de passe', input: 'Mot de passe', password: true, buttons: [{ label: 'Confirmer', value: '$input', cls: 'pri' }, { label: 'Annuler', value: false }] });
       if (pw2 !== pw) { toast(pw2 === false ? 'Sauvegarde annulée' : 'Les mots de passe ne correspondent pas'); return; }
     }
-    const r = await runTask('backup', { password: pw || '' }, { phase: 'backup' });
+    const r = await runTask('backup', { password: pw || '', secrets: SEC ? SEC.list() : [] }, { phase: 'backup' });
     if (!r) return;
     if (r.error) { toast('Sauvegarde impossible : ' + r.error); go('reglages'); return; }
     const d = new Date(), name = `miroir-sauvegarde-${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}.miroir`;
@@ -3209,6 +3209,7 @@
     if (!r) return;
     if (r.error) { go('reglages'); if (/^Mot de passe/.test(r.error)) toast(r.error); else await refuse(r.error, r.guard); return; }
     S.bkNote = null;
+    if (SEC) SEC.merge(r.res.secrets); // les secrets de la sauvegarde s'ajoutent à ceux déjà trouvés ici
     const odd = (r.res.fixed || 0) + (r.res.dropped || 0);
     toast(`Restauration terminée : ${n(r.res.records)} éléments${odd ? `, ${pl(odd, 'valeur anormale écartée', 'valeurs anormales écartées')}` : ''}`);
     go('accueil');

@@ -75,6 +75,7 @@ function miroirSecrets(U) {
       <div class="hunt-top"><b class="num">${n(T.n)}<span> / ${T.total}</span></b><div class="bar-track" role="progressbar" aria-label="Secrets trouvés" aria-valuemin="0" aria-valuemax="${T.total}" aria-valuenow="${T.n}"><i data-w="${(100 * T.n) / T.total}"></i></div></div>
       <p class="faint">${T.done ? 'Le petit miroir a gagné un monocle. Il le garde, même sur les images que tu partages.' : 'Il y en a un peu partout, et aucun ne touche à tes données.'}</p>
       ${T.cats.map(c => `<details class="fold hunt-cat" data-hcat="${c.id}"${T.last && T.last.cat === c.id && T.n < 4 ? ' open' : ''}><summary><span>${esc(c.name)}</span><span class="num">${n(c.n)} / ${c.items.length}</span></summary><ul>${c.items.map(row).join('')}</ul></details>`).join('')}
+      <p class="faint">Tes trouvailles restent sur cet appareil et partent dans tes sauvegardes. « Tout effacer » n'y touche pas.</p>
       <div class="actions"><button class="btn sm" data-hunt-reset>Réinitialiser la chasse</button></div></div>`;
   }
   // Une trouvaille faite dans les Réglages : la carte naît ou change sur place, sans redessiner ni déplacer ce que tu regardes

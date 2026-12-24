@@ -93,5 +93,5 @@ export async function bench(tag, dir) {
   const shot = (page, name, o = {}) => page.screenshot({ path: join(SHOTS, `${tag}-${name}.png`), animations: 'disabled', ...o });
   // Dernière vérification d'une suite : rien n'est sorti du site, rien n'a échoué en silence
   const end = async ver => { server.close(); const { default: assert } = await import('node:assert/strict'); check(`${ver} : aucune requête hors du site, aucune erreur JavaScript`, () => { assert.deepEqual(outside, []); assert.deepEqual(errors.filter(e => !/favicon|Failed to load resource|ERR_INTERNET_DISCONNECTED/.test(e)), []); }); };
-  return { CUR, HERE, SHOTS, SEUL, URL0, work, save, check, errors, outside, NOON, LONG, open, toastIs, noToast, toastOf, idle, closeSheets, settings, importFiles, PLATS, VIEWS, plat, go, raw, six, setTheme, seen, lowText, wide, shot, end };
+  return { CUR, HERE, SHOTS, SEUL, URL0, work, save, check, errors, outside, NOON, LONG, open, toastIs, noToast, toastOf, idle, closeSheets, settings, importFiles, PLATS, VIEWS, plat, go, raw, six, setTheme, seen, lowText, wide, shot, end, server };
 }

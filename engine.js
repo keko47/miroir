@@ -2662,7 +2662,10 @@ function engineMain(platformModules) {
   }
   // Réglages propres à l'appareil : jamais dans une sauvegarde, jamais écrasés par une restauration
   const DEVICE_KV = new Set(['lock', 'lockFails']);
-  async function backup(password, io) {
+  // Secrets trouvés (5.4.1) : une ligne de plus, dans la partie compressée (et chiffrée si tu mets un mot de passe). Ce n'est pas un magasin de
+  // la base : toutes les versions de Miroir passent une ligne qu'elles ne connaissent pas, et elle n'entre pas dans le compte des éléments.
+  const SECRETS_LINE = 'secrets', secretIds = L => [...new Set((Array.isArray(L) ? L : []).filter(x => typeof x === 'string' && /^[\w-]{1,24}$/.test(x)))].slice(0, 100);
+  async function backup(password, io, secrets) {
     const db = await openDB();
     const parts = [];
     let n = 0;
@@ -2681,6 +2684,8 @@ function engineMain(platformModules) {
       }
       if (chunk.length) parts.push(chunk.join('\n') + '\n');
     }
+    const found = secretIds(secrets);
+    if (found.length) parts.push(JSON.stringify({ s: SECRETS_LINE, v: found }) + '\n');
     io.progress({ phase: 'backup', text: 'Compression…', done: 1, total: 1, bytes: 1, totalBytes: 1 });
     let payload = new Uint8Array(await new Response(new Blob(parts).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer());
     const head = { v: BACKUP_V, app: 'miroir', appv: VERSION, schema: SCHEMA, date: new Date().toISOString(), records: n, enc: !!password };
@@ -2764,13 +2769,14 @@ function engineMain(platformModules) {
     const post = (text, n, total) => io.progress({ phase: 'restore', text, done: n, total, bytes: n, totalBytes: total || 1 });
     post('Vérification de la sauvegarde…', 0, 1);
     const recs = new Map(), fix = { n: 0 };
-    let n = 0, gone = 0, sc = 2;
+    let n = 0, gone = 0, sc = 2, secrets = [];
     const take = line => {
       if (!line) return;
       if (hasProtoKey(line)) throw guardErr('proto', PROTO_MSG.replace("Rien n'a été écrit.", "Restauration refusée, ta base n'a pas bougé."));
       let j = null;
       try { j = JSON.parse(line); } catch (_) { /* signalé juste après */ }
       if (!j || typeof j !== 'object' || typeof j.s !== 'string') throw new Error("Sauvegarde abîmée ou modifiée (une ligne est illisible). Ta base n'a pas bougé.");
+      if (j.s === SECRETS_LINE) { secrets = secretIds(j.v); return; }
       n++;
       if (n % 20000 === 0) post(`Vérification : ${n} éléments`, n, head.records || n);
       if (!Object.hasOwn(STORES, j.s)) return; // magasin inconnu de cette version
@@ -2832,7 +2838,7 @@ function engineMain(platformModules) {
     await computeLinksAll(db);
     for (const p of PLATS) if (p.aggregateAll) await p.aggregateAll(db, io);
     db.close();
-    return { records: n, date: head.date, fixed: fix.n, dropped: gone };
+    return { records: n, date: head.date, fixed: fix.n, dropped: gone, secrets };
   }
 
   /* ---------- Rapport de structure anonyme (5.2.3) ----------
@@ -3122,7 +3128,7 @@ function engineMain(platformModules) {
         let res;
         if (d.type === 'import') res = await runImport(d.files, io);
         else if (d.type === 'migrate') res = await migrate(io);
-        else if (d.type === 'backup') res = await backup(d.password, io);
+        else if (d.type === 'backup') res = await backup(d.password, io, d.secrets);
         else if (d.type === 'restore') res = await restore(d.file, d.password, io);
         else if (d.type === 'structure') res = await structureReport(d.files, io);
         else if (d.type === 'aggregate') {
