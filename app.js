@@ -5,10 +5,11 @@
  * 5.2.3 : garde-fous contre les fichiers piégés, rapport de structure anonyme, parties manquantes, clins d'œil (eggs.js, secrets.js).
  * 5.3 : Facebook (fb-engine.js, fb-app.js) et Messenger (ms-engine.js, ms-app.js), lus ensemble ou séparément dans le ZIP de Meta.
  * 5.3.1 : thème clair ou automatique (theme.js, jetons de style.css), dépôt de fichiers sur ordinateur, nouveaux clins d'œil.
- * 5.4.0 : cartes « Bento », teinte par plateforme, pièces communes (kit.js), changement rapide de plateforme au glisser-relâcher.) */
+ * 5.4.0 : cartes « Bento », teinte par plateforme, pièces communes (kit.js), changement rapide de plateforme au glisser-relâcher.
+ * 5.4.1 : images à partager en deux formats (cards.js), chasse aux secrets (secrets.js), aperçu avant restauration, archives abîmées dites en clair.) */
 (() => {
   'use strict';
-  const APP_VERSION = '5.4.0';
+  const APP_VERSION = '5.4.1';
   // Modules de plateforme chargés par la page (moteur) : passés au moteur ici et au fil d'arrière-plan à chaque tâche
   const MODS = (typeof self !== 'undefined' && self.MIROIR_MODULES) || [];
   const E = engineMain(MODS);

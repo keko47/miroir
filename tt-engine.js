@@ -24,7 +24,7 @@
  * « temps regardé » : il compte des vidéos ouvertes, des sessions (écarts entre deux vidéos) et donne les dates réelles. */
 function tiktokEngine(core) {
   'use strict';
-  const VERSION = '5.4.0';
+  const VERSION = '5.4.1';
   const ACC = 'tt'; // un seul compte TikTok par appareil (le champ « a » garde la porte ouverte à plusieurs)
   const AGG_V = 1; // version des statistiques TikTok : plus ancienne → recalcul local au lancement
   const STORES = {

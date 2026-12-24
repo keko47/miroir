@@ -74,6 +74,7 @@
 .mi .hero .big, .mi .tile .v:not(.vt), .mi .kv b { word-spacing: .07em; }
 .mi .kv b { display: block; font-size: 21px; font-weight: 600; letter-spacing: -.02em; font-variant-numeric: tabular-nums; line-height: 1.2; overflow-wrap: anywhere; }
 .mi .kv span { display: block; font-size: 13px; color: var(--ink2); line-height: 1.3; margin-top: 2px; }
+.mi .kv.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 @container (max-width: 350px) {
   .mi .kv { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }

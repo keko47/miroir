@@ -309,4 +309,4 @@ function miroirSecrets(U) {
     hello: v => EGG.hello(v),
   };
 }
-miroirSecrets.VERSION = '5.4.0';
+miroirSecrets.VERSION = '5.4.1';

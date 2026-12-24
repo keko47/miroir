@@ -402,4 +402,4 @@ function miroirCards(U) {
 
   return { shareFact, openResume, openYear, tiles, draw: { fact: drawFact, year: drawYear, resume: drawResume }, FORMATS, TONE };
 }
-miroirCards.VERSION = '5.4.0';
+miroirCards.VERSION = '5.4.1';

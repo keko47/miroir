@@ -1,4 +1,4 @@
-/* Site vitrine de Miroir : les surfaces, les teintes et le noir de l'appli 5.4.0. Des cartes sur un fond éteint ; une teinte par
+/* Site vitrine de Miroir : les surfaces, les teintes et le noir de l'appli 5.4.1. Des cartes sur un fond éteint ; une teinte par
    plateforme, le violet pour agir. */
 :root {
   color-scheme: dark;
@@ -91,6 +91,7 @@ html.full { overflow: hidden; }
 .partout { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--gap); }
 .partout p { color: var(--ink2); font-size: 16px; line-height: 1.45; margin-top: 6px; }
 .partout .c { padding: 20px; }
+.partout .large { grid-column: 1 / -1; }
 .partout .geste { grid-column: 1 / -1; display: grid; gap: 26px; padding: var(--in); background: linear-gradient(155deg, var(--accw), var(--s1) 58%) var(--s1); }
 .geste h4 { font-size: 24px; letter-spacing: -.018em; line-height: 1.2; }
 .geste .b { margin-top: 18px; }
@@ -183,6 +184,7 @@ html.full { overflow: hidden; }
   .frame { width: 380px; }
   .partout { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .partout .geste { grid-column: span 2; grid-row: span 2; }
+  .partout .large { grid-column: span 2; }
   .proof { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); }
   .facts, .proof > .note { grid-column: 1 / -1; }
   .trois { grid-template-columns: repeat(3, minmax(0, 1fr)); }
