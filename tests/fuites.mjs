@@ -2,7 +2,8 @@
 //   marques : posé avant le chargement, entoure chaque phrase de en.js de ⟦ ⟧. Ce qui s'affiche hors des marques n'est donc pas passé par
 //             le dictionnaire : un nom, une date, un nombre… ou un texte oublié.
 //   releve  : tout le texte d'un écran hors des marques et hors des noms (.pii), info-bulles et libellés d'accessibilité compris
-//   reste   : ce qu'il en reste une fois retirés dates, unités, noms de plateformes et tout ce qui vient mot pour mot de l'archive
+//   reste   : ce qu'il en reste une fois retirés dates, unités, noms de plateformes et tout ce qui vient mot pour mot de l'archive.
+//             faits : textes de Miroir rangés en base en français ($k), à traduire à l'affichage ; en base ou non, ils n'ont pas à paraître
 export const marques = () => {
   let D;
   Object.defineProperty(window, 'MIROIR_EN', { configurable: true, get: () => D, set(v) {
@@ -22,11 +23,11 @@ export const releve = (page, sel = 'body') => page.evaluate(sel => {
 }, sel);
 const DATE = /\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec|January|February|March|April|June|July|August|September|October|November|December|Sun|Mon|Tues|Wednes|Thurs|Fri|Satur)(?:day)?\b/g;
 const NOM = /\b(?:YouTube Music|YouTube|Instagram|Snapchat|TikTok|Facebook|Messenger|Netflix|Miroir|Meta|Marketplace|Spotlight|Android|iPhone|iPad|iOS|Chrome|Windows|Français|English|Langue|Language|AM|PM|min|km|KB|MB|GB|kB)\b/g;
-export const reste = (L, db) => {
+export const reste = (L, db, faits = new Set()) => {
   const base = db.replace(/\\u([0-9a-f]{4})/gi, (m, h) => String.fromCharCode(parseInt(h, 16))).replace(/\\"/g, '"').replace(/\s+/g, ' ').toLowerCase(), out = [];
   for (const t of L) for (const p of t.split(/ · |, | → |[“”]|\(|\)/)) {
     const x = p.replace(DATE, ' ').replace(NOM, ' ').replace(/[\d\s.,:;!?…%×↗›+−–-]+/g, ' ').trim(), whole = p.replace(/^[\s:;.,!?…]+|[\s:;,…]+$/g, '').trim();
-    if (/[A-Za-zÀ-ÿ]{2}/.test(x) && !base.includes(whole.toLowerCase())) out.push(t);
+    if (/[A-Za-zÀ-ÿ]{2}/.test(x) && (!base.includes(whole.toLowerCase()) || faits.has(whole.toLowerCase()))) out.push(t);
   }
   return [...new Set(out)];
 };

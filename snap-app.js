@@ -113,7 +113,7 @@ function snapchatUI(U, Sc) {
     const rows = [];
     for (const it of list.filter(i => i.k === 'mem')) rows.push(`<button class="frow" data-scday="${esc(it.dk)}"><div class="main"><div class="t">${pl(it.n, 'Souvenir enregistré', 'Souvenirs enregistrés')}</div><div class="faint">${$t`photos et vidéos gardées ce jour-là`}</div></div><div class="end">${$t`Voir la journée ›`}</div></button>`);
     for (const it of list.filter(i => i.k === 'day')) rows.push(`<button class="frow" data-scday="${esc(it.dk)}"><div class="main"><div class="t">${unit(st.mode, it.n)}</div><div class="faint">${it.u ? $t`surtout avec ${P(nameOf(it.u))}` : $t`${n(it.sent)} envoyés, ${n(it.recv)} reçus`}</div></div><div class="end">${$t`Voir la journée ›`}</div></button>`);
-    for (const it of list.filter(i => i.k === 'ami')) rows.push(`<button class="frow" data-scp="${esc(it.u)}"><div class="main"><div class="t">${$t`${P(it.name)} rejoint tes amis`}</div><div class="faint">${esc(it.src)}</div></div><div class="end">${$t`Fiche ›`}</div></button>`);
+    for (const it of list.filter(i => i.k === 'ami')) rows.push(`<button class="frow" data-scp="${esc(it.u)}"><div class="main"><div class="t">${$t`${P(it.name)} rejoint tes amis`}</div><div class="faint">${esc($x(it.src))}</div></div><div class="end">${$t`Fiche ›`}</div></button>`);
     return rows.join('');
   }
 
@@ -400,7 +400,7 @@ function snapchatUI(U, Sc) {
       h += `<div class="card" id="sc-amis"><h2>${$t`Tes amis`}</h2><p class="faint">${$t`${pl(F.n, 'ami', 'amis')} au ${fdk(F.date)}. Année de l'ajout et façon dont vous vous êtes ajoutés.`}</p>
         ${ys.length ? `<h3 class="sec">${$t`Ajoutés chaque année`}</h3>${hbars(ys.map(y => [y, F.byYear[y]]))}` : ''}
         <h3 class="sec">${$t`Comment vous vous êtes ajoutés`}</h3>${hbars(F.bySrc.map(([l, v]) => [$x(l), v]))}
-        ${F.oldest.length ? `<h3 class="sec">${$t`Tes plus anciens amis`}</h3><div class="plist">${moreList(F.oldest.map(f => `<button class="frow" data-scp="${esc(f[0])}"><div class="main"><div class="t">${P(f[1])}</div><div class="faint">${$t`depuis le ${fdm(f[2])} · ${esc(f[3])}`}</div></div><div class="end">${$t`Fiche ›`}</div></button>`), 5)}</div>` : ''}
+        ${F.oldest.length ? `<h3 class="sec">${$t`Tes plus anciens amis`}</h3><div class="plist">${moreList(F.oldest.map(f => `<button class="frow" data-scp="${esc(f[0])}"><div class="main"><div class="t">${P(f[1])}</div><div class="faint">${$t`depuis le ${fdm(f[2])} · ${esc($x(f[3]))}`}</div></div><div class="end">${$t`Fiche ›`}</div></button>`), 5)}</div>` : ''}
         ${F.silent.length ? `<p class="faint">${$t`${pl(F.silent.length, 'ami', 'amis')} sans aucun snap ni message dans tes exports.`}</p>` : ''}
         <div class="actions"><button class="btn sm" data-sctab="tous">${$t`Tous tes amis`}</button>${F.hist.length || F.deleted.length || F.blocked.length ? `<button class="btn sm" data-sctab="historique">${$t`Historique`}</button>` : ''}</div></div>`;
     }

@@ -5,9 +5,10 @@
 //  4. Images à partager en anglais, dans les deux formats
 //  5. Fuites en français : les mêmes écrans, sans une phrase d'anglais
 //  6. Lisibilité en anglais : contrastes et largeurs, dans les trois habillages, à 360 px
+//  7. Archives d'un compte réglé en anglais : importées, catégories publicitaires traduites, recherche dans les deux langues, écrans sans fuite
 //     (MIROIR_PARTIES=12 : seulement ces parties)
 import assert from 'node:assert/strict';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import vm from 'node:vm';
 import { bench } from './page.mjs';
@@ -18,6 +19,7 @@ import * as Sf from './fixtures-snap.mjs';
 import * as Tf from './fixtures-tt.mjs';
 import * as If from './fixtures.mjs';
 import * as Nf from './fixtures-nf.mjs';
+import { sevenEN, PRIVATE_EN } from './fixtures-en.mjs';
 import { makeZip } from './zip.mjs';
 import { emptied } from './abime.mjs';
 
@@ -66,10 +68,12 @@ async function importEN(page, files, at = async () => {}) {
 const collect = (all, page, sel) => async nom => { const s = sel || (await page.evaluate(() => (document.querySelector('.modal-wrap') ? '.modal-wrap' : document.querySelector('.sheet.on') ? '.sheet.on' : 'body'))); for (const t of await releve(page, s === 'body' ? s : s + ', #toast')) if (!all.has(t)) all.set(t, nom); };
 // Codes dits en clair par le lexique (VIEW_CONTENT → Content view)
 const CODES = readFileSync(join(CUR, 'lexique.js'), 'utf8').match(/CODES = `([\s\S]*?)`/)[1].split('|').map(x => x.split('=')[2]).join(' ; ');
-const fuite = (all, db, plus = /^$/) => reste([...all.keys()], db + CODES).filter(t => !plus.test(t)).map(t => `${all.get(t)} : ${t}`);
+// Textes que les moteurs rangent en base en français, et qui se disent autrement en anglais
+const FAITS = new Set(readdirSync(CUR).filter(f => /engine\.js$/.test(f)).flatMap(f => [...readFileSync(join(CUR, f), 'utf8').matchAll(/\$k\('((?:[^'\\]|\\.)+)'\)/g)].map(m => m[1].replace(/\\'/g, "'"))).filter(k => EN.has(k) && EN.get(k).toLowerCase() !== k.toLowerCase()).map(k => k.toLowerCase()));
+const fuite = (all, db, plus = /^$/) => reste([...all.keys()], db + CODES, FAITS).filter(t => !plus.test(t)).map(t => `${all.get(t)} : ${t}`);
 if (part('2')) {
   const { ctx, page } = await open({ w: 412, init: marques }), all = new Map(); await importFiles(page, seven()); await english(page);
-  const k = await fouille(page, B, collect(all, page)), bad = fuite(all, await raw(page), /^(?:France|Italy|Portugal|https:\/\/keko47\.github\.io\/miroir\/site\/|connect-src 'none'|· (?:iPhone\d|samsung ).*|· youtube\.com|· posts)$/); if (bad.length) console.log(bad.join('\n'));
+  const k = await fouille(page, B, collect(all, page)), bad = fuite(all, await raw(page), /^(?:France|Italy|Portugal|https:\/\/keko47\.github\.io\/miroir\/site\/|connect-src 'none'|· (?:iPhone\d|samsung ).*|· youtube\.com|· posts|privé)$/ /* « privé » : un mot écrit dans les messages d'essai */); if (bad.length) console.log(bad.join('\n'));
   check(`anglais : ${k} boutons ouverts sur les sept plateformes et les Réglages, aucun texte affiché hors du dictionnaire`, () => { assert.ok(k > 250, k); assert.deepEqual(bad, []); });
   await ctx.close();
 }
@@ -145,5 +149,23 @@ if (part('6')) {
     check(`anglais, ${({ dark: 'sombre', light: 'clair', retro: 'terminal vert' })[th]}, 360 px : ${k} écrans, chaque texte à 4,5 de contraste au moins, rien ne dépasse ; les quatre pastilles des Réglages tiennent`, () => { assert.deepEqual([...new Set(low)], []); assert.deepEqual(out, []); assert.ok(pills.length >= 4 && pills.every(p => p[1] && p[2]), JSON.stringify(pills)); });
     await ctx.close();
   }
+}
+/* ================= 7. Archives exportées en anglais ================= */
+if (part('7')) {
+  const { ctx, page } = await open({ w: 412 }), said = await importEN(page, sevenEN().map(save)), db = await raw(page);
+  check('archives d\'un compte en anglais : les sept plateformes importées sans une erreur, aucune étiquette privée en base', () => { assert.doesNotMatch(said, /illisible|abîmé|refus/i, said); for (const v of Object.values(PRIVATE_EN)) assert.ok(!db.includes(v), v); });
+  const words = {}, note = {}; for (const [p, act] of [['instagram', 'activite'], ['snapchat', 'anecdotes'], ['snapchat', 'activite'], ['snapchat', 'accueil'], ['snapchat', 'relations'], ['facebook', 'anecdotes']]) { await plat(page, p); await go(page, act); await page.evaluate(() => document.querySelectorAll('#main details').forEach(d => { d.open = true; })); const w = await page.$$eval('#main .words', L => L.map(e => e.innerText).join(' ')), t = await page.$$eval('#main .note-lx', L => L.map(e => e.innerText).join(' ')); words[p] = (words[p] || '') + ' ' + w; note[p] = (note[p] || '') + t; }
+  if (process.env.MIROIR_VOIR) console.log(words, note);
+  check('en français : centres d\'intérêt de Snapchat et de Facebook traduits, marque laissée telle quelle, note discrète', () => {
+    for (const t of ['Alimentation', 'LEGO']) assert.ok(words.snapchat.includes(t), t + ' : ' + words.snapchat); for (const t of ['Food & Drink', 'Video Gamers']) assert.ok(!words.snapchat.includes(t), t); assert.match(note.snapchat, /./); assert.match(words.facebook, /Cuisine/); assert.match(words.facebook, /Randonnée/); assert.doesNotMatch(words.facebook, /Cooking|Hiking/); });
+  // Recherche : le mot de l'archive ou sa traduction
+  const find = async (p, q) => { await plat(page, p); await page.click('#btn-search'); await page.waitForSelector('.sheet.on input[type="search"]'); await page.fill('.sheet.on input[type="search"]', q); await wait(page, 900); const t = await page.innerText('.sheet.on'); await closeSheets(page); return t; };
+  const found = {}; for (const q of ['Hiking', 'randonnée', 'RANDONNEE', 'cooking', 'cuisine']) found[q] = await find('facebook', q); if (process.env.MIROIR_VOIR) console.log(found);
+  check('recherche dans Facebook : « Hiking » ou « randonnée », le même centre d\'intérêt, accents et majuscules indifférents', () => { for (const q of ['Hiking', 'randonnée', 'RANDONNEE']) assert.match(found[q], /Randonnée/, q); for (const q of ['cooking', 'cuisine']) assert.match(found[q], /Cuisine/, q); });
+  // Les mêmes archives, l'appli en anglais : aucun mot français
+  await english(page); const all = new Map(); await fouille(page, B, collect(all, page)); const low = db.toLowerCase(), leak = [...all].filter(([t]) => FR.test(t) && !low.includes(t.toLowerCase().replace(/^[“"]|[”".,…]+$/g, '').slice(0, 40)) && !/Français/.test(t)).map(([t, n]) => `${n} : ${t}`); if (leak.length) console.log(leak.slice(0, 40).join('\n'));
+  const raw2 = await raw(page), nu = t => { const o = JSON.parse(t); o.kv = o.kv.filter(r => !/^(platform|sasSeen|plat|rawdate)/.test(r.k)); return JSON.stringify(o); };
+  check('appli en anglais sur ces archives : aucune phrase française ; et rien n\'a été écrit en base par l\'affichage', () => { assert.deepEqual(leak, []); assert.equal(nu(raw2), nu(db)); });
+  await ctx.close();
 }
 await B.end('5.6.0');

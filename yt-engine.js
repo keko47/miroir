@@ -400,8 +400,12 @@ function youtubeEngine(core) {
     const key = (tm, h) => Math.floor(tm / 1000) + '|' + h;
     const all = new Set(ex.map(e => key(e.tm, e.h))), twins = new Map();
     if (!html) for (const e of ex) if (e.x) twins.set(key(e.tm, e.h), e);
+    // 5.6 : une vidéo supprimée n'a ni titre ni lien, seulement la phrase de Google, écrite dans la langue du compte. Même instant : la même,
+    // même si le compte est passé d'une langue à l'autre entre deux exports
+    const sec = tm => Math.floor(tm / 1000), lost = e => e.g && !e.t && !e.v, gone = new Set(ex.filter(lost).map(e => sec(e.tm)));
     const t = db.transaction(store, 'readwrite'), os = t.objectStore(store);
     for (const r of recs) {
+      if (gone.size && lost(r) && shifts(r.tm).some(d => gone.has(sec(html ? r.tm + d : r.tm - d))) && !shifts(r.tm).some(d => all.has(key(html ? r.tm + d : r.tm - d, r.h)))) continue;
       if (html) {
         // Déjà connue, à l'heure écrite ou une fois recalée (été comme hiver) : laissée telle quelle
         if (shifts(r.tm).some(d => all.has(key(r.tm + d, r.h)))) continue;

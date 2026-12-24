@@ -96,10 +96,10 @@ function facebookEngine(core) {
   /* Titre de Meta → la personne visée et ce qu'elle a publié. Français et anglais ; un titre inconnu ne donne rien (jamais deviné).
      own : ta propre publication. */
   const NOUN = 'publication|photo|vid[ée]o|commentaire|lien|statut|album|reel|story|souvenir|[ée]v[ée]nement|article|sondage|note|activit[ée]|mise à jour|r[ée]ponse';
-  const T_FR = new RegExp(`(?:^|\\s)(?:sur |à |a )?(?:la|le|l['’]|au|une?)\\s?(${NOUN})(?: de profil| de couverture)?\\s(?:de |d['’])(.{1,120}?)(?:\\s(?:dans|sur)\\s.{1,200})?\\.?$`, 'i');
-  const T_EN = /\s(?:likes?|liked|loves?|loved|reacted to|commented on|replied to|shared)\s(.{1,120}?)['’]s?\s(?:own\s)?(post|photo|video|comment|link|status|album|reel|story|memory|event|note|reply|activity|update)\b/i;
-  const OWN = /\s(?:sa|son|ses|votre|vos|ta|ton)\s(?:propre\s)?(?:publication|photo|vid|commentaire|lien|statut|album|reel|story)|\s(?:his|her|their|its|your)\s(?:own\s)?(?:post|photo|video|comment|link|status|album|reel|story)\b/i;
-  const WHAT = [[/photo|album/i, 'photo'], [/vid|reel/i, 'video'], [/commentaire|comment|r[ée]ponse|reply/i, 'commentaire'], [/lien|link|article/i, 'lien'], [/story/i, 'story']];
+  const T_FR = new RegExp(`(?:^|\\s)(?:sur |à |a )?(?:la|le|l['’]|au|une?)\\s?(${NOUN})(?: de profil| de couverture| en direct| partagée?)?\\s(?:de |d['’])(.{1,120}?)(?:\\s(?:dans|sur)\\s.{1,200})?\\.?$`, 'i');
+  const T_EN = /\s(?:likes?|liked|loves?|loved|reacted to|commented on|replied to|shared)\s(.{1,120}?)['’]s?\s(?:own\s)?((?:(?:live|shared|new|profile|cover)\s){0,2}(?:post|photo|picture|video|gif|comment|link|status|album|reel|story|memory|event|note|reply|activity|update))\b/i;
+  const OWN = /\s(?:sa|son|ses|votre|vos|ta|ton)\s(?:propre\s)?(?:publication|photo|vid|commentaire|lien|statut|album|reel|story)|\s(?:his|her|their|its|your)\s(?:own\s)?(?:(?:live|shared|new|profile|cover)\s){0,2}(?:post|photo|picture|video|gif|comment|link|status|album|reel|story)\b/i;
+  const WHAT = [[/photo|picture|album/i, 'photo'], [/vid|reel/i, 'video'], [/commentaire|comment|r[ée]ponse|reply/i, 'commentaire'], [/lien|link|article/i, 'lien'], [/story/i, 'story']];
   function target(title) {
     const s = str(title).slice(0, 400);
     if (!s) return { w: '', t: '' };
@@ -112,7 +112,7 @@ function facebookEngine(core) {
   }
   // Sur le profil de quelqu'un d'autre
   function wallOf(title) {
-    const s = str(title).slice(0, 400), m = /\ssur le (?:journal|profil|mur) (?:de |d['’])(.{1,120}?)\.?$/i.exec(s) || /\son (.{1,120}?)['’]s? (?:timeline|profile|wall)\.?$/i.exec(s);
+    const s = str(title).slice(0, 400), m = /\ssur le (?:journal|profil|mur) (?:de |d['’])(.{1,120}?)\.?$/i.exec(s) || /\s(?:on|to) (.{1,120}?)['’]s? (?:timeline|profile|wall)\.?$/i.exec(s);
     return m ? nameExact(m[1]).slice(0, 120) : '';
   }
   const groupOf = title => { const m = /\s(?:dans|in)\s(?:le groupe\s|the group\s)?(.{1,160}?)\.?$/i.exec(str(title).slice(0, 400)); return m ? nameExact(m[1]) : ''; };
@@ -191,7 +191,7 @@ function facebookEngine(core) {
   const rowOf = it => { const nm = nameExact(it.name || lv(it, /^(?:nom|name|nom complet|full name)$/i) || it.title).slice(0, 200); return nm ? [nm, tmOf(it)] : null; };
   const YESNO = /^(?:true|false|vrai|faux|oui|non|yes|no|\d+)$/i;
   // Étiquettes de profil (situation, études, santé, opinions, lieu…) : jamais reprises, même rangées dans les préférences publicitaires
-  const PRIVATE = /situation|relation|employ|formation|[ée]ducation|[ée]cole|school|religi|politi|sant[ée]|health|\b[âa]ge\b|genre|gender|sexe|ethni|revenu|income|location|localisation|lieu|ville|city|phone|t[ée]l[ée]phone|mail|adresse|address|naissance|birth/i;
+  const PRIVATE = /situation|relation|sexu|\bsex\b|orientation|interested in|int[ée]ress[ée]e? par|\bjob\b|\bwork\b|\btravail|m[ée]tier|profession|hometown|origin|disab|handicap|medical|m[ée]dical|employ|formation|[ée]ducation|[ée]cole|school|religi|politi|sant[ée]|health|\b[âa]ge\b|genre|gender|sexe|ethni|revenu|income|location|localisation|lieu|ville|city|phone|t[ée]l[ée]phone|mail|adresse|address|naissance|birth/i;
   const values = it => (typeof it === 'string' ? [it] : it.label_values ? lvPairs({ label_values: it.label_values }).filter(p => typeof p.v === 'string' && !p.path.some(q => PRIVATE.test(q))).map(p => p.v) : [it.name, it.value, it.topic].filter(x => typeof x === 'string')).map(str).filter(x => x && x.length <= 160 && !YESNO.test(x) && !/^https?:/i.test(x));
   // Élément → enregistrements d'activité ; listes (amis, annonceurs, intérêts) rangées dans R
   function convert(it, R) {
@@ -299,7 +299,11 @@ function facebookEngine(core) {
     const post = (t, force) => { const now = Date.now(); if (force || now - lastPost > 120) { lastPost = now; io.progress({ phase: 'mod', label: 'Facebook', text: t, done: Object.values(seen).reduce((s, v) => s + v, 0), total: 0, bytes, totalBytes }); } };
     // Une réaction prise autrefois dans le fichier générique et retrouvée dans un fichier numéroté : la version propre la remplace
     const over = prev && prev.gen ? r => r.k === 'R' && !r.g : null;
-    const flush = async () => { const L = B; B = []; for (const [k, v] of Object.entries(await core.addFresh(db, 'fba', L, 'k', over))) added[k] += v; };
+    // 5.6 : « Vus récemment » range chaque consultation sous une catégorie écrite dans la langue du compte. La même, au même instant, sous un autre
+    // nom de catégorie déjà en base : le compte a changé de langue, elle n'est pas ajoutée une seconde fois
+    const vus = new Map(); if (prev && run.some(f => f.kind === 'V')) for (const r of await core.getAll(db, 'fba', core.prefix(a, 'V'))) vus.set(r.tm + '|' + (r.x || ''), r.t);
+    const again = r => { if (r.k !== 'V') return false; const t0 = vus.get(r.tm + '|' + (r.x || '')); return t0 !== undefined && t0 !== r.t; };
+    const flush = async () => { const L = B.filter(r => !again(r)); B = []; for (const [k, v] of Object.entries(await core.addFresh(db, 'fba', L, 'k', over))) added[k] += v; };
     for (const x of run) {
       const R = newRead(x.kind, x.e.name), t = $t`Lecture de ${R.base}.json`;
       let whole = true;

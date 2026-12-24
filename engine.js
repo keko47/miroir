@@ -1399,7 +1399,7 @@ function engineMain(platformModules) {
 
   /* ---------- Classes de messages et analyse fine des conversations (4.0) ---------- */
   // Appels : Instagram les écrit comme des textes (« Audio call ended », « Appel vocal terminé »…)
-  const CALL = /^(?:(?:audio|video|vocal|vidéo)\s+)?(?:call|chat)\s+ended\.?$|^appel(?:\s+(?:vocal|vidéo))?\s+(?:terminé|manqué)\.?$|^missed\s+(?:audio|video)\s+call\.?$|\b(?:missed|started|joined|left)\s+(?:an?\s+|your\s+|the\s+)?(?:audio\s+|video\s+)?(?:call|chat)\b|\b(?:a|as|avez)\s+(?:manqué|lancé|démarré|rejoint|quitté)\s+(?:un|votre|ton|l['’])\s*appel\b/i;
+  const CALL = /^(?:the\s+)?(?:(?:audio|video|voice)\s+)?(?:call|chat)\s+ended\.?$|^appel(?:\s+(?:vocal|vidéo))?\s+(?:terminé|manqué)\.?$|^missed\s+(?:audio|video|voice)\s+(?:call|chat)\.?$|\b(?:missed|started|joined|left)\s+(?:an?\s+|your\s+|the\s+)?(?:audio\s+|video\s+)?(?:call|chat)\b|\b(?:a|as|avez)\s+(?:manqué|lancé|démarré|rejoint|quitté)\s+(?:un|votre|ton|l['’])\s*appel\b/i;
   // Autres textes générés par Instagram : vie des groupes, surnoms, thèmes, mentions, messages retirés…
   const SYSTEM2 = /^(?:.{1,80}\s)?(?:named the group|a nommé le groupe|changed the group (?:name|photo)|a modifié (?:le nom|la photo) du groupe|added .{1,80} to the group|a ajouté .{1,80} au groupe|left the group|a quitté le groupe|removed .{1,80} from the group|a retiré .{1,80} du groupe|set (?:the|your|his|her|their) nickname|a défini (?:le|votre|ton|son) surnom|changed the (?:chat )?theme|a modifié le thème|set the (?:quick reaction|emoji)|a (?:remplacé|défini) (?:l['’]emoji|la réaction)|mentioned you in (?:their|his|her) story|(?:vous|t['’]) a mentionnée? dans (?:sa|son) story|sent a voice message|a envoyé un message vocal|you are now connected|you can now message|vous pouvez maintenant|this message was unsent|ce message a été (?:retiré|supprimé))/i;
   // 4.1 : modifications, réactions, suppressions et pièces jointes, en anglais et en français (message entier, auteur facultatif devant)
@@ -1411,6 +1411,16 @@ function engineMain(platformModules) {
     '(?:vous avez |a |as )?(?:annulé l[\'’]envoi d[\'’]un|retiré un|supprimé un) message',
     '(?:sent|you sent) (?:you )?an? (?:attachment|photo|video|gif|sticker|voice message|audio clip|file)',
     '(?:vous avez |a |as )?envoyé (?:une pièce jointe|une photo|une vidéo|un gif|un autocollant|un fichier|un message vocal)', 'vous a envoyé (?:une pièce jointe|une photo|une vidéo)',
+  ].join('|') + ')[.!]?$', 'i');
+  // 5.6 : les mêmes événements dans un compte en anglais ou en français (message entier) : administrateurs, messages éphémères, sondages, positions
+  const SYSTEM4 = new RegExp('^(?!(?:i|we|he|she|je|on|il|elle)\\s|j[\'’]ai\\s)(?:.{1,60}\\s)?(?:' + [
+    'liked a message', '(?:replied|responded) to (?:your|their|his|her|.{1,60}[\'’]s) story', 'mentioned .{1,60} in (?:your|their|his|her) story', '(?:a |avez )répondu à (?:votre|sa|leur) story',
+    'turned (?:on|off) (?:vanish mode|disappearing messages)(?:\\. new messages .{1,120})?', '(?:a |avez )(?:activé|désactivé) (?:le mode éphémère|les messages éphémères)(?:\\. les nouveaux messages .{1,120})?',
+    '(?:made|added|removed) .{1,60} (?:as )?an? (?:group )?admin', '(?:is|are) (?:now|no longer) an? (?:group )?admin', '(?:est|êtes) (?:maintenant|désormais) administrat(?:eur|rice)(?: du groupe)?', '(?:a |avez )(?:ajouté|retiré) .{1,60} comme admin(?:istrat(?:eur|rice))?(?: du groupe)?',
+    'created (?:the|this) group', '(?:a |avez )créé (?:le|ce) groupe', '(?:pinned|unpinned) a message', '(?:a |avez )(?:épinglé|détaché) un message', 'created a poll(?:\\s?: .{1,120})?', '(?:a |avez )créé un sondage(?:\\s?: .{1,120})?',
+    '(?:started|stopped) sharing (?:their |his |her |your )?(?:live )?location', '(?:live )?location (?:sharing )?ended', '(?:sent|shared) (?:a|their|his|her|your) (?:live )?location', '(?:a |avez )(?:envoyé|partagé) (?:une|sa|votre) position(?: en direct)?',
+    'accepted your (?:message|chat) request', '(?:a accepté votre|avez accepté la) demande de message', 'this message is no longer available because it was unsent by the sender', 'ce message n[\'’]est plus disponible,? car .{1,80}',
+    'wasn[\'’]t notified about this message because .{1,60}', 'n[\'’]a pas (?:été averti|reçu de notification).{1,100}',
   ].join('|') + ')[.!]?$', 'i');
   // Texte réduit à la marque elle-même : « Edited », « (modifié) », « Message supprimé »…
   const SYSTEM_BARE = /^(?:\(?(?:edited|modifié|modifie)\)?|message (?:edited|deleted|removed|unavailable|modifié|supprimé|retiré|indisponible))[.!]?$/i;
@@ -1424,7 +1434,7 @@ function engineMain(platformModules) {
     const k = m.k || (m.x ? 'texte' : 'autre');
     if (k === 'texte' && m.x && m.x.length <= 200) {
       if (CALL.test(m.x)) return 'appel';
-      if (SYSTEM.test(m.x) || SYSTEM2.test(m.x) || SYSTEM3.test(m.x.trim()) || SYSTEM_BARE.test(m.x.trim())) return 'systeme';
+      if (SYSTEM.test(m.x) || SYSTEM2.test(m.x) || SYSTEM3.test(m.x.trim()) || SYSTEM4.test(m.x.trim()) || SYSTEM_BARE.test(m.x.trim())) return 'systeme';
     }
     return k;
   }
@@ -1689,6 +1699,21 @@ function engineMain(platformModules) {
   function rankTwin(id) {
     const m = /^(.*\|)#(n?)(\d+)((?:\|#c\d+)?)$/.exec(String(id || ''));
     return m ? m[1] + '#' + (m[2] ? '' : 'n') + m[3] + m[4] : null;
+  }
+  // Entrées déjà en base d'un journal, retrouvées par leur empreinte ou, à défaut, par leur date et leurs valeurs (libellés mis à part)
+  const evSig = (ts, j) => h53(ts + '|' + lvPairs(j).map(p => String(p.v) + '|' + (p.h || '')).sort().join('\u0001'));
+  async function evKnown(db, a, f) {
+    const L = await getAll(db, 'ev', prefix(a, f)); if (!L.length) return null;
+    const ids = new Set(L.map(r => r.id)), sigs = new Map(); let loaded = false;
+    const load = () => { for (const r of L) if (!mine.has(r.id)) { const s = evSig(r.ts, r.j); (sigs.get(s) || sigs.set(s, new Set()).get(s)).add(r.id); } loaded = true; };
+    // Les entrées identiques d'abord : une copie en base déjà reconnue ne peut pas en cacher une autre
+    const mine = new Set();
+    return { claim(L) { for (const id of L) if (ids.has(id)) mine.add(id); }, twin(id, r) {
+      if (ids.has(id)) return false;
+      if (!loaded) load();
+      const S = sigs.get(evSig(tsOfEv(r), r)); if (!S || !S.size) return false;
+      S.delete(S.values().next().value); return true; // une copie en base ne sert qu'à une entrée de l'archive
+    } };
   }
   // Écritures par lots. Export plus ancien que le dernier importé : un élément déjà présent
   // n'est pas remplacé (ajout seulement, l'erreur « clé existante » est ignorée).
@@ -2220,6 +2245,7 @@ function engineMain(platformModules) {
       if (read) try {
         if (!json || typeof json !== 'object') throw new Error($t('contenu inattendu'));
         if (tooDeep(json, LIMITS.depth)) throw new Error($t('structure anormalement imbriquée, fichier ignoré'));
+        st.known = await evKnown(db, acc, evKey(item.p));
         handleFile(id, item.p, json, item.e, st, sink);
       } catch (err) { imp.errors.push(item.p + ' : ' + why(err)); }
       await sink.maybeFlush();
@@ -2405,8 +2431,13 @@ function engineMain(platformModules) {
         // Rangés par chemin quand deux fichiers portent le même nom (threads/, subscriptions/, statistiques passées…)
         const f = evKey(p);
         inv.f = f;
-        for (const r of recs) {
-          const id = h53(canon(r));
+        // 5.6 : les libellés de Meta entrent dans l'empreinte. Un compte passé du français à l'anglais donnerait donc une seconde copie de
+        // chaque entrée : une entrée au même instant et aux mêmes valeurs, déjà en base sous d'autres libellés, est la même
+        const ids = recs.map(r => h53(canon(r)));
+        if (st.known) st.known.claim(ids);
+        for (const [i, r] of recs.entries()) {
+          const id = ids[i];
+          if (st.known && st.known.twin(id, r)) continue;
           sink.add('ev', { a, f, id, ts: tsOfEv(r), j: r });
           if (f !== base) sink.del('ev', [a, base, id]); // copie rangée sous le seul nom de fichier par une version précédente
         }
