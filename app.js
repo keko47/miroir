@@ -1339,6 +1339,8 @@
       const w = document.createElement('div'); w.className = 'modal-wrap' + (top ? ' over-lock' : '');
       w.innerHTML = `<div class="modal${html ? ' wide' : ''}" role="alertdialog" aria-modal="true" aria-label="${esc(title)}"><h2>${esc(title)}</h2>${text ? `<p>${esc(text)}</p>` : ''}${html || ''}${err ? `<p class="modal-err" role="alert">${esc(err)}</p>` : ''}${input ? `<input id="dlg-in" type="${password ? 'password' : 'text'}" placeholder="${esc(input)}" autocapitalize="off" autocomplete="${password ? 'new-password' : 'off'}" spellcheck="false">` : ''}<div class="btns">${buttons.map((b, i) => `<button class="btn ${b.cls || ''}" data-i="${i}">${esc(b.label)}</button>`).join('')}</div></div>`;
       document.body.appendChild(w);
+      const l = $('.bk-l', w), cue = () => l.classList.toggle('bk-fade', l.scrollHeight - l.clientHeight - l.scrollTop > 4); // la suite de la liste se devine
+      if (l) { cue(); l.addEventListener('scroll', cue, { passive: true }); new ResizeObserver(cue).observe(l); }
       w.addEventListener('click', e => {
         const b = e.target.closest('[data-i]');
         if (!b) return;
@@ -3221,7 +3223,7 @@
     const inFile = q.plats.filter(p => p.inFile), lost = q.plats.filter(p => !p.inFile), over = q.plats.some(p => p.inApp);
     const row = (p, sub, warn) => `<li class="bk-p p-${p.id}"><span class="pav">${PLAT_ICON[p.id]}</span><span class="main"><b>${esc(PLAT_NAME[p.id])}</b>${sub.map(t => `<span class="s">${t}</span>`).join('')}${warn ? `<span class="s w">${warn}</span>` : ''}</span></li>`;
     const vols = p => [...(p.accs > 1 ? [pl(p.accs, 'compte', 'comptes')] : []), ...p.vol.map(v => pl(v.n, v.words[0], v.words[1]))].map(t => t.replace(' ', '\u00a0')); // le nombre reste avec son mot
-    const html = `<p>${esc(bkWhen(q))}${q.enc ? ', protégée par mot de passe' : ''}. ${size(q.size).replace(' ', '\u00a0')}, ${pl(q.records, 'élément vérifié', 'éléments vérifiés').replace(' ', '\u00a0')}.</p>
+    const html = `<p>${esc(bkWhen(q))}${q.enc ? ', protégée par mot de passe' : ''}. ${size(q.size).replace(' ', '\u00a0')}, ${pl(q.records, 'élément vérifié', 'éléments vérifiés').replace(' ', '\u00a0')}${inFile.length > 1 ? `, ${inFile.length}\u00a0plateformes` : ''}.</p>
       ${lost.length ? `<div class="bk-lost"><b>${lost.length > 1 ? 'Absents' : 'Absent'} de ce fichier</b><span class="s">${esc(lost.map(p => PLAT_NAME[p.id]).join(', '))} : ${lost.length > 1 ? 'leurs' : 'ses'} données seront effacées de l'appli.</span></div>` : ''}
       <ul class="bk-l">${inFile.map(p => row(p, [vols(p).join(' · ') || 'compte sans activité'], p.more ? `L'appli en a ${n(p.more)} de plus : ${p.more > 1 ? 'ils seront perdus' : 'il sera perdu'}.` : '')).join('') || '<li class="bk-p off"><span class="main"><b>Aucune plateforme</b><span class="s">Cette sauvegarde a été faite avec une appli vide.</span></span></li>'}</ul>
       ${q.odd ? `<p class="faint">${pl(q.odd, 'valeur anormale sera écartée', 'valeurs anormales seront écartées')}.</p>` : ''}

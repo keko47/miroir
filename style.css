@@ -462,6 +462,7 @@ details[open] > summary.lnh::after { transform: rotate(225deg); margin-top: 4px;
 .modal.wide > * { flex: none; }
 .modal.wide > .bk-l { flex: 0 1 auto; align-content: start; overflow-y: auto; border-radius: var(--r2); }
 .modal.wide > .bk-l:has(> :nth-child(2)) { min-height: 132px; }
+.bk-l.bk-fade { -webkit-mask-image: linear-gradient(#000 calc(100% - 64px), transparent); mask-image: linear-gradient(#000 calc(100% - 64px), transparent); }
 @media (max-height: 700px) { .modal.wide { padding: 16px 18px; } .modal.wide > .bk-l:has(> :nth-child(2)) { min-height: 84px; } .modal.wide .btns { margin-top: 12px; } }
 .bk-l { list-style: none; padding: 0; margin: 14px 0 0; display: grid; gap: 8px; }
 .bk-p { display: flex; gap: 12px; align-items: flex-start; padding: 11px 12px; border-radius: var(--r2); background: var(--s2); }
