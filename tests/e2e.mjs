@@ -2168,7 +2168,7 @@ await ctx.close();
     assert.match(home16, new RegExp(`Messages envoyés / reçus\\s*${nf(bm.sent)}\\s*/\\s*${nf(bm.recv)}\\s*${Math.round((100 * bm.sent) / bm.n)} % venus de toi · snaps à part`));
     assert.ok(!/(^|\n)Envoyés \/ reçus/.test(home16));
     assert.match(homeSnaps16, new RegExp(`Snaps reçus\\s*${nf(bs.recv)}\\s*\\+ ${nf(bs.sent)} envoyés retrouvés`));
-    assert.match(snaps16, new RegExp(`${nf(bs.recv)}\\s*reçus\\s*${nf(bs.sent)}\\s*envoyés retrouvés[\\s\\S]*« envoyés retrouvés » n'est qu'un minimum`));
+    assert.match(snaps16, new RegExp(`${nf(bs.recv)}\\s*reçus\\s*${nf(bs.sent)}\\s*envoyés retrouvés[\\s\\S]*«\\s?envoyés retrouvés\\s?» n'est qu'un minimum`));
     assert.match(eq16, /Seuls les snaps reçus sont exportés en entier[\s\S]*Ils ne te renvoient pas tes snaps\s*1[\s\S]*Aucune trace de réponse de ta part\s*1[\s\S]*hugo_m/);
   });
   check('5.1.2 : onglet « Séries » en cours puis terminées, un même nombre de jours jamais répété', () => {

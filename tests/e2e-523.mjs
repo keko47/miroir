@@ -95,7 +95,7 @@ async function crawl(page, max = 60) {
   const plats = await page.evaluate(() => { const b = document.querySelector('#btn-plat'); return !b.classList.contains('hidden'); });
   const list = plats ? ['instagram', 'youtube', 'snapchat', 'tiktok', 'facebook', 'messenger', 'netflix'] : [null];
   for (const pf of list) {
-    if (pf) { await page.click('#nav [data-v="accueil"]'); await page.click('#btn-plat'); const b = await page.$(`[data-plat="${pf}"]`); if (!b || !/Ouvrir|Affichée/.test(await b.innerText())) { await closeAll(); continue; } await b.click(); await page.waitForTimeout(450); visited.push(pf); }
+    if (pf) { await page.click('#nav [data-v="accueil"]'); await page.click('#btn-plat'); const b = await page.waitForSelector(`.sheet.on [data-plat="${pf}"]`); if (!b || !/Ouvrir|Affichée/.test(await b.innerText())) { await closeAll(); continue; } await b.click(); await page.waitForTimeout(450); visited.push(pf); }
     for (const v of ['accueil', 'relations', 'activite', 'anecdotes', 'reglages']) {
       const goto = async () => { if (v === 'reglages') await page.click('#btn-settings'); else await page.click(`#nav [data-v="${v}"]`); await page.waitForTimeout(120); };
       await goto(); await look(`${pf} ${v}`);
@@ -156,7 +156,7 @@ if (part('b') && V522 && existsSync(join(V522, 'engine.js'))) {
   const v0 = await page.evaluate(() => document.body.innerText.match(/5\.2\.\d/)?.[0]), d0 = await raw(page);
   ROOT = CUR; o.old = false; await page.goto(URL0); await page.waitForSelector('#switch button, #main .hero'); await page.waitForTimeout(900);
   const t0 = (await page.textContent('#toast')) || '', busy = await page.$eval('#iprog', e => !e.classList.contains('hidden')), homes = {}, d1 = await raw(page);
-  for (const p of ['instagram', 'youtube', 'snapchat', 'tiktok']) { await page.click('#nav [data-v="accueil"]'); await page.click('#btn-plat'); await page.click(`[data-plat="${p}"]`); await page.waitForTimeout(450); homes[p] = (await page.innerText('#main')).length; }
+  for (const p of ['instagram', 'youtube', 'snapchat', 'tiktok']) { await page.click('#nav [data-v="accueil"]'); await page.click('#btn-plat'); await page.click(`.sheet.on [data-plat="${p}"]`); await page.waitForTimeout(450); homes[p] = (await page.innerText('#main')).length; }
   await page.click('#btn-settings'); const v1 = await page.textContent('[data-egg="version"]');
   check('base de la 5.2.2 (quatre plateformes) ouverte avec la version actuelle : identique à l\'octet près, aucun recalcul, quatre accueils affichés', () => {
     assert.equal(v0 || '5.2.2', '5.2.2'); assert.ok(v1.includes(CURV), v1); assert.equal(d1, d0); assert.ok(!busy && !/Calcul|jour/.test(t0), t0); for (const [p, k] of Object.entries(homes)) assert.ok(k > 200, p + ' ' + k);
@@ -174,7 +174,7 @@ if (part('1')) {
   check(`XSS : les six archives piégées importées (sept plateformes), ${clicks} boutons et leurs feuilles parcourus, aucun élément créé ni script lancé`, () => { assert.deepEqual(bad, []); assert.deepEqual(visited, ['instagram', 'youtube', 'snapchat', 'tiktok', 'facebook', 'messenger', 'netflix']); assert.ok(clicks > 140, String(clicks)); assert.ok(!/illisible|interrompu/.test(card), card); });
   check('pollution : dossiers « __proto__ » et « constructor », pseudos « __proto__ » et « constructor » importés sans toucher aux objets de la page', () => assert.deepEqual(pol, [null, null, null, null, null].map(() => undefined)));
   // Pseudo « constructor » : une fiche comme les autres ; lien « javascript: » et faux site jamais proposés
-  await page.click('#nav [data-v="accueil"]'); await page.click('#btn-plat'); await page.click('[data-plat="instagram"]'); await page.waitForTimeout(450);
+  await page.click('#nav [data-v="accueil"]'); await page.click('#btn-plat'); await page.click('.sheet.on [data-plat="instagram"]'); await page.waitForTimeout(450);
   await page.click('#btn-search'); await page.waitForTimeout(300); await page.keyboard.type('abonne_1'); await page.waitForTimeout(100); await page.click('#sres [data-u="abonne_1"]'); await page.waitForSelector('#tl');
   const links = await page.$$eval('.sheet.on a[href]', L => L.map(a => [a.getAttribute('href'), a.rel, a.target]));
   check('liens d\'une archive : seul le vrai lien Instagram est cliquable (ni « javascript: », ni site déguisé), sans accès à la page d\'origine', () => {

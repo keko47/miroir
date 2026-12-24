@@ -149,9 +149,10 @@ function netflixEngine(core) {
 
   /* ---------- Dates de la liste rapide ----------
    * « 24/12/2026 », « 12/24/26 », « 2026-12-24 », « 24.12.26 » : l'ordre du jour et du mois dépend de la langue du compte et n'est écrit nulle
-   * part. Il est déduit du fichier entier : un nombre au-dessus de 12 est un jour ; sinon l'ordre qui garde la liste rangée par date et
-   * sans date dans l'avenir. À défaut, le nombre qui change le plus souvent d'une ligne à l'autre est pris pour le jour, puis la langue
-   * des titres et celle du téléphone tranchent : dans ces deux cas, l'incertitude est signalée. */
+   * part. Il est déduit du fichier entier : un nombre au-dessus de 12 est un jour ; sinon l'ordre sans date dans l'avenir, puis celui qui
+   * garde la liste rangée par date. À défaut, le nombre qui change le plus souvent d'une ligne à l'autre est pris pour le jour, puis la
+   * langue des titres et celle du téléphone tranchent. L'incertitude est signalée dans ces deux derniers cas, et aussi quand la liste
+   * n'est pas parfaitement rangée ou change de date moins de cinq fois : quelques lignes mélangées semblent vite rangées par hasard. */
   function triple(v) {
     const m = /^(\d{1,4})\s?[./\-\s]\s?(\d{1,2})\s?[./\-\s]\s?(\d{1,4})\.?$/.exec(txt(v).trim());
     if (!m) return null;
@@ -172,9 +173,9 @@ function netflixEngine(core) {
       const dm = L.filter(r => r.w.a > 12 && r.w.b <= 12).length, md = L.filter(r => r.w.b > 12 && r.w.a <= 12).length;
       if (dm !== md) { order = dm > md ? 'dm' : 'md'; sure = !(dm && md); } else {
         // Dates impossibles, et ruptures dans une liste normalement rangée (dans un sens ou dans l'autre)
-        const cost = f => { const T = L.map(r => f(r.w)), up = T.filter((t, i) => i && t > T[i - 1]).length, down = T.filter((t, i) => i && t < T[i - 1]).length; return T.filter(t => !t).length * 1000 + Math.min(up, down); };
-        const a = cost(O.dm), b = cost(O.md);
-        if (a !== b) order = a < b ? 'dm' : 'md';
+        const look = f => { const T = L.map(r => f(r.w)), up = T.filter((t, i) => i && t > T[i - 1]).length, down = T.filter((t, i) => i && t < T[i - 1]).length; return { no: T.filter(t => !t).length, cut: Math.min(up, down), moves: up + down }; };
+        const a = look(O.dm), b = look(O.md), gap = a.no - b.no || a.cut - b.cut, best = gap < 0 ? a : b;
+        if (gap) { order = gap < 0 ? 'dm' : 'md'; sure = !dm && (a.no !== b.no || (!best.cut && best.moves >= 5)); }
         else if (L.some(r => r.w.a !== r.w.b)) {
           const moves = k => L.reduce((n, r, i) => n + (i && r.w[k] !== L[i - 1].w[k] ? 1 : 0), 0), d = moves('a') - moves('b');
           sure = false; order = d ? (d > 0 ? 'dm' : 'md') : L.some(r => FR_WORDS.test(r.t)) ? 'dm' : /^en(?:-(?:us|ca|ph))?$/i.test(lang || '') ? 'md' : 'dm';
@@ -319,14 +320,17 @@ function netflixEngine(core) {
      Un tableau dont la somme de contrôle est fausse est ignoré en entier ; un tableau coupé ou aux lignes abîmées rend ce qui est lisible.
      Une dernière ligne sans retour à la ligne est peut-être coupée au milieu de sa dernière case (« 24/12/20 » pour « 24/12/2026 », un titre
      sans sa fin) : elle est écartée si un autre tableau de l'archive finit, lui, par un retour à la ligne, ou si sa date ou sa durée n'a pas
-     l'allure de celle d'avant. Sans indice, elle est gardée : certains tableurs enregistrent sans ce dernier retour. */
+     l'allure de celle d'avant ; seule de son tableau, si cette date ou cette durée n'est pas écrite en entier (« 2026-12-1 », « 24/12/20 »).
+     Sans indice, elle est gardée : certains tableurs enregistrent sans ce dernier retour. */
   const TIMED = new Set(['start', 'at', 'dur', 'mark', 'last']);
   const nums = v => txt(v).match(/\d+/g) || [];
   function whole(row, before, c) {
     const k = Object.keys(c).find(x => c[x] === row.length - 1);
-    if (!TIMED.has(k) || !before) return true;
-    const v = row[row.length - 1], a = nums(v), b = nums(before[before.length - 1]);
-    return a.length && b.length ? a.length === b.length && a[a.length - 1].length === b[b.length - 1].length : k !== 'at' && k !== 'start' && (!txt(v).trim() || /^not latest view$/i.test(txt(v).trim()));
+    if (!TIMED.has(k)) return true;
+    const v = row[row.length - 1], a = nums(v), end = a.length ? a[a.length - 1].length : 0;
+    if (!before) return !end || (a.length % 3 === 0 && (a[0].length === 4 || /:/.test(v) ? end > 1 : end === 4));
+    const b = nums(before[before.length - 1]);
+    return end && b.length ? a.length === b.length && end === b[b.length - 1].length : k !== 'at' && k !== 'start' && (!txt(v).trim() || /^not latest view$/i.test(txt(v).trim()));
   }
   async function readArchive(z, post) {
     const A = { z, profs: new Map(), quick: null, files: {}, errors: [], undated: 0, odd: 0, part: {}, media: 0, mediaSize: 0, last: 0 }, all = new Map(), T = [];

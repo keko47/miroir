@@ -98,7 +98,7 @@ if (part('a')) {
   for (const fmt of ['fr', 'us', 'iso']) for (const quoted of [true, false]) {
     let text = F.quick(Q, fmt).buf.toString() + '\n'; if (!quoted) text = text.split('\n').map(l => l.replace(/^"((?:[^",]|"")*)","([^"]*)"$/, (_, a, b) => a.replace(/""/g, '"') + ',' + b)).join('\n');
     const B = Buffer.from(text), ends = [...B.keys()].filter(i => B[i] === 10), want = new Map(Q.map(([t, tm], i) => [i, tm + '|' + t]));
-    await each(new Set([...Array.from({ length: 40 }, () => 12 + Math.floor(R() * (B.length - 12))), ...Array.from({ length: 6 }, () => ends[1 + Math.floor(R() * (ends.length - 1))]).flatMap(e => [e - 4, e - 3, e - 2, e - 1, e])]), async p => {
+    await each(new Set([...Array.from({ length: 40 }, () => 12 + Math.floor(R() * (B.length - 12))), ...[ends[1], ...Array.from({ length: 6 }, () => ends[1 + Math.floor(R() * (ends.length - 1))])].flatMap(e => [e - 4, e - 3, e - 2, e - 1, e])]), async p => {
       const [t, a] = await fresh([{ name: 'NetflixViewingHistory.csv', buf: B.subarray(0, p) }]), whole = ends.filter(e => e < p).length - 1, got = t.db.all().nfw.map(r => r.tm + '|' + r.t).sort(), ex = `liste ${fmt}${quoted ? '' : ' sans guillemets'} coupée à ${p} (« …${B.subarray(Math.max(0, p - 24), p)} »)`; m++;
       const exp = k => [...new Set([...want.values()].slice(0, k))].sort(); // deux fois le même titre le même jour : une seule ligne
       const eqs = k => got.length === exp(k).length && got.every((x, i) => x === exp(k)[i]);
