@@ -58,9 +58,9 @@ const raw = page => page.evaluate(async () => {
   db.close();
   return JSON.stringify(o, (k, v) => (k === 'at' ? 0 : v && v.buffer ? [...v] : v));
 }).then(JSON.parse);
-const NEW = ['fba', 'fbn', 'fbacc', 'msm', 'msc', 'msacc'], META_KV = /^(?:fb|ms)(?:agg|aggv|corpus|ads)\|/;
-// Ce qui n'est ni Facebook ni Messenger : doit rester identique
-const others = d => JSON.stringify(Object.fromEntries(Object.entries(d).filter(([s]) => !NEW.includes(s) && s !== 'version').map(([s, L]) => [s, s === 'kv' ? L.filter(r => !META_KV.test(r.k)) : L])));
+const NEW = ['fba', 'fbn', 'fbacc', 'msm', 'msc', 'msacc'], NF = ['nfw', 'nfs', 'nfr', 'nfl', 'nfacc'], META_KV = /^(?:fb|ms)(?:agg|aggv|corpus|ads)\|/;
+// Ce qui n'est ni Facebook ni Messenger : doit rester identique (les magasins de Netflix, venus avec la 5.5, sont vérifiés à part : vides)
+const others = d => JSON.stringify(Object.fromEntries(Object.entries(d).filter(([s]) => !NEW.includes(s) && !NF.includes(s) && s !== 'version').map(([s, L]) => [s, s === 'kv' ? L.filter(r => !META_KV.test(r.k)) : L])));
 const meta = d => JSON.stringify([...NEW.map(s => (/acc$/.test(s) ? d[s].map(r => ({ ...r, imports: 0 })) : d[s])), d.kv.filter(r => META_KV.test(r.k))]);
 const { LEA, THEO, ZOE } = F.NAMES;
 
@@ -76,7 +76,7 @@ if (V523 && existsSync(join(V523, 'engine.js'))) {
   const t0 = await page.textContent('#toast'), d1 = await raw(page), homes = {};
   for (const p of ['instagram', 'youtube', 'snapchat', 'tiktok']) { await plat(page, p); homes[p] = (await page.innerText('#main')).length; }
   check('5.2.3 installée et remplie (quatre plateformes) mise à jour en ' + CURV + ' : base identique à l\'octet près, sans réimport ni recalcul, puis relancée sans réseau', () => {
-    assert.match(v0, /5\.2\.3/); assert.ok(v1.includes(CURV), v1); assert.deepEqual([d0.version, d1.version], [6, 7]); assert.equal(others(d1), others(d0)); for (const s of NEW) { assert.equal(d0[s], undefined); assert.deepEqual(d1[s], []); }
+    assert.match(v0, /5\.2\.3/); assert.ok(v1.includes(CURV), v1); assert.deepEqual([d0.version, d1.version], [6, 8]); assert.equal(others(d1), others(d0)); for (const s of [...NEW, ...NF]) { assert.equal(d0[s], undefined); assert.deepEqual(d1[s], []); }
     assert.ok(!/Calcul|incompl/.test(t0), t0); for (const [p, k] of Object.entries(homes)) assert.ok(k > 200, p);
   });
   const card = await importFiles(page, [save(F.metaUnified())]), d2 = await raw(page);
@@ -185,7 +185,7 @@ if (V523 && existsSync(join(V523, 'engine.js'))) {
     const err = await page.evaluate(b => new Promise(res => { const w = new Worker(URL.createObjectURL(new Blob(['(' + engineMain + ')([' + self.MIROIR_MODULES.join(',') + '])'], { type: 'text/javascript' }))); w.onmessage = e => { if (e.data.type === 'ask') w.postMessage({ type: 'answer', id: e.data.id, value: true }); if (e.data.type === 'done' || e.data.type === 'error') { w.terminate(); res(e.data.type === 'error' ? e.data.message : ''); } }; w.postMessage({ type: 'restore', file: new File([Uint8Array.from(atob(b), c => c.charCodeAt(0))], 'a.miroir'), password: '' }); }), readFileSync(join(HERE, 'sauvegardes', f)).toString('base64'));
     const d = await raw(page); await ctx.close(); return { err, d };
   };
-  for (const f of files) { const a = await by(resolve(V523), f), b = await by(CUR, f); if (a.err || b.err || others(a.d) !== others(b.d) || NEW.some(s => b.d[s].length)) diff.push([f, a.err, b.err]); }
+  for (const f of files) { const a = await by(resolve(V523), f), b = await by(CUR, f); if (a.err || b.err || others(a.d) !== others(b.d) || [...NEW, ...NF].some(s => b.d[s].length)) diff.push([f, a.err, b.err]); }
   ROOT = CUR;
   check(`${files.length} sauvegardes figées (${files[0].match(/\d+\.\d+\.\d+/)[0]} à ${files[files.length - 1].match(/\d+\.\d+\.\d+/)[0]}) : chacune donne la même base, à l'octet près, qu'avec la 5.2.3`, () => { assert.deepEqual(diff, []); assert.ok(files.length >= 15); });
 }

@@ -13,7 +13,7 @@ function miroirCards(U) {
   };
   // Les couleurs du thème sombre de style.css (un test vérifie qu'elles n'en divergent pas)
   const INK = '#f4f2f7', INK2 = '#b3adc0', INK3 = '#9b95a8', S1 = '#121017', S2 = '#1c1924', S3 = '#28242f', LINE = '#26222e', VIO = '#a77bff', ACC = '#6200ee';
-  const TONE = { instagram: ['#ee6fa0', '#331e2c'], youtube: ['#ff8f73', '#332224'], snapchat: ['#f4df66', '#2b2720'], tiktok: ['#45eddf', '#182b2f'], facebook: ['#8ab8ff', '#24293a'], messenger: ['#c47fe6', '#2e2238'], miroir: [VIO, '#251745'] };
+  const TONE = { instagram: ['#ee6fa0', '#331e2c'], youtube: ['#ff8f73', '#332224'], snapchat: ['#f4df66', '#2b2720'], tiktok: ['#45eddf', '#182b2f'], facebook: ['#8ab8ff', '#24293a'], messenger: ['#c47fe6', '#2e2238'], netflix: ['#ff3b47', '#2e1116'], miroir: [VIO, '#251745'] };
   const tone = p => TONE[p] || TONE.miroir;
   const FAMILY = 'system-ui, "Google Sans Text", Roboto, -apple-system, "Segoe UI", sans-serif';
 

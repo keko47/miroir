@@ -32,6 +32,7 @@
   --p-tiktok: #45eddf; --r-tiktok: 69, 237, 223; --t-tiktok: #182b2f;
   --p-facebook: #8ab8ff; --r-facebook: 138, 184, 255; --t-facebook: #24293a;
   --p-messenger: #c47fe6; --r-messenger: 196, 127, 230; --t-messenger: #2e2238;
+  --p-netflix: #ff3b47; --r-netflix: 255, 59, 71; --t-netflix: #2e1116;
 }
 /* Thème clair (posé par theme.js sur <html>). Textes : 4,5 de contraste au moins ; graphiques : 3 au moins, séries distinctes
    aussi en cas de daltonisme. L'accent est le violet foncé de Miroir : le violet clair du thème sombre serait illisible ici. */
@@ -56,6 +57,7 @@
   --p-tiktok: #006d75; --r-tiktok: 0, 109, 117; --t-tiktok: #dbf4f4;
   --p-facebook: #16458f; --r-facebook: 22, 69, 143; --t-facebook: #e3ecfb;
   --p-messenger: #8d3abd; --r-messenger: 141, 58, 189; --t-messenger: #f3e6fb;
+  --p-netflix: #930713; --r-netflix: 147, 7, 19; --t-netflix: #fde3e4;
 }
 /* Teinte de la plateforme affichée (attribut data-plat, posé par app.js sur la page et sur chaque ligne du sélecteur) ou de celle
    dont parle un bloc (classes p-…). --pa : texte, icônes et tracés ; --pr : la même en nombres ; --pt : fond teinté ;
@@ -67,6 +69,7 @@
 [data-plat="tiktok"], .p-tiktok { --pa: var(--p-tiktok); --pr: var(--r-tiktok); --pt: var(--t-tiktok); }
 [data-plat="facebook"], .p-facebook { --pa: var(--p-facebook); --pr: var(--r-facebook); --pt: var(--t-facebook); }
 [data-plat="messenger"], .p-messenger { --pa: var(--p-messenger); --pr: var(--r-messenger); --pt: var(--t-messenger); }
+[data-plat="netflix"], .p-netflix { --pa: var(--p-netflix); --pr: var(--r-netflix); --pt: var(--t-netflix); }
 /* Réglages : ils appartiennent à Miroir, pas à une plateforme */
 body.reg, #sas, #guide, .pin, .welcome { --pa: var(--acc2); --pr: var(--rv); --pt: var(--accw); }
 :root, [data-plat], .pl { --pf: var(--pa); --po: var(--pt); --pw: 0px; --k1: rgba(var(--pr), .24); --k2: rgba(var(--pr), .46); --k3: rgba(var(--pr), .72); --k4: var(--pa); }
@@ -116,6 +119,10 @@ body.discreet #btn-discreet .eye-off { display: block; }
 #switch, .seg2 { display: flex; gap: 4px; margin: 4px calc(var(--pad) - 12px) 10px 0; padding: 4px; border-radius: 18px; background: var(--s1); box-shadow: var(--elev); }
 #switch button, .seg2 button { flex: 1 1 auto; height: 38px; padding: 0 10px; border-radius: 14px; font-size: 15px; color: var(--ink2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: color .2s, background .2s; }
 #switch button.on, .seg2 button.on { color: var(--pa); background: var(--pt); font-weight: 600; }
+/* Plus de trois choix (profils Netflix) : la rangée défile de côté, un nom à rallonge est coupé */
+#switch.many { overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; }
+#switch.many::-webkit-scrollbar { display: none; }
+#switch.many button { flex: 1 0 auto; max-width: 46%; padding: 0 14px; }
 #iprog { position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; background: transparent; }
 #iprog i { display: block; height: 100%; width: 0; background: var(--acc2); transition: width .3s var(--ease); }
 .top-back { display: flex; align-items: center; gap: 6px; height: 44px; color: var(--ink2); font-size: 15px; margin-left: -8px; }
@@ -435,10 +442,12 @@ details[open] > summary.lnh::after { transform: rotate(225deg); margin-top: 4px;
 .wel-h .mirror { flex: none; width: 108px; height: 124px; margin: -4px -8px -4px 0; }
 .wel-hero p { color: var(--ink2); font-size: 16px; line-height: 1.45; margin: 12px 0 16px; }
 .wel-t { font-size: 17px; margin: 18px 4px 10px; }
-.wel-p { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--gap); margin: 0 0 var(--gap); }
-.wel-p .tile { align-items: center; gap: 9px; padding: 14px 6px 12px; text-align: center; }
+/* Sept plateformes sur deux rangées, quatre puis trois ; une seule rangée sur un grand écran */
+.wel-p { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: var(--gap); margin: 0 0 var(--gap); }
+.wel-p .tile { grid-column: span 4; align-items: center; gap: 9px; padding: 14px 2px 12px; text-align: center; }
+.wel-p .tile:nth-child(-n + 4) { grid-column: span 3; }
 .wel-p .tile::after { display: none; }
-.wel-p .tile .l { padding: 0; font-size: 14px; color: var(--ink); }
+.wel-p .tile .l { padding: 0; font-size: 13px; color: var(--ink); }
 .wel-c { background: var(--s1); box-shadow: var(--elev); border-radius: var(--r); padding: 16px 18px 6px; margin: 0 0 var(--gap); }
 .wel-c h2 { font-size: 17px; }
 /* Étapes numérotées : une seule carte, une ligne par étape ; mêmes pastilles sur l'écran d'entrée et dans le guide */
@@ -447,7 +456,8 @@ details[open] > summary.lnh::after { transform: rotate(225deg); margin-top: 4px;
 .steps li + li, .g-steps li + li { border-top: 1px solid var(--line); }
 .steps li::before, .g-steps li::before, .steps li::before, .g-steps li::before, .sas-n { display: grid; place-items: center; flex: none; width: 28px; height: 28px; border-radius: 10px; background: var(--pt); color: var(--pa); font-weight: 600; font-size: 14px; }
 .steps li::before, .g-steps li::before { content: counter(s); position: absolute; left: 0; top: 10px; }
-@media (min-width: 720px) { .wel-p { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+/* La dernière, seule sur sa ligne, l'occupe en entier */
+@media (min-width: 720px) { .wel-p { grid-template-columns: repeat(7, minmax(0, 1fr)); } .wel-p .tile, .wel-p .tile:nth-child(-n + 4) { grid-column: auto; } }
 @media (max-width: 350px) { .wel-h h1 { font-size: 25px; } .wel-h .mirror { width: 84px; height: 96px; } }
 
 /* ---------- Dialogues, messages furtifs, bannière ---------- */
@@ -531,6 +541,11 @@ mark { background: rgba(var(--rv), .35); color: var(--ink); border-radius: 3px; 
 .tri-msgs { margin-top: 8px; }
 .brow { cursor: pointer; }
 .brow input { width: 22px; height: 22px; flex: none; accent-color: var(--acc2); margin-right: 4px; }
+/* Profils à importer : chaque ligne dit tout son contenu, quitte à passer à la ligne */
+.picks .prow { padding: 12px 0; }
+.picks .prow + .prow { border-top: 1px solid var(--line); }
+.picks .s { white-space: normal; line-height: 1.4; }
+.picks .all { min-height: 52px; }
 .sticky-act { position: sticky; bottom: 0; padding: 12px 0 4px; background: linear-gradient(transparent, var(--bg) 30%); }
 
 /* ---------- Historique, comparaison ---------- */
@@ -1058,6 +1073,7 @@ details.hunt-cat li .btn { height: 44px; margin: -8px -10px -8px 0; padding: 0 1
   --p-tiktok: #45ff78; --r-tiktok: 69, 255, 120; --t-tiktok: #0a2a13;
   --p-facebook: #45ff78; --r-facebook: 69, 255, 120; --t-facebook: #0a2a13;
   --p-messenger: #45ff78; --r-messenger: 69, 255, 120; --t-messenger: #0a2a13;
+  --p-netflix: #45ff78; --r-netflix: 69, 255, 120; --t-netflix: #0a2a13;
 }
 :root.retro body { font-family: ui-monospace, "Roboto Mono", Menlo, Consolas, monospace; letter-spacing: -.03em; }
 :root.retro .av { background: #06280f !important; color: #7dff9b !important; }

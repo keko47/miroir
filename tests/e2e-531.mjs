@@ -64,6 +64,8 @@ const raw = page => page.evaluate(async () => {
   db.close();
   return JSON.stringify(o, (k, v) => (k === 'at' ? 0 : v && v.buffer ? [...v] : v));
 });
+// La 5.5 passe la base en v8, avec cinq magasins de plus (Netflix). Pour comparer à une base d'avant : vides, puis mis à part
+const avant = s => { const o = JSON.parse(s); for (const k of ['nfw', 'nfs', 'nfr', 'nfl', 'nfacc']) { if (o[k] && o[k].length) return k + ' : pas vide'; delete o[k]; } delete o.version; return JSON.stringify(o); };
 const six = () => [exportA(), exportB(), ...ytTakeout().parts, snapExports().exp1, tiktokExport1(), F.metaUnified()].map(save);
 const setTheme = async (page, v) => { await settings(page); await page.click(`[data-theme-set="${v}"]`); await page.waitForTimeout(80); };
 const seen = page => page.evaluate(() => ({ t: document.documentElement.dataset.theme, bg: getComputedStyle(document.body).backgroundColor, bar: document.querySelector('meta[name="theme-color"]').content, on: [...document.querySelectorAll('[data-theme-set].on')].map(b => b.dataset.themeSet + ':' + b.getAttribute('aria-pressed')).join() }));
@@ -109,7 +111,7 @@ const { ctx, page } = await (async () => { if (OLD) ROOT = V530; return open(); 
     const d0 = await raw(page), vides = []; let k = 0;
     ROOT = CUR; await page.reload(); await page.waitForSelector('#main .hero, #main .card'); await page.waitForTimeout(500); const t0 = await toastOf(page), d1 = await raw(page);
     await tour(page, async e => { k++; const t = await page.innerText('#main'); if (t.length < 60 || /undefined|NaN|\[object/.test(t)) vides.push(e); });
-    check(`base de la 5.3.0 ouverte telle quelle : identique à l'octet près, aucun recalcul ; ${k} écrans affichés, aucun vide ni cassé`, () => { assert.equal(d1, d0); assert.ok(!/Calcul|incompl/.test(t0), t0); assert.deepEqual(vides, []); assert.ok(k >= 40, String(k)); });
+    check(`base de la 5.3.0 ouverte telle quelle : identique à l'octet près, aucun recalcul ; ${k} écrans affichés, aucun vide ni cassé`, () => { assert.equal(avant(d1), avant(d0)); assert.deepEqual([d0, d1].map(d => JSON.parse(d).version), [7, 8]); assert.ok(!/Calcul|incompl/.test(t0), t0); assert.deepEqual(vides, []); assert.ok(k >= 40, String(k)); });
   }
 }
 
@@ -272,7 +274,7 @@ if (OLD) {
     const err = await p.evaluate(b => new Promise(res => { const w = new Worker(URL.createObjectURL(new Blob(['(' + engineMain + ')([' + self.MIROIR_MODULES.join(',') + '])'], { type: 'text/javascript' }))); w.onmessage = e => { if (e.data.type === 'ask') w.postMessage({ type: 'answer', id: e.data.id, value: true }); if (e.data.type === 'done' || e.data.type === 'error') { w.terminate(); res(e.data.type === 'error' ? e.data.message : ''); } }; w.postMessage({ type: 'restore', file: new File([Uint8Array.from(atob(b), x => x.charCodeAt(0))], 'a.miroir'), password: '' }); }), readFileSync(join(HERE, 'sauvegardes', f)).toString('base64'));
     const d = await raw(p); await c.close(); return { err, d };
   };
-  for (const f of files) { const a = await by(V530, f), b = await by(CUR, f); if (a.err || b.err || a.d !== b.d) diff.push([f, a.err, b.err]); }
+  for (const f of files) { const a = await by(V530, f), b = await by(CUR, f); if (a.err || b.err || avant(a.d) !== avant(b.d)) diff.push([f, a.err, b.err]); }
   ROOT = CUR;
   check(`${files.length} sauvegardes figées (${files[0].match(/\d+\.\d+\.\d+/)[0]} à ${files[files.length - 1].match(/\d+\.\d+\.\d+/)[0]}) : chacune donne la même base, à l'octet près, qu'avec la 5.3.0`, () => { assert.deepEqual(diff, []); assert.ok(files.length >= 16); });
 }

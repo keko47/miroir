@@ -719,8 +719,8 @@ function netflixEngine(core) {
       if (r.q) out.quick++; else if (r.s == null) out.noDur++;
       if (!out.first) { out.first = r.tm; out.oldest = [r.t, tag, r.tm, r.q ? 1 : 0]; }
       out.last = r.tm;
-      const y = out.years[w.y] || (out.years[w.y] = [0, 0, 0, 0]), m = out.months[ym] || (out.months[ym] = [0, 0]), d = out.days[dk] || (out.days[dk] = [0, 0]);
-      y[0]++; y[1] += s; y[c.s ? 2 : 3]++; m[0]++; m[1] += s; d[0]++; d[1] += s;
+      const y = out.years[w.y] || (out.years[w.y] = [0, 0, 0, 0, 0]), m = out.months[ym] || (out.months[ym] = [0, 0]), d = out.days[dk] || (out.days[dk] = [0, 0]);
+      y[0]++; y[1] += s; y[c.s ? 2 : 3]++; if (c.s) y[4] += s; m[0]++; m[1] += s; d[0]++; d[1] += s;
       if (w.h >= 0) out.heat[w.w * 24 + w.h]++;
       if (c.key) { if (!dayT.has(dk)) dayT.set(dk, new Map()); add(dayT.get(dk), tag, r, s); if (!yearT.has(w.y)) yearT.set(w.y, new Map()); add(yearT.get(w.y), tag, r, s); }
       if (r.x & AUTO) out.auto++;

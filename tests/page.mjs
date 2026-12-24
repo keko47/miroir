@@ -21,7 +21,7 @@ export async function bench(tag, dir) {
   const URL0 = `http://127.0.0.1:${server.address().port}/`, work = mkdtempSync(join(tmpdir(), `miroir-${tag}-`));
   const save = f => { const p = join(mkdtempSync(join(work, 'f-')), f.name); writeFileSync(p, f.buf); return p; };
   const check = (name, fn) => { fn(); console.log('ok', name); };
-  const errors = [], outside = [], NOON = new Date(2026, 11, 22, 12), LONG = 90000;
+  const errors = [], outside = [], NOON = new Date(2026, 11, 22, 12), LONG = +process.env.MIROIR_ATTENTE || 90000; // MIROIR_ATTENTE : attente maximale en ms, pour échouer vite en mettant un test au point
   async function open(o = {}) {
     const ctx = await chromium.launchPersistentContext(mkdtempSync(join(work, 'p-')), { serviceWorkers: 'block', acceptDownloads: true, viewport: { width: o.w || 390, height: o.h || 844 }, deviceScaleFactor: o.dpr || 2, hasTouch: !!o.touch, colorScheme: o.scheme || 'dark', reducedMotion: o.calm ? 'reduce' : 'no-preference', timezoneId: 'Europe/Paris', locale: 'fr-FR' });
     if (o.sas) await ctx.addInitScript(() => { window.__sas = true; });
@@ -31,7 +31,7 @@ export async function bench(tag, dir) {
       const W = window.Worker; window.Worker = class extends W { postMessage(m, t) { if (window.__lag && m && m.type) setTimeout(() => super.postMessage(m), window.__lag); else super.postMessage(m, t); } };
       let s = 7; Math.random = () => { s = (s * 16807) % 2147483647; return s / 2147483647; }; // anecdotes dans le même ordre d'une version à l'autre
     });
-    const page = ctx.pages()[0] || await ctx.newPage();
+    const page = ctx.pages()[0] || await ctx.newPage(); if (process.env.MIROIR_ATTENTE) page.setDefaultTimeout(LONG);
     page.on('pageerror', e => errors.push(String(e.stack || e)));
     page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
     page.on('request', q => { if (!q.url().startsWith(URL0) && !/^(blob|data):/.test(q.url())) outside.push(q.url()); });
@@ -48,13 +48,20 @@ export async function bench(tag, dir) {
   const idle = page => page.waitForFunction(() => document.querySelector('#iprog').classList.contains('hidden') && !document.querySelector('#import-card .prog'));
   const closeSheets = async page => { for (let i = 0; i < 10; i++) { const more = await page.evaluate(() => { const L = document.querySelectorAll('.sheet.on [data-close]'); if (L.length) L[L.length - 1].click(); return L.length; }); if (!more) break; await page.waitForTimeout(380); } };
   async function settings(page) { await closeSheets(page); await page.click('#btn-settings'); await page.waitForSelector('#theme-card, #import-card'); await noToast(page); }
-  async function importFiles(page, files) {
+  async function importFiles(page, files, o = {}) {
+    const done = async () => !(await page.$('.sheet.on [data-go]'));
     await settings(page); await page.setInputFiles('#file', files);
     await page.waitForFunction(() => document.querySelector('.sheet.on [data-go]') || /Import (terminé|interrompu|annulé)|Rien n'a été importé/.test(document.querySelector('#toast').textContent), null, { timeout: LONG });
-    if (await page.$('.sheet.on [data-go]')) { await page.waitForTimeout(350); await page.click('[data-go]'); await toastIs(page, /Import (terminé|interrompu|annulé)|Rien n'a été importé/); }
+    // Fiches posées avant l'import (période d'Instagram, profils de Netflix) : tout accepter. Netflix : tous les profils, sauf choix contraire (o.profils : leurs noms)
+    for (let k = 0; k < 3 && !(await done()); k++) {
+      await page.waitForTimeout(350);
+      if (await page.$('.sheet.on [data-all]')) { if (o.profils) for (const l of await page.$$('.sheet.on .picks label:not(.all)')) { const t = (await l.innerText()).split('\n')[0], c = await l.$('input'); if ((await c.isChecked()) !== o.profils.includes(t)) await c.click(); } else if (!(await page.isChecked('.sheet.on [data-all]'))) await page.click('.sheet.on [data-all]'); }
+      await page.click('.sheet.on [data-go]'); await page.waitForTimeout(400);
+      await page.waitForFunction(() => document.querySelector('.sheet.on [data-go]') || /Import (terminé|interrompu|annulé)|Rien n'a été importé/.test(document.querySelector('#toast').textContent), null, { timeout: LONG });
+    }
     await idle(page); return page.innerText('#import-card');
   }
-  const PLATS = ['instagram', 'youtube', 'snapchat', 'tiktok', 'facebook', 'messenger'], VIEWS = ['accueil', 'relations', 'activite', 'anecdotes'];
+  const PLATS = ['instagram', 'youtube', 'snapchat', 'tiktok', 'facebook', 'messenger', 'netflix'], VIEWS = ['accueil', 'relations', 'activite', 'anecdotes'];
   async function plat(page, id) { await closeSheets(page); await page.click('#nav [data-v="accueil"]'); await page.click('#btn-plat'); await page.waitForSelector(`.sheet.on [data-plat="${id}"]`); await page.waitForTimeout(350); await page.click(`.sheet.on [data-plat="${id}"]`); await page.waitForTimeout(450); }
   const go = async (page, v) => { await page.click(`#nav [data-v="${v}"]`); await page.waitForTimeout(250); };
   const raw = page => page.evaluate(async () => {

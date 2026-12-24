@@ -74,20 +74,20 @@ async function restore(page, file, yes = true) {
 // Toute la base, à l'identique (sans les horodatages de calcul) : sert à prouver que rien n'a bougé
 const raw = page => page.evaluate(async () => {
   const db = await new Promise((res, rej) => { const r = indexedDB.open('miroir'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }), o = {};
-  // Magasins de Facebook et Messenger : absents des versions d'avant la 5.3, ignorés tant qu'ils sont vides
-  for (const s of [...db.objectStoreNames]) if (!/^(?:fba|fbn|fbacc|msm|msc|msacc)$/.test(s) || await new Promise(res => { const q = db.transaction(s).objectStore(s).count(); q.onsuccess = () => res(q.result); })) o[s] = (await new Promise(res => { const q = db.transaction(s).objectStore(s).getAll(); q.onsuccess = () => res(q.result); })).filter(r => !(s === 'kv' && /^(ui|lastBackup|guideSeen)$/.test(r.k)));
+  // Magasins de Facebook et Messenger (5.3) et de Netflix (5.5) : absents des versions d'avant, ignorés tant qu'ils sont vides
+  for (const s of [...db.objectStoreNames]) if (!/^(?:fba|fbn|fbacc|msm|msc|msacc|nfw|nfs|nfr|nfl|nfacc)$/.test(s) || await new Promise(res => { const q = db.transaction(s).objectStore(s).count(); q.onsuccess = () => res(q.result); })) o[s] = (await new Promise(res => { const q = db.transaction(s).objectStore(s).getAll(); q.onsuccess = () => res(q.result); })).filter(r => !(s === 'kv' && /^(ui|lastBackup|guideSeen)$/.test(r.k)));
   db.close();
   return JSON.stringify(o, (k, v) => (k === 'at' ? 0 : v && v.buffer ? [...v] : v));
 });
 // Parcours : chaque plateforme, chaque onglet, et un clic sur chaque genre de bouton (feuilles comprises) ; rien ne doit s'exécuter
-const SKIP = /"(?:pick|wipe|delacc|clearact|backup|restore|pin-on|pin-change|pin-off|lock-now|upd-check|share-app|share-copy|dir-pick|dir-del|install|persist|structure|bilan-img|anec-share|guide|sas|recalc)"|data-ywipe|data-scwipe|data-ttwipe|data-fbwipe|data-mswipe|data-delimp|data-yrecalc|data-screcalc|data-ttrecalc|data-fbrecalc|data-msrecalc|data-close|data-scalias|data-scunalias|data-how|data-setgo/;
+const SKIP = /"(?:pick|wipe|delacc|clearact|backup|restore|pin-on|pin-change|pin-off|lock-now|upd-check|share-app|share-copy|dir-pick|dir-del|install|persist|structure|bilan-img|anec-share|guide|sas|recalc)"|data-ywipe|data-scwipe|data-ttwipe|data-fbwipe|data-mswipe|data-nfwipe|data-nfdrop|data-delimp|data-yrecalc|data-screcalc|data-ttrecalc|data-fbrecalc|data-msrecalc|data-nfrecalc|data-close|data-scalias|data-scunalias|data-how|data-setgo/;
 async function crawl(page, max = 60) {
   const bad = [], visited = []; let clicks = 0;
   const look = async where => { const p = await page.evaluate(`(${isPwned})()`); if (p.el || p.run) bad.push([where, p]); };
   const closeAll = async () => { await closeSheets(page, 60); await page.evaluate(() => { const m = document.querySelector('.modal .btn:last-child'); if (m) m.click(); }); };
   await page.click('#nav [data-v="accueil"]'); await page.waitForTimeout(150);
   const plats = await page.evaluate(() => { const b = document.querySelector('#btn-plat'); return !b.classList.contains('hidden'); });
-  const list = plats ? ['instagram', 'youtube', 'snapchat', 'tiktok', 'facebook', 'messenger'] : [null];
+  const list = plats ? ['instagram', 'youtube', 'snapchat', 'tiktok', 'facebook', 'messenger', 'netflix'] : [null];
   for (const pf of list) {
     if (pf) { await page.click('#nav [data-v="accueil"]'); await page.click('#btn-plat'); const b = await page.$(`[data-plat="${pf}"]`); if (!b || !/Ouvrir|Affichée/.test(await b.innerText())) { await closeAll(); continue; } await b.click(); await page.waitForTimeout(450); visited.push(pf); }
     for (const v of ['accueil', 'relations', 'activite', 'anecdotes', 'reglages']) {

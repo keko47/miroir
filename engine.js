@@ -12,7 +12,7 @@
  * par indices avec annuaire local (magasin dir).
  * 5.0 : socle multi-plateformes. Ce fichier garde le cœur commun (base, lecteur ZIP sélectif, lecture en flux,
  * tableaux CSV, recherche, sauvegarde) et l'adaptateur Instagram. Les autres plateformes sont des modules
- * branchés (yt-engine.js pour YouTube et YouTube Music ; Snapchat en 5.1 ; TikTok en 5.2 ; Facebook et Messenger en 5.3) : chacun déclare ses magasins,
+ * branchés (yt-engine.js pour YouTube et YouTube Music ; Snapchat en 5.1 ; TikTok en 5.2 ; Facebook et Messenger en 5.3 ; Netflix en 5.5) : chacun déclare ses magasins,
  * sait reconnaître son archive et l'importer. engineMain(modules) reçoit leurs fabriques ; le fil
  * d'arrière-plan est recréé avec les mêmes, pour que la page et le fil lisent la même base.
  */
@@ -23,8 +23,9 @@ function engineMain(platformModules) {
   /* ---------- Base de données locale (IndexedDB) ---------- */
   // Base v4 (5.0) : seuls des magasins s'ajoutent (YouTube), ceux d'Instagram ne bougent pas : rien à réimporter.
   // Base v5 (5.1) : idem pour Snapchat. Base v6 (5.2) : idem pour TikTok. Base v7 (5.3) : idem pour Facebook et Messenger.
+  // Base v8 (5.5) : idem pour Netflix.
   // Le schéma des données reste le 5 : aucune migration, aucun recalcul, rien à réimporter.
-  const DB_NAME = 'miroir', DB_VERSION = 7, SCHEMA = 5, VERSION = '5.4.1';
+  const DB_NAME = 'miroir', DB_VERSION = 8, SCHEMA = 5, VERSION = '5.4.1';
   const STORES = {
     accounts: { keyPath: 'u' },
     imports: { keyPath: 'id', idx: [['acc', 'acc']] },
@@ -1829,21 +1830,24 @@ function engineMain(platformModules) {
   }
   /* ---------- Archive au mauvais format (5.2.2) ----------
    * Pages web (.html) au lieu du JSON, ou TXT pour TikTok : reconnues avant toute écriture, pour que l'interface l'explique
-   * et donne la marche à suivre. L'historique YouTube en HTML reste lu (5.1) : il n'est jamais signalé ici.
+   * et donne la marche à suivre. L'historique YouTube en HTML reste lu (5.1), et Netflix n'exporte que des tableaux (5.5) : ils ne sont
+   * jamais signalés ici.
    * Rend { fmt: 'html' | 'txt', plat: plateforme ou null si rien ne permet de la dire }, ou null si le format convient. */
   const HTML_FILE = /\.x?html?$/i;
+  const noJson = z => z.plat === 'youtube' || z.plat === 'netflix'; // archives utiles même sans un seul fichier JSON
   const htmlHead = h => /^\s*(?:<\?xml[^>]*>\s*)?<(?:!doctype\s+html|html)\b/i.test(String(h || '').replace(/^\uFEFF/, ''));
   function guessPlat(txt) {
-    const t = pathKey(txt), at = [['instagram', /instagram/], ['messenger', /messenger/], ['facebook', /facebook/], ['snapchat', /snapchat|mydata[~_-]?\d/], ['tiktok', /tiktok/], ['youtube', /youtube|takeout/]].filter(([, re]) => re.test(t));
+    const t = pathKey(txt), at = [['instagram', /instagram/], ['messenger', /messenger/], ['facebook', /facebook/], ['snapchat', /snapchat|mydata[~_-]?\d/], ['tiktok', /tiktok/], ['netflix', /netflix/], ['youtube', /youtube|takeout/]].filter(([, re]) => re.test(t));
     return at.length === 1 ? at[0][0] : null;
   }
   function wrongFormat(z, all) {
     if (z.own) return null;
     if (z.single) {
       if (z.plat || !(HTML_FILE.test(z.name) || htmlHead(z.head))) return null;
-      return { fmt: 'html', plat: guessPlat(z.name) || guessPlat((z.head || '').slice(0, 20000)) };
+      const plat = guessPlat(z.name) || guessPlat((z.head || '').slice(0, 20000));
+      return plat === 'netflix' ? null : { fmt: 'html', plat }; // une page du site de Netflix n'a pas de version JSON : le message ordinaire dit quoi choisir
     }
-    if (z.err || z.plat === 'youtube') return null;
+    if (z.err || noJson(z)) return null;
     const has = (y, re) => y.entries.some(e => re.test(e.name));
     if (has(z, /\.json$/i)) return null;
     if (z.plat === 'tiktok') return has(z, /\.txt$/i) ? { fmt: 'txt', plat: 'tiktok' } : null;
@@ -1928,7 +1932,7 @@ function engineMain(platformModules) {
         else if (p) { z.plat = p.id; z.plats = platsOf(z, p); z.sure = true; }
         else if (z.single) z.err = /^\s*\{/.test(z.head) && /"[A-Za-z0-9._]{1,30}"\s*:\s*"[^"]*"\s*[,}]/.test(z.head.slice(0, 400)) && !/"(header|title|titleUrl)"/.test(z.head)
           ? "Ce fichier ressemble à un annuaire (pseudo → nom) : importe-le dans Réglages › Annuaire local."
-          : 'Fichier non reconnu : pour Instagram, choisis le ZIP de l\'export ; pour YouTube, le ZIP Google Takeout ou watch-history (.json ou .html) ; pour Snapchat, le ZIP « mydata » ou un de ses fichiers JSON ; pour TikTok, le ZIP « TikTok_Data » au format JSON ou user_data_tiktok.json ; pour Facebook et Messenger, le ZIP de Meta au format JSON.';
+          : 'Fichier non reconnu : pour Instagram, choisis le ZIP de l\'export ; pour YouTube, le ZIP Google Takeout ou watch-history (.json ou .html) ; pour Snapchat, le ZIP « mydata » ou un de ses fichiers JSON ; pour TikTok, le ZIP « TikTok_Data » au format JSON ou user_data_tiktok.json ; pour Facebook et Messenger, le ZIP de Meta au format JSON ; pour Netflix, le ZIP reçu par e-mail ou NetflixViewingHistory.csv.';
         else if (z.entries.some(e => /^takeout\//i.test(e.name))) z.err = "Archive Google Takeout sans YouTube : dans Takeout, coche « YouTube et YouTube Music ».";
         else z.plat = 'instagram'; // format inconnu : lu comme Instagram, comme avant la 5.0 (aucune régression)
       } catch (e) { z.err = why(e); z.guard = e.guard; }
@@ -1945,7 +1949,7 @@ function engineMain(platformModules) {
     }
     if (bad.length) {
       // Une partie qui ne contient que des photos n'a rien à apporter seule
-      const rest = all.filter(z => !z.err && (z.single || z.plat === 'youtube' || z.entries.some(e => /\.json$/i.test(e.name))));
+      const rest = all.filter(z => !z.err && (z.single || noJson(z) || z.entries.some(e => /\.json$/i.test(e.name))));
       const go = rest.length ? await io.ask({ kind: 'format', files: format, rest: rest.map(z => z.name) }) : false;
       if (!go) return { results: [], mods: [], cancelled: !!rest.length, errors: errOf(), format };
     }
@@ -1973,14 +1977,19 @@ function engineMain(platformModules) {
     const igZ = all.filter(z => !z.err && z.plat === 'instagram');
     const ig = igZ.length ? await igPrepare(db, igZ, io) : null;
     if (ig && ig.cancelled) { db.close(); return { results: [], mods: [], cancelled: true, errors: errOf(), format }; }
-    const out = { results: [], mods: [], errors: [] };
+    const out = { results: [], mods: [], errors: [] }, isQuota = e => !!e && (e.name === 'QuotaExceededError' || /quota/i.test(e.message || ''));
+    const jobs = PLATS.filter(p => !p.native && p.ready).map(p => ({ p, zs: all.filter(z => !z.err && (z.plats || [z.plat]).includes(p.id)) })).filter(j => j.zs.length);
+    // 5.5 : un module peut lire et poser sa question avant la moindre écriture (profils de Netflix) ; l'annuler annule tout l'import, comme Instagram
+    for (const j of jobs) {
+      if (!j.p.prepare) continue;
+      try { j.plan = await j.p.prepare(db, j.zs, io); } catch (e) { out.errors.push({ name: j.p.label, err: why(e) }); j.off = true; }
+      if (j.plan && j.plan.cancelled) { db.close(); return { results: [], mods: [], cancelled: true, errors: errOf(), format }; }
+    }
     if (ig && ig.groups.length) Object.assign(out, await igRun(db, ig, io));
-    for (const p of PLATS) {
-      if (p.native || !p.ready) continue;
-      const zs = all.filter(z => !z.err && (z.plats || [z.plat]).includes(p.id));
-      if (!zs.length) continue;
-      try { out.mods.push(Object.assign({ plat: p.id, label: p.label }, await p.importArchives(db, zs, io))); }
-      catch (e) { const quota = e && (e.name === 'QuotaExceededError' || /quota/i.test(e.message || '')); if (quota) throw e; out.errors.push({ name: p.label, err: why(e) }); }
+    for (const { p, zs, plan, off } of jobs) {
+      if (off) continue;
+      try { out.mods.push(Object.assign({ plat: p.id, label: p.label }, await p.importArchives(db, zs, io, plan))); }
+      catch (e) { if (isQuota(e)) throw e; out.errors.push({ name: p.label, err: why(e) }); }
     }
     db.close();
     out.errors = errOf().concat(out.errors);
@@ -2001,7 +2010,7 @@ function engineMain(platformModules) {
           z.err = z.entries.some(e => /\.html?$/i.test(e.name))
             ? 'Export au format HTML : redemande-le au format JSON (« format de fichier de données »).'
             : (z.entries.find(e => /\.zip$/i.test(e.name)) || {}).name ? 'Ce ZIP en contient un autre : décompresse-le une fois, puis importe celui qui est à l\'intérieur, sans l\'ouvrir.'
-              : 'Aucune donnée reconnue dans ce ZIP (ni fichier JSON, ni export Google Takeout). Si c\'est une partie qui ne contient que des photos ou des vidéos, importe-la avec les autres.';
+              : 'Aucune donnée reconnue dans ce ZIP (ni fichier JSON, ni export Google Takeout ou Netflix). Si c\'est une partie qui ne contient que des photos ou des vidéos, importe-la avec les autres.';
         }
         // Profil Instagram, jamais celui de Threads (même nom de fichier, ailleurs dans l'archive)
         const pis = json.filter(e => /(^|\/)personal_information\.json$/i.test(e.name) && !isThreadsPath(e.name));
@@ -2945,6 +2954,7 @@ function engineMain(platformModules) {
     const count = s => (db.objectStoreNames.contains(s) ? reqP(db.transaction(s).objectStore(s).count()) : 0), size = s => (recs.get(s) || []).length, plats = [];
     for (const p of [IG_VOL, ...PLATS]) {
       const x = { id: p.id, accs: size(p.accStore), accsNow: await count(p.accStore), vol: [], more: 0 };
+      if (p.accWords) x.words = p.accWords; // « profils » pour Netflix, « comptes » ailleurs
       let here = 0, there = 0;
       for (const [s, words] of Object.entries(p.vol || {})) { const k = size(s); here += await count(s); there += k; if (k) x.vol.push({ n: k, words }); }
       x.more = Math.max(0, here - there); // éléments de l'appli que ce fichier n'a pas (au moins)
@@ -3041,7 +3051,7 @@ function engineMain(platformModules) {
   /* ---------- Rapport de structure anonyme (5.2.3) ----------
    * Pour signaler un fichier qui ne passe pas sans rien montrer de soi : un squelette avec les chemins, les noms de clés, le
    * type des valeurs et la taille des listes. Le vocabulaire est fermé : un mot n'apparaît que s'il figure dans les listes
-   * ci-dessous (clés et dossiers connus des six plateformes). Tout le reste (pseudo, titre, date, clé inconnue) devient
+   * ci-dessous (clés et dossiers connus des sept plateformes). Tout le reste (pseudo, titre, date, clé inconnue) devient
    * « ‹masqué› », et le rapport est relu mot à mot avant d'être rendu : tout texte qui contient un mot hors liste est masqué.
    * Le fichier est parcouru en flux, sans jamais être décodé : un JSON abîmé donne quand même sa structure et l'endroit de l'erreur. */
   const ST_KEYS = new Set(('string_list_data|string_map_data|media_list_data|media_map_data|label_values|timestamp|timestamp_ms|creation_timestamp|timestamp_value|value|href|title|label|dict|vec|uri|name|media|fbid|' +
@@ -3068,6 +3078,9 @@ function engineMain(platformModules) {
     'ID de la chaîne|URL de la chaîne|Titre de la chaîne|ID du commentaire|Horodatage de la création du commentaire|Prix|ID du commentaire parent|ID du post|ID de la vidéo|Texte du commentaire|Titre de la chaîne (original)|' +
     'Visibilité|État|ID de la playlist|Ajouter de nouvelles vidéos en haut|Titre de la playlist (original)|Horodatage de la création de la playlist|Visibilité de la playlist|Horodatage de la création de la vidéo de playlist|' +
     'Titre du morceau|Titre de l’album|Nom de l’artiste 1|Video ID|Playlist Video Creation Timestamp|Song Title|Album Title|Artist Name 1|Artist Name 2|Channel Id|Channel ID|Channel Url|Channel Title|Comment ID|Comment Create Timestamp|Price|' +
+    // Netflix (5.5) : colonnes des quatre tableaux lus, et de la liste rapide
+    'Profile Name|Start Time|Duration|Attributes|Supplemental Video Type|Device Type|Bookmark|Latest Bookmark|Country Iso Code|Is Kids|Query Typed|Displayed Name|Action|Section|Utc Timestamp|' +
+    'Title Name|Rating Type|Star Value|Thumbs Value|Device Model|Event Utc Ts|Region View Date|Utc Title Add Date|' +
     // Facebook et Messenger (5.3)
     'friends_v2|sent_requests_v2|received_requests_v2|rejected_requests_v2|deleted_friends_v2|followers_v2|followers_v3|following_v2|following_v3|comments_v2|searches_v2|reactions_v2|group_comments_v2|group_posts_v2|' +
     'items_selling_v2|items_bought_v2|custom_audiences_all_types_v2|history_v2|topics_v2|inferred_topics_v2|off_facebook_activity_v2|installed_apps_v2|visited_things_v2|recently_viewed|profile_v2|registration_timestamp|' +
@@ -3082,6 +3095,9 @@ function engineMain(platformModules) {
     'takeout youtube et and music historique history watch search recherches des videos regardees visionnage abonnements commentaires chaines chaine channels channel fonctionnalites feature data playlists playlist library ' +
     'uploads songs you tube snapchat bibliotheque musicale morceaux archive browser later regarder plus tard json html account chat snap memories user ranking bitmoji talk terms purchase shop in app surveys spotlight connected lenses cameos metadata ' +
     'tiktok activity browsing like list favorite login info direct message messages share comments likes profile settings export part partie mydata instagram zip csv txt ' +
+    // Netflix (5.5)
+    'netflix content_interaction viewingactivity viewing searchhistory ratings mylist my playbackrelatedevents playback related events indicatedpreferences indicated netflixviewinghistory report ' +
+    'payment_and_billing payment billing ip_addresses ip addresses profiles clickstream games surveys customer_service customer service cover sheet additional ' +
     // Facebook et Messenger (5.3)
     'your_facebook_activity facebook messenger e2ee_cutover comments_and_reactions likes_and_reactions groups group posts posts__check_ins__photos_and_videos your_uncategorized_photos your_videos album events event_responses pages pages_and_profiles_you_follow ' +
     'facebook_marketplace marketplace items_sold items_bought stories archived_stories story_reactions reels polls other_activity pokes_and_gestures saved_items_and_collections friends your_friends sent_friend_requests received_friend_requests ' +
@@ -3092,7 +3108,7 @@ function engineMain(platformModules) {
   let stVoc = null;
   const ST_REPORT = "rapport structure anonyme miroir fichiers type modele nom taille plateforme reconnue aucune contenu chemin copies lues lus sur liste listes element elements a de vide texte nombre vrai faux null lien date heure " +
     "aaaa mm jj thh hh ss t utc z ms us s ko mo go moins autres page web cartes lignes colonnes masque masquee cle cles dossier fichier ext objet objets au choix erreur json invalide pres du caractere virgule ou fin attendue attendu deux points valeur " +
-    "inattendue coupe avant la lu en partie facultatif note illisible archive sommaire chiffre e mail long tableau brut trop imbrique gros instagram takeout mydata tiktok aucun seul x zip csv html htm txt jpg jpeg png webp gif mp4 mov m a aac heic srt pdf octets n sensible jamais ouvert facebook messenger";
+    "inattendue coupe avant la lu en partie facultatif note illisible archive sommaire chiffre e mail long tableau brut trop imbrique gros instagram takeout mydata tiktok aucun seul x zip csv html htm txt jpg jpeg png webp gif mp4 mov m a aac heic srt pdf octets n sensible jamais ouvert facebook messenger netflix";
   const voc = () => stVoc || (stVoc = new Set([...FIELD_WORDS, ...[...ST_KEYS].flatMap(stWords), ...stWords(ST_PATHS)]));
   const HID = '‹masqué›';
   // Clé → elle-même si elle est connue (ou faite de plusieurs mots tous connus), sinon null. raw : clés d'un dossier de discussions
@@ -3117,7 +3133,7 @@ function engineMain(platformModules) {
   // Modèle du nom de l'archive, sans pseudo ni date
   function structName(name) {
     const s = pathKey(name), e = (s.match(/\.([a-z0-9]{1,5})$/) || [])[1] || '', q = partOf(name), n = q ? '-n' : '', x = ST_EXT.has(e) ? '.' + e : '.‹ext›';
-    return /^instagram-/.test(s) ? 'instagram-' + HID + n + x : /^takeout-/.test(s) ? 'takeout-‹date›' + n + x : /^mydata[~_-]/.test(s) ? 'mydata~‹date›' + n + x : /^tiktok_data/.test(s) ? 'tiktok_data_‹date›' + x : /^facebook[-_]/.test(s) ? 'facebook-' + HID + n + x : '‹fichier›' + n + x;
+    return /^instagram-/.test(s) ? 'instagram-' + HID + n + x : /^takeout-/.test(s) ? 'takeout-‹date›' + n + x : /^mydata[~_-]/.test(s) ? 'mydata~‹date›' + n + x : /^tiktok_data/.test(s) ? 'tiktok_data_‹date›' + x : /^facebook[-_]/.test(s) ? 'facebook-' + HID + n + x : /^netflix-report/.test(s) ? 'netflix-report' + x : /^netflixviewing/.test(s) ? 'netflixviewinghistory' + x : '‹fichier›' + n + x;
   }
   const structSize = b => (b < 1000 ? 'moins de 1 Ko' : b < 1e6 ? Math.round(b / 1e3) + ' Ko' : b < 1e9 ? Math.round(b / 1e6) + ' Mo' : Math.round(b / 1e9) + ' Go');
   // Texte ou nombre → son type, jamais sa valeur (le format d'une date aide à comprendre une panne ; la date, non)
@@ -3277,8 +3293,8 @@ function engineMain(platformModules) {
       for (const e of z.entries) {
         const p = z.single ? structName(e.name) : structPath(e.name), x = (p.match(/\.([a-z0-9]+)$/) || [])[1];
         if (!z.single && !/^(json|csv|html?|txt)$/.test(x || '')) { const k = x ? '.' + x : '‹ext›'; other[k] = (other[k] || 0) + 1; continue; }
-        // Facebook : sécurité, paiements, lieux et contacts ne sont pas ouverts non plus pour en tirer la structure
-        const shut = !z.single && isFbZip(z) && metaDenied(e.name), gk = shut ? p + '\u0001' : p;
+        // Facebook (sécurité, paiements, lieux, contacts) et Netflix (tout sauf quatre tableaux) : pas ouverts non plus pour en tirer la structure
+        const shut = !z.single && ((isFbZip(z) && metaDenied(e.name)) || (!!P && P.id === 'netflix' && !P.wants(e, z))), gk = shut ? p + '\u0001' : p;
         let g = groups.get(gk);
         if (!g) groups.set(gk, (g = { p, list: [], size: 0, shut }));
         g.list.push(e); g.size += e.usize || 0;
@@ -3846,12 +3862,13 @@ function engineMain(platformModules) {
   }
   // Les 3 premières lignes non vides de l'année. La première donne aussi les 12 cases (une par mois).
   // Une seule période si toutes les lignes couvrent la même ; sinon chaque nombre porte la sienne.
+  // r.div : les mois sont dans une unité plus fine que le nombre affiché (des secondes, pour des heures), arrondi une seule fois, sur le total.
   function yearCard(id, label, rows, year) {
     const t0 = new Date(year, 0, 1).getTime(), t1 = new Date(year + 1, 0, 1).getTime() - 1, DAY = 86400000, M = [];
     for (const r of rows || []) {
       const months = new Array(12).fill(0);
       for (const [k, v] of Object.entries(r.months || {})) if (k.startsWith(year + '-')) months[+k.slice(5, 7) - 1] += v;
-      const nb = months.reduce((a, b) => a + b, 0);
+      const nb = Math.round(months.reduce((a, b) => a + b, 0) / (r.div || 1));
       if (nb > 0) M.push({ k: r.k, n: nb, label: nb > 1 ? r.many : r.one, months, from: r.first ? Math.max(r.first, t0) : 0, to: r.last ? Math.min(r.last, t1) : 0 });
     }
     if (!M.length) return null;

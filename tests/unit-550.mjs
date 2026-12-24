@@ -2,6 +2,8 @@
 import * as F from './fixtures-nf.mjs';
 import { thread, file } from './fil.mjs';
 import { readZip, makeZip } from './zip.mjs';
+import { readdirSync } from 'node:fs';
+import { tiktokExport1 } from './fixtures-tt.mjs';
 
 export async function run({ E, Nf, ok, eq, assert, chunked, readFileSync, here }) {
   const src = f => readFileSync(new URL(f, here), 'utf8');
@@ -149,7 +151,7 @@ export async function run({ E, Nf, ok, eq, assert, chunked, readFileSync, here }
   const A = Nf.buildAgg(W, { list: lst, at: '2024-07-01' }), main = 6600 + 3000 + 3600 + 100 + 900 + 5400 + 3000 * 4 + 1200 + 1800 + 200;
   ok('statistiques : visionnages d\'au moins une minute, bandes-annonces et faux départs comptés à part, jamais dans les heures', () => {
     eq([A.n, A.sec, A.noDur, A.quick], [15, main, 1, 1]); eq([A.short, A.sup], [[2, 104], { TRAILER: [1, 30], HOOK: [1, 700], NOUVEAU: [1, 20] }]);
-    eq([A.auto, A.inter], [2, [['Black Mirror : Bandersnatch', 1, 5400, 'f|black mirror bandersnatch']]]); eq(A.years, { 2024: [15, main, 8, 7] }); eq(Object.values(A.months).reduce((t, m) => t + m[1], 0), main);
+    eq([A.auto, A.inter], [2, [['Black Mirror : Bandersnatch', 1, 5400, 'f|black mirror bandersnatch']]]); eq(A.years, { 2024: [15, main, 8, 7, A.series.reduce((t, e) => t + e[3], 0)] }); eq(Object.values(A.months).reduce((t, m) => t + m[1], 0), main);
     eq(A.heat.reduce((t, v) => t + v, 0), 14); eq(A.land, [['ES', 1, 5400]]); eq([A.nEps, A.series.map(e => [e[1], e[2], e[4]])], [7, [['Dark', 8, 7]]]); eq(Nf.supOf(A).map(x => x[0]).sort(), ['aperçus automatiques', 'autres vidéos annexes', 'bandes-annonces']);
   });
   ok('statistiques : marathons au plus une heure entre deux épisodes, un épisode à peine ouvert n\'y compte pas', () => {
@@ -216,13 +218,82 @@ export async function run({ E, Nf, ok, eq, assert, chunked, readFileSync, here }
 
   /* ---------- Import, dans le vrai fil d'arrière-plan ---------- */
   const TWO = { view: [{ p: 'Camille', tm: F.U(2025, 5, 1, 20), s: 3000, t: 'Roma' }, { p: 'Camille', tm: F.U(2025, 5, 2, 20), s: 30, t: 'Okja' }, { p: 'Sacha', tm: F.U(2025, 6, 1, 20), s: 3000, t: 'Dark : Saison 1 : Secrets (Épisode 1)' }], search: [{ p: 'Sacha', q: 'dark', d: 'Dark', k: 'play', tm: F.U(2025, 6, 1, 19, 59) }], list: [{ p: 'Camille', t: 'Élite', at: '2025-01-01' }] };
-  const one = thread(), r1 = await one.import([F.archive(TWO)], { profils: x => x.list.filter(p => p.name === 'Camille').map(p => p.u) }), cut = thread(); await cut.import([F.archive(TWO)], { profils: null }); const solo = thread(), r2 = await solo.import([F.archive({ view: TWO.view.slice(0, 2) })]);
+  const one = thread(), r1 = await one.import([F.archive(TWO)], { profils: x => x.list.filter(p => p.name === 'Camille').map(p => p.u) }), cut = thread(), rc = await cut.import([F.archive(TWO), tiktokExport1()], { profils: null }); const solo = thread(), r2 = await solo.import([F.archive({ view: TWO.view.slice(0, 2) })]);
   ok('import : les profils sont proposés avant d\'écrire, seul celui qui est coché entre dans la base, rien des autres', () => {
     eq(one.asked.map(x => x.kind), ['profils']); eq(one.asked[0].list.map(p => [p.name, p.n, p.aside, p.s, p.l, p.known]).sort(), [['Camille', 1, 1, 0, 1, false], ['Sacha', 1, 0, 1, 0, false]]); assert.ok(r1.res, r1.error);
     const m = r1.res.mods[0]; eq([m.plat, m.added, m.left, m.profiles.map(p => p.name)], ['netflix', { w: 2, s: 0, r: 0, l: 1 }, 1, ['Camille']]); const all = JSON.stringify(one.db.all()); assert.ok(!/Sacha|Secrets|dark/.test(all)); eq(one.db.dump('nfw').length, 2); eq(one.db.dump('nfl').length, 1);
     for (const [n, v] of Object.entries(F.SECRETS)) assert.ok(!all.includes(v), n + ' est arrivé dans la base');
-    eq(cut.db.dump('nfw').length + cut.db.dump('nfacc').length, 0); eq([solo.asked.length, r2.res.mods[0].profiles.length], [0, 1]); // un seul profil : aucune question
+    eq([rc.res.cancelled, rc.res.mods.length, cut.db.writes], [true, 0, 0]); // annuler annule tout l'import, l'archive TikTok choisie avec comprise
+    eq([solo.asked.length, r2.res.mods[0].profiles.length], [0, 1]); // un seul profil : aucune question
   });
+
+  /* ---------- Réimport, profils ajoutés plus tard, liste rapide puis archive complète, sauvegarde ---------- */
+  const H = F.household({ from: F.U(2024, 9, 1), to: F.U(2026, 3, 1), scale: 0.8 }), T1 = F.U(2025, 6, 15, 12), OLD = F.archive(F.until(H, T1), { name: 'ancienne.zip', root: '111/' }), NEW = F.archive(H, { name: 'recente.zip' });
+  // Une base, à l'identifiant des profils et à l'ordre des imports près
+  const NFS = ['nfw', 'nfs', 'nfr', 'nfl'], state = t => { const nm = Object.fromEntries(t.db.dump('nfacc').map(a => [a.u, a.name])); return Object.fromEntries(NFS.map(k => [k, t.db.dump(k).map(r => JSON.stringify({ ...r, a: nm[r.a] })).sort()])); };
+  const same = (x, y, what) => { for (const k of NFS) eq([what, k, x[k].length], [what, k, y[k].length]); eq([what, x], [what, y]); };
+  const agg = (t, u) => { const r = t.db.dump('kv').find(x => x.k === 'nfagg|' + u); return r && { ...r.v, at: 0 }; }, by = (t, name) => t.db.dump('nfacc').find(a => a.name === name), added = r => { assert.ok(r.res && !r.res.errors.length, JSON.stringify(r).slice(0, 400)); return r.res.mods[0]; };
+  const ref = thread(), refR = added(await ref.import([NEW])), REF = state(ref);
+  const grow = thread(), g1 = added(await grow.import([OLD])), g2 = added(await grow.import([NEW])), gS = state(grow), g3 = added(await grow.import([NEW])), g4 = added(await grow.import([OLD])), gE = state(grow);
+  const pair = thread(), p1 = added(await pair.import([NEW, OLD]));
+  ok('réimport : une archive plus récente n\'ajoute que les nouveautés ; la même, ou une plus ancienne, n\'ajoute rien', () => {
+    same(gS, REF, 'ancienne puis récente'); same(gE, REF, 'puis la même et l\'ancienne'); same(state(pair), REF, 'les deux d\'un coup');
+    eq([g1.added.w + g2.added.w, g1.added.s + g2.added.s, g1.added.r + g2.added.r], [refR.added.w, refR.added.s, refR.added.r]); assert.ok(g1.added.w > 100 && g2.added.w > 100); eq([g3.added, g4.added], [{ w: 0, s: 0, r: 0, l: 0 }, { w: 0, s: 0, r: 0, l: 0 }]); eq([g2.older, g3.older, g4.older], [false, false, true]);
+    eq(p1.added, refR.added); const u = by(ref, 'Camille').u; eq(agg(grow, by(grow, 'Camille').u), agg(ref, u)); eq(agg(grow, '*'), agg(ref, '*'));
+  });
+  const late = thread(), l1 = added(await late.import([NEW], { profils: q => [q.list.find(p => p.name === 'Camille').u] })), alone = JSON.stringify(late.db.all()), l2 = added(await late.import([NEW], { profils: q => q.list.filter(p => p.known || p.name === 'Sacha').map(p => p.u) }));
+  const lone = thread(), l3 = added(await lone.import([F.archive(F.onlyProfile(H, 'Camille'))]));
+  ok('profil ajouté plus tard : le premier est déjà coché, le second arrive entier, rien n\'est compté deux fois', () => {
+    assert.ok(!/Sacha|Les enfants/.test(alone)); eq([l1.left, l1.added], [2, l3.added]); same(state(late), Object.fromEntries(NFS.map(k => [k, REF[k].filter(r => !r.includes('"Les enfants"'))])), 'deux profils');
+    eq(late.asked[1].list.map(p => [p.name, p.known]).sort(), [['Camille', true], ['Les enfants', false], ['Sacha', false]]); eq(l2.profiles.map(p => [p.name, p.fresh, p.added.w > 0]).sort(), [['Camille', false, false], ['Sacha', true, true]]);
+    eq(agg(late, by(late, 'Camille').u), agg(ref, by(ref, 'Camille').u)); // les statistiques d'un profil ne dépendent pas des autres
+  });
+  const named = JSON.parse(JSON.stringify(H).replaceAll('"p":"Camille"', '"p":"Cam ✨"')), ren = thread(); await ren.import([OLD]); const uC = by(ren, 'Camille').u, r9 = added(await ren.import([F.archive(named)]));
+  ok('profil renommé entre deux archives : reconnu à ses heures de visionnage, sans doublon, et c\'est dit', () => {
+    eq([by(ren, 'Camille'), by(ren, 'Cam ✨').u], [undefined, uC]); eq(r9.profiles.find(p => p.u === uC).was, 'Camille'); same(Object.fromEntries(NFS.map(k => [k, state(ren)[k].map(r => r.replace('Cam ✨', 'Camille')).sort()])), REF, 'renommé');
+  });
+  const LIST = F.quickOf(H, 'Camille', 'fr'), qk = thread(), q1 = added(await qk.import([LIST])), qA = agg(qk, qk.db.dump('nfacc')[0].u), q2 = added(await qk.import([NEW])), qS = state(qk), q3 = added(await qk.import([LIST])), both = thread(), q4 = added(await both.import([LIST, NEW]));
+  ok('liste rapide, puis archive complète : chaque ligne sans heure ni durée laisse la place à la vraie, sans doublon ; l\'inverse n\'ajoute rien', () => {
+    const N = q1.added.w; assert.ok(N > 100); eq([qA.n, qA.quick, qA.sec, qA.heat.some(Boolean), qA.run.n, qA.night, qA.dev, qA.list], [N, N, 0, false, 0, null, [], null]); eq([q1.quick[0].sure, q1.quick[0].order, q1.profiles[0].name], [true, 'dm', '']);
+    eq(qk.asked[0].list.find(p => p.name === 'Camille').quick, true); eq(q2.upgraded, N); same(qS, REF, 'liste puis archive'); eq([q3.added.w, q3.quick[0].into], [0, 'Camille']); same(state(qk), REF, 'puis encore la liste'); eq(q4.added.w, refR.added.w); same(state(both), REF, 'les deux d\'un coup');
+  });
+  const part = F.archive(F.onlyProfile(F.until(H, T1), 'Camille')), mix = thread(); await mix.import([part]); const m1 = added(await mix.import([LIST])), mA = agg(mix, by(mix, 'Camille').u);
+  ok('archive complète, puis liste rapide plus récente : seuls les titres d\'après l\'archive s\'ajoutent, comptés sans durée', () => { const n0 = H.view.filter(r => r.p === 'Camille' && !r.k && !/_hook_/.test(r.t) && r.s >= 60 && r.tm > T1).length; assert.ok(n0 > 20); eq(m1.quick[0].into, 'Camille'); assert.ok(m1.added.w > 0 && m1.added.w <= n0, `${m1.added.w} / ${n0}`); eq([mA.quick, mA.quick + mA.series.length > 0], [m1.added.w, true]); eq(mA.sec, agg(mix, by(mix, 'Camille').u).sec); });
+  // Une liste qui ne ressemble à aucun profil reste à part ; un seul titre en commun ne suffit pas
+  const odd1 = thread(); await odd1.import([F.archive(F.onlyProfile(H, 'Camille'))]); const o1 = added(await odd1.import([F.quick(Array.from({ length: 40 }, (_, i) => ['Émission inconnue ' + i, F.U(2025, 1 + (i % 9), 1 + (i % 27), 12)]))]));
+  ok('liste rapide d\'un autre profil : gardée à part, sans se mélanger', () => { eq([odd1.db.dump('nfacc').length, o1.profiles[0].name, o1.profiles[0].fresh, o1.added.w], [2, '', true, 40]); assert.ok(agg(odd1, '*').n === agg(odd1, by(odd1, 'Camille').u).n + 40); });
+
+  // Sauvegarde : aller-retour, avec et sans mot de passe, et aperçu avant restauration
+  const save = async (t, pw = '') => new File([(await t.task('backup', { password: pw })).res], 'x.miroir'), back = async (t, f, pw = '', a = {}) => { let q = null; const r = await t.task('restore', { file: f, password: pw }, { restore: x => { q = x; return 'restore' in a ? a.restore : true; } }); return { r, q }; };
+  const bk = await save(ref), again = thread(), b1 = await back(again, bk), lock = thread(), b2 = await back(lock, await save(ref, 'code'), 'code'), full = thread(); await full.import([tiktokExport1()]); await full.import([NEW]); const b3 = await back(full, await save(late), '', { restore: false }), kept = state(full), b4 = await back(full, await save(late));
+  const olds = readdirSync(new URL('sauvegardes', new URL('tests/', here))).filter(f => f.endsWith('.miroir')).sort(), OB = [];
+  for (const f of olds) { const t = thread(); await t.import([F.archive(TWO)]); const x = await back(t, new File([readFileSync(new URL('tests/sauvegardes/' + f, here))], f)); OB.push([f, x, NFS.concat('nfacc').reduce((n, s) => n + t.db.dump(s).length, 0), t.db.dump('kv').filter(r => /^nf/.test(r.k)).length]); }
+  ok('sauvegarde : Netflix en fait partie, revient à l\'identique (chiffrée ou non), statistiques recalculées', () => {
+    assert.ok(!b1.r.error, b1.r.error); same(state(again), REF, 'restaurée'); assert.ok(!b2.r.error, b2.r.error); same(state(lock), REF, 'restaurée, chiffrée'); eq(again.db.dump('nfacc'), ref.db.dump('nfacc')); eq(agg(again, '*'), agg(ref, '*')); eq(again.db.dump('kv').filter(r => /^nf/.test(r.k)).map(r => r.k).sort(), ref.db.dump('kv').filter(r => /^nf/.test(r.k)).map(r => r.k).sort());
+  });
+  ok('aperçu avant restauration : Netflix avec ses profils et ses volumes, ce qui manque au fichier, et rien n\'est écrit avant l\'accord', () => {
+    const p = b1.q.plats.find(x => x.id === 'netflix'); eq([p.accs, p.words, p.inFile, p.inApp, p.more], [3, ['profil', 'profils'], true, false, 0]); eq(p.vol.map(v => [v.n, v.words[1]]), [[REF.nfw.length, 'visionnages et aperçus'], [REF.nfs.length, 'recherches'], [REF.nfr.length, 'notes'], [REF.nfl.length, 'titres dans Ma liste']]); assert.ok(b1.q.plats.filter(x => x.id !== 'netflix').every(x => !x.words));
+    eq([b3.r.res.cancelled, b3.q.plats.map(x => [x.id, x.inFile, x.inApp])], [true, [['tiktok', false, true], ['netflix', true, true]]]); const m = b3.q.plats.find(x => x.id === 'netflix'); assert.ok(m.more > 0); same(kept, REF, 'restauration annulée'); assert.ok(!b4.r.error); same(state(full), state(late), 'restauration confirmée'); eq(full.db.dump('ttacc').length, 0);
+  });
+  ok(`les ${olds.length} sauvegardes figées, de la 2.0.0 à la 5.4.1 : toutes acceptées sans erreur ni élément écarté ; Netflix y est annoncé absent`, () => {
+    eq([olds.length, olds[0], olds[olds.length - 1]], [19, 'miroir-2.0.0.miroir', 'miroir-5.4.1.miroir']);
+    for (const [f, { r, q }, left, kv] of OB) { assert.ok(!r.error, f + ' : ' + r.error); assert.ok(r.res.records > 50, f); eq([f, r.res.fixed || 0, r.res.dropped || 0, q.odd, left, kv], [f, 0, 0, 0, 0, 0]); const n = q.plats.find(p => p.id === 'netflix'); eq([f, n.inFile, n.inApp], [f, false, true]); assert.ok(q.plats.some(p => p.inFile), f); }
+  });
+
+  /* ---------- Reconnaissance dans l'import commun ---------- */
+  const go = async (files, a) => { const t = thread(), r = await t.import(files, a); return { t, r: r.res || r, e: ((r.res && r.res.errors) || [{ err: r.error }]).map(x => x.err).join(' | ') }; };
+  const bare = await go([{ name: 'netflix-report.zip', buf: makeZip(F.closedFiles('12/').filter(([n]) => !/CONTENT_/.test(n))) }]), page = await go([{ name: 'Netflix.html', buf: Buffer.from('<!doctype html><html><title>Netflix</title>') }]), csvs = await go([{ name: 'liste (3).csv', buf: F.quick([['Roma', F.U(2025, 1, 2)]], 'iso').buf }]), pdf = await go([{ name: 'autre.csv', buf: Buffer.from('Nom,Prix\nx,3\n') }]);
+  const three = await go([{ name: 'tiktok.zip', buf: makeZip([['TikTok/Activity/Browsing History.txt', 'Date: 2026-01-01']]) }, F.archive(TWO)], { format: true });
+  ok('import commun : archive sans ses tableaux, page web, liste renommée, autre tableau : chacun son message, sans jamais réclamer du JSON pour Netflix', () => {
+    assert.match(bare.e, /Archive Netflix reconnue, mais sans les tableaux/); eq(bare.t.db.dump('nfacc').length, 0); assert.match(page.e, /pour Netflix, le ZIP reçu par e-mail ou NetflixViewingHistory\.csv/); eq((page.r.format || []).length, 0); eq(csvs.r.mods[0].added.w, 1); assert.match(pdf.e, /Fichier non reconnu/);
+    eq(three.t.asked.map(q => q.kind), ['format', 'profils']); eq(three.t.asked[0].rest, ['netflix-report.zip']); eq(three.r.mods.map(m => m.plat), ['netflix']);
+  });
+  const rep = JSON.parse(await E.structureReport([new File([NEW.buf], 'netflix-report.zip')]));
+  ok('rapport de structure : les colonnes des quatre tableaux, jamais un titre, un profil ni un dossier sensible ouvert', () => {
+    const t = JSON.stringify(rep), z = rep.fichiers[0]; assert.ok(E.structAudit(rep)); eq(z['plateforme reconnue'], 'netflix'); for (const w of ['Latest Bookmark', 'Supplemental Video Type', 'Thumbs Value', 'Query Typed', 'Utc Title Add Date']) assert.ok(t.includes(w), w);
+    for (const w of ['Camille', 'Sacha', 'Dark', 'Roma', '936937668676741237', ...Object.values(F.SECRETS), 'Email Address', 'Mop Last 4']) assert.ok(!t.includes(w), w + ' est dans le rapport'); assert.ok(/sensible, jamais ouvert/.test(t));
+  });
+  ok('bilan annuel : des secondes en base, des heures à l\'écran, arrondies une seule fois', () => { const u = by(ref, 'Camille').u, g = agg(ref, u), c = E.yearCard('netflix', 'Netflix', Nf.cardRows(g), 2025); eq([c.rows[0].label, c.rows[0].n], ['heures regardées', Math.round(g.years[2025][1] / 3600)]); eq(c.rows[1].n, g.years[2025][0]); });
   ok('module Netflix : cinq magasins à lui, aucun nom d\'archive, de colonne ni de dossier pris au hasard, version commune', () => {
     const P = E.MODULES.netflix; eq([P.id, P.label, P.short, P.accStore], ['netflix', 'Netflix', 'Netflix', 'nfacc']); eq(Object.keys(P.stores), ['nfw', 'nfs', 'nfr', 'nfl', 'nfacc']); for (const s of Object.keys(P.stores)) assert.ok(E.STORES[s], s); eq([P.VERSION, P.api.VERSION], [E.VERSION, E.VERSION]);
     assert.ok(P.rebuiltKv.test('nfagg|x') && P.rebuiltKv.test('nfcorpus|*') && P.aggvKv.test('nfaggv|nf') && !P.rebuiltKv.test('nfaggv|nf')); assert.ok(!/fetch\(|XMLHttpRequest|https?:\/\//.test(src('nf-engine.js')));

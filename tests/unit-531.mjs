@@ -38,19 +38,19 @@ export async function run({ E, vm, ok, eq, assert, readFileSync, here }) {
   ok('jetons : chaque couleur du thème sombre a sa version claire et sa version terminal ; chaque jeton utilisé existe', () => {
     const cols = Object.keys(D).filter(k => isCol(D[k])); assert.ok(cols.length >= 40, String(cols.length));
     eq(cols.filter(k => !Li[k]), []); eq(cols.filter(k => !Re[k]), []); eq(Object.keys({ ...Li, ...Re }).filter(k => !D[k]), []);
-    const all = css + src('app.js') + src('kit.js') + src('index.html') + ['yt', 'snap', 'tt', 'fb', 'ms'].map(p => src(p + '-app.js')).join('');
+    const all = css + src('app.js') + src('kit.js') + src('index.html') + ['yt', 'snap', 'tt', 'fb', 'ms', 'nf'].map(p => src(p + '-app.js')).join('');
     const dyn = new Set(['--app-h']), def = new Set([...css.slice(0, css.indexOf('@media (prefers-reduced-motion')).matchAll(/(--[\w-]+):/g)].map(m => m[1])); eq([...new Set([...all.matchAll(/var\((--[\w-]+)/g)].map(m => m[1]))].filter(k => !def.has(k) && !dyn.has(k)), []);
   });
   ok('aucune couleur en dur ne reste hors des jetons, sauf l\'image partagée, le QR code, les avatars et les étiquettes (qui ont leur version claire)', () => {
     const rules = css.slice(css.indexOf('@media (prefers-reduced-motion'), css.indexOf('5.3.1 : thème clair, ce')).split('\n').filter(l => /[:\s(,]#[0-9a-f]{3,8}\b|rgba?\(\d/i.test(l.replace(/#[a-z][\w-]*(?=[^{]*\{)/gi, '')));
     eq(rules.filter(l => !/^\.(?:h|lc)\d|^\.yearimg|^\.qrbox|mask-image/.test(l.trim())), []);
     for (let i = 0; i < 12; i++) assert.ok(css.includes(`:root[data-theme="light"] .h${i} {`), 'h' + i); for (let i = 0; i < 8; i++) assert.ok(css.includes(`:root[data-theme="light"] .lc${i} {`), 'lc' + i);
-    const svg = ['app', 'yt-app', 'snap-app', 'tt-app', 'fb-app', 'ms-app'].flatMap(f => [...src(f + '.js').matchAll(/(?:fill|stroke|stop-color)="(#[^"]+)"/g)].map(m => m[1])); eq([...new Set(svg)], ['#6200ee']); // le violet de la marque, lisible sur les deux fonds
+    const svg = ['app', 'yt-app', 'snap-app', 'tt-app', 'fb-app', 'ms-app', 'nf-app'].flatMap(f => [...src(f + '.js').matchAll(/(?:fill|stroke|stop-color)="(#[^"]+)"/g)].map(m => m[1])); eq([...new Set(svg)], ['#6200ee']); // le violet de la marque, lisible sur les deux fonds
   });
   const lum = h => { h = h.slice(1); if (h.length === 3) h = [...h].map(c => c + c).join(''); const [r, g, b] = [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16) / 255).map(v => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
   const cr = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
-  const PL = ['instagram', 'youtube', 'snapchat', 'tiktok', 'facebook', 'messenger'];
-  ok('contrastes des trois habillages, calculés : textes ≥ 4,5 sur le fond, les cartes, leur relief et les six fonds teintés ; tracés et séries ≥ 3', () => {
+  const PL = ['instagram', 'youtube', 'snapchat', 'tiktok', 'facebook', 'messenger', 'netflix'];
+  ok('contrastes des trois habillages, calculés : textes ≥ 4,5 sur le fond, les cartes, leur relief et les sept fonds teintés ; tracés et séries ≥ 3', () => {
     const low = []; const need = (T, name, a, b, min) => { const v = cr(a, b); if (v < min) low.push([T, name, +v.toFixed(2)]); };
     for (const [n, T] of [['sombre', D], ['clair', Li], ['terminal', Re]]) {
       for (const k of ['--ink', '--ink2', '--ink3', '--acc2', '--acc3', '--keep', '--drop', '--warn', '--tn', ...PL.map(p => '--p-' + p)]) for (const b of ['--bg', '--s1', '--s2', '--pop']) need(n, k + ' sur ' + b, T[k], T[b], 4.5);
@@ -133,7 +133,7 @@ export async function run({ E, vm, ok, eq, assert, readFileSync, here }) {
   /* ---------- Le code de Miroir pris pour une archive ---------- */
   const single = (name, head) => ({ single: true, name, head: head.slice(0, 65536), entries: [{ name }], prefix: '' });
   const zip = async (name, files) => { const z = { name, file: new File([makeZip(files)], name) }; z.entries = await E.readZipIndex(z.file); const f = z.entries[0].name.split('/')[0]; z.prefix = z.entries.every(e => e.name.startsWith(f + '/')) ? f + '/' : ''; return z; };
-  const ALL = ['index.html', 'style.css', 'theme.js', 'kit.js', 'geste.js', 'cards.js', 'engine.js', 'app.js', 'eggs.js', 'secrets.js', 'qr.js', 'sw.js', 'yt-engine.js', 'yt-app.js', 'snap-engine.js', 'snap-app.js', 'tt-engine.js', 'tt-app.js', 'fb-engine.js', 'fb-app.js', 'ms-engine.js', 'ms-app.js', 'site/index.html', 'site/demo.js'];
+  const ALL = ['index.html', 'style.css', 'theme.js', 'kit.js', 'geste.js', 'cards.js', 'engine.js', 'app.js', 'eggs.js', 'secrets.js', 'qr.js', 'sw.js', 'yt-engine.js', 'yt-app.js', 'snap-engine.js', 'snap-app.js', 'tt-engine.js', 'tt-app.js', 'fb-engine.js', 'fb-app.js', 'ms-engine.js', 'ms-app.js', 'nf-engine.js', 'nf-app.js', 'site/index.html', 'site/demo.js'];
   const repo = p => ['engine.js', 'app.js', 'sw.js', 'manifest.webmanifest', 'index.html', 'tests/unit.mjs'].map(f => [p + f, src(f)]);
   const Z1 = await zip('miroir-main.zip', repo('miroir-main/')), Z2 = await zip('miroir.zip', repo(''));
   const TK = ytTakeout().parts[0], Z3 = await zip('takeout.zip', [['Takeout/YouTube et YouTube Music/historique/watch-history.json', '[]'], ...repo('Takeout/Drive/miroir/')]), Z4 = await zip('ig.zip', [['connections/followers_and_following/followers_1.json', '[]'], ['a.js', 'x']]);
