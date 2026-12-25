@@ -1,4 +1,4 @@
-/* Miroir 5.6.0 — les images à partager : une anecdote, le bilan d'une année, le résumé d'une plateforme.
+/* Miroir 5.7.0 — les images à partager : une anecdote, le bilan d'une année, le résumé d'une plateforme.
  * Dessinées dans la page (zone de dessin du navigateur), sans serveur ni image extérieure. Toujours sur fond noir, quel que soit le thème.
  * Deux formats, chacun avec sa mise en page : Story (9:16) et Carré (1:1).
  * L'image est faite pour être publiée. Bilan et résumé ne reçoivent que des libellés fixes, des nombres et des dates : aucun nom, pseudo (pas
@@ -13,7 +13,7 @@ function miroirCards(U) {
   }));
   // Les couleurs du thème sombre de style.css (un test vérifie qu'elles n'en divergent pas)
   const INK = '#f4f2f7', INK2 = '#b3adc0', INK3 = '#9b95a8', S1 = '#121017', S2 = '#1c1924', S3 = '#28242f', LINE = '#26222e', VIO = '#a77bff', ACC = '#6200ee';
-  const TONE = { instagram: ['#ee6fa0', '#331e2c'], youtube: ['#ff8f73', '#332224'], snapchat: ['#f4df66', '#2b2720'], tiktok: ['#45eddf', '#182b2f'], facebook: ['#8ab8ff', '#24293a'], messenger: ['#c47fe6', '#2e2238'], netflix: ['#ff3b47', '#2e1116'], miroir: [VIO, '#251745'] };
+  const TONE = { instagram: ['#ee6fa0', '#331e2c'], youtube: ['#ff8f73', '#332224'], snapchat: ['#f4df66', '#2b2720'], tiktok: ['#45eddf', '#182b2f'], facebook: ['#8ab8ff', '#24293a'], messenger: ['#c47fe6', '#2e2238'], whatsapp: ['#4bb84f', '#1a2c1d'], netflix: ['#ff3b47', '#2e1116'], miroir: [VIO, '#251745'] };
   const tone = p => TONE[p] || TONE.miroir;
   const FAMILY = 'system-ui, "Google Sans Text", Roboto, -apple-system, "Segoe UI", sans-serif';
 
@@ -227,8 +227,9 @@ function miroirCards(U) {
     return D.cv;
   }
 
-  /* ================= Le bilan d'une année, une à sept plateformes =================
+  /* ================= Le bilan d'une année, une à huit plateformes =================
    * Une seule : sa carte en grand. Deux à quatre : une carte chacune. Cinq et plus : une ligne chacune, toutes de la même taille.
+   * Huit (5.7) : l'en-tête et les marges cèdent un peu de place, les textes gardent leur taille.
    * shown reçoit combien de nombres chaque ligne a pu montrer : la description de l'image ne dit rien de plus que l'image */
   function drawYear(year, C, fmt, shown = {}) {
     if (C.length === 1) {
@@ -236,15 +237,15 @@ function miroirCards(U) {
       return drawSolo({ plat: c.id, kicker: $t`Mon année sur ${c.label}`, title: String(year), n: h.n, label: h.label, per: c.period || h.period, tiles: rest.map(r => [r.n, r.label, r.period]),
         charts: [{ title: $t('Mois par mois'), note: h.label, list: c.months, marks: MONTHS }] }, fmt);
     }
-    const D = pen(fmt), { F } = D, M = F.m, W = F.w - 2 * M, story = F.id === 'story', many = C.length > 4, G = many ? (story ? 16 : 12) : 20, half = (W - G) / 2;
+    const D = pen(fmt), { F } = D, M = F.m, W = F.w - 2 * M, story = F.id === 'story', many = C.length > 4, full = C.length > 7, G = full ? (story ? 14 : 10) : many ? (story ? 16 : 12) : 20, half = (W - G) / 2;
     // En-tête : l'année en très grand, un peu moins haut quand il y a beaucoup de lignes à loger dessous
-    const hh = story ? (many ? 244 : 300) : many ? 126 : 152, p0 = story ? 48 : 34, ms = story ? (many ? 186 : 226) : many ? 104 : 122, mx = F.w - M - p0 - ms * 0.83;
+    const hh = story ? (full ? 220 : many ? 244 : 300) : full ? 106 : many ? 126 : 152, p0 = story ? 48 : 34, ms = story ? (full ? 170 : many ? 186 : 226) : full ? 88 : many ? 104 : 122, mx = F.w - M - p0 - ms * 0.83;
     D.panel(M, F.top, W, hh, 'miroir');
     // Netflix n'est pas un réseau : avec lui, le titre change d'un mot
-    D.put(C.some(c => c.id === 'netflix') ? $t('Mon année en ligne') : $t('Mon année sur les réseaux'), M + p0, F.top + (story ? (many ? 64 : 74) : many ? 42 : 50), story ? 38 : 29, 500, INK2);
-    D.put(String(year), M + p0 - 6, F.top + hh - (story ? (many ? 70 : 78) : many ? 20 : 26), story ? (many ? 128 : 170) : many ? 68 : 92, 600, INK);
+    D.put(C.some(c => c.id === 'netflix') ? $t('Mon année en ligne') : $t('Mon année sur les réseaux'), M + p0, F.top + (story ? (full ? 58 : many ? 64 : 74) : full ? 34 : many ? 42 : 50), story ? 38 : full ? 25 : 29, 500, INK2);
+    D.put(String(year), M + p0 - 6, F.top + hh - (story ? (full ? 64 : many ? 70 : 78) : full ? 19 : many ? 20 : 26), story ? (full ? 116 : many ? 128 : 170) : full ? 56 : many ? 68 : 92, 600, INK);
     const legend = [$t('Une barre par mois,'), $t('chaque plateforme à son échelle.')];
-    if (story) D.put(legend.join(' '), M + p0, F.top + hh - (many ? 28 : 34), 27, 400, INK3); else legend.forEach((t, i) => D.put(t, mx - 26, F.top + hh / 2 - 4 + i * 32, 24, 400, INK3, 'right'));
+    if (story) D.put(legend.join(' '), M + p0, F.top + hh - (full ? 24 : many ? 28 : 34), 27, 400, INK3); else legend.forEach((t, i) => D.put(t, mx - 26, F.top + hh / 2 - 4 + i * 32, 24, 400, INK3, 'right'));
     D.mirror('fier', mx, F.top + (hh - ms) / 2, ms);
     /* Une carte par plateforme : le premier nombre en grand, les autres dessous, les douze mois en bas. Dans une petite carte, le libellé
      * passe à côté du nombre. Chaque nombre garde sa vraie période quand elles diffèrent */
@@ -281,8 +282,8 @@ function miroirCards(U) {
     /* Une ligne par plateforme : son nom et son premier nombre à gauche, ses douze mois à droite. Les nombres suivants viennent dessous,
      * tant qu'ils tiennent à une taille lisible */
     function band(c, x, y, w, h) {
-      const p = story ? 28 : 18, [col] = tone(c.id), [a, ...rest] = c.rows, room = h - 2 * p, k = Math.min(1.3, room / 116), bs = Math.min(92, room), bw = w * 0.31, bx = x + w - p - bw, tx = x + p + bs + (story ? 28 : 22), tw = bx - tx - 28, per = c.period || a.period;
-      D.panel(x, y, w, h, c.id); D.badge(c.id, x + p, y + (h - bs) / 2, bs);
+      const p = full ? (story ? 22 : 12) : story ? 28 : 18, px = Math.max(p, full ? 26 : 0) /* une carte basse et très ronde : rien dans ses coins */, [col] = tone(c.id), [a, ...rest] = c.rows, room = h - 2 * p, k = Math.min(1.3, room / 116), bs = Math.min(92, room), bw = w * 0.31, bx = x + w - px - bw, tx = x + px + bs + (story ? 28 : 22), tw = bx - tx - 28, per = c.period || a.period;
+      D.panel(x, y, w, h, c.id); D.badge(c.id, x + px, y + (h - bs) / 2, bs);
       const fN = Math.round(Math.max(27, Math.min(36, 30 * k))), fL = story ? 28 : 26, fO = 25, third = room >= 104 && rest.length > 0, lw = D.width(a.label, fL, 500), fB = D.fit(n(a.n), Math.round(Math.max(46, 62 * k)), 600, Math.max(tw * 0.3, tw - lw - 14)), g = Math.max(12, (room - (fN + fB + (third ? fO : 0)) * 0.75) / (third ? 3 : 2.4));
       let yy = y + (h - (fN + fB + (third ? fO : 0)) * 0.75 - g * (third ? 2 : 1)) / 2 + fN * 0.75;
       D.put(c.label, tx, yy, fN, 600, col);
@@ -428,4 +429,4 @@ function miroirCards(U) {
 
   return { shareFact, openResume, openYear, tiles, draw: { fact: drawFact, year: drawYear, resume: drawResume }, FORMATS, TONE };
 }
-miroirCards.VERSION = '5.6.0';
+miroirCards.VERSION = '5.7.0';

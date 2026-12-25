@@ -10,6 +10,7 @@ import { ytTakeout } from './fixtures-yt.mjs';
 import { snapExports } from './fixtures-snap.mjs';
 import { tiktokExport1 } from './fixtures-tt.mjs';
 import * as N from './fixtures-nf.mjs';
+import * as WA from './fixtures-wa.mjs';
 
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || '/opt/npm-tools/node_modules/playwright/index.mjs');
 export async function bench(tag, dir) {
@@ -24,7 +25,7 @@ export async function bench(tag, dir) {
   const check = (name, fn) => { fn(); console.log('ok', name); };
   const errors = [], outside = [], NOON = new Date(2026, 11, 22, 12), LONG = +process.env.MIROIR_ATTENTE || 90000; // MIROIR_ATTENTE : attente maximale en ms, pour échouer vite en mettant un test au point
   async function open(o = {}) {
-    const ctx = await chromium.launchPersistentContext(mkdtempSync(join(work, 'p-')), { serviceWorkers: 'block', acceptDownloads: true, viewport: { width: o.w || 390, height: o.h || 844 }, deviceScaleFactor: o.dpr || 2, hasTouch: !!o.touch, colorScheme: o.scheme || 'dark', reducedMotion: o.calm ? 'reduce' : 'no-preference', timezoneId: 'Europe/Paris', locale: o.locale || 'fr-FR' });
+    const ctx = await chromium.launchPersistentContext(mkdtempSync(join(work, 'p-')), { serviceWorkers: o.sw ? 'allow' : 'block', acceptDownloads: true, viewport: { width: o.w || 390, height: o.h || 844 }, deviceScaleFactor: o.dpr || 2, hasTouch: !!o.touch, colorScheme: o.scheme || 'dark', reducedMotion: o.calm ? 'reduce' : 'no-preference', timezoneId: 'Europe/Paris', locale: o.locale || 'fr-FR' });
     if (o.sas) await ctx.addInitScript(() => { window.__sas = true; });
     await ctx.addInitScript(() => {
       if (!window.__sas) try { localStorage.setItem('miroir-sas', 'test'); } catch (_) { /* ignoré */ }
@@ -53,16 +54,17 @@ export async function bench(tag, dir) {
     const done = async () => !(await page.$('.sheet.on [data-go]'));
     await settings(page); await page.setInputFiles('#file', files);
     await page.waitForFunction(() => document.querySelector('.sheet.on [data-go]') || /Import (terminé|interrompu|annulé)|Rien n'a été importé/.test(document.querySelector('#toast').textContent), null, { timeout: LONG });
-    // Fiches posées avant l'import (période d'Instagram, profils de Netflix) : tout accepter. Netflix : tous les profils, sauf choix contraire (o.profils : leurs noms)
+    // Fiches posées avant l'import (période d'Instagram, profils de Netflix, « Qui es-tu ? » de WhatsApp) : tout accepter. WhatsApp : le nom deviné, sinon le premier ; Netflix : tous les profils, sauf choix contraire (o.profils : leurs noms)
     for (let k = 0; k < 3 && !(await done()); k++) {
       await page.waitForTimeout(350);
       if (await page.$('.sheet.on [data-all]')) { if (o.profils) for (const l of await page.$$('.sheet.on .picks label:not(.all)')) { const t = (await l.innerText()).split('\n')[0], c = await l.$('input'); if ((await c.isChecked()) !== o.profils.includes(t)) await c.click(); } else if (!(await page.isChecked('.sheet.on [data-all]'))) await page.click('.sheet.on [data-all]'); }
+      for (const c of await page.$$('.sheet.on .who-card')) if (!(await c.$('input[type="radio"]:checked'))) await (await c.$('input[type="radio"]')).click();
       await page.click('.sheet.on [data-go]'); await page.waitForTimeout(400);
       await page.waitForFunction(() => document.querySelector('.sheet.on [data-go]') || /Import (terminé|interrompu|annulé)|Rien n'a été importé/.test(document.querySelector('#toast').textContent), null, { timeout: LONG });
     }
     await idle(page); return page.innerText('#import-card');
   }
-  const PLATS = ['instagram', 'youtube', 'snapchat', 'tiktok', 'facebook', 'messenger', 'netflix'], VIEWS = ['accueil', 'relations', 'activite', 'anecdotes'];
+  const PLATS = ['instagram', 'youtube', 'snapchat', 'tiktok', 'facebook', 'messenger', 'whatsapp', 'netflix'], VIEWS = ['accueil', 'relations', 'activite', 'anecdotes'];
   async function plat(page, id) { await closeSheets(page); await page.click('#nav [data-v="accueil"]'); await page.click('#btn-plat'); await page.waitForSelector(`.sheet.on [data-plat="${id}"]`); await page.waitForTimeout(350); await page.click(`.sheet.on [data-plat="${id}"]`); await page.waitForTimeout(450); if (await page.evaluate(() => document.body.dataset.plat) !== id) throw new Error(id + ' : pas de données, l\'écran n\'a pas changé'); }
   const go = async (page, v) => { await page.click(`#nav [data-v="${v}"]`); await page.waitForTimeout(250); };
   const raw = page => page.evaluate(async () => {
@@ -72,7 +74,7 @@ export async function bench(tag, dir) {
     return JSON.stringify(o, (k, v) => (k === 'at' ? 0 : v && v.buffer ? [...v] : v));
   });
   // « Ce jour-là » de YouTube : la fabrique y met une entrée au jour même. Jour fixe, celui de tests/references/, pour ne pas dépendre de la date du test
-  const JOUR = new Date(2026, 11, 24, 12), six = () => [exportA(), exportB(), ...ytTakeout(JOUR).parts, snapExports().exp1, tiktokExport1(), F.metaUnified()].map(save), seven = () => [...six(), save(N.archive(N.household({ from: N.U(2024, 9, 1) })))];
+  const JOUR = new Date(2026, 11, 24, 12), six = () => [exportA(), exportB(), ...ytTakeout(JOUR).parts, snapExports().exp1, tiktokExport1(), F.metaUnified()].map(save), seven = () => [...six(), save(N.archive(N.household({ from: N.U(2024, 9, 1) })))], eight = () => [...seven(), ...WA.phone().map(save)];
   const setTheme = async (page, v) => { await settings(page); await page.click(`[data-theme-set="${v}"]`); await page.waitForTimeout(80); };
   const seen = page => page.evaluate(() => ({ t: document.documentElement.dataset.theme, bg: getComputedStyle(document.body).backgroundColor, bar: document.querySelector('meta[name="theme-color"]').content, on: [...document.querySelectorAll('[data-theme-set].on')].map(b => b.dataset.themeSet + ':' + b.getAttribute('aria-pressed')).join() }));
 
@@ -112,5 +114,5 @@ export async function bench(tag, dir) {
   const shot = (page, name, o = {}) => page.screenshot({ path: join(SHOTS, `${tag}-${name}.png`), animations: 'disabled', ...o });
   // Dernière vérification d'une suite : rien n'est sorti du site, rien n'a échoué en silence
   const end = async ver => { server.close(); const { default: assert } = await import('node:assert/strict'); check(`${ver} : aucune requête hors du site, aucune erreur JavaScript`, () => { assert.deepEqual(outside, []); assert.deepEqual(errors.filter(e => !/favicon|Failed to load resource|ERR_INTERNET_DISCONNECTED/.test(e)), []); }); };
-  return { CUR, HERE, SHOTS, SEUL, URL0, work, save, check, errors, outside, NOON, LONG, open, toastIs, noToast, toastOf, idle, closeSheets, settings, importFiles, PLATS, VIEWS, plat, go, raw, six, seven, setTheme, seen, lowText, wide, loose, shot, end, server };
+  return { CUR, HERE, SHOTS, SEUL, URL0, work, save, check, errors, outside, NOON, LONG, open, toastIs, noToast, toastOf, idle, closeSheets, settings, importFiles, PLATS, VIEWS, plat, go, raw, six, seven, eight, setTheme, seen, lowText, wide, loose, shot, end, server };
 }

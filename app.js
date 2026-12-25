@@ -7,10 +7,11 @@
  * 5.3.1 : thème clair ou automatique (theme.js, jetons de style.css), dépôt de fichiers sur ordinateur, nouveaux clins d'œil.
  * 5.4.0 : cartes « Bento », teinte par plateforme, pièces communes (kit.js), changement rapide de plateforme au glisser-relâcher.
  * 5.4.1 : images à partager en deux formats (cards.js), chasse aux secrets (secrets.js), aperçu avant restauration, archives abîmées dites en clair.
- * 5.5 : Netflix (nf-engine.js, nf-app.js), profils choisis avant l'import.) */
+ * 5.5 : Netflix (nf-engine.js, nf-app.js), profils choisis avant l'import.
+ * 5.7 : WhatsApp (wa-engine.js, wa-app.js), « Qui es-tu ? » avant l'import, discussions reçues par le partage d'Android (sw.js).) */
 (() => {
   'use strict';
-  const APP_VERSION = '5.6.0';
+  const APP_VERSION = '5.7.0';
   // Modules de plateforme chargés par la page (moteur) : passés au moteur ici et au fil d'arrière-plan à chaque tâche
   const MODS = (typeof self !== 'undefined' && self.MIROIR_MODULES) || [];
   const E = engineMain(MODS);
@@ -114,7 +115,7 @@
   let SEC = null; // les 42 secrets (secrets.js, eggs.js) : l'appli marche pareil sans eux
   // Interfaces des modules de plateforme (yt-app.js…), créées au lancement avec la boîte à outils commune
   const UIS = {};
-  const PLAT_ORDER = ['instagram', 'youtube', 'snapchat', 'tiktok', 'facebook', 'messenger', 'netflix'];
+  const PLAT_ORDER = ['instagram', 'youtube', 'snapchat', 'tiktok', 'facebook', 'messenger', 'whatsapp', 'netflix'];
   // Plateformes qui ont des données sur ce téléphone, dans l'ordre d'affichage
   const platsWithData = () => PLAT_ORDER.filter(p => (p === 'instagram' ? S.accounts.length > 0 : !!(UIS[p] && UIS[p].hasData())));
   const curUI = () => (S.plat && S.plat !== 'instagram' ? UIS[S.plat] || null : null);
@@ -342,9 +343,10 @@
     tiktok: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3v11.5a3.5 3.5 0 1 1-3.5-3.5"/><path d="M14 3c.4 2.7 2.3 4.6 5 5"/></svg>',
     facebook: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M12.2 20.4v-9.2c0-1.9 1-2.9 3-2.9M9.5 13h5"/></svg>',
     messenger: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5c5 0 8.7 3.5 8.7 8s-3.7 8-8.7 8c-.9 0-1.8-.1-2.6-.4L6 20.8v-3.3c-1.7-1.5-2.7-3.6-2.7-6 0-4.5 3.7-8 8.7-8z"/><path d="m7.8 13.2 2.7-2.8 3 2 2.7-2.7"/></svg>',
+    whatsapp: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 4.2h11a3.2 3.2 0 0 1 3.2 3.2v5.7a3.2 3.2 0 0 1-3.2 3.2h-6L6.6 20v-3.7h-.1a3.2 3.2 0 0 1-3.2-3.2V7.4a3.2 3.2 0 0 1 3.2-3.2z"/><path d="m7.3 10.6 2.1 2.1 4-4.6M12.6 12.7l4-4.6"/></svg>',
     netflix: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M7.5 20V4l9 16V4"/></svg>',
   };
-  const PLAT_NAME = { instagram: 'Instagram', youtube: 'YouTube', snapchat: 'Snapchat', tiktok: 'TikTok', facebook: 'Facebook', messenger: 'Messenger', netflix: 'Netflix' };
+  const PLAT_NAME = { instagram: 'Instagram', youtube: 'YouTube', snapchat: 'Snapchat', tiktok: 'TikTok', facebook: 'Facebook', messenger: 'Messenger', whatsapp: 'WhatsApp', netflix: 'Netflix' };
   const NAV_IG = LG.keep(() => ({ accueil: $t('Accueil'), relations: $t('Relations'), activite: $t('Activité'), anecdotes: $t('Anecdotes') }));
   const NAV_IG_IC = {};
   // Icône, nom et teinte de la pastille : la plateforme affichée ou, pendant le geste, celle que tu vises
@@ -2730,7 +2732,7 @@
   // Réglages : tout ce qui sert à entretenir l'appli, rangé à part des quatre onglets
   // Plateformes : celles qui ont des données, celles qu'on peut ajouter, celles qui arrivent
   // Une ligne par plateforme : ce qu'elle contient ; dépliée, ses imports, et de quoi recalculer ou effacer
-  const PLAT_CARD = { instagram: 'ig-card', youtube: 'yt-card', snapchat: 'sc-card', tiktok: 'tt-card', facebook: 'fb-card', messenger: 'ms-card', netflix: 'nf-card' };
+  const PLAT_CARD = { instagram: 'ig-card', youtube: 'yt-card', snapchat: 'sc-card', tiktok: 'tt-card', facebook: 'fb-card', messenger: 'ms-card', whatsapp: 'wa-card', netflix: 'nf-card' };
   function platCard() {
     const list = E.platforms(), avail = platsWithData();
     return `<div class="card" id="plat-card"><h2>${$t`Plateformes`}</h2><p class="faint">${$t`Appuie sur une ligne pour voir ses imports, recalculer ou effacer.`}</p><div class="lns">${PLAT_ORDER.map(id => {
@@ -2767,6 +2769,7 @@
     ['tiktok', 'TikTok', $t('ZIP « TikTok_Data », format JSON'), $t('JSON, pas TXT ; ou le fichier user_data_tiktok.json seul. Le lien de TikTok expire au bout de 4 jours.')],
     ['facebook', 'Facebook', $t('ZIP de Meta, format JSON'), $t('JSON, pas HTML. Le même fichier contient Messenger. Photos, vidéos et dossiers sensibles ne sont jamais ouverts.')],
     ['messenger', 'Messenger', $t('Le même ZIP que Facebook'), $t('Un seul fichier à importer pour les deux : Miroir les sépare tout seul.')],
+    ['whatsapp', 'WhatsApp', $t('Une discussion, .txt ou .zip'), $t('Une discussion à la fois, groupe ou privée, et autant que tu veux. « Sans médias » suffit : Miroir compte les photos et les vidéos d\'un ZIP sans jamais les ouvrir.')],
     ['netflix', 'Netflix', $t('ZIP demandé à Netflix, ou liste rapide'), $t('Le ZIP donne tout : heures, durées, profils, recherches, notes et Ma liste. NetflixViewingHistory.csv, prêt tout de suite, n\'a qu\'un titre et une date par ligne. Le ZIP peut le compléter plus tard, sans doublon.')],
   ]);
   async function viewSettings() {
@@ -2881,7 +2884,7 @@
   /* ---------- Partager Miroir (5.2.2) ----------
    * Seulement l'adresse du site de présentation : rien des données. Le QR code est calculé dans la page (qr.js) ;
    * le partage passe par le téléphone, sans que Miroir ne contacte quoi que ce soit. */
-  const shareTxt = () => $t("Miroir lit tes archives Instagram, YouTube, Snapchat, TikTok, Facebook, Messenger et Netflix directement sur ton téléphone. Rien n'est envoyé nulle part.");
+  const shareTxt = () => $t("Miroir lit tes archives Instagram, YouTube, Snapchat, TikTok, Facebook, Messenger, WhatsApp et Netflix directement sur ton téléphone. Rien n'est envoyé nulle part.");
   const canShareLink = () => { try { return typeof navigator.share === 'function' && (typeof navigator.canShare !== 'function' || navigator.canShare({ title: 'Miroir', text: shareTxt(), url: SITE_URL })); } catch (_) { return false; } };
   function shareCard() {
     let qr = '';
@@ -3006,7 +3009,9 @@
     // Un @pseudo dans un message d'erreur (archive d'un autre compte…) est flouté en mode discret, comme ailleurs
     let abyme = false; // plusieurs fichiers de Miroir d'un coup : la phrase une seule fois
     const trapLine = g => { if (!g || !SEC || (g === 'miroir' && abyme)) return ''; if (g === 'miroir') abyme = true; return `<p class="quip">${esc(SEC.trap(g))}</p>`; };
-    for (const e of r.errors || []) h += `<div class="res err">${$t`<b>${esc($t(e.name))}</b> : ${esc($x(e.err)).replace(/@[\w.~-]+/g, m => `<span class="pii">${m}</span>`)}`}${trapLine(e.guard)}</div>`;
+    // Le nom d'une discussion WhatsApp est dans celui de son fichier
+    const errName = t => (/whats\s?app/i.test(t) && /\.(?:txt|zip)$/i.test(t) ? K.P(t) : esc($t(t)));
+    for (const e of r.errors || []) h += `<div class="res err">${$t`<b>${errName(e.name)}</b> : ${esc($x(e.err)).replace(/@[\w.~-]+/g, m => `<span class="pii">${m}</span>`)}`}${trapLine(e.guard)}</div>`;
     if ((r.errors || []).some(e => e.guard !== 'miroir')) h += `<p class="faint"><button class="lnk" data-act="structure">${$t`Générer un rapport de structure (anonyme)`}</button> ${$t`pour signaler le problème sans rien montrer de tes données.`}</p>`;
     return h;
   }
@@ -3073,7 +3078,7 @@
           const now = Date.now();
           if (now - progT > 150) { progT = now; const box = $('#progress') || $('#mig'); if (box) { box.innerHTML = progressHTML(S.busy); applyWidths(box); } }
         } else if (d.type === 'ask') {
-          worker.postMessage({ type: 'answer', id: d.id, value: await (d.q.kind === 'plan' ? askPlan(d.q.groups) : d.q.kind === 'parts' ? askParts(d.q.gaps) : d.q.kind === 'format' ? formatAlert(d.q) : d.q.kind === 'restore' ? askRestore(d.q) : d.q.kind === 'profils' ? askProfiles(d.q) : askAccount(d.q)) });
+          worker.postMessage({ type: 'answer', id: d.id, value: await (d.q.kind === 'plan' ? askPlan(d.q.groups) : d.q.kind === 'parts' ? askParts(d.q.gaps) : d.q.kind === 'format' ? formatAlert(d.q) : d.q.kind === 'restore' ? askRestore(d.q) : d.q.kind === 'profils' ? askProfiles(d.q) : d.q.kind === 'moi' ? UIS.whatsapp.askWho(d.q) : askAccount(d.q)) });
         } else if (d.type === 'done') { await end(); resolve({ res: d.res }); }
         else if (d.type === 'error') { await end(); resolve({ error: d.message, guard: d.guard }); }
       };
@@ -3238,6 +3243,29 @@
     if (files.length === 1 && /\.miroir$/i.test(files[0].name)) return doRestore(files[0]); // demande confirmation avant de remplacer quoi que ce soit
     if (await importReady()) startImport(files);
   });
+  /* ---------- Fichiers reçus par le partage d'Android (5.7) ----------
+   * WhatsApp › Exporter la discussion › Miroir : le script hors ligne (sw.js) range les fichiers dans une boîte sur le téléphone et relance
+   * l'appli, qui les prend ici. La boîte est vidée aussitôt lue ; des fichiers oubliés depuis plus d'un quart d'heure sont jetés sans être lus. */
+  const SHARED = 'miroir-partage';
+  async function takeShared() {
+    const why = new URLSearchParams(location.search).get('partage'), files = [];
+    if (why !== null) try { history.replaceState(history.state, '', location.pathname); } catch (_) { /* l'adresse reste : sans effet */ }
+    try {
+      if (!('caches' in window) || !(await caches.has(SHARED))) return { why, files };
+      const box = await caches.open(SHARED);
+      for (const k of await box.keys()) {
+        const r = await box.match(k), t = +r.headers.get('X-Heure');
+        if (Date.now() - t < 15 * 60000) { const b = await r.blob(); files.push(new File([b], decodeURIComponent(r.headers.get('X-Nom') || '') || 'partage.zip', { type: b.type })); }
+      }
+      await caches.delete(SHARED);
+    } catch (_) { /* boîte illisible : le fichier reste dans WhatsApp, à partager de nouveau */ }
+    return { why, files };
+  }
+  async function importShared({ why, files }) {
+    if (files.length) return startImport(files);
+    if (why === 'plein') toast($t('Pas assez de place pour recevoir ce fichier. Libère de l\'espace, ou exporte la discussion sans ses médias.'), 6000);
+    else if (why !== null) toast($t('Rien à importer : Miroir attend un fichier .txt ou .zip.'), 5000);
+  }
   async function startImport(files) {
     if (!files.length) return;
     S.lastImport = null;
@@ -3557,9 +3585,9 @@
    * Affiché tout seul au premier lancement, base vide seulement ; « Passer » toujours visible ;
    * à revoir depuis Réglages › Guide de démarrage. */
   const GUIDE = LG.keep(() => [
-    { mood: 'content', h: $t('Bienvenue dans Miroir'), body: () => `<p>${$t`Miroir analyse tes archives Instagram, YouTube et YouTube Music, Snapchat, TikTok, Facebook, Messenger et Netflix <b>directement sur ce téléphone</b>.`}</p>
+    { mood: 'content', h: $t('Bienvenue dans Miroir'), body: () => `<p>${$t`Miroir analyse tes archives Instagram, YouTube et YouTube Music, Snapchat, TikTok, Facebook, Messenger, WhatsApp et Netflix <b>directement sur ce téléphone</b>.`}</p>
       <ul class="g-list"><li>${$t`Pas de serveur, pas de compte, pas de mot de passe.`}</li><li>${$t`Aucune connexion réseau : rien ne quitte l'appareil.`}</li><li>${$t`Tes données restent dans le navigateur, effaçables à tout moment depuis les Réglages.`}</li></ul>
-      <p class="g-q">${$t`Quelle archive veux-tu importer ?`}</p><div class="g-plats" role="radiogroup" aria-label="${$t`Plateforme`}">${[['instagram', 'Instagram', $t('export JSON depuis l\'Espace Comptes de Meta')], ['youtube', $t('YouTube et YouTube Music'), $t('export Google Takeout, le .zip tel quel')], ['snapchat', 'Snapchat', $t('archive « Mes données » en JSON, le .zip tel quel')], ['tiktok', 'TikTok', $t('« Télécharger tes données » en JSON (pas TXT), le .zip tel quel')], ['facebook', 'Facebook', $t('export JSON depuis l\'Espace Comptes de Meta')], ['messenger', 'Messenger', $t('dans le même fichier que Facebook')], ['netflix', 'Netflix', $t('le ZIP demandé à Netflix, ou la liste rapide de l\'historique')]].filter(([id]) => id === 'instagram' || UIS[id]).map(([id, l, d]) => `<button role="radio" aria-checked="${guidePlat === id}" class="p-${id}${guidePlat === id ? ' on' : ''}" data-guide-plat="${id}"><span class="pav">${PLAT_ICON[id]}</span><span><b>${l}</b><span class="faint">${d}</span></span></button>`).join('')}${E.platforms().filter(p => !p.ready && !UIS[p.id]).map(p => `<button role="radio" aria-checked="false" disabled><span class="pav">${PLAT_ICON[p.id] || ''}</span><span><b>${esc(p.label)}</b><span class="faint">${$t`arrive avec Miroir ${esc(p.soon || '')}`}</span></span></button>`).join('')}</div>` },
+      <p class="g-q">${$t`Quelle archive veux-tu importer ?`}</p><div class="g-plats" role="radiogroup" aria-label="${$t`Plateforme`}">${[['instagram', 'Instagram', $t('export JSON depuis l\'Espace Comptes de Meta')], ['youtube', $t('YouTube et YouTube Music'), $t('export Google Takeout, le .zip tel quel')], ['snapchat', 'Snapchat', $t('archive « Mes données » en JSON, le .zip tel quel')], ['tiktok', 'TikTok', $t('« Télécharger tes données » en JSON (pas TXT), le .zip tel quel')], ['facebook', 'Facebook', $t('export JSON depuis l\'Espace Comptes de Meta')], ['messenger', 'Messenger', $t('dans le même fichier que Facebook')], ['whatsapp', 'WhatsApp', $t('une discussion exportée, .txt ou .zip')], ['netflix', 'Netflix', $t('le ZIP demandé à Netflix, ou la liste rapide de l\'historique')]].filter(([id]) => id === 'instagram' || UIS[id]).map(([id, l, d]) => `<button role="radio" aria-checked="${guidePlat === id}" class="p-${id}${guidePlat === id ? ' on' : ''}" data-guide-plat="${id}"><span class="pav">${PLAT_ICON[id]}</span><span><b>${l}</b><span class="faint">${d}</span></span></button>`).join('')}${E.platforms().filter(p => !p.ready && !UIS[p.id]).map(p => `<button role="radio" aria-checked="false" disabled><span class="pav">${PLAT_ICON[p.id] || ''}</span><span><b>${esc(p.label)}</b><span class="faint">${$t`arrive avec Miroir ${esc(p.soon || '')}`}</span></span></button>`).join('')}</div>` },
     { mood: 'pensif', h: $t('Demande ton archive à Instagram'), body: () => `<ol class="g-steps"><li>${$t`Ouvre l'<b>Espace Comptes</b> de Meta : bouton ci-dessous, ou Instagram › Paramètres › Espace Comptes.`}</li>
       <li>${$t`<b>Vos informations et autorisations</b> › <b>Exporter vos informations</b> › <b>Créer une exportation</b>.`}</li><li>${$t`Choisis ton profil Instagram, puis <b>Exporter sur mon appareil</b>.`}</li></ol>
       <a class="btn full" data-guide-meta href="${META_DYI}" target="_blank" rel="noopener noreferrer">${$t`Ouvrir la page d'export de Meta`}</a><p class="faint">${$t`Elle s'ouvre dans ton navigateur, sur le site de Meta. Miroir n'y a pas accès.`}</p>` },
@@ -3637,7 +3665,7 @@
     const mirror = '<svg viewBox="0 0 32 32" aria-hidden="true"><ellipse cx="16" cy="16" rx="10.5" ry="13.5" fill="#6200ee"/><ellipse cx="16" cy="16" rx="7.5" ry="10.5" fill="var(--bg)"/><path d="M11.5 17.5c.4-4.2 2.4-7.3 5.4-8.6" stroke="var(--acc2)" stroke-width="2" stroke-linecap="round" fill="none"/></svg>';
     el.innerHTML = nbspFr(`<div class="g-body sas-body"><header class="sas-hero"><div class="sas-brand">${mirror}<span>Miroir</span></div>
       <h1 id="sas-h">${$t`Avant d'entrer`}</h1>
-      <p>${$t`Miroir lit tes archives Instagram, YouTube, Snapchat, TikTok, Facebook, Messenger et Netflix sur ce téléphone. Trois choses à savoir.`}</p></header>
+      <p>${$t`Miroir lit tes archives Instagram, YouTube, Snapchat, TikTok, Facebook, Messenger, WhatsApp et Netflix sur ce téléphone. Trois choses à savoir.`}</p></header>
       <section class="sas-sec" data-sas="local"><h2><span class="sas-n">1</span>${$t`Tout reste ici`}</h2><ul class="g-list">
         <li>${$t`Aucun serveur, aucun compte, aucune publicité ni mesure d'audience.`}</li>
         <li>${$t`La page s'interdit toute connexion réseau : même par erreur, rien ne peut partir.`}</li>
@@ -3653,6 +3681,7 @@
         <li>${$t`<b>YouTube</b> : rien de ce qui a été effacé ou mis en pause dans ton historique Google.`}</li>
         <li>${$t`<b>TikTok</b> : l'historique de visionnage ne couvre que les derniers mois et compte chaque vidéo ouverte, même une seconde : un nombre de vidéos, jamais un temps regardé. Format JSON seulement.`}</li>
         <li>${$t`<b>Facebook et Messenger</b> : Meta ne dit pas toujours à qui s'adresse une réaction ; et les discussions passées au chiffrement de bout en bout s'arrêtent, dans l'export, au jour de ce passage.`}</li>
+        <li>${$t`<b>WhatsApp</b> : chaque discussion s'exporte à part, et les plus longues sont coupées : il n'y reste que leurs messages récents. Garde tes anciens exports et importe-les aussi : ils se complètent.`}</li>
         <li>${$t`<b>Netflix</b> : la liste rapide n'a qu'un titre et une date par ligne ; les heures, les durées et les profils ne sont que dans l'archive complète, qui peut mettre jusqu'à 30 jours à arriver.`}</li>
         <li>${$t`Exports en français ou en anglais.`}</li></ul>
         <p class="faint">${$t`Miroir ne comble jamais un trou par une estimation : sans la donnée, pas de chiffre.`}</p></section>
@@ -4339,7 +4368,7 @@
     if (E.VERSION === APP_VERSION && modsOk()) return false;
     let tried = false;
     try { tried = sessionStorage.getItem('miroir-fix') === APP_VERSION; sessionStorage.setItem('miroir-fix', APP_VERSION); } catch (_) { /* ignoré */ }
-    const what = E.VERSION !== APP_VERSION ? $t`L'interface (${esc(APP_VERSION)}) et le moteur (${esc(E.VERSION || 'ancien')}) ne viennent pas de la même version.` : $t('Un module de plateforme (YouTube, Snapchat, TikTok, Facebook, Messenger ou Netflix) ne vient pas de la même version que l\'appli, ou manque.');
+    const what = E.VERSION !== APP_VERSION ? $t`L'interface (${esc(APP_VERSION)}) et le moteur (${esc(E.VERSION || 'ancien')}) ne viennent pas de la même version.` : $t('Un module de plateforme (YouTube, Snapchat, TikTok, Facebook, Messenger, WhatsApp ou Netflix) ne vient pas de la même version que l\'appli, ou manque.');
     main.innerHTML = `<div class="view"><div class="card"><h2>${$t`Mise à jour incomplète`}</h2><p class="faint">${what} ${tried ? $t("Ferme complètement l'appli puis rouvre-la ; si ça persiste, attends quelques minutes (le site met parfois du temps à se mettre à jour partout).") : $t('Réparation en cours…')}</p></div></div>`;
     if (!tried && navigator.serviceWorker && navigator.serviceWorker.controller) {
       navigator.serviceWorker.addEventListener('message', ev => { if (ev.data === 'refreshed') location.reload(); });
@@ -4421,11 +4450,14 @@
     await loadAll();
     S.booting = false;
     render();
-    registerSW();
+    const shared = await takeShared();
+    if (!shared.files.length) registerSW();
     if (platsWithData().length) keepStorage(true);
     // Premier lancement, base vide : le guide de démarrage, une seule fois
     const guideNow = async () => { try { if (!platsWithData().length && !S.lock && !(await E.kvGet(S.db, 'guideSeen'))) openGuide(); } catch (_) { /* sans guide */ } };
     // 5.1.2 : le sas d'entrée (vie privée, test du mode avion, limites des exports) passe avant, une fois par téléphone
-    if (!(await sasSeen())) openSas(guideNow); else await guideNow();
+    // Fichier reçu par partage : l'import remplace le guide. Une mise à jour en attente s'installera après, pour ne pas recharger la page au milieu
+    const next = shared.files.length || shared.why !== null ? async () => { await importShared(shared); if (shared.files.length) registerSW(); } : guideNow;
+    if (!(await sasSeen())) openSas(next); else await next();
   })();
 })();

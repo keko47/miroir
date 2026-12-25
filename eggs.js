@@ -1,4 +1,4 @@
-/* Miroir 5.6.0 — les 42 secrets : ce qui les déclenche, ce qu'ils disent, et où en est la chasse. Aucun accès à la page ni au réseau :
+/* Miroir 5.7.0 — les 42 secrets : ce qui les déclenche, ce qu'ils disent, et où en est la chasse. Aucun accès à la page ni au réseau :
  * leur place à l'écran est dans secrets.js. Aucun effet sur les données importées.
  * Règle stricte : une réplique ne répond qu'à ce que tu tapes ou touches toi-même. Un message, un titre ou un pseudo venu d'une archive
  * n'est jamais examiné ici (des gens parlent de code, et c'est très bien comme ça). Seule exception, à l'envers : ta propre saisie est
@@ -120,13 +120,15 @@ function miroirEggs(LG) {
     flashed = true;
     return { id: 'flashbang', line: $t('Mode flashbang activé.') };
   }
-  /* Manège : dans la liste du geste, l'aller-retour complet puis un relâché dehors. L : lignes visées, dans l'ordre ; n : leur nombre.
-   * Six lignes parcourues au moins : à deux ou trois plateformes, une simple hésitation ne suffit pas. Un doigt rapide peut sauter des
-   * lignes : seuls les deux bouts comptent */
+  /* Manège : dans le menu du geste, le tour complet puis un relâché dehors. L : cases visées, dans l'ordre ; n : leur nombre.
+   * D'une rangée du bout à l'autre et retour, par les deux colonnes s'il y en a deux (à partir de quatre plateformes, comme dans geste.js).
+   * Six cases d'écart parcourues au moins : à deux ou trois plateformes, une simple hésitation ne suffit pas. Un doigt rapide peut sauter
+   * des cases : seuls les deux bouts comptent */
   function ride(L, n) {
-    if (n < 2 || L.slice(1).reduce((t, x, i) => t + Math.abs(x - L[i]), 0) < 6) return false;
-    const goes = P => { let k = 0; for (const x of L) if (x === P[k]) k++; return k === P.length; };
-    return goes([0, n - 1, 0]) || goes([n - 1, 0, n - 1]);
+    const cols = n > 3 ? 2 : 1, end = Math.ceil(n / cols) - 1, R = L.map(x => Math.floor(x / cols));
+    if (n < 2 || L.slice(1).reduce((t, x, i) => t + Math.abs(x - L[i]), 0) < 6 || (cols > 1 && new Set(L.map(x => x % 2)).size < 2)) return false;
+    const goes = P => { let k = 0; for (const x of R) if (x === P[k]) k++; return k === P.length; };
+    return goes([0, end, 0]) || goes([end, 0, end]);
   }
   // Va-et-vient du doigt : true au nième demi-tour, chacun d'au moins amp pixels, en ms millisecondes au plus
   function rub(times, amp, ms) {
@@ -233,7 +235,7 @@ function miroirEggs(LG) {
     ['piege', 'pirate', $k('Mise en abyme'), $k('Un fichier piégé, ou le code de Miroir, donné à importer.'), $k('Donne-moi mon propre reflet à lire.')],
     ['mascotte', 'doigt', $k('Sept ans de malheur'), $k('Sept appuis sur le petit miroir.'), $k('Le petit miroir est patient. Jusqu\'à un certain point.')],
     ['astiquer', 'doigt', $k('Coup de chiffon'), $k('Le petit miroir, frotté de gauche à droite.'), $k('Une lampe, on la frotte pour le génie. Moi, pour les traces de doigts.'), NEW],
-    ['manege', 'doigt', $k('Manège'), $k('Dans la liste du changement rapide : l\'aller-retour complet, puis relâcher dehors.'), $k('Garde le doigt appuyé, fais le tour de tout le monde, et ne choisis personne. Il faut au moins deux plateformes.'), NEW],
+    ['manege', 'doigt', $k('Manège'), $k('Dans le menu du changement rapide : le tour complet, puis relâcher dehors.'), $k('Garde le doigt appuyé, fais le tour de tout le monde, et ne choisis personne. Il faut au moins deux plateformes.'), NEW],
     ['flou', 'doigt', $k('Flou artistique'), $k('Un zoom pendant le mode discret.'), $k('L\'œil est fermé. Approche-toi quand même.'), NEW],
     ['impatience', 'doigt', $k('Plus vite'), $k('Cinq appuis pendant que Miroir travaille.'), $k('Certains tapotent la table en attendant.')],
     ['bouton', 'doigt', $k('On t\'avait prévenu'), $k('« Ne pas cliquer », trois fois.'), $k('C\'est écrit dessus.')],

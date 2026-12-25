@@ -16,6 +16,7 @@ Miroir lit les archives de données que les réseaux sociaux te remettent sur de
 | TikTok | Vidéos ouvertes, sessions, messages, ce que d'autres applis racontent à TikTok | « Télécharger tes données », JSON |
 | Facebook | À qui vont tes réactions, amis arrivés et partis, annonceurs, activité hors Facebook | « Exporter vos informations », JSON |
 | Messenger | Proches, groupes, délais de réponse, silences, appels | dans l'archive Facebook |
+| WhatsApp | Plus bavards, mots par message, délais, relances, médias et leur poids, supprimés et modifiés | « Exporter la discussion », `.txt` ou `.zip`, une à la fois |
 | Netflix | Heures par profil, marathons, Ma liste oubliée | archive complète (ZIP) ou liste rapide (CSV) |
 
 L'appli explique pas à pas comment demander chaque archive. Comptes réglés en français ou en anglais.
@@ -25,29 +26,32 @@ L'appli explique pas à pas comment demander chaque archive. Comptes réglés en
 - La politique de sécurité de l'appli interdit toute connexion (`connect-src 'none'`). Pour vérifier : passe en mode avion, importe une archive, tout marche.
 - Paiements, connexions, positions, contacts et étiquettes privées (situation, opinions, santé…) ne sont jamais lus ou jamais gardés.
 - Le site de présentation a un compteur de visites anonyme (GoatCounter). L'appli n'en a aucun.
+- D'une discussion WhatsApp, Miroir garde les messages, jamais les médias, leurs noms, les positions partagées, les fiches de contact ni l'adresse complète d'un lien.
 - Le ZIP téléchargé reste sensible. Une fois importé, supprime-le ou range-le en lieu sûr.
 
 ## L'installer
 
-Miroir est une application web : ouvre-la dans Chrome (Android, ordinateur) ou Safari (iPhone), puis « Ajouter à l'écran d'accueil ». Elle marche ensuite sans réseau. Les données restent dans le navigateur : pense à la sauvegarde (Réglages › Tes données), chiffrée si tu veux.
+Miroir est une application web : ouvre-la dans Chrome (Android, ordinateur) ou Safari (iPhone), puis « Ajouter à l'écran d'accueil ». Elle marche ensuite sans réseau. Installée sur Android, elle apparaît aussi dans le menu « Partager » de WhatsApp. Les données restent dans le navigateur : pense à la sauvegarde (Réglages › Tes données), chiffrée si tu veux.
 
-## Nouveautés de la 5.6.0 (français et anglais)
+## Nouveautés de la 5.7.0 (WhatsApp)
 
-- **Deux langues** (`i18n.js`, `en.js`) : Réglages › Appli › Langue, au choix Automatique, Français ou English. Le changement est immédiat, partout : écrans, guides, erreurs, images à partager, secrets, verrouillage. Nombres, dates, heures et pluriels suivent. Le choix reste sur l'appareil, jamais dans une sauvegarde ; la base est la même dans les deux langues.
-- **Pubs et centres d'intérêt en français** (`lexique.js`) : 1 526 catégories publicitaires et 85 codes techniques traduits à l'affichage, hors ligne, sans réimport. Un nom propre ou un libellé rare reste tel quel : jamais de mot à mot. La recherche trouve le mot de l'archive ou sa traduction.
-- **Archives d'un compte en anglais** : les sept lecteurs donnent les mêmes chiffres qu'en français. Corrigé : textes automatiques d'Instagram et de Messenger comptés comme des messages écrits, photo de profil et vidéo en direct sur Facebook, étiquettes privées en anglais. Un compte passé d'une langue à l'autre entre deux exports ne compte plus rien deux fois.
-- **Site et démo** dans les deux langues, avec le même choix que l'appli.
-- **Première visite** : chaque fichier n'est plus téléchargé qu'une fois (`sw.js`) : 2 Mo au lieu de 3,1, l'anglais et le lexique compris. La barre de raccourcis des Réglages tient sur 360 px.
-- **Sans réimport** : base v8, schéma 5 et format de sauvegarde inchangés.
+- **WhatsApp, huitième plateforme** (`wa-engine.js`, `wa-app.js`) : une discussion exportée à la fois, groupe ou privée, `.txt` ou `.zip`, d'Android ou d'iPhone, en français ou en anglais, sur 24 heures ou AM/PM. Les exports s'additionnent sans rien compter deux fois. Plus bavards en %, mots par message, délai de réponse médian, relances après huit heures de silence, horloge, photos, vidéos, vocaux, documents, médias omis, messages supprimés ou modifiés, anecdotes, recherche, lecteur, fiches de discussion et de participant.
+- **« Qui es-tu ? »** : un export WhatsApp ne dit pas toujours qui l'a fait. Avant d'écrire quoi que ce soit, Miroir propose le nom de la discussion et le tien, avec la raison ; tu confirmes ou tu corriges. À revoir dans les Réglages, où chaque discussion s'efface seule.
+- **ZIP lourds** : seul le texte est décompressé. Les médias sont comptés et pesés d'après le sommaire du ZIP, sans en lire un octet.
+- **Partage direct sur Android** (`share_target`) : Miroir installé apparaît dans « Partager » de WhatsApp et ouvre l'import. Le fichier est reçu par l'appli elle-même, sur le téléphone ; `connect-src 'none'` ne bouge pas.
+- **Changement rapide en grille** (`geste.js`) : deux colonnes à partir de quatre plateformes. Huit tiennent en quatre rangées sur 360 × 640, et une neuvième aussi.
+- **Images à partager** : résumé WhatsApp, bilan annuel jusqu'à huit plateformes.
+- **Traduction automatique du navigateur bloquée**, dans l'appli et sur le site : Chrome ne réécrit plus « Messenger » en « Messager ».
+- **Sans réimport** : base v9, où seuls s'ajoutent les magasins de WhatsApp ; schéma 5 et format de sauvegarde inchangés.
 
-Limites connues : les archives anglaises des tests sont fabriquées d'après les formats connus, aucune ne vient d'un vrai compte anglais ; les autres langues d'export ne sont pas garanties ; le rapport de structure anonyme et l'image d'aperçu du site restent en français ; quelques catégories ambiguës (« Football », « Holidays ») sont laissées telles quelles.
+Limites connues : le partage direct a été vérifié avec le vrai script hors ligne dans Chromium, pas sur un téléphone ; si les données du navigateur ont été effacées alors que Miroir reste installé, il faut l'ouvrir une fois avant de partager, sinon le fichier part vers le site qui héberge l'appli. WhatsApp refuse l'export d'une discussion où la confidentialité avancée est activée, et coupe les très longues. Sans un jour au-dessus de 12, l'ordre du jour et du mois se devine ; le doute est affiché. Les archives des tests sont fabriquées d'après les formats connus ; les autres langues d'export ne sont pas garanties.
 
 ## Pour le code
 
 HTML, CSS et JavaScript purs, sans dépendance ni étape de construction. Pour l'essayer : un serveur de fichiers quelconque à la racine du dépôt.
 
 - [TECHNIQUE.md](TECHNIQUE.md) : fonctionnement, rôle de chaque fichier, mise à jour, ajout d'une plateforme, tests
-- [HISTORIQUE.md](HISTORIQUE.md) : versions précédentes, de la 5.5.0 à la 4.0
+- [HISTORIQUE.md](HISTORIQUE.md) : versions précédentes, de la 5.6.0 à la 4.0
 - [CLAUDE.md](CLAUDE.md) : règles permanentes du projet
 - [site/README.md](site/README.md) : site de présentation et démo
 
@@ -73,6 +77,7 @@ Miroir reads the data archives social networks hand over when you ask, and shows
 | TikTok | Videos opened, sessions, messages, what other apps tell TikTok | “Download your data”, JSON |
 | Facebook | Who gets your reactions, friends who came and went, advertisers, off-Facebook activity | “Export your information”, JSON |
 | Messenger | Close friends, groups, reply times, silences, calls | inside the Facebook archive |
+| WhatsApp | Biggest talkers, words per message, reply times, who breaks the silence, media and their size, deleted and edited messages | “Export chat”, `.txt` or `.zip`, one at a time |
 | Netflix | Hours per profile, marathons, the forgotten My List | full archive (ZIP) or quick list (CSV) |
 
 The app walks you through requesting each archive. Works with accounts set to English or French.
@@ -82,22 +87,25 @@ The app walks you through requesting each archive. Works with accounts set to En
 - The app's security policy forbids any connection (`connect-src 'none'`). To check: switch to airplane mode, import an archive, everything works.
 - Payments, logins, locations, contacts and private labels (relationship status, opinions, health…) are never read or never kept.
 - The presentation site has an anonymous visit counter (GoatCounter). The app has none.
+- From a WhatsApp chat, Miroir keeps the messages, never the media, their file names, shared locations, contact cards or the full address of a link.
 - The ZIP you downloaded is sensitive too. Once it's imported, delete it or keep it somewhere safe.
 
 ## Installing it
 
-Miroir is a web app: open it in Chrome (Android, computer) or Safari (iPhone), then “Add to Home Screen”. It then works offline. Your data stays in the browser, so do make a backup (Settings › Your data), encrypted if you like.
+Miroir is a web app: open it in Chrome (Android, computer) or Safari (iPhone), then “Add to Home Screen”. It then works offline. Once installed on Android, it also shows up in WhatsApp's share menu. Your data stays in the browser, so do make a backup (Settings › Your data), encrypted if you like.
 
-## What's new in 5.6.0 (French and English)
+## What's new in 5.7.0 (WhatsApp)
 
-- **Two languages** (`i18n.js`, `en.js`): Settings › App › Language, with Automatic, Français or English. The switch is immediate, everywhere: screens, guides, errors, images to share, secrets, lock screen. Numbers, dates, times and plurals follow. The choice stays on the device, never in a backup; the database is the same in both languages.
-- **Ad categories in French** (`lexique.js`): 1,526 ad categories and 85 technical codes translated on display, offline, with no reimport. In English, they stay as the archive wrote them, with readable codes.
-- **Archives from accounts set to English**: all seven readers give the same figures as in French. Switching an account's language between two exports no longer counts anything twice.
-- **Site and demo** in both languages, sharing the app's choice.
-- **First visit**: each file is only downloaded once (`sw.js`): 2 MB instead of 3.1, with English and the ad categories included.
-- **No reimport**: database v8, schema 5 and backup format unchanged.
+- **WhatsApp, the eighth platform** (`wa-engine.js`, `wa-app.js`): one exported chat at a time, group or one-on-one, `.txt` or `.zip`, from Android or iPhone, in English or French, 24-hour or AM/PM. Exports add up without counting anything twice. Biggest talkers in %, words per message, median reply time, who breaks an eight-hour silence, clock, photos, videos, voice notes, documents, omitted media, deleted and edited messages, trivia, search, reader, a page per chat and per member.
+- **“Which one is you?”**: a WhatsApp export doesn't always say who made it. Before writing anything, Miroir suggests the chat's name and yours, and says why; you confirm or correct. It can be changed later in Settings, where each chat can be deleted on its own.
+- **Heavy ZIPs**: only the text is unpacked. Media are counted and weighed from the ZIP's table of contents, without reading a single byte of them.
+- **Direct sharing on Android** (`share_target`): once installed, Miroir shows up in WhatsApp's share menu and opens the import. The app itself receives the file, on the phone; `connect-src 'none'` hasn't moved.
+- **Quick switch as a grid** (`geste.js`): two columns from four platforms up. Eight fit in four rows on 360 × 640, and so does a ninth.
+- **Images to share**: WhatsApp recap, year in review with up to eight platforms.
+- **Browser auto-translation blocked** in the app and on the site: Chrome no longer rewrites a page that already speaks both languages.
+- **No reimport**: database v9, which only adds WhatsApp's stores; schema 5 and backup format unchanged.
 
-Known limits: the English archives used in tests are built from the known formats, none comes from a real English account; exports in other languages aren't guaranteed; the anonymous structure report and the site's preview image stay in French.
+Known limits: direct sharing was checked with the real offline script in Chromium, not on a phone; if the browser's data was cleared while Miroir stayed installed, open it once before sharing, otherwise the file goes to the site that hosts the app. WhatsApp refuses to export a chat with advanced chat privacy on, and trims very long ones. Without a day above 12, day and month order is a guess, and the doubt is shown. Test archives are built from the known formats; exports in other languages aren't guaranteed.
 
 ## For developers
 

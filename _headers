@@ -1,7 +1,10 @@
 # En-têtes de sécurité pour Cloudflare Pages (bascule future). Sans effet sur GitHub Pages, qui ignore ce fichier :
-# là-bas, la règle de sécurité est celle de la balise meta de index.html (identique, sauf frame-ancestors, qu'une balise ne sait pas poser).
+# là-bas, la règle de sécurité est celle de la balise meta de index.html. Les deux sont identiques, à deux mots près : frame-ancestors, qu'une
+# balise ne sait pas poser, et form-action. Ici 'self', l'adresse à laquelle Android remet un fichier partagé (share_target) ; dans la page
+# 'none', car aucun formulaire n'y existe. Quand les deux règles s'appliquent, la plus stricte l'emporte : le partage marche avec l'une comme
+# avec l'autre, c'est le téléphone qui ouvre l'adresse, pas la page.
 /*
-  Content-Security-Policy: default-src 'none'; script-src 'self'; script-src-attr 'none'; style-src 'self'; style-src-attr 'none'; img-src 'self' data: blob:; font-src 'none'; connect-src 'none'; worker-src 'self' blob:; manifest-src 'self'; media-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+  Content-Security-Policy: default-src 'none'; script-src 'self'; script-src-attr 'none'; style-src 'self'; style-src-attr 'none'; img-src 'self' data: blob:; font-src 'none'; connect-src 'none'; worker-src 'self' blob:; manifest-src 'self'; media-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'
   X-Frame-Options: DENY
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer

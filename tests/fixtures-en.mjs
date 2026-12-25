@@ -8,6 +8,7 @@ import { snapExports } from './fixtures-snap.mjs';
 import { tiktokExport1 } from './fixtures-tt.mjs';
 import * as M from './fixtures-meta.mjs';
 import * as N from './fixtures-nf.mjs';
+import { phone as waPhone, world as waWorld } from './fixtures-wa.mjs';
 
 /* ---------- Facebook et Messenger ---------- */
 const S = M.SECRETS, NOUN = { 'la publication': 'post', 'la photo': 'photo', 'la vidéo': 'video', 'au commentaire': 'comment' };
@@ -44,3 +45,5 @@ export const nfEN = W => Object.fromEntries(Object.entries(W).map(([k, L]) => [k
 /* ---------- Les sept ---------- */
 export const igEN = () => [exportA('en'), exportB('en')], ytEN = () => ytTakeoutEN().parts, ttEN = () => tiktokExport1();
 export const sevenEN = () => [...igEN(), ...ytEN(), snapEN(), ttEN(), metaEN(), N.archive(nfEN(nfWorld()))];
+// Avec WhatsApp (5.7) : les mêmes discussions, telles qu'un téléphone en anglais les exporte
+export const eightEN = () => [...sevenEN(), ...waPhone(waWorld(), 'en')];

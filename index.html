@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="fr">
+<html lang="fr" translate="no">
 <head>
 <meta charset="utf-8">
 <!-- Politique de sécurité : l'appli ne peut contacter aucun serveur (connect-src 'none'),
@@ -9,8 +9,10 @@
 <meta http-equiv="x-dns-prefetch-control" content="off">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!-- L'interface existe déjà en français et en anglais : sans ces deux marques, le traducteur du navigateur la réécrit par-dessus (« Messenger » devenait « Messager »). -->
+<meta name="google" content="notranslate">
 <title>Miroir : tes données, en face</title>
-<meta name="claude:search" content="Application mobile en français, installable, qui analyse les exports officiels de données Instagram (JSON), YouTube / YouTube Music (Google Takeout, historique JSON ou HTML) Snapchat (Mes données, JSON), TikTok (Télécharger tes données, JSON), Facebook et Messenger (export de Meta, JSON) et Netflix (archive ZIP ou liste CSV de l'historique), entièrement en local sur le téléphone. On y importe les archives ZIP brutes, même très lourdes : seuls les fichiers de données utiles sont lus. Instagram : abonnés et abonnements, arrivées et départs entre deux exports, activité, statistiques et recherche dans les messages. YouTube : chaînes et artistes préférés, morceaux, horloge d'écoute, phases d'obsession, abonnements fantômes, anecdotes. Snapchat : meilleurs amis, flammes reconstituées, snaps sans retour, amis ajoutés et partis, Souvenirs et leurs lieux, discussions. TikTok : vidéos ouvertes et sessions de visionnage (jamais de temps regardé inventé), j'aime et favoris, commentaires, recherches, messages et vidéos partagées retrouvées dans les j'aime, mutuels et abonnements sans retour, activité hors TikTok dédoublonnée. Facebook : réactions, commentaires, publications, recherches, Marketplace, amis et demandes, annonceurs, activité hors Facebook. Messenger : proches et groupes, rythmes, silences, délais de réponse, appels et réactions. Un seul ZIP de Meta pour les deux, dossiers sensibles jamais ouverts. Netflix : heures réellement regardées, séries et films, marathons, titres revus, Ma liste jamais lancée, recherches et notes, profils choisis à l'import. Les réimports fusionnent sans doublon. Interface sombre pour écran OLED (noir pur et accent violet), claire ou automatique au choix, sélecteur de plateforme en haut, navigation par onglets en bas.">
+<meta name="claude:search" content="Application mobile en français, installable, qui analyse les exports officiels de données Instagram (JSON), YouTube / YouTube Music (Google Takeout, historique JSON ou HTML) Snapchat (Mes données, JSON), TikTok (Télécharger tes données, JSON), Facebook et Messenger (export de Meta, JSON), WhatsApp (discussions exportées, .txt ou .zip) et Netflix (archive ZIP ou liste CSV de l'historique), entièrement en local sur le téléphone. On y importe les archives ZIP brutes, même très lourdes : seuls les fichiers de données utiles sont lus. Instagram : abonnés et abonnements, arrivées et départs entre deux exports, activité, statistiques et recherche dans les messages. YouTube : chaînes et artistes préférés, morceaux, horloge d'écoute, phases d'obsession, abonnements fantômes, anecdotes. Snapchat : meilleurs amis, flammes reconstituées, snaps sans retour, amis ajoutés et partis, Souvenirs et leurs lieux, discussions. TikTok : vidéos ouvertes et sessions de visionnage (jamais de temps regardé inventé), j'aime et favoris, commentaires, recherches, messages et vidéos partagées retrouvées dans les j'aime, mutuels et abonnements sans retour, activité hors TikTok dédoublonnée. Facebook : réactions, commentaires, publications, recherches, Marketplace, amis et demandes, annonceurs, activité hors Facebook. Messenger : proches et groupes, rythmes, silences, délais de réponse, appels et réactions. Un seul ZIP de Meta pour les deux, dossiers sensibles jamais ouverts. WhatsApp : groupes et discussions privées, qui parle le plus, délais de réponse, relances, médias comptés sans être ouverts. Netflix : heures réellement regardées, séries et films, marathons, titres revus, Ma liste jamais lancée, recherches et notes, profils choisis à l'import. Les réimports fusionnent sans doublon. Interface sombre pour écran OLED (noir pur et accent violet), claire ou automatique au choix, sélecteur de plateforme en haut, navigation par onglets en bas.">
 <meta name="theme-color" content="#000000">
 <meta name="color-scheme" content="dark">
 <link rel="manifest" href="manifest.webmanifest">
@@ -52,9 +54,9 @@
   <button data-v="activite"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg></span><span class="lab" data-t>Activité</span></button>
   <button data-v="anecdotes"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><circle cx="9" cy="10.5" r=".6" fill="currentColor"/><circle cx="15" cy="10.5" r=".6" fill="currentColor"/><path d="M8.8 14.5c1.6 1.8 4.8 1.8 6.4 0"/></svg></span><span class="lab" data-t>Anecdotes</span></button>
 </nav>
-<input type="file" id="file" accept=".zip,application/zip,application/x-zip-compressed,.json,application/json,.csv,text/csv,.html,text/html" multiple class="hidden">
+<input type="file" id="file" accept=".zip,application/zip,application/x-zip-compressed,.json,application/json,.csv,text/csv,.html,text/html,.txt,text/plain" multiple class="hidden">
 <input type="file" id="restore-file" class="hidden">
-<input type="file" id="structure-file" accept=".zip,application/zip,application/x-zip-compressed,.json,application/json,.csv,text/csv,.html,text/html" multiple class="hidden">
+<input type="file" id="structure-file" accept=".zip,application/zip,application/x-zip-compressed,.json,application/json,.csv,text/csv,.html,text/html,.txt,text/plain" multiple class="hidden">
 <input type="file" id="dir-file" accept=".json,application/json" class="hidden">
 <div id="sheets"></div>
 <div id="toast" aria-live="polite"></div>
@@ -72,6 +74,8 @@
 <script src="fb-app.js"></script>
 <script src="ms-engine.js"></script>
 <script src="ms-app.js"></script>
+<script src="wa-engine.js"></script>
+<script src="wa-app.js"></script>
 <script src="nf-engine.js"></script>
 <script src="nf-app.js"></script>
 <script src="qr.js"></script>

@@ -1,4 +1,4 @@
-/* Miroir 5.6.0 — des cartes sur un fond : noir absolu pour écran OLED, ou lavande très clair.
+/* Miroir 5.7.0 — des cartes sur un fond : noir absolu pour écran OLED, ou lavande très clair.
    Toute couleur passe par un jeton défini ci-dessous, une fois par thème : aucune règle ne connaît le thème affiché.
    Profondeur : une ombre retire de la lumière, et sur un noir éteint il n'y a rien à retirer. Le thème sombre empile donc des surfaces
    de plus en plus claires ; le thème clair pose des cartes blanches sur un fond teinté, avec une ombre légère.
@@ -32,6 +32,7 @@
   --p-tiktok: #45eddf; --r-tiktok: 69, 237, 223; --t-tiktok: #182b2f;
   --p-facebook: #8ab8ff; --r-facebook: 138, 184, 255; --t-facebook: #24293a;
   --p-messenger: #c47fe6; --r-messenger: 196, 127, 230; --t-messenger: #2e2238;
+  --p-whatsapp: #4bb84f; --r-whatsapp: 75, 184, 79; --t-whatsapp: #1a2c1d;
   --p-netflix: #ff3b47; --r-netflix: 255, 59, 71; --t-netflix: #2e1116;
 }
 /* Thème clair (posé par theme.js sur <html>). Textes : 4,5 de contraste au moins ; graphiques : 3 au moins, séries distinctes
@@ -57,6 +58,7 @@
   --p-tiktok: #006d75; --r-tiktok: 0, 109, 117; --t-tiktok: #dbf4f4;
   --p-facebook: #16458f; --r-facebook: 22, 69, 143; --t-facebook: #e3ecfb;
   --p-messenger: #8d3abd; --r-messenger: 141, 58, 189; --t-messenger: #f3e6fb;
+  --p-whatsapp: #1b6e1f; --r-whatsapp: 27, 110, 31; --t-whatsapp: #e2f4e1;
   --p-netflix: #930713; --r-netflix: 147, 7, 19; --t-netflix: #fde3e4;
 }
 /* Teinte de la plateforme affichée (attribut data-plat, posé par app.js sur la page et sur chaque ligne du sélecteur) ou de celle
@@ -69,6 +71,7 @@
 [data-plat="tiktok"], .p-tiktok { --pa: var(--p-tiktok); --pr: var(--r-tiktok); --pt: var(--t-tiktok); }
 [data-plat="facebook"], .p-facebook { --pa: var(--p-facebook); --pr: var(--r-facebook); --pt: var(--t-facebook); }
 [data-plat="messenger"], .p-messenger { --pa: var(--p-messenger); --pr: var(--r-messenger); --pt: var(--t-messenger); }
+[data-plat="whatsapp"], .p-whatsapp { --pa: var(--p-whatsapp); --pr: var(--r-whatsapp); --pt: var(--t-whatsapp); }
 [data-plat="netflix"], .p-netflix { --pa: var(--p-netflix); --pr: var(--r-netflix); --pt: var(--t-netflix); }
 /* Réglages : ils appartiennent à Miroir, pas à une plateforme */
 body.reg, #sas, #guide, .pin, .welcome { --pa: var(--acc2); --pr: var(--rv); --pt: var(--accw); }
@@ -417,7 +420,7 @@ details.fold[open] > summary::after { transform: rotate(225deg); }
 .switch input:checked { background: var(--acc); border-color: var(--acc); }
 .switch input:checked::after { transform: translateX(18px); background: var(--onacc); }
 label.field { display: flex; flex-direction: column; gap: 4px; margin-top: 12px; font-size: 13px; color: var(--ink2); }
-label.field select, .pair select { height: 46px; border-radius: var(--r2); background: var(--s2); color: var(--ink); border: 1px solid var(--line2); padding: 0 12px; font-size: 15px; }
+label.field select, .pair select, label.field input { height: 46px; border-radius: var(--r2); background: var(--s2); color: var(--ink); border: 1px solid var(--line2); padding: 0 12px; font-size: 15px; }
 .pair { display: flex; gap: 10px; margin-top: 12px; }
 .pair label { flex: 1; display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--ink2); }
 .set-group { font-size: 15px; color: var(--ink2); margin: 26px 4px 10px; font-weight: 600; letter-spacing: -.005em; scroll-margin-top: 60px; }
@@ -450,10 +453,9 @@ details[open] > summary.lnh::after { transform: rotate(225deg); margin-top: 4px;
 .wel-h .mirror { flex: none; width: 108px; height: 124px; margin: -4px -8px -4px 0; }
 .wel-hero p { color: var(--ink2); font-size: 16px; line-height: 1.45; margin: 12px 0 16px; }
 .wel-t { font-size: 17px; margin: 18px 4px 10px; }
-/* Sept plateformes sur deux rangées, quatre puis trois ; une seule rangée sur un grand écran */
-.wel-p { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: var(--gap); margin: 0 0 var(--gap); }
-.wel-p .tile { grid-column: span 4; align-items: center; gap: 9px; padding: 14px 2px 12px; text-align: center; }
-.wel-p .tile:nth-child(-n + 4) { grid-column: span 3; }
+/* Huit plateformes sur deux rangées de quatre ; une seule rangée sur un grand écran */
+.wel-p { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--gap); margin: 0 0 var(--gap); }
+.wel-p .tile { align-items: center; gap: 9px; padding: 14px 2px 12px; text-align: center; }
 .wel-p .tile::after { display: none; }
 .wel-p .tile .l { padding: 0; font-size: 13px; color: var(--ink); }
 .wel-c { background: var(--s1); box-shadow: var(--elev); border-radius: var(--r); padding: 16px 18px 6px; margin: 0 0 var(--gap); }
@@ -464,8 +466,7 @@ details[open] > summary.lnh::after { transform: rotate(225deg); margin-top: 4px;
 .steps li + li, .g-steps li + li { border-top: 1px solid var(--line); }
 .steps li::before, .g-steps li::before, .steps li::before, .g-steps li::before, .sas-n { display: grid; place-items: center; flex: none; width: 28px; height: 28px; border-radius: 10px; background: var(--pt); color: var(--pa); font-weight: 600; font-size: 14px; }
 .steps li::before, .g-steps li::before { content: counter(s); position: absolute; left: 0; top: 10px; }
-/* La dernière, seule sur sa ligne, l'occupe en entier */
-@media (min-width: 720px) { .wel-p { grid-template-columns: repeat(7, minmax(0, 1fr)); } .wel-p .tile, .wel-p .tile:nth-child(-n + 4) { grid-column: auto; } }
+@media (min-width: 720px) { .wel-p { grid-template-columns: repeat(8, minmax(0, 1fr)); } }
 @media (max-width: 350px) { .wel-h h1 { font-size: 25px; } .wel-h .mirror { width: 84px; height: 96px; } }
 
 /* ---------- Dialogues, messages furtifs, bannière ---------- */
@@ -555,6 +556,16 @@ mark { background: rgba(var(--rv), .35); color: var(--ink); border-radius: 3px; 
 .picks .s { white-space: normal; line-height: 1.4; }
 .picks .all { min-height: 52px; }
 .sticky-act { position: sticky; bottom: 0; padding: 12px 0 4px; background: linear-gradient(transparent, var(--bg) 30%); }
+/* « Qui es-tu ? » (WhatsApp) : une carte par discussion, les boutons toujours en vue */
+.sheet.who-sheet .body { padding-bottom: 0; }
+.who-sheet .lede.tight { margin-bottom: 14px; }
+.who-card label.field input { width: 100%; font-size: 16px; }
+.who-card label.field input:focus { outline: none; border-color: var(--acc2); }
+.who-card .seg2 { margin: 12px 0 0; background: var(--s2); box-shadow: none; }
+.who-card [data-wawhy]:empty { display: none; }
+.who-card [data-wawhy] { margin: 2px 0 4px; }
+.who-card .switch { margin-top: 8px; }
+.who-sheet .sticky-act { display: grid; grid-template-columns: 1fr auto; margin: 0 calc(-1 * var(--pad)); padding: 12px var(--pad) calc(var(--safe-b) + 14px); background: var(--bg); border-top: 1px solid var(--line); }
 
 /* ---------- Historique, comparaison ---------- */
 .ovl { margin-top: 16px; }
@@ -828,6 +839,10 @@ button.hb:active { opacity: .7; }
 [data-plat="netflix"] :is(.rk, .drow) .t { white-space: normal; text-wrap: pretty; line-height: 1.3; }
 [data-plat="netflix"] .tile .v.vt, .tile.x2 .v.vt { -webkit-line-clamp: 3; }
 .rk .bar-track { margin-top: 6px; }
+.wr .rk .s { white-space: normal; } /* WhatsApp : rien de coupé à 360 px, le deuxième chiffre passe dessous */
+.wr .two { display: flex; flex-wrap: wrap; margin-left: -1.2em; clip-path: inset(0 0 0 1.2em); } /* le point entre deux chiffres s'efface quand le second passe à la ligne : chacun porte le sien à gauche, le bord cache celui de tête */
+.wr .two > * { padding-left: 1.2em; text-indent: -1.2em; }
+.wr .two > *::before { content: "·"; display: inline-block; width: 1.2em; text-align: center; text-indent: 0; }
 .ranks { margin-top: 4px; }
 .ent-head { display: flex; gap: 14px; align-items: center; padding: 6px 0 4px; }
 .ent-head .n { font-size: 24px; font-weight: 600; line-height: 1.2; letter-spacing: -.02em; overflow-wrap: anywhere; }
@@ -859,6 +874,15 @@ html[lang="en"] .drow .when { width: 64px; white-space: nowrap; } /* « 12:23 AM
 .qm-r .pav { width: 36px; height: 36px; border-radius: 12px; }
 .qm-r.on::after { content: ""; width: 8px; height: 8px; margin-left: auto; border-radius: 4px; background: var(--pa); }
 .qm-r.aim { background: var(--pt); }
+/* 5.7 : deux colonnes à partir de quatre plateformes ; la plateforme affichée porte sa pastille sur l'icône, le nom garde sa place à 320 px */
+.qm.g2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); transform-origin: 50% 0; }
+.qm.g2.up { transform-origin: 15% 100%; }
+.qm.g2 .qm-r { gap: 10px; padding: 0 6px 0 8px; }
+.qm.g2 .qm-r:last-child:nth-child(odd) { grid-column: 1 / -1; }
+.qm.g2 .qm-r b { font-size: 15px; white-space: nowrap; }
+.qm.g2 .qm-r.on::after { content: none; }
+.qm.g2 .qm-r.on .pav { position: relative; }
+.qm.g2 .qm-r.on .pav::after { content: ""; position: absolute; top: -3px; right: -3px; width: 8px; height: 8px; border-radius: 6px; background: var(--pa); border: 2px solid var(--pop); }
 .qm-r.aim b { font-weight: 600; }
 .qm-r.aim .pav { background: var(--pf); color: var(--po); }
 /* Au-dessus du voile : la pastille dit toujours le nom visé, même quand la main cache la liste */
@@ -1101,6 +1125,7 @@ details.hunt-cat li .btn { height: 44px; margin: -8px -10px -8px 0; padding: 0 1
   --p-tiktok: #45ff78; --r-tiktok: 69, 255, 120; --t-tiktok: #0a2a13;
   --p-facebook: #45ff78; --r-facebook: 69, 255, 120; --t-facebook: #0a2a13;
   --p-messenger: #45ff78; --r-messenger: 69, 255, 120; --t-messenger: #0a2a13;
+  --p-whatsapp: #45ff78; --r-whatsapp: 69, 255, 120; --t-whatsapp: #0a2a13;
   --p-netflix: #45ff78; --r-netflix: 69, 255, 120; --t-netflix: #0a2a13;
 }
 :root.retro body { font-family: ui-monospace, "Roboto Mono", Menlo, Consolas, monospace; letter-spacing: -.03em; }

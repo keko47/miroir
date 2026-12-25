@@ -12,7 +12,7 @@
  * par indices avec annuaire local (magasin dir).
  * 5.0 : socle multi-plateformes. Ce fichier garde le cœur commun (base, lecteur ZIP sélectif, lecture en flux,
  * tableaux CSV, recherche, sauvegarde) et l'adaptateur Instagram. Les autres plateformes sont des modules
- * branchés (yt-engine.js pour YouTube et YouTube Music ; Snapchat en 5.1 ; TikTok en 5.2 ; Facebook et Messenger en 5.3 ; Netflix en 5.5) : chacun déclare ses magasins,
+ * branchés (yt-engine.js pour YouTube et YouTube Music ; Snapchat en 5.1 ; TikTok en 5.2 ; Facebook et Messenger en 5.3 ; Netflix en 5.5 ; WhatsApp en 5.7) : chacun déclare ses magasins,
  * sait reconnaître son archive et l'importer. engineMain(modules) reçoit leurs fabriques ; le fil
  * d'arrière-plan est recréé avec les mêmes, pour que la page et le fil lisent la même base.
  */
@@ -30,9 +30,9 @@ function engineMain(platformModules) {
   /* ---------- Base de données locale (IndexedDB) ---------- */
   // Base v4 (5.0) : seuls des magasins s'ajoutent (YouTube), ceux d'Instagram ne bougent pas : rien à réimporter.
   // Base v5 (5.1) : idem pour Snapchat. Base v6 (5.2) : idem pour TikTok. Base v7 (5.3) : idem pour Facebook et Messenger.
-  // Base v8 (5.5) : idem pour Netflix.
+  // Base v8 (5.5) : idem pour Netflix. Base v9 (5.7) : idem pour WhatsApp.
   // Le schéma des données reste le 5 : aucune migration, aucun recalcul, rien à réimporter.
-  const DB_NAME = 'miroir', DB_VERSION = 8, SCHEMA = 5, VERSION = '5.6.0';
+  const DB_NAME = 'miroir', DB_VERSION = 9, SCHEMA = 5, VERSION = '5.7.0';
   const STORES = {
     accounts: { keyPath: 'u' },
     imports: { keyPath: 'id', idx: [['acc', 'acc']] },
@@ -349,7 +349,11 @@ function engineMain(platformModules) {
   const deadZip = (z, R) => (R.enc === R.n ? $t("Archive protégée par un mot de passe : Miroir ne peut pas l'ouvrir. Décompresse-la avec ce mot de passe, refais un ZIP sans mot de passe, puis importe-le.") : z.single ? $t`Fichier illisible : ${R.why}. Rien n'en a été importé.`
     : $t`Archive abîmée : ${R.n > 1 ? $t`aucun de ses ${R.n} fichiers de données n'est lisible` : $t('son fichier de données est illisible')} (${R.why}). Retélécharge-la, puis importe-la sans l'ouvrir. Rien n'en a été importé.`);
   // Début d'un fichier (pour reconnaître un JSON ou un CSV choisi seul), sans le lire en entier
-  async function peekText(file, n) { return UTF8.decode(new Uint8Array(await file.slice(0, n || 65536).arrayBuffer())); }
+  // Un .txt réenregistré par un éditeur peut être en UTF-16 : ses deux premiers octets le disent
+  async function peekText(file, n) {
+    const b = new Uint8Array(await file.slice(0, n || 65536).arrayBuffer()), wide = /\.txt$/i.test(file.name || '') && (b[0] === 255 && b[1] === 254 ? 'utf-16le' : b[0] === 254 && b[1] === 255 ? 'utf-16be' : '');
+    return (wide ? new TextDecoder(wide) : UTF8).decode(b);
+  }
 
   /* ---------- Lecture en flux d'une liste JSON (5.0) ----------
    * Un historique de 50 Mo ([ {…}, {…}, … ]) est lu morceau par morceau : chaque élément est découpé à la volée
@@ -1804,14 +1808,15 @@ function engineMain(platformModules) {
     }
     return out;
   }
-  // Début d'un fichier du ZIP, pour un ZIP que ses chemins ne disent pas (discussions chiffrées de Messenger : des fichiers à plat)
+  // Début d'un fichier du ZIP, pour un ZIP que ses chemins ne disent pas (discussions chiffrées de Messenger, des fichiers à plat ; discussion
+  // WhatsApp dont le fichier a été renommé)
   async function sniff(z) {
-    const e = z.single ? null : z.entries.find(x => /^[^/]+(?:\/[^/]+)?\.json$/i.test(x.name) && !metaDenied(x.name)); // jamais un fichier au nom sensible
+    const at = re => z.entries.find(x => re.test(x.name) && !metaDenied(x.name)), e = z.single ? null : at(/^[^/]+(?:\/[^/]+)?\.json$/i) || at(/^(?!__MACOSX\/)[^/]+(?:\/[^/]+)?\.txt$/i); // jamais un fichier au nom sensible
     if (!e || z.head) return;
     let rd = null, t = '';
     try { rd = (await entryStream(z.file, e)).pipeThrough(new TextDecoderStream('utf-8')).getReader(); while (t.length < 4096) { const { value, done } = await rd.read(); if (done) break; t += value; } } catch (_) { /* illisible : signalé plus loin */ }
     if (rd) rd.cancel().catch(() => { /* déjà fini */ });
-    z.head = t.slice(0, 65536);
+    z.head = t.slice(0, 65536); z.headOf = e.name;
   }
   // Ajout sans doublon par paquets, commun aux modules récents : clés déjà en base (lues groupe par groupe, sur la seule plage de
   // dates utile) écartées. g : champ du groupe ; over(r) : élément connu à remettre à jour. Rend { groupe: ajouts }
@@ -1878,10 +1883,10 @@ function engineMain(platformModules) {
    * jamais signalés ici.
    * Rend { fmt: 'html' | 'txt', plat: plateforme ou null si rien ne permet de la dire }, ou null si le format convient. */
   const HTML_FILE = /\.x?html?$/i;
-  const noJson = z => z.plat === 'youtube' || z.plat === 'netflix'; // archives utiles même sans un seul fichier JSON
+  const noJson = z => z.plat === 'youtube' || z.plat === 'netflix' || z.plat === 'whatsapp'; // archives utiles même sans un seul fichier JSON
   const htmlHead = h => /^\s*(?:<\?xml[^>]*>\s*)?<(?:!doctype\s+html|html)\b/i.test(String(h || '').replace(/^\uFEFF/, ''));
   function guessPlat(txt) {
-    const t = pathKey(txt), at = [['instagram', /instagram/], ['messenger', /messenger/], ['facebook', /facebook/], ['snapchat', /snapchat|mydata[~_-]?\d/], ['tiktok', /tiktok/], ['netflix', /netflix/], ['youtube', /youtube|takeout/]].filter(([, re]) => re.test(t));
+    const t = pathKey(txt), at = [['whatsapp', /whatsapp/], ['instagram', /instagram/], ['messenger', /messenger/], ['facebook', /facebook/], ['snapchat', /snapchat|mydata[~_-]?\d/], ['tiktok', /tiktok/], ['netflix', /netflix/], ['youtube', /youtube|takeout/]].filter(([, re]) => re.test(t));
     return at.length === 1 ? at[0][0] : null;
   }
   function wrongFormat(z, all) {
@@ -1889,7 +1894,7 @@ function engineMain(platformModules) {
     if (z.single) {
       if (z.plat || !(HTML_FILE.test(z.name) || htmlHead(z.head))) return null;
       const plat = guessPlat(z.name) || guessPlat((z.head || '').slice(0, 20000));
-      return plat === 'netflix' ? null : { fmt: 'html', plat }; // une page du site de Netflix n'a pas de version JSON : le message ordinaire dit quoi choisir
+      return plat === 'netflix' || plat === 'whatsapp' ? null : { fmt: 'html', plat }; // ni l'un ni l'autre n'existe en JSON : le message ordinaire dit quoi choisir
     }
     if (z.err || noJson(z)) return null;
     const has = (y, re) => y.entries.some(e => re.test(e.name));
@@ -1976,7 +1981,7 @@ function engineMain(platformModules) {
         else if (p) { z.plat = p.id; z.plats = platsOf(z, p); z.sure = true; }
         else if (z.single) z.err = /^\s*\{/.test(z.head) && /"[A-Za-z0-9._]{1,30}"\s*:\s*"[^"]*"\s*[,}]/.test(z.head.slice(0, 400)) && !/"(header|title|titleUrl)"/.test(z.head)
           ? $t("Ce fichier ressemble à un annuaire (pseudo → nom) : importe-le dans Réglages › Annuaire local.")
-          : $t('Fichier non reconnu : pour Instagram, choisis le ZIP de l\'export ; pour YouTube, le ZIP Google Takeout ou watch-history (.json ou .html) ; pour Snapchat, le ZIP « mydata » ou un de ses fichiers JSON ; pour TikTok, le ZIP « TikTok_Data » au format JSON ou user_data_tiktok.json ; pour Facebook et Messenger, le ZIP de Meta au format JSON ; pour Netflix, le ZIP reçu par e-mail ou NetflixViewingHistory.csv.');
+          : $t('Fichier non reconnu : pour Instagram, choisis le ZIP de l\'export ; pour YouTube, le ZIP Google Takeout ou watch-history (.json ou .html) ; pour Snapchat, le ZIP « mydata » ou un de ses fichiers JSON ; pour TikTok, le ZIP « TikTok_Data » au format JSON ou user_data_tiktok.json ; pour Facebook et Messenger, le ZIP de Meta au format JSON ; pour Netflix, le ZIP reçu par e-mail ou NetflixViewingHistory.csv ; pour WhatsApp, le .txt ou le .zip d\'une discussion exportée.');
         else if (z.entries.some(e => /^takeout\//i.test(e.name))) z.err = $t("Archive Google Takeout sans YouTube : dans Takeout, coche « YouTube et YouTube Music ».");
         else z.plat = 'instagram'; // format inconnu : lu comme Instagram, comme avant la 5.0 (aucune régression)
       } catch (e) { z.err = why(e); z.guard = e.guard; }
@@ -2011,8 +2016,9 @@ function engineMain(platformModules) {
     // Parties manquantes (1 et 3 sans la 2) : dit avant d'écrire, en comptant les parties importées une autre fois
     const readable = all.filter(z => !z.err);
     const known = [];
-    for (const s of ['imports', ...PLATS.map(p => p.accStore).filter(Boolean)]) for (const r of await getAll(db, s)) for (const i of s === 'imports' ? [r] : r.imports || []) if (Array.isArray(i.parts) && i.complete !== false) known.push(...i.parts);
-    const gaps = missingParts(readable.map(z => z.name), known.concat(all.filter(z => z.err).map(z => z.name)));
+    for (const s of ['imports', ...PLATS.filter(p => p.accStore && !p.noParts).map(p => p.accStore)]) for (const r of await getAll(db, s)) for (const i of s === 'imports' ? [r] : r.imports || []) if (Array.isArray(i.parts) && i.complete !== false) known.push(...i.parts);
+    // Une discussion WhatsApp tient dans un fichier : « Promo-002 » y est un nom de groupe, pas un numéro
+    const whole = z => { const p = platOf(z.plat); return !!p && !!p.noParts; }, gaps = missingParts(readable.filter(z => !whole(z)).map(z => z.name), known.concat(all.filter(z => z.err && !whole(z)).map(z => z.name)));
     if (gaps.length && !(await io.ask({ kind: 'parts', gaps }))) { db.close(); return { results: [], mods: [], cancelled: true, errors: errOf(), format }; }
     for (const z of readable) z.gap = gaps.find(g => g.names.includes(z.name)) || null;
     for (const i of await getAll(db, 'imports')) if (!i.complete) await deleteImport(db, i.id);
@@ -2054,7 +2060,7 @@ function engineMain(platformModules) {
           z.err = z.entries.some(e => /\.html?$/i.test(e.name))
             ? $t('Export au format HTML : redemande-le au format JSON (« format de fichier de données »).')
             : (z.entries.find(e => /\.zip$/i.test(e.name)) || {}).name ? $t('Ce ZIP en contient un autre : décompresse-le une fois, puis importe celui qui est à l\'intérieur, sans l\'ouvrir.')
-              : $t('Aucune donnée reconnue dans ce ZIP (ni fichier JSON, ni export Google Takeout ou Netflix). Si c\'est une partie qui ne contient que des photos ou des vidéos, importe-la avec les autres.');
+              : $t('Aucune donnée reconnue dans ce ZIP (ni fichier JSON, ni export Google Takeout ou Netflix, ni discussion WhatsApp). Si c\'est une partie qui ne contient que des photos ou des vidéos, importe-la avec les autres.');
         }
         // Profil Instagram, jamais celui de Threads (même nom de fichier, ailleurs dans l'archive)
         const pis = json.filter(e => /(^|\/)personal_information\.json$/i.test(e.name) && !isThreadsPath(e.name));
@@ -3109,7 +3115,7 @@ function engineMain(platformModules) {
   /* ---------- Rapport de structure anonyme (5.2.3) ----------
    * Pour signaler un fichier qui ne passe pas sans rien montrer de soi : un squelette avec les chemins, les noms de clés, le
    * type des valeurs et la taille des listes. Le vocabulaire est fermé : un mot n'apparaît que s'il figure dans les listes
-   * ci-dessous (clés et dossiers connus des sept plateformes). Tout le reste (pseudo, titre, date, clé inconnue) devient
+   * ci-dessous (clés et dossiers connus des huit plateformes). Tout le reste (pseudo, titre, date, clé inconnue) devient
    * « ‹masqué› », et le rapport est relu mot à mot avant d'être rendu : tout texte qui contient un mot hors liste est masqué.
    * Le fichier est parcouru en flux, sans jamais être décodé : un JSON abîmé donne quand même sa structure et l'endroit de l'erreur. */
   const ST_KEYS = new Set(('string_list_data|string_map_data|media_list_data|media_map_data|label_values|timestamp|timestamp_ms|creation_timestamp|timestamp_value|value|href|title|label|dict|vec|uri|name|media|fbid|' +
@@ -3687,6 +3693,10 @@ function engineMain(platformModules) {
     cimetiere: d => (d.n >= 20 ? [$t`${nfq(d.n)} titres de Ma liste jamais lancés.`, $t`À un par soir, il faudrait ${durFr(d.n * 86400)} pour en venir à bout.`] : null),
     annonces: d => (d.sec >= 3600 ? [$t`${durFr(d.sec)} d'aperçus et de bandes-annonces.`, $t('De la réclame pour un service déjà payé.')] : null),
     toutseul: d => (d.n >= 100 ? [$t`${nfq(d.n)} visionnages lancés tout seuls.`, $t('La télécommande a connu des périodes calmes.')] : null),
+    // WhatsApp (5.7) : { n } vocaux ; { n } médias exportés sans leur fichier ; { n } messages modifiés
+    vocaux: d => (d.n >= 100 ? [$t`${nfq(d.n)} vocaux dans tes discussions.`, $t('Le téléphone sert donc encore à parler.')] : null),
+    omis: d => (d.n >= 200 ? [$t`${nfq(d.n)} médias omis à l'export.`, $t("WhatsApp jure qu'ils étaient là.")] : null),
+    modifies: d => (d.n >= 30 ? [$t`${nfq(d.n)} messages modifiés après envoi.`, $t('Le premier jet manquait de recul.')] : null),
   };
   function quip(kind, d) {
     const r = d && Object.prototype.hasOwnProperty.call(QUIPS, kind) ? QUIPS[kind](d) : null;
@@ -3962,7 +3972,7 @@ function engineMain(platformModules) {
   const core = {
     LG, $t, $k, $x: LG.$x, pl, word, // 5.6 : langue, et accord des nombres
     VERSION, IS_WORKER, openDB, getAll, getOne, putOne, putMany, delKeys, countOf, kvGet, kvSet, prefix, reqP, txDone,
-    readEntryText, entryText, entryStream, jsonItems, jsonGroups, jsonDeep, why, parseCSV, csvTables, csvRows, checked, peekText, pathKey, h53, norm, normText, eachWord, eachEmoji,
+    readEntryText, entryText, entryStream, jsonItems, jsonGroups, jsonDeep, why, parseCSV, csvTables, csvRows, checked, chunk, letters: csvDecoder, peekText, pathKey, h53, norm, normText, eachWord, eachEmoji,
     nameKey, searchPlan, searchIn, buildVocab, hlRanges, onThisDay, ymd, median, longestStreak, dayNum, pool, durFr, fdl, fdk, NF0, DAYS_FR, MFL, quip, quipLine,
     dict, bare, MAX_TS, lastTs, txt, // 5.2.3 : dictionnaires sans prototype, date maximale plausible
     // 5.3 : lecture des archives Facebook et Messenger, et analyse fine des conversations partagée avec Instagram

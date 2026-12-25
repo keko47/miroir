@@ -1,8 +1,10 @@
-/* Miroir 5.6.0 — le geste du sélecteur : rester appuyé (ou glisser franchement), viser une plateforme, relâcher.
+/* Miroir 5.7.0 — le geste du sélecteur : rester appuyé (ou glisser franchement), viser une plateforme, relâcher.
  * Un appui court ne passe jamais par ici : le clic ordinaire du bouton reste seul, sans attente. Rien n'est retenu ni envoyé.
  * o : ready() le geste est-il permis maintenant ; items() [{ id, name, icon, on }], dans un ordre qui ne change pas ;
- *     show(id ou null) la plateforme visée ; choose(id, from) au relâché ; out(lignes visées, nombre) si l'on relâche dehors ; vibrate(ms) ; origins [[élément, sens, nom]], sens 1 : la
- *     liste descend, -1 : elle monte ; host() l'élément où dessiner la liste, sinon la page entière. La démo du site s'en sert. */
+ *     show(id ou null) la plateforme visée ; choose(id, from) au relâché ; out(cases visées, nombre) si l'on relâche dehors ; vibrate(ms) ; origins [[élément, sens, nom]], sens 1 : le
+ *     menu descend, -1 : il monte ; host() l'élément où dessiner le menu, sinon la page entière. La démo du site s'en sert.
+ * Le menu (5.7) : une liste jusqu'à trois plateformes ; à partir de quatre, une grille de deux colonnes, dans l'ordre de lecture.
+ * Nombre impair : la dernière case prend toute la largeur. Huit plateformes tiennent en quatre rangées, dix en cinq. */
 function miroirGeste(o) {
   'use strict';
   const HOLD = 350, SLIDE = 14, STRAY = 12;
@@ -16,14 +18,14 @@ function miroirGeste(o) {
     if (!box) return stop();
     a.box = box; a.ox = H.left; a.oy = H.top;
     const veil = document.createElement('div'), list = document.createElement('div');
-    veil.className = 'qm-veil'; list.className = 'qm' + (a.dir < 0 ? ' up' : '');
+    veil.className = 'qm-veil'; list.className = 'qm' + (box.cols > 1 ? ' g2' : '') + (a.dir < 0 ? ' up' : '');
     veil.setAttribute('aria-hidden', 'true'); list.setAttribute('aria-hidden', 'true'); // le même choix s'ouvre d'un appui court, en liste ordinaire
     list.innerHTML = a.items.map(p => `<div class="qm-r pl p-${p.id}${p.on ? ' on' : ''}" data-q="${p.id}"><span class="pav">${p.icon}</span><b>${p.name}</b></div>`).join('');
     Object.assign(list.style, { top: box.top + 'px', left: box.left + 'px', width: box.width + 'px', height: box.height + 'px' });
     for (const r of list.children) r.style.height = box.row + 'px';
     host.append(veil, list); // enfants directs de la page : rien au-dessus ne peut les rogner ni les décaler
     a.nodes = [veil, list]; a.rows = [...list.children];
-    a.el.classList.add('qm-src'); // le bouton d'origine reste allumé : on voit d'où part la liste
+    a.el.classList.add('qm-src'); // le bouton d'origine reste allumé : on voit d'où part le menu
     o.vibrate(10);
   }
   function aim(x, y) {
@@ -85,21 +87,27 @@ function miroirGeste(o) {
   }, true);
   return { stop, active: () => !!(a && a.box) };
 }
-/* Place de la liste. Vers le bas, sous la pastille ; vers le haut, décalée à côté du doigt pour qu'il ne cache pas les noms.
- * Lignes de 52 px, resserrées jusqu'à 36 si l'écran est trop bas ; null si même cela ne tient pas. */
+miroirGeste.cols = n => (n > 3 ? 2 : 1);
+/* Place du menu. Vers le bas, sous la pastille ; vers le haut, à côté du doigt si la largeur le permet. Sur un téléphone, la grille prend
+ * toute la largeur : le doigt peut en cacher une case, la pastille du haut dit alors le nom visé.
+ * Rangées de 52 px, resserrées jusqu'à 36 si l'écran est trop bas ; null si même cela ne tient pas. */
 miroirGeste.place = (r, dir, n, vw, vh) => {
-  const PAD = 6, GAP = 8, M = 12, room = (dir > 0 ? vh - r.bottom : r.top) - GAP - M - 2 * PAD, row = Math.min(52, Math.floor(room / n));
+  const PAD = 6, GAP = 8, M = 12, cols = miroirGeste.cols(n), rows = Math.ceil(n / cols), room = (dir > 0 ? vh - r.bottom : r.top) - GAP - M - 2 * PAD, row = Math.min(52, Math.floor(room / rows));
   if (row < 36) return null;
-  const height = row * n + 2 * PAD, width = Math.min(264, vw - 2 * M), cx = (r.left + r.right) / 2, want = dir > 0 ? r.left - 6 : cx + 34;
+  const height = row * rows + 2 * PAD, width = Math.min(cols > 1 ? 340 : 264, vw - 2 * M), cx = (r.left + r.right) / 2, want = dir < 0 ? cx + 34 : cols > 1 ? cx - width / 2 : r.left - 6;
   const left = Math.max(M, Math.min(vw - M - width, want)), top = dir > 0 ? r.bottom + GAP : r.top - GAP - height;
-  return { top, left, width, height, row, pad: PAD, dir, n, cx };
+  return { top, left, width, height, row, rows, cols, pad: PAD, dir, n, cx };
 };
-/* Ligne visée, par la seule géométrie : le doigt appartient au bouton d'origine, pas à ce qu'il survole. -1 : dehors, ou encore sur le bouton.
- * cur : la ligne déjà visée, gardée 6 px au-delà de son bord pour ne pas clignoter entre deux. */
+/* Case visée, par la seule géométrie : le doigt appartient au bouton d'origine, pas à ce qu'il survole. -1 : dehors, ou encore sur le bouton.
+ * cur : la case déjà visée, gardée un peu au-delà de ses bords (6 px en hauteur, 10 en largeur) pour ne pas clignoter entre deux. */
 miroirGeste.aim = (b, x, y, cur) => {
-  const OUT = 28, lo = Math.min(b.left, b.cx - 30) - OUT, hi = Math.max(b.left + b.width, b.cx + 30) + OUT, t = b.top + b.pad, bot = t + b.n * b.row;
+  const OUT = 28, lo = Math.min(b.left, b.cx - 30) - OUT, hi = Math.max(b.left + b.width, b.cx + 30) + OUT, t = b.top + b.pad, bot = t + b.rows * b.row, mid = b.left + b.width / 2;
   if (x < lo || x > hi || y < t - (b.dir < 0 ? OUT : b.pad) || y > bot + (b.dir > 0 ? OUT : b.pad)) return -1;
-  if (cur >= 0 && y > t + cur * b.row - 6 && y < t + (cur + 1) * b.row + 6) return cur;
-  return Math.max(0, Math.min(b.n - 1, Math.floor((y - t) / b.row)));
+  if (cur >= 0) {
+    const cr = Math.floor(cur / b.cols), wide = b.cols < 2 || (cur === b.n - 1 && b.n % 2), side = wide || (cur % 2 ? x > mid - 10 : x < mid + 10);
+    if (side && y > t + cr * b.row - 6 && y < t + (cr + 1) * b.row + 6) return cur;
+  }
+  const row = Math.max(0, Math.min(b.rows - 1, Math.floor((y - t) / b.row)));
+  return Math.min(b.n - 1, row * b.cols + (b.cols > 1 && x >= mid ? 1 : 0));
 };
-miroirGeste.VERSION = '5.6.0';
+miroirGeste.VERSION = '5.7.0';

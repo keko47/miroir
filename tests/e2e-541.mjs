@@ -2,10 +2,11 @@
 //  1. Les 42 secrets déclenchés un par un, avec de vrais gestes (doigt, souris, clavier, réseau coupé), dans l'ordre d'une chasse
 //  2. Le bandeau, la carte des Réglages (0, 1, 2, 42 secrets), les indices, la remise à zéro, la sauvegarde
 //     (MIROIR_ANCIENNES : dossiers d'anciennes versions séparés par « : », qui doivent pouvoir relire une sauvegarde de la 5.4.1)
-//  3. Les images à partager : résumés et bilans dans les deux formats, et des cas extrêmes, jusqu'à sept plateformes
+//  3. Les images à partager : résumés et bilans dans les deux formats, et des cas extrêmes, jusqu'à huit plateformes
 //  4. Premier lancement, guide, code, aperçu avant restauration, libellés jamais coupés en deux
 //  5. Archives abîmées, dans la vraie appli : ce qui est dit, et tous les écrans parcourus sans « NaN », « undefined » ni date impossible
 //  6. La chasse de la partie 1, tout entière sur Netflix
+//  8. La même chasse sur WhatsApp, huit plateformes dans le changement rapide
 //  7. Les images à partager : chaque anecdote de chaque plateforme, noms floutés ou non, et le fichier enregistré
 //     (MIROIR_PARTIES=34 : seulement ces parties)
 import assert from 'node:assert/strict';
@@ -19,6 +20,7 @@ import { ytTakeout } from './fixtures-yt.mjs';
 import { snapExports } from './fixtures-snap.mjs';
 import { tiktokExport1 } from './fixtures-tt.mjs';
 import { metaUnified } from './fixtures-meta.mjs';
+import { phone } from './fixtures-wa.mjs';
 import { U as T0, archive, household, onlyProfile } from './fixtures-nf.mjs';
 
 const B = await bench('541'), { CUR, check, open, six, seven, save, importFiles, settings, plat, go, noToast, toastOf, closeSheets, raw, shot } = B;
@@ -50,7 +52,8 @@ async function chasse({ files, q: [chez, champ], moi, nuit, jour, otd, titre }) 
   await page.setInputFiles('#file', files); await page.waitForSelector('.prog');
   await got('impatience', async () => { const p = await mid('#import-card h2'); for (let i = 0; i < 5; i++) { await page.mouse.click(p[0], p[1]); await wait(page, 60); } }); await page.evaluate(() => { window.__lag = 0; });
   await page.waitForFunction(() => document.querySelector('.sheet.on [data-go]') || /Import terminé/.test(document.querySelector('#toast').textContent), null, { timeout: 90000 }); await wait(page, 400);
-  if (await page.$('.sheet.on [data-go]')) await page.click('[data-go]'); await B.toastIs(page, /Import terminé/); await B.idle(page); const db0 = await raw(page);
+  for (let k = 0; k < 3 && (await page.$('.sheet.on [data-go]')); k++) { if (await page.$('.sheet.on [data-all]') && !(await page.isChecked('.sheet.on [data-all]'))) await page.click('.sheet.on [data-all]'); for (const c of await page.$$('.sheet.on .who-card')) if (!(await c.$('input[type="radio"]:checked'))) await (await c.$('input[type="radio"]')).click(); await page.click('.sheet.on [data-go]'); await wait(page, 500); await page.waitForFunction(() => document.querySelector('.sheet.on [data-go]') || /Import terminé/.test(document.querySelector('#toast').textContent), null, { timeout: 90000 }); }
+  await B.toastIs(page, /Import terminé/); await B.idle(page); const db0 = await raw(page);
   // La recherche : chaque mot, tapé au clavier
   await plat(page, chez); await page.click('#btn-search'); await page.waitForSelector(champ); await wait(page, 400);
   const type = q => async () => { await page.fill(champ, ''); await wait(page, 520); await page.click(champ); await page.keyboard.type(q); };
@@ -85,8 +88,8 @@ async function chasse({ files, q: [chez, champ], moi, nuit, jour, otd, titre }) 
   await got('flou', () => cdp.send('Emulation.setPageScaleFactor', { pageScaleFactor: 2.2 })); await wait(page, 250);
   fx.zoom = await page.evaluate(() => { const v = visualViewport; return ['#secret', '#toast div'].map(s => { const r = document.querySelector(s).getBoundingClientRect(); return r.left >= v.offsetLeft && r.right <= v.offsetLeft + v.width + 1 && r.top >= v.offsetTop && r.bottom <= v.offsetTop + v.height; }).concat(v.scale > 1.6); }); await shot(page, 'secret-zoom');
   await cdp.send('Emulation.setPageScaleFactor', { pageScaleFactor: 1 }); await page.waitForFunction(() => visualViewport.scale < 1.05); await page.click('#btn-discreet');
-  // Le geste : descendre la liste, la remonter, relâcher sur le bouton
-  await go(page, 'accueil'); await got('manege', async () => { const p = await mid('#btn-plat'); await T('touchStart', p); await wait(page, 480); const r0 = await mid('.qm-r:first-child'), r1 = await mid('.qm-r:last-child'); for (const y of [r0[1], (r0[1] + r1[1]) / 2, r1[1], (r0[1] + r1[1]) / 2, r0[1], p[1]]) { const a = y; await T('touchMove', [p[0], a]); await wait(page, 30); } await T('touchEnd'); });
+  // Le geste : descendre par la colonne de gauche, remonter par celle de droite, relâcher sur le bouton
+  await go(page, 'accueil'); await got('manege', async () => { const p = await mid('#btn-plat'); await T('touchStart', p); await wait(page, 480); const [L, R] = await page.$$eval('.qm-r', E => [0, 1].map(c => E.filter((e, i) => i % 2 === c).map(e => { const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }))); for (const a of [...L, ...R.reverse(), p]) { await T('touchMove', a); await wait(page, 30); } await T('touchEnd'); });
   fx.stay = await page.evaluate(() => [document.body.dataset.plat, document.querySelectorAll('.qm').length]);
   // Toutes les anecdotes : la dernière trouvaille amène le quarante-deuxième secret
   await go(page, 'anecdotes'); const nb = +(await page.innerText('.anec-nav .num')).match(/sur (\d+)/)[1], before = (await hunt(page)).f.length;
@@ -102,6 +105,8 @@ async function chasse({ files, q: [chez, champ], moi, nuit, jour, otd, titre }) 
 if (part('1')) await chasse({ titre: 'les 42 secrets', files: six(), q: ['messenger', '#mssq'], moi: 'robin essai', nuit: 'youtube', jour: 'snapchat', otd: '[data-scotd="-1"]' });
 // La même chasse, tout entière sur les écrans de Netflix ; les six autres ne servent qu'au changement rapide
 if (part('6')) await chasse({ titre: 'les 42 secrets, tous trouvés sur Netflix', files: [...six(), save(archive(onlyProfile(household({ from: T0(2024, 9, 1) }), 'Camille')))], q: ['netflix', '#nfsq'], moi: 'camille', nuit: 'netflix', jour: 'netflix', otd: '[data-nfotd="-1"]' });
+// Et tout entière sur WhatsApp (5.7), dans la grille à huit
+if (part('8')) await chasse({ titre: 'les 42 secrets, tous trouvés sur WhatsApp', files: B.eight(), q: ['whatsapp', '#wasq'], moi: 'robin essai', nuit: 'whatsapp', jour: 'whatsapp', otd: '[data-waotd="-1"]' });
 /* ================= 2. Le bandeau et la carte des Réglages ================= */
 if (part('2')) {
   const { ctx, page } = await open({ w: 412 }), low = [], out = [], IDS = await page.evaluate(() => miroirEggs().LIST.map(x => x.id));
@@ -167,7 +172,7 @@ async function atelier() {
     for (let i = 0; i < T.length; i++) for (let j = i + 1; j < T.length; j++) { const a = T[i], b = T[j]; if (a.t !== b.t && a.l < b.r - 1 && b.l < a.r - 1 && a.u < b.b - 1 && b.u < a.b - 1) out.push(`« ${a.t} » sur « ${b.t} »`); }
     return { out, texts: T.map(t => t.t), boxes: B.length }; });
   const { ctx, page } = await open({ w: 412, init: spy }), bad = [], all = new Set(), sizes = {}, corner = [];
-  await importFiles(page, seven());
+  await importFiles(page, B.eight());
   const img = async name => { const k = await page.evaluate(async () => { const i = [...document.querySelectorAll('.yearimg')].pop(); await i.decode(); const c = document.createElement('canvas'); c.width = i.naturalWidth; c.height = i.naturalHeight; const x = c.getContext('2d'); x.drawImage(i, 0, 0); const at = (a, b) => [...x.getImageData(a, b, 1, 1).data].slice(0, 3).join(); return [i.naturalWidth, i.naturalHeight, at(2, 2), at(c.width - 3, c.height - 3), at(540, 12), i.alt]; }); sizes[name] = k.slice(0, 2); corner.push(...k.slice(2, 5)); return k[5]; };
   const both = async (name, sel) => { const alt = []; for (const f of ['carre', 'story']) { await page.evaluate(() => { window.__txt = []; window.__box = []; }); await page.click(`.sheet.on [data-cfmt="${f}"]`); await page.waitForSelector(`.sheet.on .yearimg.${f}`); await wait(page, 120); alt.push(await img(`${name}-${f}`)); const r = await faults(page); bad.push(...r.out.map(x => `${name} ${f} : ${x}`)); r.texts.forEach(t => all.add(t)); if (sel) await page.locator('.sheet.on .yearimg').screenshot({ path: join(B.SHOTS, `541-image-${name}-${f}.png`) }); } return alt; };
   return { ctx, page, bad, all, sizes, corner, both, faults };
@@ -181,19 +186,19 @@ if (part('3')) {
   const { ctx, page, bad, all, sizes, corner, both, faults } = await atelier();
   const resumes = {}; for (const p of B.PLATS) { await plat(page, p); await page.click('#main [data-act="resume-img"]'); await page.waitForSelector('.sheet.on .yearimg'); resumes[p] = await both('resume-' + p, true); if (p === 'snapchat') { await shot(page, 'atelier-sombre'); } await closeSheets(page); }
   const texts = new Set(all); all.clear();
-  // Le bilan, de six plateformes à une (Instagram n'a rien en 2026 dans ces exports ; sept : plus bas, sur des nombres inventés)
+  // Le bilan, de six plateformes à une (Instagram n'a rien en 2026 dans ces exports ; sept et huit : plus bas, sur des nombres inventés)
   await plat(page, 'youtube'); await page.click('#main [data-act="bilan-img"]'); await page.waitForSelector('.sheet.on .yearimg'); await page.click('[data-cyear="2026"]'); await wait(page, 300); const nb = []; for (const k of [6, 5, 4, 3, 2, 1]) { nb.push(await page.locator('.sheet.on [data-cplat].on').count()); await both('bilan-' + k, true); if (k > 1) { await page.locator('.sheet.on [data-cplat].on').first().click(); await wait(page, 250); } }
   const yearTexts = new Set(all); all.clear(); const kept = await page.evaluate(() => document.querySelector('.sheet.on [data-cfmt="story"]').classList.contains('on')); await closeSheets(page); await page.reload(); await page.waitForSelector('#main .hero'); await page.click('#main [data-act="bilan-img"]'); await page.waitForSelector('.sheet.on .yearimg'); const again = await page.evaluate(() => document.querySelector('.sheet.on .yearimg').className); await closeSheets(page);
   // L'atelier en clair : l'image reste noire, les textes autour restent lisibles
   await B.setTheme(page, 'light'); await plat(page, 'tiktok'); await page.click('#main [data-act="resume-img"]'); await page.waitForSelector('.sheet.on .yearimg'); await wait(page, 300); const lowL = await B.lowText(page, 'atelier clair', '.sheet.on'); await shot(page, 'atelier-clair'); await both('clair'); await closeSheets(page); await B.setTheme(page, 'dark');
   // Nombres énormes, libellés longs, texte interminable : dessinés par le même code, sur des données inventées
   const hard = await page.evaluate(async () => { const icon = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor"/></svg>', nf = x => new Intl.NumberFormat('fr-FR').format(x).replace(/\u202f/g, '\u00a0');
-    const C = miroirCards({ LG: miroirLangue, $t: miroirLangue.$t, word: miroirLangue.word, S: { ui: {} }, E: {}, $: () => null, esc: x => x, n: nf, sheet() {}, toast() {}, ICON: {}, PLAT_ICON: { snapchat: icon, tiktok: icon, instagram: icon, facebook: icon, youtube: icon, messenger: icon, netflix: icon }, PLAT_NAME: { snapchat: 'Snapchat', tiktok: 'TikTok', instagram: 'Instagram', facebook: 'Facebook' }, mascot: () => '<svg viewBox="0 0 160 192"><ellipse cx="80" cy="80" rx="48" ry="56" class="mfr"/></svg>', nbspFr: x => x, CARD_SITE: 'keko47.github.io/miroir/site/' }), out = [];
+    const C = miroirCards({ LG: miroirLangue, $t: miroirLangue.$t, word: miroirLangue.word, S: { ui: {} }, E: {}, $: () => null, esc: x => x, n: nf, sheet() {}, toast() {}, ICON: {}, PLAT_ICON: { snapchat: icon, tiktok: icon, instagram: icon, facebook: icon, youtube: icon, messenger: icon, whatsapp: icon, netflix: icon }, PLAT_NAME: { snapchat: 'Snapchat', tiktok: 'TikTok', instagram: 'Instagram', facebook: 'Facebook' }, mascot: () => '<svg viewBox="0 0 160 192"><ellipse cx="80" cy="80" rx="48" ry="56" class="mfr"/></svg>', nbspFr: x => x, CARD_SITE: 'keko47.github.io/miroir/site/' }), out = [];
     const chk = (name, cv) => { window.__h = cv.height; const T = window.__txt, B = window.__box; out.push([name, JSON.parse(JSON.stringify(T)), JSON.parse(JSON.stringify(B)), cv.height]); window.__txt = []; window.__box = []; };
     window.__txt = []; window.__box = []; const big = 128456789, hours = Array.from({ length: 24 }, (_, i) => i * i), months = Object.fromEntries(Array.from({ length: 12 }, (_, i) => ['2026-' + String(i + 1).padStart(2, '0'), i + 1])), rows = k => ['messages envoyés', 'réactions aux stories', 'écoutes musicales'].slice(0, k).map((label, i) => ({ n: Math.round(big / (i + 3)), label, period: 'du 28 sept. au 31 déc.' }));
     for (const f of ['story', 'carre']) {
       for (let k = 0; k <= 6; k++) for (const M of [months, {}]) for (const H of [hours, null]) chk(`résumé ${k} ${f}`, C.draw.resume({ plat: 'snapchat', n: big, label: 'snaps et messages échangés', per: 'du 28 sept. 2018 au 31 déc. 2026', months: M, hours: H, tiles: Array.from({ length: k }, (_, i) => [Math.round(big / (i + 1)), ['réactions aux stories', 'sessions de visionnage', 'jours de suite, mon record', 'événements hors Facebook', 'discussions à deux', 'enregistrements'][i]]) }, f));
-      for (let k = 1; k <= 7; k++) for (const r of [1, 2, 3]) for (const per of ['', 'du 28 sept. au 31 déc.']) chk(`année ${k} ${r} ${f}`, C.draw.year(2026, ['instagram', 'snapchat', 'tiktok', 'facebook', 'youtube', 'messenger', 'netflix'].slice(0, k).map(id => ({ id, label: id === 'tiktok' ? 'TikTok' : id, period: per, months: Array.from({ length: 12 }, (_, i) => i), rows: rows(r).map(x => (per ? { ...x, period: '' } : x)) })), f));
+      for (let k = 1; k <= 8; k++) for (const r of [1, 2, 3]) for (const per of ['', 'du 28 sept. au 31 déc.']) chk(`année ${k} ${r} ${f}`, C.draw.year(2026, ['instagram', 'snapchat', 'tiktok', 'facebook', 'youtube', 'messenger', 'netflix', 'whatsapp'].slice(0, k).map(id => ({ id, label: id === 'tiktok' ? 'TikTok' : id, period: per, months: Array.from({ length: 12 }, (_, i) => i), rows: rows(r).map(x => (per ? { ...x, period: '' } : x)) })), f));
       for (const t of ['Court.', 'Un texte moyen, avec un nombre : 1 204 fois, et une date.', 'Anticonstitutionnellementanticonstitutionnellement, un seul mot plus large que la carte.', 'Très longue anecdote qui n\'en finit pas, '.repeat(12)]) chk(`anecdote ${t.length} ${f}`, C.draw.fact({ text: t, hide: [], mood: 'fier' }, 'snapchat', false, f));
     }
     return out; });
@@ -203,7 +208,7 @@ if (part('3')) {
   check(`même contrôle sur ${hard.length} cas extrêmes : nombres à neuf chiffres, libellés longs, mots plus larges que la carte`, () => assert.deepEqual([...new Set(badHard)], []));
   check('résumé et bilan : seulement des libellés fixes, des nombres et des dates ; aucun nom, pseudo, titre ni mot venu des archives', () => {
     const WHO = /camille|sacha|enfants|emma|lucas|zo[eé]|hugo|nina|alice|bob|chlo|robin|test_|l[eé]a\b|th[eé]o|luidji|damso|lomepal|nekfeu|science|nozman|damballah|potes|amazon|decathlon|garage|@|salut/i; for (const t of [...texts, ...yearTexts]) assert.ok(!WHO.test(t), t);
-    const OK = /^(?:[\d\s\u00a0]+|\d{4}|[JFMAMJJASOND]|\d{1,2} h|[jfmasond][a-zéû]{2,4}\.? \d{4}|(?:du|le|au) .*(?:janv|févr|mars|avr|mai|juin|juil|août|sept|oct|nov|déc).*|[\d\u00a0]+ abonnements?, au .*|pic vers \d+\u00a0h|année entière|Mon année.*|Mon résumé|Mon rythme|Mois par mois|Les douze derniers mois|Une barre par mois.*|chaque plateforme à son échelle\.|Miroir|keko47\.github\.io\/miroir\/site\/|Instagram|YouTube|Snapchat|TikTok|Facebook|Messenger|Netflix|[Zz]|[a-zéèêàçû' ,]+(?: \((?:du|le) [^()]*\)| \(année entière\))?|événements? hors (?:Facebook|TikTok)|amis?|Souvenirs?)$/;
+    const OK = /^(?:[\d\s\u00a0]+|\d{4}|[JFMAMJJASOND]|\d{1,2} h|[jfmasond][a-zéû]{2,4}\.? \d{4}|(?:du|le|au) .*(?:janv|févr|mars|avr|mai|juin|juil|août|sept|oct|nov|déc).*|[\d\u00a0]+ abonnements?, au .*|pic vers \d+\u00a0h|année entière|Mon année.*|Mon résumé|Mon rythme|Mois par mois|Les douze derniers mois|Une barre par mois.*|chaque plateforme à son échelle\.|Miroir|keko47\.github\.io\/miroir\/site\/|Instagram|YouTube|Snapchat|TikTok|Facebook|Messenger|WhatsApp|Netflix|[Zz]|[a-zéèêàçû' ,]+(?: \((?:du|le) [^()]*\)| \(année entière\))?|événements? hors (?:Facebook|TikTok)|amis?|Souvenirs?)$/;
     assert.deepEqual([...texts, ...yearTexts].filter(t => !OK.test(t)), []); for (const [p, a] of Object.entries(resumes)) assert.ok(!WHO.test(a[0]) && a[0].startsWith('Mon résumé'), p + ' ' + a[0]);
   });
   check('bilan : six plateformes ensemble, retirées une à une ; format retenu d\'une fois sur l\'autre', () => { assert.deepEqual(nb, [6, 5, 4, 3, 2, 1]); assert.ok(kept); assert.match(again, /story/); });
@@ -212,8 +217,8 @@ if (part('3')) {
 }
 if (part('7')) {
   const { ctx, page, bad, sizes, corner, both } = await atelier();
-  // Toutes les anecdotes des quatre plateformes qui en ont ; noms floutés à la demande, puis d'office en mode discret
-  const facts = []; let blurred = null; for (const p of ['instagram', 'youtube', 'snapchat', 'netflix']) { await plat(page, p); await go(page, 'anecdotes'); const k = +(await page.innerText('.anec-nav .num')).match(/sur (\d+)/)[1];
+  // Toutes les anecdotes des cinq plateformes qui en ont ; noms floutés à la demande, puis d'office en mode discret
+  const facts = []; let blurred = null; for (const p of ['instagram', 'youtube', 'snapchat', 'whatsapp', 'netflix']) { await plat(page, p); await go(page, 'anecdotes'); const k = +(await page.innerText('.anec-nav .num')).match(/sur (\d+)/)[1];
     for (let i = 0; i < k; i++) { const t = await page.innerText('.fact'); await page.click('#anec .anec-btns .btn:not(.pri)'); await page.waitForSelector('.sheet.on .yearimg'); await both(`anecdote-${p}`, i === 0); facts.push(t);
       if (!blurred && await page.$('.sheet.on [data-cblur]')) { const seen = await page.evaluate(() => window.__txt.map(x => x.t).join(' ')); await page.evaluate(() => { window.__txt = []; }); await page.click('.sheet.on [data-cblur]'); await wait(page, 300); blurred = [t, seen, await page.evaluate(() => window.__txt.map(x => x.t).join(' ')), await page.innerText('.sheet.on .body'), await page.getAttribute('.sheet.on .yearimg', 'alt')]; }
       await closeSheets(page); await page.click('#anec .anec-btns .btn.pri'); } }
@@ -255,9 +260,9 @@ if (part('4')) {
     pins[k].hidden = !/vidéo|TikTok/.test(main); await ctx.close();
   }
   if (low.length || out.length) console.log([...new Set(low)].join('\n'), '\n' + [...new Set(out)].join('\n'));
-  check('premier lancement : le bouton d\'import visible sans défiler, même sur un petit écran ; chaque plateforme mène à sa marche à suivre', () => { for (const [k, v] of Object.entries(fits)) assert.ok(v, k); for (const [id, re] of Object.entries({ instagram: /Instagram/, youtube: /Google/, snapchat: /Snapchat/, tiktok: /TikTok/, facebook: /Facebook/, messenger: /Messenger/ })) assert.match(tiles[id], re, id); });
+  check('premier lancement : le bouton d\'import visible sans défiler, même sur un petit écran ; chaque plateforme mène à sa marche à suivre', () => { for (const [k, v] of Object.entries(fits)) assert.ok(v, k); for (const [id, re] of Object.entries({ instagram: /Instagram/, youtube: /Google/, snapchat: /Snapchat/, tiktok: /TikTok/, facebook: /Facebook/, messenger: /Messenger/, whatsapp: /WhatsApp/, netflix: /Netflix/ })) assert.match(tiles[id], re, id); });
   check('verrouillage : tout tient sans défiler, debout ou couché ; touches d\'au moins 44 points ; rien n\'est affiché derrière', () => { for (const [k, v] of Object.entries(pins)) { assert.ok(v.in && v.scroll <= 1, k + JSON.stringify(v)); assert.ok(v.small >= 44, k + JSON.stringify(v)); if (k !== 'couché') assert.ok(v.hidden, k); } });
-  check('entrée, guide des six plateformes, accueil vide et code : 4,5 de contraste en sombre, clair et terminal ; aucun mot coupé, rien ne dépasse', () => { assert.deepEqual([...new Set(low)], []); assert.deepEqual([...new Set(out)], []); });
+  check('entrée, guide des huit plateformes, accueil vide et code : 4,5 de contraste en sombre, clair et terminal ; aucun mot coupé, rien ne dépasse', () => { assert.deepEqual([...new Set(low)], []); assert.deepEqual([...new Set(out)], []); });
 }
 if (part('4')) {
   const { ctx, page } = await open(), bk = async (name, pw) => { await settings(page); const [dl] = await Promise.all([page.waitForEvent('download'), (async () => { await page.click('[data-act="backup"]'); await page.waitForSelector('.modal'); if (pw) { await page.fill('#dlg-in', pw); await page.click('.modal .btn.pri'); await page.waitForFunction(() => /Confirme/.test((document.querySelector('.modal h2') || {}).textContent)); await page.fill('#dlg-in', pw); } await page.click('.modal .btn.pri'); })()]), p = join(B.work, name + '.miroir'); await dl.saveAs(p); await B.idle(page); return p; };
@@ -287,12 +292,12 @@ if (part('4')) {
   check('sauvegarde chiffrée : contenu montré seulement avec le bon mot de passe ; faux ou vide, il se retape sans toucher à la base', () => { assert.match(p0, /Sauvegarde protégée/); assert.ok(!/Instagram|YouTube/.test(p0)); assert.match(p1, /Saisis le mot de passe/); assert.match(p2, /Mot de passe incorrect \(ou fichier abîmé\)\. Rien n'a changé/); assert.equal(wrong, full); assert.match(p3, /protégée par mot de passe/); sameBase(back, before); });
   check('sauvegarde sans date ni version : dite telle quelle, jamais « 1970 »', () => { assert.match(m3, /Sauvegarde sans date\./); assert.ok(!/1970|Invalid|NaN|undefined/.test(m3)); });
   check('aperçu : contraste, et boutons toujours visibles sur un petit écran (la liste défile seule, et ça se voit)', () => { assert.deepEqual(low, []); assert.ok(small.in && small.scroll, JSON.stringify(small)); assert.ok(big.left === true || big.left < 60, 'la liste prend toute la place disponible ' + JSON.stringify(big)); assert.deepEqual([cue0, cue1], [true, false]); assert.match(m1, /5 plateformes/); });
-  // Libellés sous les chiffres : aucun mot coupé, sur les sept plateformes, tous les onglets, quatre largeurs
-  await importFiles(page, [...L.filter(f => /tiktok/i.test(f)), save(archive(household({ from: T0(2024, 9, 1) })))]); const cutW = [], act = {};
+  // Libellés sous les chiffres : aucun mot coupé, sur les huit plateformes, tous les onglets, quatre largeurs
+  await importFiles(page, [...L.filter(f => /tiktok/i.test(f)), save(archive(household({ from: T0(2024, 9, 1) }))), ...phone().map(save)]); const cutW = [], act = {};
   for (const w of [320, 360, 390, 430]) { await page.setViewportSize({ width: w, height: 844 }); for (const id of B.PLATS) { await plat(page, id); if (id === 'instagram') { const both = page.locator('#switch [data-acc="all"]'); if (await both.count()) await both.click(); await wait(page, 200); act[w] = await page.evaluate(() => { const t = [...document.querySelectorAll('.tile')].find(e => /tous exports fusionnés/.test(e.textContent)); t.scrollIntoView({ block: 'center' }); return t.innerText; }); await shot(page, 'activite-' + w); }
     for (const v of B.VIEWS) { await go(page, v); cutW.push(...(await page.evaluate(() => { const bad = []; for (const e of document.querySelectorAll('#main .kv span, #main .kv b, #main .tile .l, #main .tile .d')) { if (!e.getClientRects().length) continue; const w = document.createTreeWalker(e, NodeFilter.SHOW_TEXT), r = document.createRange(); while (w.nextNode()) for (const m of w.currentNode.nodeValue.matchAll(/[\p{L}\d]{4,}/gu)) { r.setStart(w.currentNode, m.index); r.setEnd(w.currentNode, m.index + m[0].length); const q = [...r.getClientRects()].filter(z => z.width > 1); if (new Set(q.map(z => Math.round(z.top))).size > 1) bad.push(m[0]); const box = e.closest('.kv > *, .tile').getBoundingClientRect(); if (q.some(z => z.right > box.right - 2)) bad.push(m[0] + ' (déborde)'); } } return bad; })).map(x => `${id} ${v} ${w} : ${x}`)); } } }
   if (cutW.length) console.log([...new Set(cutW)].join('\n'));
-  check('libellés sous les chiffres : aucun mot coupé ni débordant, sept plateformes, de 320 à 430 points de large ; « commentaires » et « enregistrements » entiers', () => { assert.deepEqual([...new Set(cutW)], []); for (const t of Object.values(act)) { assert.match(t, /commentaires/); assert.match(t, /enregistrements/); assert.ok(!t.includes('\u00ad')); } });
+  check('libellés sous les chiffres : aucun mot coupé ni débordant, huit plateformes, de 320 à 430 points de large ; « commentaires » et « enregistrements » entiers', () => { assert.deepEqual([...new Set(cutW)], []); for (const t of Object.values(act)) { assert.match(t, /commentaires/); assert.match(t, /enregistrements/); assert.ok(!t.includes('\u00ad')); } });
   await ctx.close();
 }
 /* ================= 5. Archives abîmées dans l'appli ================= */

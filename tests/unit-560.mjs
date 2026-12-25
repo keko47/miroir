@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { keysOf, pageKeys } from './cles.mjs';
 
 // Mots qui s'écrivent de la même façon dans les deux langues
-const IDEM = new Set(['{0} min', '{0} min {1} s', 'structure ›', 'Volume {0}', 'Collection {0}', 'Cycle {0}', ...'Sections message messages like likes Usage Messages Interactions interactions Likes Stories Story photos photo Photos Formats Records date import imports Import Public Protection Structure Flashbang Superstition Obsessions Playlist playlist Playlists playlists Snaps snaps snap action actions session sessions interaction participant participants Marathons marathon marathons Collections Mention Haha Console'.split(' ')]);
+const IDEM = new Set(['{0} min', '{0} min {1} s', 'structure ›', 'Volume {0}', 'Collection {0}', 'Cycle {0}', ...'Sections message messages like likes Usage Messages Interactions interactions Likes Stories Story photos photo Photos Formats Records date import imports Import Public Protection Structure Flashbang Superstition Obsessions Playlist playlist Playlists playlists Snaps snaps snap action actions session sessions interaction participant participants Marathons marathon marathons Collections Mention Haha Console document documents Documents Contacts'.split(' ')]);
 const root = new URL('..', import.meta.url), read = f => readFileSync(new URL(f, root), 'utf8'), eq = (a, b, m) => assert.deepEqual(JSON.parse(JSON.stringify(a)), JSON.parse(JSON.stringify(b)), m);
 export async function run({ ok }) {
   const ctx = vm.createContext({ Intl }); vm.runInContext('var self = this;' + read('i18n.js') + '\n' + read('en.js') + '\nthis.make = miroirI18n;', ctx);
@@ -63,7 +63,7 @@ export async function run({ ok }) {
     // Les mots français cités exprès : menus d'un téléphone en français, mots-clés d'un secret, noms propres
     const CITE = /Français|“é”/; const bad = [...known].filter(([k, v]) => FR.test(v.replace(/<[^>]+>|\{[^}]*\}/g, ' ')) && !CITE.test(v)).map(([k, v]) => v);
     eq(bad, []); const same = [...known].filter(([k, v]) => k === v && /[a-zà-ÿ]{3}/i.test(k)).map(([k]) => k);
-    const COMMUN = /^(?:[\w.-]+\.(?:json|csv|html|zip|txt)|(?:ads_information|your_instagram_activity)\S*|https?:.*|.*\b(?:Instagram|YouTube|Snapchat|TikTok|Facebook|Messenger|Netflix|Meta|GIF|JSON|HTML|ZIP|CSV|Bitmoji|Snapcode|Reels?|Threads|Marketplace|Android|Miroir)\b.*)$/i;
+    const COMMUN = /^(?:[\w.-]+\.(?:json|csv|html|zip|txt)|(?:ads_information|your_instagram_activity)\S*|https?:.*|.*\b(?:Instagram|YouTube|Snapchat|TikTok|Facebook|Messenger|Netflix|WhatsApp|Meta|GIF|JSON|HTML|ZIP|CSV|Bitmoji|Snapcode|Reels?|Threads|Marketplace|Android|Miroir)\b.*)$/i;
     eq(same.filter(k => !COMMUN.test(k) && !IDEM.has(k)), []);
   });
 
@@ -98,7 +98,7 @@ export async function run({ ok }) {
     eq(F.fusion([['ADD_TO_CART', 3], ['AddToCart', 2], ['PURCHASE', 4], ['Boutique', 1]]), [['Ajout au panier', 5], ['Achat', 4], ['Boutique', 1]]);
   });
   ok('lexique à l\'affichage seulement : aucun moteur ne l\'appelle, ce qui entre en base reste le texte de l\'archive ; un libellé piégé est échappé', () => {
-    for (const f of ['engine.js', 'yt-engine.js', 'snap-engine.js', 'tt-engine.js', 'fb-engine.js', 'ms-engine.js', 'nf-engine.js']) assert.ok(!/miroirMots|miroirLexique|\bLX\b/.test(read(f)), f);
+    for (const f of ['engine.js', 'yt-engine.js', 'snap-engine.js', 'tt-engine.js', 'fb-engine.js', 'ms-engine.js', 'wa-engine.js', 'nf-engine.js']) assert.ok(!/miroirMots|miroirLexique|\bLX\b/.test(read(f)), f);
     eq(F.puce('<img src=x onerror=alert(1)> & "Cie"'), '<span class="word pub">&lt;img src=x onerror=alert(1)&gt; &amp; &quot;Cie&quot;</span>'); for (const t of ['__proto__', 'constructor', 'toString', null, undefined, 0]) eq([F.sujet(t), F.evenement(t)], [t == null ? '' : String(t), t == null ? '' : String(t)]);
   });
 

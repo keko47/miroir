@@ -487,5 +487,5 @@ function netflixUI(U, Y) {
   return { id: 'netflix', label: 'Netflix', nav, sens, resume, me, get switchLabel() { return $t('Profil affiché'); }, load, hasData, summary, switchOpts, setFilter, view, click, openSearch, settingsHTML, resultHTML, guide, entSheet, daySheet,
     cardRows: () => (hasData() ? Y.cardRows(A()) : []) };
 }
-netflixUI.VERSION = '5.6.0';
+netflixUI.VERSION = '5.7.0';
 if (typeof self !== 'undefined') (self.MIROIR_UI = self.MIROIR_UI || {}).netflix = netflixUI;
