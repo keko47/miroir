@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { keysOf, pageKeys } from './cles.mjs';
 
 // Mots qui s'écrivent de la même façon dans les deux langues
-const IDEM = new Set(['{0} min', '{0} min {1} s', 'structure ›', 'Volume {0}', 'Collection {0}', 'Cycle {0}', ...'Sections message messages like likes Usage Messages Interactions interactions Likes Stories Story photos photo Photos Formats Records date import imports Import Public Protection Structure Flashbang Superstition Obsessions Playlist playlist Playlists playlists Snaps snaps snap action actions session sessions interaction participant participants Marathons marathon marathons Collections Mention Haha Console documents Documents'.split(' ')]);
+const IDEM = new Set(['{0} min', '{0} min {1} s', 'structure ›', 'Volume {0}', 'Collection {0}', 'Cycle {0}', ...'Sections message messages like likes Usage Messages Interactions interactions Likes Stories Story photos photo Photos Formats Records date import imports Import Public Protection Structure Flashbang Superstition Obsessions Playlist playlist Playlists playlists Snaps snaps snap action actions session sessions interaction participant participants Marathons marathon marathons Collections Mention Haha Console document documents Documents Contacts'.split(' ')]);
 const root = new URL('..', import.meta.url), read = f => readFileSync(new URL(f, root), 'utf8'), eq = (a, b, m) => assert.deepEqual(JSON.parse(JSON.stringify(a)), JSON.parse(JSON.stringify(b)), m);
 export async function run({ ok }) {
   const ctx = vm.createContext({ Intl }); vm.runInContext('var self = this;' + read('i18n.js') + '\n' + read('en.js') + '\nthis.make = miroirI18n;', ctx);

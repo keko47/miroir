@@ -841,6 +841,8 @@ button.hb:active { opacity: .7; }
 [data-plat="netflix"] :is(.rk, .drow) .t { white-space: normal; text-wrap: pretty; line-height: 1.3; }
 [data-plat="netflix"] .tile .v.vt, .tile.x2 .v.vt { -webkit-line-clamp: 3; }
 .rk .bar-track { margin-top: 6px; }
+.wr .rk .s { white-space: normal; } /* WhatsApp : rien de coupé à 360 px, le deuxième chiffre passe dessous */
+.wr .rk .s .ib { display: inline-block; }
 .ranks { margin-top: 4px; }
 .ent-head { display: flex; gap: 14px; align-items: center; padding: 6px 0 4px; }
 .ent-head .n { font-size: 24px; font-weight: 600; line-height: 1.2; letter-spacing: -.02em; overflow-wrap: anywhere; }

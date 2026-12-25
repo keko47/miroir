@@ -185,6 +185,11 @@ export async function run({ ok, E = FE }) {
     const M = ['manifest.webmanifest', 'manifest-en.webmanifest'].map(f => JSON.parse(src(f))), T0 = M[0].share_target; eq(M[1].share_target, T0); eq([T0.action, T0.method, T0.enctype, Object.keys(T0.params)], ['./partage', 'POST', 'multipart/form-data', ['files']]); eq(T0.params.files, [{ name: 'fichiers', accept: ['text/plain', '.txt', 'application/zip', 'application/x-zip-compressed', '.zip'] }]); assert.ok(SW.includes("getAll('fichiers')") && SW.includes("'./partage'"));
     const page = src('index.html').match(/Content-Security-Policy" content="([^"]+)"/)[1], cf = src('_headers').split('\n').find(l => /^\s+Content-Security-Policy: default-src/.test(l)); assert.match(page, /connect-src 'none'/); assert.match(page, /form-action 'none'/); assert.match(cf, /connect-src 'none'/); assert.match(cf, /form-action 'self'/);
   });
+  ok('constats WhatsApp : une phrase par chiffre, silencieux sous le seuil', () => {
+    const t = (kind, n) => { const x = E.quip(kind, { n }); return x && (x.fact + ' ' + x.line).replace(/[\u202f\u00a0]/g, ' '); };
+    eq([t('vocaux', 1240), t('omis', 200), t('modifies', 30)], ['1 240 vocaux dans tes discussions. Le téléphone sert donc encore à parler.', '200 médias omis à l\'export. WhatsApp jure qu\'ils étaient là.', '30 messages modifiés après envoi. Le premier jet manquait de recul.']);
+    eq([t('vocaux', 99), t('omis', 199), t('modifies', 29), E.quip('omis', {}), E.quip('modifies', null)], [null, null, null, null, null]);
+  });
   ok('traduction automatique du navigateur bloquée, dans l\'appli comme sur le site', () => { for (const f of ['index.html', 'site/index.html']) { const h = src(f); assert.match(h, /<html lang="fr" translate="no">/); assert.match(h.slice(0, h.indexOf('</head>')), /<meta name="google" content="notranslate">/); } });
 }
 if (process.argv[1] && process.argv[1].endsWith('unit-570.mjs')) { let n = 0; await run({ ok: (name, fn) => { fn(); n++; console.log('ok', name); } }); console.log(`\n${n} groupes de tests réussis`); }

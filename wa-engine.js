@@ -702,19 +702,19 @@ function whatsappEngine(core) {
     if (c1 && c1.n >= 20 && c2) add('premiere', 'fier', $t`${nameOf(c1.c)} concentre ${pct(c1.n, g.n)} % de tes messages WhatsApp. ${c1.n > 3 * c2.n ? $t('Les autres discussions servent de décor.') : $t('Les autres se partagent le reste.')}`, [nameOf(c1.c)], { conv: c1.c });
     if (top && g.n >= 20) add('bavard', 'rieur', $t`${top.me ? $t('Tu signes') : $t`${top.f} signe`} ${pct(top.n, g.n)} % des messages de cette discussion. ${top.n > g.n / 2 ? $t('Plus que tous les autres réunis.') : $t('Quelqu\'un devait bien le faire.')}`, [top.me ? '' : top.f], { who: top.f });
     if (g.run && g.run.n >= 8) add('monologue', 'surpris', $t`${nf(g.run.n)} messages d'affilée de ${g.run.me ? $t('ta part') : g.run.f}, le ${day(g.run.tm)}, sans que personne ne réponde entre deux. Un monologue, techniquement.`, [g.run.me ? '' : g.run.f, all ? nameOf(g.run.c) : ''], { day: dkOf(g.run.tm) });
-    if (g.knows && g.me.w >= 500) { const pages = g.me.w / 250; add('pages', 'fier', $t`Tu as écrit ${nf(g.me.w)} mots, soit environ ${nf(pages)} pages de livre. L'intrigue reste à trouver.`); }
-    if (g.knows && g.me.t >= 50 && g.th.t >= 50) add('longueur', 'pensif', $t`${LG.n(Math.round((10 * g.me.w) / g.me.t) / 10)} mots par message pour toi, ${LG.n(Math.round((10 * g.th.w) / g.th.t) / 10)} en face. ${g.me.w / g.me.t > g.th.w / g.th.t ? $t('Tu développes.') : $t('Tu vas à l\'essentiel.')}`);
+    if (g.knows && g.me.w >= 500) { const pages = g.me.w / 250; add('pages', 'fier', $t`Tu as écrit ${nf(g.me.w)} mots, soit environ ${nf(pages)} pages de livre. L'intrigue reste à trouver.`, [], { tab: 'top' }); }
+    if (g.knows && g.me.t >= 50 && g.th.t >= 50) add('longueur', 'pensif', $t`${LG.n(Math.round((10 * g.me.w) / g.me.t) / 10)} mots par message pour toi, ${LG.n(Math.round((10 * g.th.w) / g.th.t) / 10)} en face. ${g.me.w / g.me.t > g.th.w / g.th.t ? $t('Tu développes.') : $t('Tu vas à l\'essentiel.')}`, [], { tab: 'top' });
     if (g.knows && g.me.nRt >= 20 && g.th.nRt >= 20) add('delais', 'pensif', $t`En privé, tu réponds en ${lag(g.me.rt)} une fois sur deux ; on te répond en ${lag(g.th.rt)}. ${g.me.rt < g.th.rt ? $t('Tu dégaines plus vite.') : g.me.rt > g.th.rt ? $t('Tu prends ton temps.') : $t('Même tempo.')}`, [], { tab: 'delais' });
     const rel = g.me.init + g.th.init;
     if (g.knows && rel >= 10) add('relance', 'content', $t`Après huit heures de silence, c'est toi qui reprends la parole ${nf(g.me.init)} fois sur ${nf(rel)}.`, [], { tab: 'relances' });
-    if (k('vocal') >= 10) add('vocaux', 'content', $t`${nf(k('vocal'))} messages vocaux. Miroir ne les a pas écoutés : il sait seulement les compter.`);
-    if (k('sticker') >= 10) add('autocollants', 'rieur', $t`${nf(k('sticker'))} autocollants échangés. Une langue vivante, à sa manière.`);
-    if (k('photo') >= 20) add('photos', 'content', $t`${nf(k('photo'))} photos envoyées ici. Combien ont été regardées deux fois, l'archive ne le dit pas.`);
-    if (k('omis') >= 10) add('omis', 'pensif', $t`${nf(k('omis'))} médias omis : dans cet export, WhatsApp a gardé leur place et rien d'autre.`);
-    if (k('doc') >= 5) add('documents', 'pensif', $t`${nf(k('doc'))} documents partagés. La partie de WhatsApp qui ressemble à un bureau.`);
+    if (k('vocal') >= 10) add('vocaux', 'content', $t`${nf(k('vocal'))} messages vocaux. Miroir ne les a pas écoutés : il sait seulement les compter.`, [], { tab: 'medias' });
+    if (k('sticker') >= 10) add('autocollants', 'rieur', $t`${nf(k('sticker'))} autocollants échangés. Une langue vivante, à sa manière.`, [], { tab: 'medias' });
+    if (k('photo') >= 20) add('photos', 'content', $t`${nf(k('photo'))} photos envoyées ici. Combien ont été regardées deux fois, l'archive ne le dit pas.`, [], { tab: 'medias' });
+    if (k('omis') >= 10) add('omis', 'pensif', $t`${nf(k('omis'))} médias omis : dans cet export, WhatsApp a gardé leur place et rien d'autre.`, [], { tab: 'medias' });
+    if (k('doc') >= 5) add('documents', 'pensif', $t`${nf(k('doc'))} documents partagés. La partie de WhatsApp qui ressemble à un bureau.`, [], { tab: 'medias' });
     const ret = g.me.ret + g.th.ret, ed = g.me.ed + g.th.ed;
-    if (ret >= 5) add('supprimes', 'surpris', $t`${nf(ret)} messages supprimés. Ce qu'ils disaient, Miroir n'en sait rien, et n'insistera pas.`);
-    if (ed >= 5) add('modifies', 'pensif', $t`${nf(ed)} messages modifiés après envoi. L'esprit de l'escalier, version clavier.`);
+    if (ret >= 5) add('supprimes', 'surpris', $t`${nf(ret)} messages supprimés. Ce qu'ils disaient, Miroir n'en sait rien, et n'insistera pas.`, [], { tab: 'marques' });
+    if (ed >= 5) add('modifies', 'pensif', $t`${nf(ed)} messages modifiés après envoi. L'esprit de l'escalier, version clavier.`, [], { tab: 'marques' });
     const N = g.knows && all ? g.me.night : g.me.night + g.th.night, Nt = g.knows && all ? g.me.n : g.n;
     if (N >= 10) add('nuit', 'nuit', `${g.knows && all ? $t`${nf(N)} de tes messages sont partis entre minuit et 5 h, soit ${pct(N, Nt)} %.` : $t`${nf(N)} messages entre minuit et 5 h, soit ${pct(N, Nt)} % de la discussion.`}${core.quipLine('nuit', { n: N, tot: Nt, quoi: $t('messages') })}`, [], { tab: 'horloge' });
     const H = all && g.knows ? g.heatMe : g.heat; let pi = 0; H.forEach((v, i) => { if (v > H[pi]) pi = i; });

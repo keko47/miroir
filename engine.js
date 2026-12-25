@@ -3689,6 +3689,10 @@ function engineMain(platformModules) {
     cimetiere: d => (d.n >= 20 ? [$t`${nfq(d.n)} titres de Ma liste jamais lancés.`, $t`À un par soir, il faudrait ${durFr(d.n * 86400)} pour en venir à bout.`] : null),
     annonces: d => (d.sec >= 3600 ? [$t`${durFr(d.sec)} d'aperçus et de bandes-annonces.`, $t('De la réclame pour un service déjà payé.')] : null),
     toutseul: d => (d.n >= 100 ? [$t`${nfq(d.n)} visionnages lancés tout seuls.`, $t('La télécommande a connu des périodes calmes.')] : null),
+    // WhatsApp (5.7) : { n } vocaux ; { n } médias exportés sans leur fichier ; { n } messages modifiés
+    vocaux: d => (d.n >= 100 ? [$t`${nfq(d.n)} vocaux dans tes discussions.`, $t('Le téléphone sert donc encore à parler.')] : null),
+    omis: d => (d.n >= 200 ? [$t`${nfq(d.n)} médias omis à l'export.`, $t("WhatsApp jure qu'ils étaient là.")] : null),
+    modifies: d => (d.n >= 30 ? [$t`${nfq(d.n)} messages modifiés après envoi.`, $t('Le premier jet manquait de recul.')] : null),
   };
   function quip(kind, d) {
     const r = d && Object.prototype.hasOwnProperty.call(QUIPS, kind) ? QUIPS[kind](d) : null;
