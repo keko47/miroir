@@ -147,18 +147,19 @@ export async function run({ E, Y, Sc, Tt, vm, ok, eq, assert, readFileSync, here
   });
 
   /* ---------- Règles de sécurité ---------- */
-  ok('CSP stricte, identique dans index.html et _headers (plus frame-ancestors) ; site/ garde la sienne', () => {
+  ok('CSP stricte, identique dans index.html et _headers, à frame-ancestors et form-action près ; site/ garde la sienne', () => {
     const csp = src('index.html').match(/Content-Security-Policy" content="([^"]+)"/)[1], hd2 = src('_headers'), L = hd2.split('\n');
     for (const r of ["default-src 'none'", "script-src 'self'", "script-src-attr 'none'", "connect-src 'none'", "object-src 'none'", "frame-src 'none'", "base-uri 'none'", "form-action 'none'"]) assert.ok(csp.includes(r), r);
     assert.ok(!/unsafe-|https?:|\*/.test(csp));
-    assert.ok(L.includes(`  Content-Security-Policy: ${csp}; frame-ancestors 'none'`)); assert.ok(L.every(l => l.length < 2000));
+    assert.ok(L.includes(`  Content-Security-Policy: ${csp.replace("form-action 'none'", "form-action 'self'")}; frame-ancestors 'none'`)); // 5.7 : l'adresse du partage d'Android ; les deux règles s'ajoutent, la plus stricte l'emporte
+    assert.ok(L.every(l => l.length < 2000));
     assert.ok(hd2.includes("/sw.js\n  Cache-Control: no-cache\n  ! Content-Security-Policy\n  Content-Security-Policy: default-src 'none'; connect-src 'self'; frame-ancestors 'none'\n")); // sinon le script hors ligne ne pourrait pas s'installer
     const sc = src('site/index.html').match(/Content-Security-Policy" content="([^"]+)"/)[1];
     assert.ok(hd2.indexOf('/site/*') > hd2.indexOf('/*\n') && hd2.includes(`/site/*\n  ! Content-Security-Policy\n  Content-Security-Policy: ${sc}; frame-ancestors 'none'`));
   });
   ok('liens vers l\'extérieur : chacun ouvre un onglet sans accès à Miroir (noopener noreferrer)', () => {
     let k = 0;
-    for (const f of ['app.js', 'kit.js', 'geste.js', 'yt-app.js', 'snap-app.js', 'tt-app.js', 'fb-app.js', 'ms-app.js', 'nf-app.js', 'index.html', 'site/index.html']) for (const m of src(f).matchAll(/<a\b[^>]*target="_blank"[^>]*>/g)) { k++; assert.match(m[0], f.startsWith('site/') ? /rel="noopener/ : /rel="noopener noreferrer"/, f + ' ' + m[0].slice(0, 80)); }
+    for (const f of ['app.js', 'kit.js', 'geste.js', 'yt-app.js', 'snap-app.js', 'tt-app.js', 'fb-app.js', 'ms-app.js', 'wa-app.js', 'nf-app.js', 'index.html', 'site/index.html']) for (const m of src(f).matchAll(/<a\b[^>]*target="_blank"[^>]*>/g)) { k++; assert.match(m[0], f.startsWith('site/') ? /rel="noopener/ : /rel="noopener noreferrer"/, f + ' ' + m[0].slice(0, 80)); }
     assert.ok(k >= 6);
   });
 }

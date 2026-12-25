@@ -1,6 +1,8 @@
 // Tests unitaires de la 5.7.0 : module WhatsApp (lecture des formats, médias sans les ouvrir, fusion, « Qui es-tu ? », statistiques). Lancé par
 // tests/unit.mjs, ou seul : node tests/unit-570.mjs. Discussions : tests/fixtures-wa.mjs.
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import vm from 'node:vm';
 import * as F from './fixtures-wa.mjs';
 import { thread, file, moi, E as FE, STORES } from './fil.mjs';
 import { makeZip } from './zip.mjs';
@@ -160,5 +162,29 @@ export async function run({ ok, E = FE }) {
   });
   const sv = await all.t.task('backup', { password: '' }), re = thread(), rr = await re.task('restore', { file: new File([sv.res], 'x.miroir'), password: '' });
   ok('sauvegarde : WhatsApp en fait partie et revient à l\'identique, statistiques recalculées', () => { assert.ok(!sv.error && !rr.error, rr.error); eq([rr.res.fixed, rr.res.dropped], [0, 0]); eq(plain(re.db.all().wam), plain(all.t.db.all().wam)); eq(agg(re), A); eq(re.db.dump('wac'), C3); const p = re.asked.find(q => q.kind === 'restore').plats.find(x => x.id === 'whatsapp'); eq(p.vol.map(v => [v.n, v.words[1]]), [[wam(all.t).length, 'messages'], [3, 'discussions']]); });
+
+  /* ---------- Partage direct d'Android ---------- */
+  const src = f => readFileSync(new URL('../' + f, import.meta.url), 'utf8'), SW = src('sw.js');
+  // Un script hors ligne de poche : ses boîtes, et tout ce qu'il tenterait de demander au réseau
+  const worker = (o = {}) => {
+    const boxes = new Map([['miroir-0.0.1', new Map()]]), on = {}, net = [], c = { URL, Set, Promise, Error, Date, String, encodeURIComponent, Request, Response: class extends Response { static redirect(u, s) { return { status: s, location: u }; } }, fetch: async u => { net.push(String(u.url || u)); return new Response(''); },
+      caches: { has: async k => boxes.has(k), open: async k => { if (!boxes.has(k)) boxes.set(k, new Map()); return { put: async (u, r) => { if (o.full) throw new DOMException('', 'QuotaExceededError'); boxes.get(k).set(u, r); } }; }, keys: async () => [...boxes.keys()], delete: async k => boxes.delete(k), match: async () => undefined } };
+    c.self = { registration: { active: {} }, addEventListener: (t, f) => { on[t] = f; }, skipWaiting() {}, clients: { claim: async () => {} }, location: { origin: 'https://x.io', href: 'https://x.io/miroir/sw.js' } };
+    vm.runInContext(SW, vm.createContext(c));
+    const post = async (files, url = 'https://x.io/miroir/partage', extra = {}) => { const f = new FormData(); for (const x of files) f.append('fichiers', x); for (const [k, v] of Object.entries(extra)) f.append(k, v); let p = null; on.fetch({ request: { method: 'POST', url, mode: 'navigate', formData: async () => { if (o.broken) throw new TypeError('x'); return f; } }, respondWith: x => { p = x; } }); return p && (await p); };
+    return { boxes, net, post, on };
+  };
+  const w1 = worker(), a1 = await w1.post([new File(['abc'], 'Discussion WhatsApp avec Léa.txt', { type: 'text/plain' }), new File(['PK'], 'x.zip')], undefined, { titre: 'Discussion' }), box = w1.boxes.get('miroir-partage'), first = box && box.get('./partage/0'), body = first && (await first.text()), w2 = worker(), a2 = await w2.post([], undefined, { texte: 'bonjour' }), w3 = worker({ full: true }), a3 = await w3.post([new File(['abc'], 'a.txt')]), w4 = worker({ broken: true }), a4 = await w4.post([]), other1 = await w1.post([new File(['abc'], 'a.txt')], 'https://x.io/miroir/autre'), other2 = await w1.post([new File(['abc'], 'a.txt')], 'https://y.io/miroir/partage');
+  let keep; w1.on.activate({ waitUntil: p => { keep = p; } }); await keep;
+  ok('partage d\'Android, script hors ligne : les fichiers restent sur le téléphone, l\'appli est relancée ; aucune demande au réseau, échecs compris', () => {
+    eq([a1.status, a1.location, box.size, body, decodeURIComponent(first.headers.get('X-Nom'))], [303, './?partage=ok', 2, 'abc', 'Discussion WhatsApp avec Léa.txt']); assert.ok(Math.abs(+first.headers.get('X-Heure') - Date.now()) < 60000);
+    eq([a2.location, w2.boxes.has('miroir-partage')], ['./?partage=vide', false]); eq([a3.location, w3.boxes.has('miroir-partage')], ['./?partage=plein', false]); eq(a4.location, './?partage=plein'); eq([other1, other2], [null, null]); for (const w of [w1, w2, w3, w4]) eq(w.net, []);
+    eq([...w1.boxes.keys()], ['miroir-partage']); // une mise à jour vide les anciennes versions, pas un fichier reçu qui attend
+  });
+  ok('partage d\'Android, manifestes et règles : la même cible dans les deux langues, .txt et .zip seulement ; « connect-src none » intact partout', () => {
+    const M = ['manifest.webmanifest', 'manifest-en.webmanifest'].map(f => JSON.parse(src(f))), T0 = M[0].share_target; eq(M[1].share_target, T0); eq([T0.action, T0.method, T0.enctype, Object.keys(T0.params)], ['./partage', 'POST', 'multipart/form-data', ['files']]); eq(T0.params.files, [{ name: 'fichiers', accept: ['text/plain', '.txt', 'application/zip', 'application/x-zip-compressed', '.zip'] }]); assert.ok(SW.includes("getAll('fichiers')") && SW.includes("'./partage'"));
+    const page = src('index.html').match(/Content-Security-Policy" content="([^"]+)"/)[1], cf = src('_headers').split('\n').find(l => /^\s+Content-Security-Policy: default-src/.test(l)); assert.match(page, /connect-src 'none'/); assert.match(page, /form-action 'none'/); assert.match(cf, /connect-src 'none'/); assert.match(cf, /form-action 'self'/);
+  });
+  ok('traduction automatique du navigateur bloquée, dans l\'appli comme sur le site', () => { for (const f of ['index.html', 'site/index.html']) { const h = src(f); assert.match(h, /<html lang="fr" translate="no">/); assert.match(h.slice(0, h.indexOf('</head>')), /<meta name="google" content="notranslate">/); } });
 }
 if (process.argv[1] && process.argv[1].endsWith('unit-570.mjs')) { let n = 0; await run({ ok: (name, fn) => { fn(); n++; console.log('ok', name); } }); console.log(`\n${n} groupes de tests réussis`); }

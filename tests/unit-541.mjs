@@ -60,7 +60,7 @@ export async function run({ E, vm, ok, eq, assert, readFileSync, here }) {
   });
   ok('images à partager : mêmes couleurs que le thème sombre de style.css ; aucune police, image ni adresse extérieure', () => {
     const css = src('style.css').split(':root[data-theme="light"]')[0], js = src('cards.js'), v = k => css.match(new RegExp('--' + k + ': (#[0-9a-f]{3,6})'))[1];
-    for (const p of ['instagram', 'youtube', 'snapchat', 'tiktok', 'facebook', 'messenger', 'netflix']) assert.ok(js.includes(`${p}: ['${v('p-' + p)}', '${v('t-' + p)}']`), p);
+    for (const p of ['instagram', 'youtube', 'snapchat', 'tiktok', 'facebook', 'messenger', 'whatsapp', 'netflix']) assert.ok(js.includes(`${p}: ['${v('p-' + p)}', '${v('t-' + p)}']`), p);
     for (const [k, c] of [['INK', 'ink'], ['INK2', 'ink2'], ['INK3', 'ink3'], ['S1', 's1'], ['S3', 's3'], ['LINE', 'line']]) assert.ok(js.includes(`${k} = '${v(c)}'`), k + ' ' + v(c));
     assert.ok(!/@font-face|https?:|new Image|\.src = '/.test(js));
   });

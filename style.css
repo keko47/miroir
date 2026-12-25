@@ -32,6 +32,7 @@
   --p-tiktok: #45eddf; --r-tiktok: 69, 237, 223; --t-tiktok: #182b2f;
   --p-facebook: #8ab8ff; --r-facebook: 138, 184, 255; --t-facebook: #24293a;
   --p-messenger: #c47fe6; --r-messenger: 196, 127, 230; --t-messenger: #2e2238;
+  --p-whatsapp: #4bb84f; --r-whatsapp: 75, 184, 79; --t-whatsapp: #1a2c1d;
   --p-netflix: #ff3b47; --r-netflix: 255, 59, 71; --t-netflix: #2e1116;
 }
 /* Thème clair (posé par theme.js sur <html>). Textes : 4,5 de contraste au moins ; graphiques : 3 au moins, séries distinctes
@@ -57,6 +58,7 @@
   --p-tiktok: #006d75; --r-tiktok: 0, 109, 117; --t-tiktok: #dbf4f4;
   --p-facebook: #16458f; --r-facebook: 22, 69, 143; --t-facebook: #e3ecfb;
   --p-messenger: #8d3abd; --r-messenger: 141, 58, 189; --t-messenger: #f3e6fb;
+  --p-whatsapp: #1b6e1f; --r-whatsapp: 27, 110, 31; --t-whatsapp: #e2f4e1;
   --p-netflix: #930713; --r-netflix: 147, 7, 19; --t-netflix: #fde3e4;
 }
 /* Teinte de la plateforme affichée (attribut data-plat, posé par app.js sur la page et sur chaque ligne du sélecteur) ou de celle
@@ -69,6 +71,7 @@
 [data-plat="tiktok"], .p-tiktok { --pa: var(--p-tiktok); --pr: var(--r-tiktok); --pt: var(--t-tiktok); }
 [data-plat="facebook"], .p-facebook { --pa: var(--p-facebook); --pr: var(--r-facebook); --pt: var(--t-facebook); }
 [data-plat="messenger"], .p-messenger { --pa: var(--p-messenger); --pr: var(--r-messenger); --pt: var(--t-messenger); }
+[data-plat="whatsapp"], .p-whatsapp { --pa: var(--p-whatsapp); --pr: var(--r-whatsapp); --pt: var(--t-whatsapp); }
 [data-plat="netflix"], .p-netflix { --pa: var(--p-netflix); --pr: var(--r-netflix); --pt: var(--t-netflix); }
 /* Réglages : ils appartiennent à Miroir, pas à une plateforme */
 body.reg, #sas, #guide, .pin, .welcome { --pa: var(--acc2); --pr: var(--rv); --pt: var(--accw); }
@@ -417,7 +420,7 @@ details.fold[open] > summary::after { transform: rotate(225deg); }
 .switch input:checked { background: var(--acc); border-color: var(--acc); }
 .switch input:checked::after { transform: translateX(18px); background: var(--onacc); }
 label.field { display: flex; flex-direction: column; gap: 4px; margin-top: 12px; font-size: 13px; color: var(--ink2); }
-label.field select, .pair select { height: 46px; border-radius: var(--r2); background: var(--s2); color: var(--ink); border: 1px solid var(--line2); padding: 0 12px; font-size: 15px; }
+label.field select, .pair select, label.field input { height: 46px; border-radius: var(--r2); background: var(--s2); color: var(--ink); border: 1px solid var(--line2); padding: 0 12px; font-size: 15px; }
 .pair { display: flex; gap: 10px; margin-top: 12px; }
 .pair label { flex: 1; display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--ink2); }
 .set-group { font-size: 15px; color: var(--ink2); margin: 26px 4px 10px; font-weight: 600; letter-spacing: -.005em; scroll-margin-top: 60px; }
@@ -555,6 +558,16 @@ mark { background: rgba(var(--rv), .35); color: var(--ink); border-radius: 3px; 
 .picks .s { white-space: normal; line-height: 1.4; }
 .picks .all { min-height: 52px; }
 .sticky-act { position: sticky; bottom: 0; padding: 12px 0 4px; background: linear-gradient(transparent, var(--bg) 30%); }
+/* « Qui es-tu ? » (WhatsApp) : une carte par discussion, les boutons toujours en vue */
+.sheet.who-sheet .body { padding-bottom: 0; }
+.who-sheet .lede.tight { margin-bottom: 14px; }
+.who-card label.field input { width: 100%; font-size: 16px; }
+.who-card label.field input:focus { outline: none; border-color: var(--acc2); }
+.who-card .seg2 { margin: 12px 0 0; background: var(--s2); box-shadow: none; }
+.who-card [data-wawhy]:empty { display: none; }
+.who-card [data-wawhy] { margin: 2px 0 4px; }
+.who-card .switch { margin-top: 8px; }
+.who-sheet .sticky-act { display: grid; grid-template-columns: 1fr auto; margin: 0 calc(-1 * var(--pad)); padding: 12px var(--pad) calc(var(--safe-b) + 14px); background: var(--bg); border-top: 1px solid var(--line); }
 
 /* ---------- Historique, comparaison ---------- */
 .ovl { margin-top: 16px; }
@@ -1101,6 +1114,7 @@ details.hunt-cat li .btn { height: 44px; margin: -8px -10px -8px 0; padding: 0 1
   --p-tiktok: #45ff78; --r-tiktok: 69, 255, 120; --t-tiktok: #0a2a13;
   --p-facebook: #45ff78; --r-facebook: 69, 255, 120; --t-facebook: #0a2a13;
   --p-messenger: #45ff78; --r-messenger: 69, 255, 120; --t-messenger: #0a2a13;
+  --p-whatsapp: #45ff78; --r-whatsapp: 69, 255, 120; --t-whatsapp: #0a2a13;
   --p-netflix: #45ff78; --r-netflix: 69, 255, 120; --t-netflix: #0a2a13;
 }
 :root.retro body { font-family: ui-monospace, "Roboto Mono", Menlo, Consolas, monospace; letter-spacing: -.03em; }

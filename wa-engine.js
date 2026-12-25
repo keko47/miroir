@@ -442,7 +442,7 @@ function whatsappEngine(core) {
       const g = S.me && N.has(S.me) ? { name: S.me, why: 'deja' } : guessMe(all, title, known);
       return { id: S.c, title, group: S.had ? !!S.rec.g : all.group, n: Math.max(...S.from.map(D => D.M.filter(r => r.k !== 'systeme').length)), first, last: lastD.last, names: [...N].sort((x, y) => y[1] - x[1] || cmpS(x[0], y[0])), guess: g.name, why: g.why, known: S.had, files: S.from.length,
         media: S.from.reduce((t, D) => t + D.med.n, 0), mediaSize: S.from.reduce((t, D) => t + D.med.size, 0), doubt: S.from.some(D => !D.sure) ? S.from.find(D => !D.sure).order : '', twin: tw ? { title: tw.twin.S.rec.t, on: tw.twin.on } : null };
-    });
+    }).sort((x, y) => y.n - x.n || cmpS(x.id, y.id));
     const ans = await io.ask({ kind: 'moi', list: Q });
     if (!Array.isArray(ans) || !ans.length) return { cancelled: true };
     const by = new Map(ans.filter(a => a && typeof a === 'object').map(a => [a.id, a]));
@@ -707,7 +707,7 @@ function whatsappEngine(core) {
     if (g.knows && g.me.nRt >= 20 && g.th.nRt >= 20) add('delais', 'pensif', $t`En privé, tu réponds en ${lag(g.me.rt)} une fois sur deux ; on te répond en ${lag(g.th.rt)}. ${g.me.rt < g.th.rt ? $t('Tu dégaines plus vite.') : g.me.rt > g.th.rt ? $t('Tu prends ton temps.') : $t('Même tempo.')}`, [], { tab: 'delais' });
     const rel = g.me.init + g.th.init;
     if (g.knows && rel >= 10) add('relance', 'content', $t`Après huit heures de silence, c'est toi qui reprends la parole ${nf(g.me.init)} fois sur ${nf(rel)}.`, [], { tab: 'relances' });
-    if (k('vocal') >= 10) add('vocaux', 'content', $t`${nf(k('vocal'))} messages vocaux. Miroir ne les a pas écoutés. Il n'est pas le seul.`);
+    if (k('vocal') >= 10) add('vocaux', 'content', $t`${nf(k('vocal'))} messages vocaux. Miroir ne les a pas écoutés : il sait seulement les compter.`);
     if (k('sticker') >= 10) add('autocollants', 'rieur', $t`${nf(k('sticker'))} autocollants échangés. Une langue vivante, à sa manière.`);
     if (k('photo') >= 20) add('photos', 'content', $t`${nf(k('photo'))} photos envoyées ici. Combien ont été regardées deux fois, l'archive ne le dit pas.`);
     if (k('omis') >= 10) add('omis', 'pensif', $t`${nf(k('omis'))} médias omis : dans cet export, WhatsApp a gardé leur place et rien d'autre.`);
