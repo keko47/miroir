@@ -175,11 +175,14 @@ for (const lang of ['fr', 'en']) {
   let screens = 0, sheets = 0;
   const check = async where => {
     screens++;
-    const r = await s.page.evaluate(() => { const m = document.querySelector('#phone .d-main'), bad = [...m.querySelectorAll('.big, .kv b, .tile .v, .btn, .hv, .balrow .v')].filter(e => e.getBoundingClientRect().right > m.getBoundingClientRect().right + 1 || e.scrollWidth > e.clientWidth + 2 && getComputedStyle(e).display !== 'inline').map(e => e.textContent); return { t: document.querySelector('#phone').innerText, over: m.scrollWidth - m.clientWidth, bad, nav: [...document.querySelectorAll('#phone .d-nav button')].map(b => b.scrollWidth - b.clientWidth) }; });
+    const r = await s.page.evaluate(() => { const m = document.querySelector('#phone .d-main'), bad = [...m.querySelectorAll('.big, .kv b, .tile .v, .btn, .hv, .balrow .v')].filter(e => e.getBoundingClientRect().right > m.getBoundingClientRect().right + 1 || e.scrollWidth > e.clientWidth + 2 && getComputedStyle(e).display !== 'inline').map(e => e.textContent); return { t: document.querySelector('#phone').innerText, over: m.scrollWidth - m.clientWidth, bad, nav: [...document.querySelectorAll('#phone .d-nav button')].map(b => b.scrollWidth - b.clientWidth),
+      // Filtre du haut : un nom peut finir en « … », pas se réduire à une lettre ; celui qu'on a choisi est à l'écran
+      filtre: [...document.querySelectorAll('#phone .d-switch:not(.hidden) button')].filter(b => (b.scrollWidth > b.clientWidth + 1 && b.clientWidth < 90) || (b.matches('.on') && (b.getBoundingClientRect().left < b.parentNode.getBoundingClientRect().left - 1 || b.getBoundingClientRect().right > b.parentNode.getBoundingClientRect().right + 1))).map(b => b.textContent) }; });
     assert.ok(!/undefined|NaN|null|\[object|Infinity/.test(r.t), where + ' : texte cassé');
     assert.ok(r.over <= 0, where + ' : débordement ' + r.over);
     assert.deepEqual(r.bad, [], where + ' : chiffre coupé');
     assert.ok(r.nav.every(x => x <= 0), where + ' : barre du bas');
+    assert.deepEqual(r.filtre, [], where + ' : filtre du haut');
     await fuite();
   };
   const PLATS = ['instagram', 'youtube', 'snapchat', 'tiktok', 'facebook', 'messenger', 'whatsapp', 'netflix'];

@@ -694,6 +694,9 @@ window.miroirDemo = LG => {
     const F = FILTERS[st.plat], sw = $('.d-switch', root);
     sw.classList.toggle('hidden', !F);
     sw.innerHTML = F ? F.map(([k, l, pii]) => `<button class="${st.f[st.plat] === k ? 'on' : ''}" aria-pressed="${st.f[st.plat] === k}" data-d="f:${k}">${pii ? P(l) : l}</button>`).join('') : '';
+    // Au-delà de trois choix, la rangée défile de côté, comme dans l'appli ; le choix reste à l'écran
+    sw.classList.toggle('many', !!F && F.length > 3);
+    const on = $('.on', sw); sw.scrollLeft = on && F.length > 3 ? on.offsetLeft - sw.offsetLeft - (sw.clientWidth - on.offsetWidth) / 2 : 0;
     if (!NAV[st.plat].some(x => x[0] === st.v)) st.v = 'accueil';
     $$('.d-nav button', root).forEach((b, i) => {
       const [v, l, ic] = NAV[st.plat][i], on = v === st.v;
