@@ -1,11 +1,11 @@
-// Tests de résistance des sept analyseurs (5.4.1, Netflix en 5.5.0), sur le vrai fil d'arrière-plan et une base en mémoire. Lancement :
+// Tests de résistance des huit analyseurs (5.4.1, Netflix en 5.5.0, WhatsApp en 5.7.0), sur le vrai fil d'arrière-plan et une base en mémoire. Lancement :
 //   node tests/resistance.mjs            : tous les cas, valeurs abîmées par échantillon (~2 min)
 //   node tests/resistance.mjs --tout     : chaque champ de chaque fichier, avec chaque valeur (long)
 //   node tests/resistance.mjs tiktok,messenger   : seulement ces plateformes
 //   node tests/resistance.mjs --anglais          : les mêmes cas sur les archives d'un compte réglé en anglais (5.6.0)
 //   MIROIR_PARTIES=1 node tests/resistance.mjs   : seulement ces parties (1 : l'archive elle-même, 2 : ses fichiers, 3 : leurs valeurs, 4 : doublons et
 //   comptes vides, 5 : téléphone plein). Pour aller plus vite : la partie 1 d'un côté, les autres plateforme par plateforme, en même temps
-// Netflix a en plus sa propre suite, sur ce que les tableaux ont de particulier : tests/resistance-nf.mjs.
+// Netflix et WhatsApp ont en plus leur propre suite : tests/resistance-nf.mjs (les tableaux), tests/resistance-wa.mjs (le texte d'une discussion).
 // Règles vérifiées à chaque import : jamais d'erreur brute du navigateur, jamais d'échec silencieux, jamais de NaN ni de date impossible en
 // base, rien de perdu de ce qui était déjà importé, aucun faux départ dans les listes d'abonnés ou d'amis, et une base toujours sauvegardable.
 import assert from 'node:assert/strict';
@@ -18,13 +18,15 @@ import { snapExports } from './fixtures-snap.mjs';
 import { tiktokExport1 } from './fixtures-tt.mjs';
 import { facebookOnly, messengerOnly } from './fixtures-meta.mjs';
 import { archive as nfArchive, household, U } from './fixtures-nf.mjs';
+import * as WA from './fixtures-wa.mjs';
 import { igEN, ytEN, snapEN, ttEN, facebookEN, messengerEN, nfEN } from './fixtures-en.mjs';
 import { BAD, parsed, damage, emptied } from './abime.mjs';
 
 const TOUT = process.argv.includes('--tout'), EN = process.argv.includes('--anglais'), PICK = process.argv.slice(2).find(a => !a.startsWith('--'));
 const HOME = household({ from: U(2026, 11, 20), to: U(2026, 12, 19, 21), scale: 0.4, seed: 5 });
-const SRC = EN ? { instagram: [igEN()[0]], youtube: ytEN(), snapchat: [snapEN()], tiktok: [ttEN()], facebook: [facebookEN()], messenger: [messengerEN()], netflix: [nfArchive(nfEN(HOME))] } : { instagram: [exportA()], youtube: ytTakeout().parts, snapchat: [snapExports().exp1], tiktok: [tiktokExport1()], facebook: [facebookOnly()], messenger: [messengerOnly()],
-  netflix: [nfArchive(HOME)] };
+const CHAT = WA.world({ days: 60, per: 8 }), chats = (a, b) => [WA.zip(CHAT.group, a), WA.txt(CHAT.lea, b)];
+const SRC = EN ? { instagram: [igEN()[0]], youtube: ytEN(), snapchat: [snapEN()], tiktok: [ttEN()], facebook: [facebookEN()], messenger: [messengerEN()], netflix: [nfArchive(nfEN(HOME))], whatsapp: chats('androidUS', 'iphoneUS') } : { instagram: [exportA()], youtube: ytTakeout().parts, snapchat: [snapExports().exp1], tiktok: [tiktokExport1()], facebook: [facebookOnly()], messenger: [messengerOnly()],
+  netflix: [nfArchive(HOME)], whatsapp: chats('androidFR', 'iphoneFR') };
 const PLATS = PICK ? PICK.split(',') : Object.keys(SRC), B = s => Buffer.from(s), T0 = Date.now();
 let done = 0, runs = 0; const part = k => !process.env.MIROIR_PARTIES || process.env.MIROIR_PARTIES.includes(k);
 // MIROIR_ROOT=<ancienne version> MIROIR_CONSTAT=1 : ne s'arrête pas au premier défaut, les compte
@@ -65,6 +67,7 @@ const NET = {
   tiktok: d => { const s = d.ttn.slice().sort((a, b) => (a.date < b.date ? 1 : -1))[0]; return s ? [s.F, s.G].map(L => (L ? L.length : null)) : []; },
   facebook: d => { const s = d.fbn.slice().sort((a, b) => (a.date < b.date ? 1 : -1))[0]; return s ? ['F', 'W', 'G'].map(k => (s[k] ? s[k].length : null)) : []; },
   messenger: () => [],
+  whatsapp: () => [],
   netflix: d => [d.nfl.length], // Ma liste : un titre qui manque passerait pour un titre retiré
 };
 const saves = async (t, name) => { // une base, quelle qu'elle soit, doit pouvoir être sauvegardée puis relue à l'identique
@@ -112,13 +115,15 @@ const RAWS = {
 };
 // Ces états-là ne peuvent pas passer inaperçus dans un JSON qui sert vraiment
 const LOUD = new Set(['vide', 'blancs', 'null', 'texte', 'nombre', 'coupé à 30 %', 'coupé à 90 %', 'coupé à la fin', 'guillemets simples', 'UTF16', 'gzip', 'page web']);
+// Une discussion coupée se lit comme une discussion plus courte : rien, dans le texte, ne dit qu'il en manque
+const WHOLE = /coupé|guillemets|UTF16/;
 if (part('2')) for (const p of PLATS) {
   const bad = [], z0 = SRC[p][0], L = readZip(z0.buf), net0 = NET[p](good[p].db.all()), silent = []; let n = 0;
   const zipOf = (i, buf) => [{ name: later(z0.name), buf: makeZip(buf === null ? L.filter((_, j) => j !== i) : L.map((e, j) => (j === i ? [e[0], buf] : e))) }, ...SRC[p].slice(1).map(z => ({ name: later(z.name), buf: z.buf }))];
-  const strip = d => { const o = structuredClone(d); o.imports = []; for (const s of ['accounts', 'ytacc', 'scacc', 'ttacc', 'fbacc', 'msacc', 'nfacc']) o[s] = []; o.kv = []; o.inv = []; return JSON.stringify(o, (k, v) => (k === 'at' || k === 'id' && /\|\d{13}$/.test(v) || k === 'imp' || k === 's' && /\|\d{13}$/.test(v) ? 0 : v)); };
+  const strip = d => { const o = structuredClone(d); o.imports = []; for (const s of ['accounts', 'ytacc', 'scacc', 'ttacc', 'fbacc', 'msacc', 'nfacc', 'waacc']) o[s] = []; o.kv = []; o.inv = []; return JSON.stringify(o, (k, v) => (k === 'at' || k === 'id' && /\|\d{13}$/.test(v) || k === 'imp' || k === 's' && /\|\d{13}$/.test(v) ? 0 : v)); };
   const f0 = thread(); await f0.import(zipOf(-1, B(''))); const whole = strip(f0.db.all());
   for (const [i, [name, b]] of L.entries()) {
-    if (!/\.(json|csv|html)$/i.test(name)) continue;
+    if (!(p === 'whatsapp' ? /\.txt$/i : /\.(json|csv|html)$/i).test(name)) continue;
     const g = thread(); await g.import(zipOf(i, null)); const used = strip(g.db.all()) !== whole; // sert-il à quelque chose ?
     for (const [k, make] of Object.entries(RAWS)) {
       const t = await start(p), w = t.db.all(), a = await t.import(zipOf(i, make(b))), S = said(a), all = t.db.all(), f = name.split('/').pop(); n++; runs++;
@@ -126,7 +131,7 @@ if (part('2')) for (const p of PLATS) {
       bad.push(...sane(all, w).map(x => `${f}, ${k} : ${x}`));
       // Un tableau sans guillemet, ou coupé pile entre deux lignes, est un tableau sain : rien à en dire
       const x = make(b), same = x.equals(b) || (k.startsWith('coupé') && x.at(-1) === 10);
-      if (used && LOUD.has(k) && (/\.json$/i.test(name) || (p === 'netflix' && !same)) && !S.length) silent.push(`${f}, ${k}`);
+      if (used && LOUD.has(k) && (/\.json$/i.test(name) || (p === 'netflix' && !same) || (p === 'whatsapp' && !WHOLE.test(k))) && !S.length) silent.push(`${f}, ${k}`);
       const net = NET[p](all); if (LOUD.has(k) || k === '{}') net.forEach((v, j) => { if (v != null && net0[j] != null && v < net0[j]) bad.push(`${f}, ${k} : liste passée de ${net0[j]} à ${v} (${p === 'netflix' ? 'Ma liste amputée' : 'faux départs'})`); });
     }
   }
@@ -135,7 +140,7 @@ if (part('2')) for (const p of PLATS) {
 }
 
 /* ================= 3. Les valeurs : chaque champ, avec le pire ================= */
-if (part('3')) for (const p of PLATS) {
+if (part('3')) for (const p of PLATS.filter(x => x !== 'whatsapp')) { // un texte n'a pas de champs : voir resistance-wa.mjs
   const F = parsed(SRC[p].map(z => ({ name: later(z.name), buf: z.buf })));
   const most = Math.max(...F.flatMap(z => z.list.map(f => f.P.length))), rounds = TOUT ? most : Math.min(most, 5), bad = []; let n = 0, k0 = 0, sv = 0;
   for (const [kind, v] of Object.entries(BAD)) for (let i = 0; i < rounds; i++) {
@@ -152,10 +157,11 @@ if (part('3')) for (const p of PLATS) {
 
 /* ================= 4. Doublons et comptes vides ================= */
 if (part('4')) for (const p of PLATS) {
-  const t = await start(p), at = d => { const o = structuredClone(d); o.imports = []; for (const s of ['ytacc', 'scacc', 'ttacc', 'fbacc', 'msacc', 'nfacc']) for (const r of o[s]) delete r.imports; o.inv = []; return JSON.stringify(o, (k, v) => (k === 'at' ? 0 : k === 'imp' ? 0 : v)); }, w = at(t.db.all());
+  const t = await start(p), at = d => { const o = structuredClone(d); o.imports = []; for (const s of ['ytacc', 'scacc', 'ttacc', 'fbacc', 'msacc', 'nfacc', 'waacc']) for (const r of o[s]) delete r.imports; o.inv = []; return JSON.stringify(o, (k, v) => (k === 'at' ? 0 : k === 'imp' ? 0 : v)); }, w = at(t.db.all());
   const again = await t.import(SRC[p]), w2 = at(t.db.all()), copy = await t.import([...SRC[p], ...SRC[p].map(z => ({ name: z.name.replace(/\.zip$/, ' (1).zip'), buf: z.buf }))]), w3 = at(t.db.all()), u = thread(); await u.import([...SRC[p], ...SRC[p]]); runs += 3;
   const count = d => Object.fromEntries(Object.entries(d).filter(([s]) => !/^(imports|inv|kv)$/.test(s)).map(([s, L]) => [s, L.length]));
   check(`${p}, doublons : même archive réimportée, copie « (1) » jointe, même fichier choisi deux fois ; la base ne change pas`, () => { assert.ok(!said(again).length && !said(copy).length, said(again).concat(said(copy)).join()); assert.equal(w2, w); assert.equal(w3, w); assert.deepEqual(count(u.db.all()), count(good[p].db.all())); });
+  if (p === 'whatsapp') continue; // pas de compte vide : un export est une discussion
   // Compte tout neuf : les mêmes fichiers, avec des listes toutes vides ; puis la vraie archive par-dessus
   const Z = emptied(SRC[p]);
   const v = thread(), a = await v.import(Z), all = v.db.all(), s = await saves(v, 'compte vide'), after = await v.import(SRC[p].map(z => ({ name: later(z.name), buf: z.buf }))), full = v.db.all(); runs += 2;

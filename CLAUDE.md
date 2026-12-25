@@ -47,6 +47,6 @@ Miroir lit les exports officiels de huit plateformes (Instagram, YouTube, Snapch
 ## Avant de livrer
 
 1. `node site/maj-demo.mjs` après tout changement de `style.css`, `kit.js`, `geste.js`, `i18n.js` ou `en.js`.
-2. `node tests/unit.mjs`, `node tests/resistance.mjs`, `node tests/resistance-nf.mjs`, `node site/tests/site.mjs`, puis les suites Chromium (`tests/e2e*.mjs`), heure de Paris.
+2. `node tests/unit.mjs`, `node tests/resistance.mjs`, `node tests/resistance-nf.mjs`, `node tests/resistance-wa.mjs`, `node site/tests/site.mjs`, puis les suites Chromium (`tests/e2e*.mjs`), heure de Paris.
 3. Regarder les captures, à 360 px et sur ordinateur, en français et en anglais.
 4. Notes de version sobres : fichiers modifiés, fonctions ajoutées, résultats des tests, limites connues.

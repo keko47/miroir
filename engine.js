@@ -349,7 +349,11 @@ function engineMain(platformModules) {
   const deadZip = (z, R) => (R.enc === R.n ? $t("Archive protégée par un mot de passe : Miroir ne peut pas l'ouvrir. Décompresse-la avec ce mot de passe, refais un ZIP sans mot de passe, puis importe-le.") : z.single ? $t`Fichier illisible : ${R.why}. Rien n'en a été importé.`
     : $t`Archive abîmée : ${R.n > 1 ? $t`aucun de ses ${R.n} fichiers de données n'est lisible` : $t('son fichier de données est illisible')} (${R.why}). Retélécharge-la, puis importe-la sans l'ouvrir. Rien n'en a été importé.`);
   // Début d'un fichier (pour reconnaître un JSON ou un CSV choisi seul), sans le lire en entier
-  async function peekText(file, n) { return UTF8.decode(new Uint8Array(await file.slice(0, n || 65536).arrayBuffer())); }
+  // Un .txt réenregistré par un éditeur peut être en UTF-16 : ses deux premiers octets le disent
+  async function peekText(file, n) {
+    const b = new Uint8Array(await file.slice(0, n || 65536).arrayBuffer()), wide = /\.txt$/i.test(file.name || '') && (b[0] === 255 && b[1] === 254 ? 'utf-16le' : b[0] === 254 && b[1] === 255 ? 'utf-16be' : '');
+    return (wide ? new TextDecoder(wide) : UTF8).decode(b);
+  }
 
   /* ---------- Lecture en flux d'une liste JSON (5.0) ----------
    * Un historique de 50 Mo ([ {…}, {…}, … ]) est lu morceau par morceau : chaque élément est découpé à la volée

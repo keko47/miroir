@@ -64,7 +64,7 @@ function whatsappEngine(core) {
   const TITLES = [/^(?:discussion|conversation|chat)[\s_+]whats[\s_]?app[\s_+](?:avec|with|-)[\s_+](.+)$/i, /^whats[\s_]?app[\s_+](?:chat|discussion|conversation)[\s_+](?:with|avec|-)[\s_+](.+)$/i, /^whats[\s_]?app[\s-]*chat\s(?:mit|con|com)\s(.+)$/i, /^(?:chat de|conversa do)\swhatsapp\s(?:con|com)\s(.+)$/i];
   // « Discussion WhatsApp avec Léa (1).txt » → « Léa ». Un nom de fichier sans espaces (téléchargement) les retrouve
   function titleOf(name) {
-    const base = flat(String(name || '').normalize('NFC').split('/').pop()).replace(/\.(?:txt|zip)$/i, '').replace(/\s*\(\d{1,3}\)$/, '').trim();
+    const base = flat(String(name || '').split('/').pop().slice(-400).normalize('NFC')) /* un nom de fichier piégé peut faire 65 000 lettres */.replace(/\.(?:txt|zip)$/i, '').replace(/\s*\(\d{1,3}\)$/, '').trim();
     for (const re of TITLES) { const m = re.exec(base); if (m) return nameExact(/\s/.test(base) ? m[1] : m[1].replace(/[_+]/g, ' ')).slice(0, 200); }
     return '';
   }
@@ -177,7 +177,7 @@ function whatsappEngine(core) {
     };
     return {
       push(t) { const L = (rest + t).split('\n'); rest = L.pop(); if (rest.length > 4 * CUT) { line(rest); rest = ''; } for (const l of L) line(l); },
-      end() { if (rest) line(rest); rest = ''; return { E, N, lost, seen, bad }; },
+      end() { rest = rest.replace(/\ufffd+$/, ''); /* dernière lettre coupée en deux */ if (rest) line(rest); rest = ''; return { E, N, lost, seen, bad }; },
     };
   }
   /* Un seul style par fichier : le plus fréquent. Une ligne datée d'un autre style est un morceau de discussion collé dans un message, et
@@ -310,15 +310,28 @@ function whatsappEngine(core) {
   /* ---------- Fusion d'un export dans une discussion ----------
    * Minute par minute. Appariés dans l'ordre : même contenu et même auteur ; même contenu sous un autre nom ; puis, du même auteur, ce que le
    * temps change : média omis et média joint, texte modifié, texte supprimé depuis. Le reste est nouveau. */
-  function pairUp(A, B) {
+  function pairUp(A, B, an, bn) { // an, bn : les noms connus de chaque côté ; un nom connu des deux n'a pas pu changer
     const pa = new Array(A.length).fill(-1), pb = new Array(B.length).fill(-1), sa = A.map(sig), sb = B.map(sig);
     // Rangés par contenu, pour qu'une minute de cent mille messages ne se compare pas cent mille fois cent mille
-    const same = key => { const M = new Map(), at = new Map(); A.forEach((a, i) => { if (pa[i] < 0) { const k = key(a, sa[i]), L = M.get(k); if (L) L.push(i); else M.set(k, [i]); } }); B.forEach((b, j) => { if (pb[j] >= 0) return; const k = key(b, sb[j]), L = M.get(k), q = at.get(k) || 0; if (L && q < L.length) { pb[j] = L[q]; pa[L[q]] = j; at.set(k, q + 1); } }); };
-    same((r, g) => r.f + '\u0001' + g); same((r, g) => g);
+    const same = (key, okA, okB) => { const M = new Map(), at = new Map(); A.forEach((a, i) => { if (pa[i] < 0 && (!okA || okA(a))) { const k = key(a, sa[i]), L = M.get(k); if (L) L.push(i); else M.set(k, [i]); } }); B.forEach((b, j) => { if (pb[j] >= 0 || (okB && !okB(b))) return; const k = key(b, sb[j]), L = M.get(k), q = at.get(k) || 0; if (L && q < L.length) { pb[j] = L[q]; pa[L[q]] = j; at.set(k, q + 1); } }); };
+    if (A.some(r => r.tm % MIN) && B.some(r => r.tm % MIN)) same((r, g) => r.tm + '\u0001' + r.f + '\u0001' + g); // à la seconde d'abord, quand les deux la connaissent
+    same((r, g) => r.f + '\u0001' + g);
+    if (an) { same((r, g) => g, a => !bn.has(a.f)); same((r, g) => g, null, b => !an.has(b.f)); } else same((r, g) => g);
     const pass = ok => { const X = pa.map((p, i) => (p < 0 ? i : -1)).filter(i => i >= 0).slice(0, 300); for (let j = 0, k = 0; j < B.length && k < 300; j++) if (pb[j] < 0) { k++; const q = X.findIndex(i => pa[i] < 0 && ok(A[i], B[j])); if (q >= 0) { pb[j] = X[q]; pa[X[q]] = j; } } };
     return { pa, pb, pass };
   }
   const cap = (a, b) => !a.x || !b.x || a.x === b.x; // légendes compatibles
+  /* Le dernier message d'un fichier peut être coupé en plein milieu (téléchargement interrompu), et rien ne le dit. Un autre export de la même
+   * discussion le montre : x est le début de y, ou y suivi d'un bout de l'en-tête d'après, ou le début d'une phrase de WhatsApp */
+  const whole = r => (r.f ? r.f + ': ' : '') + (r.x || '');
+  const SAID = ['ce message a été supprimé', 'this message was deleted', 'vous avez ', 'you ', 'https://', 'http://', 'appel ', 'missed ', 'voice call', 'video call', 'sondage :', 'poll:', 'position ', 'position : ', 'location: ', 'live location', '<médias omis>', '<media omitted>', '<pièce jointe : ', '<attached: ', 'img-', 'vid-', 'ptt-', 'stk-', 'doc-', 'aud-'];
+  const opening = t => { const x = t.toLowerCase(); return SAID.some(p => p.startsWith(x) || x.startsWith(p)) || /^\d{8}-|^.{0,200}\.[a-z0-9]{2,4}\b/.test(x); };
+  function torn(x, y) {
+    const X = whole(x), Y = whole(y), at = X.lastIndexOf('\n');
+    if (x.k === 'systeme' && !x.f && x.tm === y.tm && (!X || (y.f && (y.k === 'doc' || (y.k !== 'texte' && opening(X)))))) return true; // iPhone : la phrase coupée n'a plus rien qui la rattache à son auteur
+    if (!X) return false;
+    return (!!x.x && X.length < Y.length && Y.startsWith(X)) || (!!x.f && Y === X.replace(/\s*<[^<>\n]*$/, '')) || (x.k === 'autre' && !x.x && x.f === y.f) || (at > 0 && Y === X.slice(0, at) && /^\[?[\d\s.,/:hà-]*(?:[ap]\.?\s?m?\.?)?\]?[\s-]*$/i.test(X.slice(at + 1))) || (!!x.f && x.f === y.f && y.k !== 'texte' && (x.k === y.k || (x.k === 'texte' && (y.k === 'doc' || y.k === 'contact' || opening(x.x || '')))));
+  }
   function blend(a, b) { // le même message, dit par deux exports : ce que chacun sait de plus que l'autre
     const o = Object.assign({}, a);
     if (b.tm % MIN && !(a.tm % MIN)) o.tm = b.tm; // la seconde de l'iPhone précise la minute d'Android
@@ -333,6 +346,8 @@ function whatsappEngine(core) {
   /* S : { L: messages connus, triés } ; D : le fichier lu. newer : le fichier va plus loin dans le temps que ce qui est connu, et ses noms font foi.
    * Rend { added, known, better, renamed: [[ancien, nouveau]] } ; S.L devient la discussion complète */
   function merge(S, D, newer) {
+    const endA = S.L[S.L.length - 1], endB = D.M[D.M.length - 1];
+    let cutA = null, cutB = null;
     const I = byMinute(S.L), J = byMinute(D.M), votes = new Map(), R = { added: 0, known: 0, better: 0, renamed: [] }, real = r => r.k !== 'systeme';
     // Un contact renommé : là où le contenu est le même, un autre nom, et l'ancien n'écrit plus. Toi, si tu as changé de nom : c'est toi qui l'as dit
     const an = new Set(S.L.map(r => r.f)), bn = new Set(D.M.map(r => r.f)), alias = new Map();
@@ -342,10 +357,13 @@ function whatsappEngine(core) {
     const swap = (L, m, T) => { const O = L.map(r => (m.has(r.f) ? Object.assign({}, r, { f: m.get(r.f) }) : r)); for (const [k, x] of byMinute(O)) T.set(k, x); return O; };
     if (alias.size && newer) { S.L = swap(S.L, alias, I); if (alias.has(S.me)) S.me = alias.get(S.me); R.renamed = [...alias]; }
     else if (alias.size) { const back = new Map([...alias].map(([x, y]) => [y, x])); swap(D.M, back, J); if (back.has(S.me)) S.me = back.get(S.me); R.renamed = [...back]; }
+    const kn = new Set([...S.L.map(r => r.f), ...an]); // après un changement de nom, l'ancien et le nouveau
     for (const [k, B] of J) {
       const A = I.get(k);
       if (!A) { I.set(k, B); R.added += B.filter(real).length; continue; }
-      const { pa, pb, pass } = pairUp(A, B);
+      const { pa, pb, pass } = pairUp(A, B, kn, bn);
+      if (endA && k === minOf(endA.tm)) { const i = A.length - 1; pass((a, b) => a === A[i] && torn(a, b) && !!(cutA = a)); }
+      if (endB && k === minOf(endB.tm)) { const j = B.length - 1; pass((a, b) => b === B[j] && torn(b, a) && !!(cutB = b)); }
       pass((a, b) => a.f === b.f && isMedia(a.k) && isMedia(b.k) && (a.k === 'omis' || b.k === 'omis') && cap(a, b));
       pass((a, b) => a.f === b.f && a.k === 'texte' && b.k === 'texte' && !!(a.e || b.e));
       pass((a, b) => a.f === b.f && (a.k === 'retire') !== (b.k === 'retire') && real(a) && real(b));
@@ -353,7 +371,7 @@ function whatsappEngine(core) {
       const out = B.map((b, j) => {
         const a = A[pb[j]];
         if (!a) { if (real(b)) R.added++; return [b, -1]; }
-        const o = blend(a, b);
+        const o = a === cutA ? Object.assign({}, b, { o: a.o }) : b === cutB ? a : blend(a, b);
         if (real(b)) { R.known++; if (!alike(o, a)) R.better++; }
         return [o, pb[j]];
       });
@@ -462,7 +480,7 @@ function whatsappEngine(core) {
   async function importArchives(db, zips, io, plan) {
     plan = plan || (await prepare(db, zips, io));
     if (plan.cancelled) return { cancelled: true };
-    const { K, acc, errors, bad, open } = plan, at = Date.now(), ops = { wam: { put: [], del: [] }, wac: { put: [], del: [] }, waacc: { put: [], del: [] } }, convs = [];
+    const { K, acc, errors, bad, open } = plan, at = Date.now(), ops = { wam: { put: [], del: [] }, wac: { put: [], del: [] }, waacc: { put: [], del: [] }, kv: { put: [STALE], del: [] } }, convs = [];
     let added = 0, known = 0, better = 0, media = 0, mediaSize = 0, first = 0, last = 0, seen = 0, undated = 0, lost = 0, hurt = 0, older = true;
     for (const S of K) {
       if (!S.from.length) continue;
@@ -496,6 +514,8 @@ function whatsappEngine(core) {
     await aggregate(db, io);
     return { date, older, parts: zips.length, size, media, mediaSize, added, known, better, seen, undated, lost, hurt, convs, period: [first, last], doubt: plan.A.some(D => !D.sure) ? plan.A.find(D => !D.sure).order : '', errors, unread: bad };
   }
+  // À refaire : posé en même temps que des messages, levé avec les statistiques qui en tiennent compte
+  const STALE = { k: 'waaggv|' + ACC, v: 0 };
   // Écriture : tout passe, ou rien. ops : magasin → { put, del }
   async function commit(db, ops, post) {
     const names = Object.keys(ops).filter(s => ops[s].put.length || ops[s].del.length), total = names.reduce((t, s) => t + ops[s].put.length, 0), t = db.transaction(names, 'readwrite'), end = core.txDone(t);
@@ -624,10 +644,8 @@ function whatsappEngine(core) {
     for (const r of await core.getAll(db, 'wam', core.prefix(ACC))) { let x = by.get(r.c); if (!x) by.set(r.c, (x = { C: { a: ACC, c: r.c, t: '', g: 0, me: '' }, L: [] })); x.L.push(r); }
     const list0 = [...by.values()]; for (const x of list0) x.L.sort(bySec);
     const aggs = buildAgg(list0);
-    await core.delKeys(db, 'kv', [IDBKeyRange.bound('waagg|', 'waagg|\uffff')]);
-    for (const [c, g] of Object.entries(aggs)) await core.kvSet(db, 'waagg|' + c, g);
-    await core.kvSet(db, 'wacorpus|' + ALL, buildCorpus(list0));
-    await core.kvSet(db, 'waaggv|' + ACC, AGG_V);
+    // D'un bloc : si la place manque, les anciennes statistiques restent, et STALE les fait refaire au prochain lancement
+    await commit(db, { kv: { del: [IDBKeyRange.bound('waagg|', 'waagg|\uffff')], put: [...Object.entries(aggs).map(([c, g]) => ({ k: 'waagg|' + c, v: g })), { k: 'wacorpus|' + ALL, v: buildCorpus(list0) }, { k: 'waaggv|' + ACC, v: AGG_V }] } }, () => {});
     return { n: aggs[ALL].n };
   }
   async function aggregateAll(db, io) { if ((await core.getAll(db, 'waacc')).length) await aggregate(db, io); }
@@ -635,6 +653,7 @@ function whatsappEngine(core) {
   async function wipe(db, c, io) {
     const left = (await core.getAll(db, 'wac', core.prefix(ACC))).filter(w => w.c !== c);
     if (c && left.length) {
+      await core.putOne(db, 'kv', STALE);
       await core.delKeys(db, 'wam', [core.prefix(ACC, c)]);
       await core.delKeys(db, 'wac', [[ACC, c]]);
       await aggregate(db, io);
@@ -651,6 +670,7 @@ function whatsappEngine(core) {
     if (okName(d.t) && nameExact(d.t)) w.t = nameExact(d.t).slice(0, 200);
     if (d.g != null) w.g = d.g ? 1 : 0;
     if (okName(d.me) && (!d.me || list(w.p).includes(d.me))) w.me = d.me;
+    await core.putOne(db, 'kv', STALE);
     await core.putOne(db, 'wac', w);
     const acc = await core.getOne(db, 'waacc', ACC);
     if (acc) { acc.me = [...new Set((await core.getAll(db, 'wac', core.prefix(ACC))).map(x => x.me).filter(Boolean))]; await core.putOne(db, 'waacc', acc); }
@@ -697,7 +717,7 @@ function whatsappEngine(core) {
   function anecdotes(g, names) {
     const F = [], add = (id, mood, text, hide, src) => F.push({ id, mood, text, hide: (hide || []).filter(Boolean), src: src || null });
     if (!g || !g.n) return F;
-    const nf = x => core.NF0.format(Math.round(x || 0)), pct = (a, b) => nf((100 * a) / (b || 1)), all = g.u === ALL, nameOf = c => (names && names[c]) || $t('une discussion sans nom'), day = tm => core.fdl(tm / 1000), k = x => kindCount(g, x);
+    const nf = x => core.NF0.format(Math.round(x || 0)), pct = (a, b) => nf((100 * a) / (b || 1)), all = g.u === ALL, nameOf = c => (names && typeof names[c] === 'string' && names[c]) || $t('une discussion sans nom'), day = tm => core.fdl(tm / 1000), k = x => kindCount(g, x);
     const top = !all && g.who && g.who[0], c1 = all && g.convs[0], c2 = all && g.convs[1];
     if (c1 && c1.n >= 20 && c2) add('premiere', 'fier', $t`${nameOf(c1.c)} concentre ${pct(c1.n, g.n)} % de tes messages WhatsApp. ${c1.n > 3 * c2.n ? $t('Les autres discussions servent de décor.') : $t('Les autres se partagent le reste.')}`, [nameOf(c1.c)], { conv: c1.c });
     if (top && g.n >= 20) add('bavard', 'rieur', $t`${top.me ? $t('Tu signes') : $t`${top.f} signe`} ${pct(top.n, g.n)} % des messages de cette discussion. ${top.n > g.n / 2 ? $t('Plus que tous les autres réunis.') : $t('Quelqu\'un devait bien le faire.')}`, [top.me ? '' : top.f], { who: top.f });
