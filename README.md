@@ -37,7 +37,7 @@ Miroir est une application web : ouvre-la dans Chrome (Android, ordinateur) ou S
 - **Pubs et centres d'intérêt en français** (`lexique.js`) : 1 526 catégories publicitaires et 85 codes techniques traduits à l'affichage, hors ligne, sans réimport. Un nom propre ou un libellé rare reste tel quel : jamais de mot à mot. La recherche trouve le mot de l'archive ou sa traduction.
 - **Archives d'un compte en anglais** : les sept lecteurs donnent les mêmes chiffres qu'en français. Corrigé : textes automatiques d'Instagram et de Messenger comptés comme des messages écrits, photo de profil et vidéo en direct sur Facebook, étiquettes privées en anglais. Un compte passé d'une langue à l'autre entre deux exports ne compte plus rien deux fois.
 - **Site et démo** dans les deux langues, avec le même choix que l'appli.
-- **Première visite** : chaque fichier n'est plus téléchargé qu'une fois (`sw.js`). La barre de raccourcis des Réglages tient sur 360 px.
+- **Première visite** : chaque fichier n'est plus téléchargé qu'une fois (`sw.js`) : 2 Mo au lieu de 3,1, l'anglais et le lexique compris. La barre de raccourcis des Réglages tient sur 360 px.
 - **Sans réimport** : base v8, schéma 5 et format de sauvegarde inchangés.
 
 Limites connues : les archives anglaises des tests sont fabriquées d'après les formats connus, aucune ne vient d'un vrai compte anglais ; les autres langues d'export ne sont pas garanties ; le rapport de structure anonyme et l'image d'aperçu du site restent en français ; quelques catégories ambiguës (« Football », « Holidays ») sont laissées telles quelles.
@@ -94,7 +94,7 @@ Miroir is a web app: open it in Chrome (Android, computer) or Safari (iPhone), t
 - **Ad categories in French** (`lexique.js`): 1,526 ad categories and 85 technical codes translated on display, offline, with no reimport. In English, they stay as the archive wrote them, with readable codes.
 - **Archives from accounts set to English**: all seven readers give the same figures as in French. Switching an account's language between two exports no longer counts anything twice.
 - **Site and demo** in both languages, sharing the app's choice.
-- **First visit**: each file is only downloaded once (`sw.js`).
+- **First visit**: each file is only downloaded once (`sw.js`): 2 MB instead of 3.1, with English and the ad categories included.
 - **No reimport**: database v8, schema 5 and backup format unchanged.
 
 Known limits: the English archives used in tests are built from the known formats, none comes from a real English account; exports in other languages aren't guaranteed; the anonymous structure report and the site's preview image stay in French.
