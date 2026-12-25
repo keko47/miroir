@@ -1,4 +1,4 @@
-/* Miroir 5.6.0 — pièces communes aux sept plateformes : carte d'ouverture, tuiles, barres, horloge, « Ce jour-là », anecdotes, recherche.
+/* Miroir 5.6.0 — pièces communes aux huit plateformes : carte d'ouverture, tuiles, barres, horloge, « Ce jour-là », anecdotes, recherche.
  * Avant, chaque module en avait sa copie. Une nouvelle plateforme les reçoit toutes par la boîte à outils (U.K).
  * Rien ici ne lit ni n'écrit la base. Tout texte venu d'une archive arrive déjà échappé, ou passe par P() ou esc().
  * Largeurs et hauteurs : des attributs data-w et data-hh, posés en JavaScript (la politique de sécurité interdit les attributs style). */

@@ -454,7 +454,18 @@ function whatsappUI(U, T) {
       tiles: [[g.knows ? g.me.n : 0, $k('message envoyé'), $k('messages envoyés')], [g.knows ? g.me.w : 0, $k('mot écrit'), $k('mots écrits')], [all ? g.convs.filter(x => x.n).length : g.nWho, all ? $k('discussion') : $k('participant'), all ? $k('discussions') : $k('participants')], [T.mediaCount(g), $k('média échangé'), $k('médias échangés')], [g.streak ? g.streak.n : 0, $k('jour de suite, record'), $k('jours de suite, record')], [g.me.init, $k('discussion relancée'), $k('discussions relancées')]],
       note: st.convs.length > 1 ? (all ? $t('WhatsApp : toutes tes discussions importées, comme en haut de l\'écran.') : $t('WhatsApp : seulement la discussion choisie en haut de l\'écran. Son nom n\'apparaît pas sur l\'image.')) : '' };
   }
-  const guide = [];
+  // Guide d'export. WhatsApp n'a pas de demande d'archive : une discussion à la fois, depuis l'appli, et le fichier est prêt tout de suite
+  const guide = LG.keep(() => [
+    { mood: 'pensif', h: $t('Exporte une discussion'), body: () => `<ul class="g-list"><li>${$t`<b>Android</b> : ouvre la discussion, puis <b>⋮</b> › <b>Plus</b> › <b>Exporter la discussion</b>.`}</li><li>${$t`<b>iPhone</b> : ouvre la discussion, touche son nom en haut, puis descends jusqu'à <b>Exporter la discussion</b>.`}</li><li>${$t`<b>Ordinateur</b> : dans WhatsApp Web, ouvre la discussion, puis <b>⋮</b> › <b>Exporter la discussion</b>. Toutes les versions ne l'ont pas encore ; sinon, passe par le téléphone.`}</li></ul>
+      <p class="faint">${$t`Une seule discussion à la fois, groupe ou privée : c'est WhatsApp qui l'a décidé. Le fichier est prêt tout de suite, et personne n'est prévenu.`}</p>` },
+    { mood: 'surpris', h: $t('Sans médias, de préférence'), body: () => `<div class="g-choice"><div><span class="g-ok" aria-hidden="true">✓</span><b>${$t`Sans médias`}</b><span class="faint">${$t`un fichier léger, et des messages qui remontent en général plus loin`}</span></div>
+      <div><span class="g-ok" aria-hidden="true">✓</span><b>${$t`Avec médias`}</b><span class="faint">${$t`possible aussi : Miroir compte et pèse les photos et les vidéos du ZIP, sans en ouvrir une seule`}</span></div></div>
+      <p>${$t`WhatsApp coupe les discussions très longues : seuls les messages les plus récents y sont. Réexporte de temps en temps, Miroir recolle les morceaux sans rien compter deux fois.`}</p>` },
+    { mood: 'fier', h: $t('Direction Miroir'), body: () => `<ul class="g-list"><li>${$t`<b>Android, Miroir installé</b> : dans le menu de partage, choisis <b>Miroir</b>. L'import s'ouvre tout seul.`}</li><li>${$t`<b>Android, sans l'installer</b> : enregistre le fichier (Fichiers, Drive…), puis importe-le ici.`}</li><li>${$t`<b>iPhone</b> : <b>Enregistrer dans Fichiers</b>, puis importe-le ici. Apple ne laisse pas les applis web figurer dans ce menu.`}</li></ul>
+      <p>${$t`Miroir te demande alors qui tu es dans la discussion, puis l'ajoute aux autres. Recommence pour chacune.`}</p>
+      <p class="faint">${$t`Tu as effacé les données de ton navigateur ? Ouvre Miroir une fois avant de partager : sans cela, le fichier partirait vers le site qui héberge l'appli au lieu de rester sur le téléphone.`}</p>
+      ${S.installEvt ? `<button class="btn" data-guide-install>${$t`Installer Miroir`}</button>` : ''}` },
+  ]);
 
   return { id: 'whatsapp', label: 'WhatsApp', nav, sens, resume, me: () => (st.acc && st.acc.me) || [], get switchLabel() { return $t('Discussion affichée'); }, load, hasData, summary, switchOpts, setFilter, view, click, openSearch, askWho, chatSheet, personSheet, settingsHTML, resultHTML, guide, cardRows: () => (hasData() ? T.cardRows(st.agg) : []) };
 }

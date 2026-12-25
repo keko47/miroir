@@ -453,10 +453,9 @@ details[open] > summary.lnh::after { transform: rotate(225deg); margin-top: 4px;
 .wel-h .mirror { flex: none; width: 108px; height: 124px; margin: -4px -8px -4px 0; }
 .wel-hero p { color: var(--ink2); font-size: 16px; line-height: 1.45; margin: 12px 0 16px; }
 .wel-t { font-size: 17px; margin: 18px 4px 10px; }
-/* Sept plateformes sur deux rangées, quatre puis trois ; une seule rangée sur un grand écran */
-.wel-p { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: var(--gap); margin: 0 0 var(--gap); }
-.wel-p .tile { grid-column: span 4; align-items: center; gap: 9px; padding: 14px 2px 12px; text-align: center; }
-.wel-p .tile:nth-child(-n + 4) { grid-column: span 3; }
+/* Huit plateformes sur deux rangées de quatre ; une seule rangée sur un grand écran */
+.wel-p { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--gap); margin: 0 0 var(--gap); }
+.wel-p .tile { align-items: center; gap: 9px; padding: 14px 2px 12px; text-align: center; }
 .wel-p .tile::after { display: none; }
 .wel-p .tile .l { padding: 0; font-size: 13px; color: var(--ink); }
 .wel-c { background: var(--s1); box-shadow: var(--elev); border-radius: var(--r); padding: 16px 18px 6px; margin: 0 0 var(--gap); }
@@ -467,8 +466,7 @@ details[open] > summary.lnh::after { transform: rotate(225deg); margin-top: 4px;
 .steps li + li, .g-steps li + li { border-top: 1px solid var(--line); }
 .steps li::before, .g-steps li::before, .steps li::before, .g-steps li::before, .sas-n { display: grid; place-items: center; flex: none; width: 28px; height: 28px; border-radius: 10px; background: var(--pt); color: var(--pa); font-weight: 600; font-size: 14px; }
 .steps li::before, .g-steps li::before { content: counter(s); position: absolute; left: 0; top: 10px; }
-/* La dernière, seule sur sa ligne, l'occupe en entier */
-@media (min-width: 720px) { .wel-p { grid-template-columns: repeat(7, minmax(0, 1fr)); } .wel-p .tile, .wel-p .tile:nth-child(-n + 4) { grid-column: auto; } }
+@media (min-width: 720px) { .wel-p { grid-template-columns: repeat(8, minmax(0, 1fr)); } }
 @media (max-width: 350px) { .wel-h h1 { font-size: 25px; } .wel-h .mirror { width: 84px; height: 96px; } }
 
 /* ---------- Dialogues, messages furtifs, bannière ---------- */
@@ -874,6 +872,15 @@ html[lang="en"] .drow .when { width: 64px; white-space: nowrap; } /* « 12:23 AM
 .qm-r .pav { width: 36px; height: 36px; border-radius: 12px; }
 .qm-r.on::after { content: ""; width: 8px; height: 8px; margin-left: auto; border-radius: 4px; background: var(--pa); }
 .qm-r.aim { background: var(--pt); }
+/* 5.7 : deux colonnes à partir de quatre plateformes ; la plateforme affichée porte sa pastille sur l'icône, le nom garde sa place à 320 px */
+.qm.g2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); transform-origin: 50% 0; }
+.qm.g2.up { transform-origin: 15% 100%; }
+.qm.g2 .qm-r { gap: 10px; padding: 0 6px 0 8px; }
+.qm.g2 .qm-r:last-child:nth-child(odd) { grid-column: 1 / -1; }
+.qm.g2 .qm-r b { font-size: 15px; white-space: nowrap; }
+.qm.g2 .qm-r.on::after { content: none; }
+.qm.g2 .qm-r.on .pav { position: relative; }
+.qm.g2 .qm-r.on .pav::after { content: ""; position: absolute; top: -3px; right: -3px; width: 8px; height: 8px; border-radius: 6px; background: var(--pa); border: 2px solid var(--pop); }
 .qm-r.aim b { font-weight: 600; }
 .qm-r.aim .pav { background: var(--pf); color: var(--po); }
 /* Au-dessus du voile : la pastille dit toujours le nom visé, même quand la main cache la liste */

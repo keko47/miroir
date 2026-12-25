@@ -26,10 +26,12 @@ export async function run({ E, vm, ok, eq, assert, readFileSync, here }) {
     eq([G.reply('Robin Été', []), G.reply('robin', undefined), G.reply('', ME)], [null, null, null]); // sans tes noms, rien ; un champ vide non plus
     const t0 = performance.now(); for (const c of ['88 miles ', 'poisson ', 'wizz', ':q', '1 ', 'vendredi ', ' ']) G.reply(c.repeat(30000), ME); assert.ok(performance.now() - t0 < 150);
   });
-  ok('manège : aller-retour complet puis relâché dehors ; une hésitation, même longue, ne suffit pas', () => {
+  ok('manège : le tour complet puis relâché dehors, par les deux colonnes s\'il y en a deux ; une hésitation, même longue, ne suffit pas', () => {
     const r = (s, k) => G.ride([...s].map(Number), k);
-    eq([r('012345543210', 6), r('5432100123455', 6), r('01234543210', 6), r('0350', 6), r('01210', 6), r('012345', 6), r('0123454321', 6), r('', 6)], [true, true, true, true, false, false, false, false]);
-    eq([r('010', 2), r('0101010', 2), r('01210', 3), r('0121012', 3), r('0123210', 4), r('0', 1)], [false, true, false, true, true, false]);
+    eq([r('010', 2), r('0101010', 2), r('01210', 3), r('0121012', 3), r('0', 1), r('', 8)], [false, true, false, true, false, false]); // en liste
+    eq([r('02467531', 8), r('13576420', 8), r('0246420', 8), r('0461', 8), r('023', 8), r('024675', 8), r('6420135', 8), r('64201357', 8)], [true, true, false, true, false, false, false, true]); // en grille : descendre par une colonne, remonter par l'autre
+    eq([r('024875310', 9), r('02480', 9), r('0231', 4), r('02310', 4), r('01', 4)], [true, false, false, true, false]);
+    const geste = vm.runInNewContext(src('geste.js') + '\nmiroirGeste;', { Math }); for (let k = 2; k < 13; k++) assert.equal(src('eggs.js').includes('n > 3 ? 2 : 1'), geste.cols(k) === (k > 3 ? 2 : 1), 'eggs.js et geste.js ne comptent pas les mêmes colonnes');
   });
   ok('coup de chiffon : cinq demi-tours francs en trois secondes ; ni un tremblement, ni un simple glissement', () => {
     const go = (xs, dt) => { const k = fresh().rub(5, 14, 3000); k.start(0); return xs.map(x => { clock += dt; return k.move(x); }).some(Boolean); };

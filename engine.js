@@ -3111,7 +3111,7 @@ function engineMain(platformModules) {
   /* ---------- Rapport de structure anonyme (5.2.3) ----------
    * Pour signaler un fichier qui ne passe pas sans rien montrer de soi : un squelette avec les chemins, les noms de clés, le
    * type des valeurs et la taille des listes. Le vocabulaire est fermé : un mot n'apparaît que s'il figure dans les listes
-   * ci-dessous (clés et dossiers connus des sept plateformes). Tout le reste (pseudo, titre, date, clé inconnue) devient
+   * ci-dessous (clés et dossiers connus des huit plateformes). Tout le reste (pseudo, titre, date, clé inconnue) devient
    * « ‹masqué› », et le rapport est relu mot à mot avant d'être rendu : tout texte qui contient un mot hors liste est masqué.
    * Le fichier est parcouru en flux, sans jamais être décodé : un JSON abîmé donne quand même sa structure et l'endroit de l'erreur. */
   const ST_KEYS = new Set(('string_list_data|string_map_data|media_list_data|media_map_data|label_values|timestamp|timestamp_ms|creation_timestamp|timestamp_value|value|href|title|label|dict|vec|uri|name|media|fbid|' +

@@ -1,5 +1,5 @@
 /* Produit par maj-demo.mjs à partir de ../style.css : ne pas modifier ici. Les ajouts propres à la démo sont dans style.css (site). */
-.mi { --bg: #000; --s1: #121017; --s2: #1c1924; --s3: #28242f; --line: #26222e; --line2: #3b3646; --elev: inset 0 1px 0 rgba(255, 255, 255, .045); --ink: #f4f2f7; --ink2: #b3adc0; --ink3: #9b95a8; --acc: #6200ee; --acc2: #a77bff; --accw: rgba(167, 123, 255, .14); --keep: #3ddc84; --drop: #ff6b78; --warn: #ffb74d; --r: 22px; --r2: 14px; --gap: 10px; --ease: cubic-bezier(.2, .8, .2, 1); --pad: 14px; --mu: #00a888; --rv: 167, 123, 255; --rk: 61, 220, 132; --rd: 255, 107, 120; --rw: 255, 183, 77; --acc3: #d4c2ff; --onacc: #fff; --me: #251745; --tn: #8fdcff; --gl: #fff; --pop: #1c1924; --lift: none; --veil: rgba(0, 0, 0, .72); --veil2: rgba(0, 0, 0, .8); --sa: #a77bff; --sb: #e76624; --sc: #00a888; --grid: #2a2633; --cross: #7d778b; --hl: #fff; --mir1: #1b1030; --mir2: #3b2a5c; --mir3: #c7a8ff; --p-instagram: #ee6fa0; --r-instagram: 238, 111, 160; --t-instagram: #331e2c; --p-youtube: #ff8f73; --r-youtube: 255, 143, 115; --t-youtube: #332224; --p-snapchat: #f4df66; --r-snapchat: 244, 223, 102; --t-snapchat: #2b2720; --p-tiktok: #45eddf; --r-tiktok: 69, 237, 223; --t-tiktok: #182b2f; --p-facebook: #8ab8ff; --r-facebook: 138, 184, 255; --t-facebook: #24293a; --p-messenger: #c47fe6; --r-messenger: 196, 127, 230; --t-messenger: #2e2238; --p-netflix: #ff3b47; --r-netflix: 255, 59, 71; --t-netflix: #2e1116; }
+.mi { --bg: #000; --s1: #121017; --s2: #1c1924; --s3: #28242f; --line: #26222e; --line2: #3b3646; --elev: inset 0 1px 0 rgba(255, 255, 255, .045); --ink: #f4f2f7; --ink2: #b3adc0; --ink3: #9b95a8; --acc: #6200ee; --acc2: #a77bff; --accw: rgba(167, 123, 255, .14); --keep: #3ddc84; --drop: #ff6b78; --warn: #ffb74d; --r: 22px; --r2: 14px; --gap: 10px; --ease: cubic-bezier(.2, .8, .2, 1); --pad: 14px; --mu: #00a888; --rv: 167, 123, 255; --rk: 61, 220, 132; --rd: 255, 107, 120; --rw: 255, 183, 77; --acc3: #d4c2ff; --onacc: #fff; --me: #251745; --tn: #8fdcff; --gl: #fff; --pop: #1c1924; --lift: none; --veil: rgba(0, 0, 0, .72); --veil2: rgba(0, 0, 0, .8); --sa: #a77bff; --sb: #e76624; --sc: #00a888; --grid: #2a2633; --cross: #7d778b; --hl: #fff; --mir1: #1b1030; --mir2: #3b2a5c; --mir3: #c7a8ff; --p-instagram: #ee6fa0; --r-instagram: 238, 111, 160; --t-instagram: #331e2c; --p-youtube: #ff8f73; --r-youtube: 255, 143, 115; --t-youtube: #332224; --p-snapchat: #f4df66; --r-snapchat: 244, 223, 102; --t-snapchat: #2b2720; --p-tiktok: #45eddf; --r-tiktok: 69, 237, 223; --t-tiktok: #182b2f; --p-facebook: #8ab8ff; --r-facebook: 138, 184, 255; --t-facebook: #24293a; --p-messenger: #c47fe6; --r-messenger: 196, 127, 230; --t-messenger: #2e2238; --p-whatsapp: #4bb84f; --r-whatsapp: 75, 184, 79; --t-whatsapp: #1a2c1d; --p-netflix: #ff3b47; --r-netflix: 255, 59, 71; --t-netflix: #2e1116; }
 .mi { --pa: var(--acc2); --pr: var(--rv); --pt: var(--accw); }
 .mi[data-plat="instagram"], .mi [data-plat="instagram"], .mi .p-instagram { --pa: var(--p-instagram); --pr: var(--r-instagram); --pt: var(--t-instagram); }
 .mi[data-plat="youtube"], .mi [data-plat="youtube"], .mi .p-youtube { --pa: var(--p-youtube); --pr: var(--r-youtube); --pt: var(--t-youtube); }
@@ -7,6 +7,7 @@
 .mi[data-plat="tiktok"], .mi [data-plat="tiktok"], .mi .p-tiktok { --pa: var(--p-tiktok); --pr: var(--r-tiktok); --pt: var(--t-tiktok); }
 .mi[data-plat="facebook"], .mi [data-plat="facebook"], .mi .p-facebook { --pa: var(--p-facebook); --pr: var(--r-facebook); --pt: var(--t-facebook); }
 .mi[data-plat="messenger"], .mi [data-plat="messenger"], .mi .p-messenger { --pa: var(--p-messenger); --pr: var(--r-messenger); --pt: var(--t-messenger); }
+.mi[data-plat="whatsapp"], .mi [data-plat="whatsapp"], .mi .p-whatsapp { --pa: var(--p-whatsapp); --pr: var(--r-whatsapp); --pt: var(--t-whatsapp); }
 .mi[data-plat="netflix"], .mi [data-plat="netflix"], .mi .p-netflix { --pa: var(--p-netflix); --pr: var(--r-netflix); --pt: var(--t-netflix); }
 .mi, .mi[data-plat], .mi [data-plat], .mi .pl { --pf: var(--pa); --po: var(--pt); --pw: 0px; --k1: rgba(var(--pr), .24); --k2: rgba(var(--pr), .46); --k3: rgba(var(--pr), .72); --k4: var(--pa); }
 .mi:is([data-plat="netflix"], .p-netflix), .mi :is([data-plat="netflix"], .p-netflix) { --pf: #e50914; --po: #fff; }
@@ -397,6 +398,14 @@
 .mi .qm-r .pav { width: 36px; height: 36px; border-radius: 12px; }
 .mi .qm-r.on::after { content: ""; width: 8px; height: 8px; margin-left: auto; border-radius: 4px; background: var(--pa); }
 .mi .qm-r.aim { background: var(--pt); }
+.mi .qm.g2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); transform-origin: 50% 0; }
+.mi .qm.g2.up { transform-origin: 15% 100%; }
+.mi .qm.g2 .qm-r { gap: 10px; padding: 0 6px 0 8px; }
+.mi .qm.g2 .qm-r:last-child:nth-child(odd) { grid-column: 1 / -1; }
+.mi .qm.g2 .qm-r b { font-size: 15px; white-space: nowrap; }
+.mi .qm.g2 .qm-r.on::after { content: none; }
+.mi .qm.g2 .qm-r.on .pav { position: relative; }
+.mi .qm.g2 .qm-r.on .pav::after { content: ""; position: absolute; top: -3px; right: -3px; width: 8px; height: 8px; border-radius: 6px; background: var(--pa); border: 2px solid var(--pop); }
 .mi .qm-r.aim b { font-weight: 600; }
 .mi .qm-r.aim .pav { background: var(--pf); color: var(--po); }
 .mi .d-top:has(.plat-pill.aim), .mi .d-top:has(.qm-src), .mi .d-nav:has(.qm-src) { z-index: 48; background: none; }
