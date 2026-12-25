@@ -917,7 +917,7 @@ check('3.2 → 4.0 → 4.1 → version de travail : statistiques de messages rec
 check('4.1 → 5.0 : passage au multi-plateformes sans réimport ni recalcul, Instagram intact', () => {
   assert.match(t10, /Données mises à jour \(5\.\d+\.\d+\)/);
   assert.equal(b41.kv.schema, 4); assert.equal(b41.version, 3);
-  assert.equal(a10.kv.schema, 5); assert.equal(a10.version, 8); // 5.1 : base v5 (Snapchat) ; 5.2 : base v6 (TikTok) ; 5.3 : base v7 (Facebook et Messenger) ; 5.5 : base v8 (Netflix) ; schéma inchangé
+  assert.equal(a10.kv.schema, 5); assert.equal(a10.version, 9); // 5.1 : base v5 (Snapchat) ; 5.2 : base v6 (TikTok) ; 5.3 : base v7 (Facebook et Messenger) ; 5.5 : base v8 (Netflix) ; 5.7 : base v9 (WhatsApp) ; schéma inchangé
   for (const st of ['ytw', 'yts', 'ytc', 'ytacc', 'scm', 'scs', 'scmem', 'scfr', 'scacc', 'tta', 'ttm', 'ttn', 'ttacc']) assert.ok(a10.stores.includes(st), 'magasin ' + st);
   assert.equal(a10.kv.platform, 'instagram');
   assert.deepEqual(a10.accounts.map(a => [a.u, a.label]).sort(), b41.accounts.map(a => [a.u, a.label]).sort());
@@ -2004,7 +2004,7 @@ await ctx.close();
   await page.screenshot({ path: join(SHOTS, '96-base-50-ouverte-51.png') });
   check('5.0 → 5.x : base remplie par la 5.0 ouverte telle quelle (base v8 depuis la 5.5, schéma 5), sans réimport ni recalcul ; Instagram et YouTube intacts', () => {
     assert.equal(b50.version, 4); assert.equal(b50.kv.schema, 5);
-    assert.equal(a51.version, 8); assert.equal(a51.kv.schema, 5);
+    assert.equal(a51.version, 9); assert.equal(a51.kv.schema, 5);
     for (const st of ['scm', 'scs', 'scmem', 'scfr', 'scacc']) { assert.ok(!b50.stores.includes(st)); assert.ok(a51.stores.includes(st), 'magasin ' + st); }
     assert.ok(!/mises à jour|Nouvelles statistiques|Calcul/.test(t14 || ''), 'aucun recalcul : ' + t14);
     assert.deepEqual(st51, st50);
@@ -2314,7 +2314,7 @@ await ctx.close();
   const t18 = (await page.textContent('#toast')) || '', main18 = await page.innerText('#main');
   const a520 = await dump(page), kv520 = await kvAll();
   check('5.1.2 → 5.x : base remplie par la 5.1.2 ouverte telle quelle (base v8 depuis la 5.5, schéma 5), sans réimport ni recalcul ; rien de perdu', () => {
-    assert.equal(b512.version, 5); assert.equal(a520.version, 8); assert.equal(a520.kv.schema, 5);
+    assert.equal(b512.version, 5); assert.equal(a520.version, 9); assert.equal(a520.kv.schema, 5);
     for (const st of ['tta', 'ttm', 'ttn', 'ttacc', 'fba', 'fbn', 'fbacc', 'msm', 'msc', 'msacc']) { assert.ok(!b512.stores.includes(st)); assert.ok(a520.stores.includes(st), 'magasin ' + st); }
     assert.ok(!/mises à jour|Nouvelles statistiques|Calcul|impossible/.test(t18), 'aucun recalcul : ' + t18);
     assert.ok(!/Mise à jour incomplète/.test(main18));
