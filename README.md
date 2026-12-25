@@ -44,7 +44,7 @@ Miroir est une application web : ouvre-la dans Chrome (Android, ordinateur) ou S
 - **Traduction automatique du navigateur bloquée**, dans l'appli et sur le site : Chrome ne réécrit plus « Messenger » en « Messager ».
 - **Sans réimport** : base v9, où seuls s'ajoutent les magasins de WhatsApp ; schéma 5 et format de sauvegarde inchangés.
 
-Limites connues : le partage direct a été vérifié avec le vrai script hors ligne dans Chromium, pas sur un téléphone ; si les données du navigateur ont été effacées alors que Miroir reste installé, il faut l'ouvrir une fois avant de partager, sinon le fichier part vers le site qui héberge l'appli. WhatsApp coupe les très longues discussions. Sans un jour au-dessus de 12, l'ordre du jour et du mois se devine ; le doute est affiché. Les archives des tests sont fabriquées d'après les formats connus ; les autres langues d'export ne sont pas garanties.
+Limites connues : le partage direct a été vérifié avec le vrai script hors ligne dans Chromium, pas sur un téléphone ; si les données du navigateur ont été effacées alors que Miroir reste installé, il faut l'ouvrir une fois avant de partager, sinon le fichier part vers le site qui héberge l'appli. WhatsApp refuse l'export d'une discussion où la confidentialité avancée est activée, et coupe les très longues. Sans un jour au-dessus de 12, l'ordre du jour et du mois se devine ; le doute est affiché. Les archives des tests sont fabriquées d'après les formats connus ; les autres langues d'export ne sont pas garanties.
 
 ## Pour le code
 
@@ -97,7 +97,7 @@ Miroir is a web app: open it in Chrome (Android, computer) or Safari (iPhone), t
 ## What's new in 5.7.0 (WhatsApp)
 
 - **WhatsApp, the eighth platform** (`wa-engine.js`, `wa-app.js`): one exported chat at a time, group or one-on-one, `.txt` or `.zip`, from Android or iPhone, in English or French, 24-hour or AM/PM. Exports add up without counting anything twice. Biggest talkers in %, words per message, median reply time, who breaks an eight-hour silence, clock, photos, videos, voice notes, documents, omitted media, deleted and edited messages, trivia, search, reader, a page per chat and per member.
-- **“Who are you?”**: a WhatsApp export doesn't always say who made it. Before writing anything, Miroir suggests the chat's name and yours, and says why; you confirm or correct. It can be changed later in Settings, where each chat can be deleted on its own.
+- **“Which one is you?”**: a WhatsApp export doesn't always say who made it. Before writing anything, Miroir suggests the chat's name and yours, and says why; you confirm or correct. It can be changed later in Settings, where each chat can be deleted on its own.
 - **Heavy ZIPs**: only the text is unpacked. Media are counted and weighed from the ZIP's table of contents, without reading a single byte of them.
 - **Direct sharing on Android** (`share_target`): once installed, Miroir shows up in WhatsApp's share menu and opens the import. The app itself receives the file, on the phone; `connect-src 'none'` hasn't moved.
 - **Quick switch as a grid** (`geste.js`): two columns from four platforms up. Eight fit in four rows on 360 × 640, and so does a ninth.
@@ -105,7 +105,7 @@ Miroir is a web app: open it in Chrome (Android, computer) or Safari (iPhone), t
 - **Browser auto-translation blocked** in the app and on the site: Chrome no longer rewrites a page that already speaks both languages.
 - **No reimport**: database v9, which only adds WhatsApp's stores; schema 5 and backup format unchanged.
 
-Known limits: direct sharing was checked with the real offline script in Chromium, not on a phone; if the browser's data was cleared while Miroir stayed installed, open it once before sharing, otherwise the file goes to the site that hosts the app. WhatsApp trims very long chats. Without a day above 12, day and month order is a guess, and the doubt is shown. Test archives are built from the known formats; exports in other languages aren't guaranteed.
+Known limits: direct sharing was checked with the real offline script in Chromium, not on a phone; if the browser's data was cleared while Miroir stayed installed, open it once before sharing, otherwise the file goes to the site that hosts the app. WhatsApp refuses to export a chat with advanced chat privacy on, and trims very long ones. Without a day above 12, day and month order is a guess, and the doubt is shown. Test archives are built from the known formats; exports in other languages aren't guaranteed.
 
 ## For developers
 

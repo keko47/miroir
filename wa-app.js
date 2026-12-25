@@ -135,7 +135,7 @@ function whatsappUI(U, T) {
       main.innerHTML = `<div class="view wa"><h1 class="ttl">${$t`Discussions`}</h1><p class="lede">${esc(lede)}</p>
         <div class="chips" role="tablist">${TABS.filter(([k]) => cnt[k] || k === 'all').map(([k, l]) => `<button class="chip${st.tab === k ? ' on' : ''}" data-watab="${k}" role="tab" aria-selected="${st.tab === k}">${l} <b>${n(cnt[k])}</b></button>`).join('')}</div>${field()}<div class="plist ranks lbox wr" id="walist"></div></div>`;
     } else {
-      main.innerHTML = `<div class="view wa"><h1 class="ttl">${$t`Participants`}</h1><p class="lede">${$t`${pl(g.nWho, 'personne a écrit', 'personnes ont écrit')} dans ${convHTML(g.u)}.`}</p>
+      main.innerHTML = `<div class="view wa"><h1 class="ttl">${$t`Participants`}</h1><p class="lede">${g.g ? $t`${pl(g.nWho, 'personne a écrit', 'personnes ont écrit')} dans ${convHTML(g.u)}.` : $t`${pl(g.nWho, 'personne a écrit', 'personnes ont écrit')} dans cette discussion privée.`}</p>
         <div class="chips">${SORTS.map(([k, l]) => `<button class="chip${st.sort === k ? ' on' : ''}" data-wasort="${k}">${l}</button>`).join('')}</div>${g.nWho > 8 ? field() : ''}<div class="plist ranks lbox wr" id="walist"></div>${why($t('Comment c\'est compté'), HOWTO())}
         <div class="actions"><button class="btn sm pri" data-waread="${esc(g.u)}">${$t`Ouvrir la discussion`}</button><button class="btn sm" data-wachat="${esc(g.u)}">${$t`Sa fiche`}</button></div></div>`;
     }
@@ -197,7 +197,7 @@ function whatsappUI(U, T) {
     sh.el.classList.add('tt-fiche');
     sh.body.innerHTML = `<div class="ent-head">${me ? `<span class="pav big">${ME_IC}</span>` : avatar(f, true)}<div><div class="n pii">${esc(f)}</div><div class="u">${range(first, last)}</div></div></div>
       ${solo ? share(solo[0], solo[1]) : `<div class="kv">${kvn(tot.n, 'message', 'messages')}${kvn(L.length, 'discussion', 'discussions')}<div><b>${avg(tot)}</b><span>${$t`mots par message`}</span></div></div>`}
-      ${solo ? `<p class="faint">${$t`Dans ${convHTML(solo[0].u)}.`}</p>${rhythmLines(solo[1]).length ? `<h3 class="sec">${$t`Ses habitudes`}</h3>${ul(rhythmLines(solo[1]))}` : ''}` : `<h3 class="sec">${$t`Discussion par discussion`}</h3><div class="plist">${moreList(L.map(([g, p]) => `<button class="frow" data-wawho="${esc(f)}" data-wain="${esc(g.u)}"><div class="main"><div class="t">${convHTML(g.u)}</div><div class="faint">${$t`${pc(p.n, g.n)} des messages`}</div></div><div class="end num">${n(p.n)}</div></button>`), 8)}</div>`}
+      ${solo ? `<p class="faint">${solo[0].g ? $t`Dans ${convHTML(solo[0].u)}.` : $t`Dans une discussion privée.`}</p>${rhythmLines(solo[1]).length ? `<h3 class="sec">${$t`Ses habitudes`}</h3>${ul(rhythmLines(solo[1]))}` : ''}` : `<h3 class="sec">${$t`Discussion par discussion`}</h3><div class="plist">${moreList(L.map(([g, p]) => `<button class="frow" data-wawho="${esc(f)}" data-wain="${esc(g.u)}"><div class="main"><div class="t">${convHTML(g.u)}</div><div class="faint">${$t`${pc(p.n, g.n)} des messages`}</div></div><div class="end num">${n(p.n)}</div></button>`), 8)}</div>`}
       ${kindsHTML(k)}${others.length ? `<h3 class="sec">${$t`Écrit aussi dans`}</h3><div class="plist">${others.map(([o, v]) => `<button class="frow" data-wawho="${esc(f)}" data-wain="${esc(o)}"><div class="main"><div class="t">${convHTML(o)}</div></div><div class="end num">${n(v)}</div></button>`).join('')}</div>` : ''}
       ${solo ? `<div class="actions"><button class="btn sm pri" data-waread="${esc(solo[0].u)}">${$t`Ouvrir la discussion`}</button></div>` : ''}`;
     fill(sh.body);
@@ -249,7 +249,7 @@ function whatsappUI(U, T) {
   function rhythm() {
     const g = A(), all = g.u === ALL, mine = g.knows && st.mine, H = mine ? g.hoursMe : g.hours, heat = mine ? g.heatMe : g.heat, wd = new Array(7).fill(0), ys = Object.keys(g.years).sort();
     heat.forEach((v, i) => { wd[Math.floor(i / 24)] += v; });
-    main.innerHTML = `<div class="view wa"><h1 class="ttl">${$t`Rythmes`}</h1><p class="lede">${all ? $t('Quand ça écrit, qui répond, et qui reprend la parole le premier.') : $t`Quand ça écrit dans ${convHTML(g.u)}, qui répond, et qui reprend la parole le premier.`}</p>
+    main.innerHTML = `<div class="view wa"><h1 class="ttl">${$t`Rythmes`}</h1><p class="lede">${all ? $t('Quand ça écrit, qui répond, et qui reprend la parole le premier.') : g.g ? $t`Quand ça écrit dans ${convHTML(g.u)}, qui répond, et qui reprend la parole le premier.` : $t`Quand ça écrit avec ${convHTML(g.u)}, qui répond, et qui reprend la parole le premier.`}</p>
       <div class="card" id="wa-mois"><h2>${$t`Mois par mois`}</h2><p class="faint">${msgs(g.n)} ${range(g.first, g.last)}.</p><div class="chart" id="wa-m"></div>${g.best ? `<p class="faint">${$t`Journée record :`} <button class="lnk" data-waday="${esc(g.best.dk)}">${esc(dayName(g.best.dk))} (${msgs(g.best.n)})</button>.</p>` : ''}
         ${ys.length > 1 ? `<h3 class="sec">${$t`Année par année`}</h3>${hbars(ys.map(y => [y, g.years[y][0] + g.years[y][1]]))}` : ''}</div>
       <div class="card" id="wa-horloge"><h2>${$t`Horloge`}</h2>${g.knows ? `<div class="chips small"><button class="chip${mine ? '' : ' on'}" data-wamine="0">${$t`Tout le monde`}</button><button class="chip${mine ? ' on' : ''}" data-wamine="1">${$t`Toi seulement`}</button></div>` : ''}${hoursHTML(H, mine ? $t('de tes messages') : $t('des messages'))}
@@ -457,7 +457,8 @@ function whatsappUI(U, T) {
   // Guide d'export. WhatsApp n'a pas de demande d'archive : une discussion à la fois, depuis l'appli, et le fichier est prêt tout de suite
   const guide = LG.keep(() => [
     { mood: 'pensif', h: $t('Exporte une discussion'), body: () => `<ul class="g-list"><li>${$t`<b>Android</b> : ouvre la discussion, puis <b>⋮</b> › <b>Plus</b> › <b>Exporter la discussion</b>.`}</li><li>${$t`<b>iPhone</b> : ouvre la discussion, touche son nom en haut, puis descends jusqu'à <b>Exporter la discussion</b>.`}</li><li>${$t`<b>Ordinateur</b> : dans WhatsApp Web, ouvre la discussion, puis <b>⋮</b> › <b>Exporter la discussion</b>. Toutes les versions ne l'ont pas encore ; sinon, passe par le téléphone.`}</li></ul>
-      <p class="faint">${$t`Une seule discussion à la fois, groupe ou privée : c'est WhatsApp qui l'a décidé. Le fichier est prêt tout de suite, et personne n'est prévenu.`}</p>` },
+      <p class="faint">${$t`Une seule discussion à la fois, groupe ou privée : c'est WhatsApp qui l'a décidé. Le fichier est prêt tout de suite, et personne n'est prévenu.`}</p>
+      <p class="faint">${$t`Export refusé ? La confidentialité avancée est activée dans cette discussion : c'est elle qui le bloque.`}</p>` },
     { mood: 'surpris', h: $t('Sans médias, de préférence'), body: () => `<div class="g-choice"><div><span class="g-ok" aria-hidden="true">✓</span><b>${$t`Sans médias`}</b><span class="faint">${$t`un fichier léger, et des messages qui remontent en général plus loin`}</span></div>
       <div><span class="g-ok" aria-hidden="true">✓</span><b>${$t`Avec médias`}</b><span class="faint">${$t`possible aussi : Miroir compte et pèse les photos et les vidéos du ZIP, sans en ouvrir une seule`}</span></div></div>
       <p>${$t`WhatsApp coupe les discussions très longues : seuls les messages les plus récents y sont. Réexporte de temps en temps, Miroir recolle les morceaux sans rien compter deux fois.`}</p>` },
