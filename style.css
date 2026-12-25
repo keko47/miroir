@@ -1106,4 +1106,6 @@ details.hunt-cat li .btn { height: 44px; margin: -8px -10px -8px 0; padding: 0 1
 :root.retro body { font-family: ui-monospace, "Roboto Mono", Menlo, Consolas, monospace; letter-spacing: -.03em; }
 :root.retro .av { background: #06280f !important; color: #7dff9b !important; }
 :root.retro #switch.many button { padding: 0 9px; } /* lettres à chasse fixe, plus larges */
+@media (max-width: 400px) { :root.retro #nav .lab { font-size: 11px; padding: 0; letter-spacing: -.07em; } }
+.hunt-cat summary .num { white-space: nowrap; }
 :root.retro body::before { content: ""; position: fixed; inset: 0; z-index: 70; pointer-events: none; background: repeating-linear-gradient(rgba(0, 0, 0, .28) 0 1px, transparent 1px 3px); }

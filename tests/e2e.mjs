@@ -2414,7 +2414,7 @@ await ctx.close();
     assert.match(hors, /8\s*événements reçus par TikTok\s*4\s*sources extérieures\s*4\s*types d'événement/);
     assert.match(hors, /exporte cette liste deux fois : chaque événement \(date, source, type\) n'est compté qu'une fois/);
     assert.match(hors, /Qui envoie le plus\s*Amazon[\s\S]*3[\s\S]*Decathlon[\s\S]*3[\s\S]*Uber Eats[\s\S]*Vinted/);
-    assert.match(hors, /Types d'événement[\s\S]*LaunchAPP\s*3[\s\S]*Purchase\s*3/);
+    assert.match(hors, /Types d'événement[\s\S]*Appli ouverte\s*3[\s\S]*Achat\s*3/);
   });
   // Messages : classement, vidéos aimées, fiche, discussion dans l'ordre du temps
   await page.click('#nav button[data-v="activite"]'); await page.waitForSelector('#ttlist .rk');

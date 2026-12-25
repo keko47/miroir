@@ -1,6 +1,6 @@
 /* Miroir — script hors ligne.
  * Il ne télécharge que les fichiers de l'appli elle-même (cœur et modules de plateforme), jamais tes données. */
-const VERSION = 'miroir-5.6.0';
+const VERSION = 'miroir-5.6.0', NUM = VERSION.match(/\d+\.\d+\.\d+/)[0];
 // './' est la page elle-même (index.html) : la demander sous ses deux noms la téléchargeait deux fois
 const SHELL = ['./', './style.css', './theme.js', './en.js', './i18n.js', './lexique.js', './kit.js', './geste.js', './cards.js', './engine.js', './yt-engine.js', './yt-app.js', './snap-engine.js', './snap-app.js', './tt-engine.js', './tt-app.js', './fb-engine.js', './fb-app.js', './ms-engine.js', './ms-app.js', './nf-engine.js', './nf-app.js', './qr.js', './eggs.js', './secrets.js', './app.js', './manifest.webmanifest', './manifest-en.webmanifest', './icon-192.png', './icon-512.png', './icon-maskable-512.png'];
 
@@ -28,7 +28,7 @@ async function fill(mode, want) {
 }
 
 self.addEventListener('install', e => {
-  e.waitUntil(fill(self.registration.active ? 'no-cache' : 'default', VERSION.slice(7)));
+  e.waitUntil(fill(self.registration.active ? 'no-cache' : 'default', NUM));
 });
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== VERSION).map(k => caches.delete(k)))).then(() => self.clients.claim()));

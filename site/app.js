@@ -9,7 +9,7 @@
   const giveUp = () => {
     document.body.textContent = '';
     const a = document.createElement('a');
-    a.href = '../'; a.textContent = 'Ouvrir Miroir';
+    a.href = '../'; a.textContent = document.documentElement.lang === 'en' ? 'Open Miroir' : 'Ouvrir Miroir';
     document.body.append(a);
     document.body.style.visibility = '';
   };

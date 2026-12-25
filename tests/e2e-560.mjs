@@ -143,6 +143,7 @@ if (part('5')) {
 // Libellé de Miroir abrégé par des points de suspension, ou nombre coupé en deux au milieu d'un mot (« 10h 53 / m »)
 const coupe = (page, nom) => page.evaluate(nom => {
   const out = [], r = document.createRange();
+  for (const e of document.querySelectorAll('#nav .lab')) if ((r.selectNodeContents(e), r.getBoundingClientRect().width) > e.getBoundingClientRect().width + 0.05) out.push(`${nom} : onglet abrégé « ${e.textContent} »`);
   for (const e of document.querySelectorAll('.sheet.on .drow .when')) if (e.scrollWidth > e.clientWidth) out.push(`${nom} : heure trop large « ${e.textContent} »`);
   for (const e of document.querySelectorAll('#main .tile .v.vt, #main .tile .l, #main .tile .d')) if (!e.querySelector('.pii') && e.getClientRects().length && e.scrollHeight > e.clientHeight + 2 && getComputedStyle(e).overflow === 'hidden') out.push(`${nom} : abrégé « ${e.textContent} »`);
   for (const b of document.querySelectorAll('#main .kv b')) for (const t of b.childNodes) if (t.nodeType === 3) for (const m of t.data.matchAll(/[^\s\u00a0]+/g)) { r.setStart(t, m.index); r.setEnd(t, m.index + m[0].length); if (r.getClientRects().length > 1) out.push(`${nom} : coupé « ${b.textContent} »`); }
