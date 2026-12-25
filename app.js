@@ -10,7 +10,7 @@
  * 5.5 : Netflix (nf-engine.js, nf-app.js), profils choisis avant l'import.) */
 (() => {
   'use strict';
-  const APP_VERSION = '5.5.0';
+  const APP_VERSION = '5.6.0';
   // Modules de plateforme chargés par la page (moteur) : passés au moteur ici et au fil d'arrière-plan à chaque tâche
   const MODS = (typeof self !== 'undefined' && self.MIROIR_MODULES) || [];
   const E = engineMain(MODS);
@@ -855,7 +855,7 @@
     const tot = arr.reduce((a, b) => a + b, 0);
     let bi = 0;
     arr.forEach((v, i) => { if (v > arr[bi]) bi = i; });
-    return `<div class="heat" id="${id}" data-unit="${esc(unit)}">${cells}<span></span>${[0, 6, 12, 18].map(h => `<b class="hh" data-h="${h}">${$t`${h} h`}</b>`).join('')}</div>
+    return `<div class="heat" id="${id}" data-unit="${esc(unit)}">${cells}<span></span>${[0, 6, 12, 18].map(h => `<b class="hh" data-h="${h}">${LG.fr() ? h + ' h' : LG.hr(h)}</b>`).join('')}</div>
       <div class="heat-legend"><span>${$t`moins`}</span><i class="q1"></i><i class="q2"></i><i class="q3"></i><i class="q4"></i><span>${$t`plus`}</span></div>
       <p class="faint heat-cap">${tot ? $t`Pic : le ${LG.low(DAYS[Math.floor(bi / 24)])} vers ${bi % 24} h (${n(arr[bi])} ${esc(unit)}). Appuie sur une case pour le détail.` : $t('Aucune donnée.')}</p>`;
   }

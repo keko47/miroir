@@ -1,12 +1,13 @@
 # Miroir : règles permanentes
 
-Miroir lit les exports officiels de sept plateformes (Instagram, YouTube, Snapchat, TikTok, Facebook, Messenger, Netflix) sur le téléphone, sans rien envoyer. Le détail est dans `README.md` ; ici, ce qui ne se discute pas.
+Miroir lit les exports officiels de sept plateformes (Instagram, YouTube, Snapchat, TikTok, Facebook, Messenger, Netflix) sur le téléphone, sans rien envoyer. Le détail est dans `TECHNIQUE.md` ; ici, ce qui ne se discute pas.
 
 ## Livraison
 
 - Une branche par version (`v5.6.0`), créée depuis `main`. **Jamais de fusion dans `main` sans le feu vert explicite de Robin** : `main` est en ligne dès qu'elle bouge.
 - Une étape finie et vérifiée = un commit, poussé. Message en français, factuel, avec ce qui a été vérifié.
-- Même numéro partout (liste dans `README.md`, « Mettre à jour »). Un test échoue si un fichier est en retard.
+- Même numéro partout (liste dans `TECHNIQUE.md`, « Mettre à jour »). Un test échoue si un fichier est en retard.
+- `README.md` : la dernière version, en français et en anglais. La précédente passe dans `HISTORIQUE.md`.
 - Aucun fichier temporaire, capture ni archive réelle dans Git.
 
 ## Technique
@@ -27,7 +28,7 @@ Miroir lit les exports officiels de sept plateformes (Instagram, YouTube, Snapch
 
 ## Langues
 
-- Le français est écrit dans le code : ``$t`Il reste ${n(k)} fichiers` `` ou `$t('Fermer')`. L'anglais est dans `en.js`, une entrée par phrase, avec la phrase française pour clé. Pluriels : `pl(k, 'fichier', 'fichiers')`.
+- Le français est écrit dans le code : ``$t`Il reste ${n(k)} fichiers` `` ou `$t('Fermer')`. L'anglais est dans `en.js` (site et démo : `site/en.js`), une entrée par phrase, avec la phrase française pour clé. Pluriels : `pl(k, 'fichier', 'fichiers')`.
 - Une table de libellés créée au lancement passe par `LG.keep(() => …)`, sinon elle ne change pas de langue.
 - Le fil d'arrière-plan et la base ne parlent que français : la page traduit leurs textes avec `$x`. La base est donc la même dans les deux langues.
 - `lexique.js` traduit vers le français les centres d'intérêt et codes techniques des archives, à l'affichage seulement. Absent du lexique : affiché tel quel, jamais traduit mot à mot.

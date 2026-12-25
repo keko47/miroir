@@ -23,8 +23,9 @@ function miroirI18n(env) {
   // Rangé par fichier dans en.js, pour s'y retrouver ; ici, une seule table
   function words() {
     if (dico) return dico;
+    const all = env.en(); if (!all) return new Map(); // en.js pas encore arrivé (site) : rien n'est retenu
     dico = new Map();
-    for (const part of Object.values(env.en() || {})) for (const [k, v] of Object.entries(part)) dico.set(k, v);
+    for (const part of Object.values(all)) for (const [k, v] of Object.entries(part)) dico.set(k, v);
     return dico;
   }
   const PH = /\{(\d+)(?::(h)|\|([^{}|]*)\|([^{}|]*))?\}/g;
@@ -39,6 +40,7 @@ function miroirI18n(env) {
     if (s === undefined) missing.add(key);
     return s;
   }
+  const known = s => words().has(s);
   const bare = s => { const i = s.indexOf('‖'); return i < 0 ? s : s.slice(0, i); };
   function $t(strs, ...v) {
     if (typeof strs === 'string') { if (lang === 'fr' || !strs) return bare(strs); const s = find(strs); return s === undefined ? bare(strs) : s; }
@@ -124,15 +126,16 @@ function miroirI18n(env) {
     return apply();
   }
   apply();
-  return { $t, $x, $k: s => s, low: s => (lang === 'fr' ? s.toLowerCase() : s), n: num, date, one, word, hr, keep, page, set, get: () => choice, lang: () => lang, fr: () => lang === 'fr', reload: () => { choice = read(); return apply(); }, onChange: f => { subs.push(f); }, missing, guess };
+  return { $t, $x, $k: s => s, known, low: s => (lang === 'fr' ? s.toLowerCase() : s), n: num, date, one, word, hr, keep, page, set, get: () => choice, lang: () => lang, fr: () => lang === 'fr', reload: () => { choice = read(); return apply(); }, onChange: f => { subs.push(f); }, missing, guess };
 }
 if (typeof document !== 'undefined') {
+  const titre = document.title;
   self.miroirLangue = miroirI18n({
     root: document.documentElement, store: () => localStorage, nav: navigator, en: () => self.MIROIR_EN,
-    // Titre de l'onglet et fiche d'installation de l'appli
+    // Titre de l'onglet (celui de la page : l'appli, ou le site) et fiche d'installation de l'appli
     paint(lang, $t) {
-      document.title = $t('Miroir : tes données, en face');
-      const m = document.querySelector('link[rel="manifest"]'); if (m) m.setAttribute('href', lang === 'fr' ? 'manifest.webmanifest' : 'manifest-en.webmanifest');
+      document.title = $t(titre);
+      const m = document.querySelector('link[rel="manifest"]'); if (m) m.setAttribute('href', m.getAttribute('href').replace(/manifest(?:-en)?\.webmanifest$/, lang === 'fr' ? 'manifest.webmanifest' : 'manifest-en.webmanifest'));
     },
   });
   // Miroir ouvert dans deux onglets : le choix fait dans l'un vaut pour l'autre. « Automatique » suit aussi le navigateur s'il change de langue

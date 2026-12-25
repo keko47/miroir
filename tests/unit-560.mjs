@@ -32,6 +32,10 @@ export async function run({ ok }) {
     eq([L.n(1290), L.n(1234567), D.format(d), T.format(d), w(0), w(1), w(2), L.hr(14)], ['1\u00a0290', '1\u00a0234\u00a0567', '12 déc. 2026', '14:05', '0 abonné', '1 abonné', '2 abonnés', '14\u00a0h']); L.set('en');
     eq([L.n(1290), L.n(1234567), L.n(12.34, { maximumFractionDigits: 1 }), D.format(d), T.format(d), w(0), w(1), w(2), L.hr(14)], ['1,290', '1,234,567', '12.3', 'Dec 12, 2026', '2:05\u00a0PM', '0 followers', '1 follower', '2 followers', '2\u00a0PM']);
   });
+  ok('durées et heures de la journée jamais confondues : « 2 h 05 » donne « 2h 05m », « vers 14 h » donne « 2 PM »', () => {
+    const { L } = lang({ stored: 'en' }), { $t } = L, d = (h, m) => (m ? $t`${h} h ${m}` : $t`${h} h`); eq([d(2, '05'), d(3), d('1,234'), $t`${45} min`], ['2h 05m', '3h', '1,234h', '45 min']);
+    const bad = []; for (const [f, o] of Object.entries(EN)) for (const [k, v] of Object.entries(o)) for (const [, i] of v.matchAll(/\{(\d+):h\}/g)) if (!new RegExp(`(?:vers|entre|et|à|de) \\{${i}\\}[ \u00a0]h|^\\{0\\} \\{${i}\\} h :`).test(k)) bad.push(f + ' ' + k); eq(bad, []);
+  });
   ok('$x : un texte tout fait du moteur retrouve sa phrase, ses nombres et ses unités ; un texte inconnu ne bouge pas', () => {
     const { L } = lang({ en: mini }), { $x } = L; eq([$x('fichier vide'), $x(null), $x(undefined)], ['fichier vide', '', '']); L.set('en');
     eq([$x('fichier vide'), $x('Vérification : 1\u202f200 éléments'), $x('Vérification\u00a0: 1 éléments'), $x('lu en partie (3 éléments abîmés ignorés ; fichier vide)'), $x('fichier trop gros (plus de 400 Mo)')], ['empty file', 'Checking: 1,200 items', 'Checking: 1 item', 'partly read (3 damaged items skipped; empty file)', 'file too big (over 400\u00a0MB)']);

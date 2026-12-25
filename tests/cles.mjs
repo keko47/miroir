@@ -29,4 +29,4 @@ export function keysOf(src) {
   return out;
 }
 // Textes de index.html : data-t (contenu) et data-ta (aria-label)
-export const pageKeys = html => [...[...html.matchAll(/<(\w+)[^>]*\sdata-t(?:=""|(?=[\s>]))[^>]*>([^<]+)</g)].map(m => m[2]), ...[...html.matchAll(/<[^>]*\sdata-ta\s[^>]*?aria-label="([^"]+)"/g)].map(m => m[1])];
+export const pageKeys = html => [...[...html.matchAll(/<title>([^<]+)<\/title>/g)].map(m => m[1]), ...[...html.matchAll(/<(\w+)[^>]*\sdata-t(?:=""|(?=[\s>]))[^>]*>([^<]+)</g)].map(m => m[2]), ...[...html.matchAll(/<[^>]*\sdata-ta\s[^>]*?aria-label="([^"]+)"/g)].map(m => m[1])];

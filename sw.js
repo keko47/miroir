@@ -1,6 +1,6 @@
 /* Miroir — script hors ligne.
  * Il ne télécharge que les fichiers de l'appli elle-même (cœur et modules de plateforme), jamais tes données. */
-const VERSION = 'miroir-5.5.0';
+const VERSION = 'miroir-5.6.0';
 // './' est la page elle-même (index.html) : la demander sous ses deux noms la téléchargeait deux fois
 const SHELL = ['./', './style.css', './theme.js', './en.js', './i18n.js', './lexique.js', './kit.js', './geste.js', './cards.js', './engine.js', './yt-engine.js', './yt-app.js', './snap-engine.js', './snap-app.js', './tt-engine.js', './tt-app.js', './fb-engine.js', './fb-app.js', './ms-engine.js', './ms-app.js', './nf-engine.js', './nf-app.js', './qr.js', './eggs.js', './secrets.js', './app.js', './manifest.webmanifest', './manifest-en.webmanifest', './icon-192.png', './icon-512.png', './icon-maskable-512.png'];
 

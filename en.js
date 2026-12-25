@@ -2,6 +2,7 @@
  * Rangés par fichier d'origine ; une phrase commune à plusieurs n'est écrite qu'une fois. Les tests comparent ces clés à celles du code. */
 self.MIROIR_EN = {
   'index.html': {
+    'Miroir : tes données, en face': 'Miroir: your data, staring back',
     'Nouvelle version de Miroir prête.': 'A new version of Miroir is ready.',
     'Mettre à jour': 'Update',
     'Chargement…': 'Loading…',
@@ -15,9 +16,6 @@ self.MIROIR_EN = {
     'Réglages : imports, sauvegarde, code, mode avancé': 'Settings: imports, backup, passcode, advanced mode',
     'Compte affiché': 'Account shown',
     'Sections': 'Sections',
-  },
-  'i18n.js': {
-    'Miroir : tes données, en face': 'Miroir: your data, staring back',
   },
   'app.js': {
     'date inconnue': 'unknown date',
@@ -179,7 +177,6 @@ self.MIROIR_EN = {
     'Samedi': 'Saturday',
     'Dimanche': 'Sunday',
     '{0} {1} h : {2} {3}': '{0} {1:h}: {2} {3}',
-    '{0} h': '{0:h}',
     'moins': 'less',
     'plus': 'more',
     'Pic : le {0} vers {1} h ({2} {3}). Appuie sur une case pour le détail.': 'Peak: {0} around {1:h} ({2} {3}). Tap a square for details.',
@@ -443,7 +440,8 @@ self.MIROIR_EN = {
     "Majuscules et accents ne comptent pas (« e » trouve « é », « c » trouve « ç »). Mot entier : « ami » ne remonte pas dans « amitié », mais trouve « l'ami ». « Contient » trouve aussi les bouts de mots. Orthographe approchante : pluriels, et une faute de frappe à partir de 5 lettres, parmi les mots de tes propres messages.": "Capitals and accents don't count (“e” finds “é”, “c” finds “ç”). Whole word: “art” doesn't bring up “party”, but does find “art's”. “Contains” also finds parts of words. Close spelling: plurals, plus one typo from 5 letters up, among the words in your own messages.",
     "moins d'une minute": 'less than a minute',
     '{0} min': '{0} min',
-    '{0} h {1}': '{0} h {1}',
+    '{0} h {1}': '{0}h {1}m',
+    '{0} h': '{0}h',
     '{0} mois': '{0} {0|month|months}',
     '{0} ans': '{0} {0|year|years}',
     'Conversation': 'Chat',

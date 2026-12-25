@@ -1,4 +1,4 @@
-/* Miroir 5.5.0 — des cartes sur un fond : noir absolu pour écran OLED, ou lavande très clair.
+/* Miroir 5.6.0 — des cartes sur un fond : noir absolu pour écran OLED, ou lavande très clair.
    Toute couleur passe par un jeton défini ci-dessous, une fois par thème : aucune règle ne connaît le thème affiché.
    Profondeur : une ombre retire de la lumière, et sur un noir éteint il n'y a rien à retirer. Le thème sombre empile donc des surfaces
    de plus en plus claires ; le thème clair pose des cartes blanches sur un fond teinté, avec une ombre légère.

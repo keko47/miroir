@@ -1,10 +1,27 @@
-/* Site vitrine de Miroir : démo, installation, copie de l'adresse et comptage anonyme (GoatCounter). */
+/* Site vitrine de Miroir : langue, démo, installation, copie de l'adresse et comptage anonyme (GoatCounter). */
 (() => {
   'use strict';
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => [...r.querySelectorAll(s)];
   const doc = document.documentElement;
   const APP = new URL($('a[data-open]').href);
+
+  /* ---------- Langue ----------
+   * i18n.js est celui de l'appli : la langue du navigateur au départ, puis le choix fait en haut de la page. Il est retenu à la même place que
+   * celui de l'appli, qui partage cette adresse : choisir ici, c'est choisir pour les deux. data-h : tout le contenu de l'élément est une phrase
+   * de en.js ; l'original français est gardé pour y revenir. */
+  const LG = window.miroirLangue, { $t } = LG, net = t => t.replace(/&nbsp;/g, ' ').replace(/=""/g, '').replace(/\s+/g, ' ').trim(), blocs = $$('[data-h]').map(e => [e, e.innerHTML, net(e.innerHTML)]), desc = $('meta[name="description"]'), desc0 = desc.content;
+  function paint() {
+    for (const [e, fr, key] of blocs) { const v = LG.fr() ? fr : $t(key); if (e.innerHTML !== v) e.innerHTML = v; }
+    LG.page(document);
+    desc.content = $t(desc0);
+    $('a[href^="mailto:"]').href = 'mailto:contact.miroir@proton.me?subject=' + encodeURIComponent($t('Retour sur Miroir'));
+    $$('[data-lang]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.lang === LG.lang())));
+  }
+  LG.reload(); // en.js est arrivé : le titre de l'onglet peut suivre
+  paint();
+  doc.classList.add('pret');
+  $$('[data-lang]').forEach(b => b.addEventListener('click', () => LG.set(b.dataset.lang)));
 
   /* ---------- Comptage anonyme ----------
    * Si le script est bloqué ou absent, il ne se passe rien. S'il n'est pas encore arrivé, l'événement attend son chargement.
@@ -23,7 +40,7 @@
     gc.addEventListener('error', () => { wait = null; });
   }
 
-  $$('[data-open]').forEach(a => a.addEventListener('click', () => track('open-app', "Ouvrir l'application")));
+  document.addEventListener('click', e => { if (e.target.closest('[data-open]')) track('open-app', "Ouvrir l'application"); }, true);
 
   /* ---------- Cohabitation avec l'appli ----------
    * Le script hors ligne de Miroir couvre tout /miroir/, donc aussi ce dossier. Le site enregistre le sien, vide et limité à son
@@ -32,15 +49,32 @@
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(() => { /* sans importance */ });
 
   /* ---------- Démo ---------- */
-  const Demo = window.MiroirDemo, phone = $('#phone'), frame = $('#frame'), stage = $('#demo');
+  let Demo = window.miroirDemo && window.miroirDemo(LG), phone = $('#phone'), late = false;
+  const frame = $('#frame'), stage = $('#demo');
   const small = window.matchMedia('(max-width: 959px), (max-height: 560px)');
   let started = false, full = false, quitting = false, from = null;
+  const extracts = () => $$('[data-extract]').forEach(el => Demo.extract(el, el.dataset.extract));
   if (Demo) {
+    window.MiroirDemo = Demo;
     Demo.mount(phone);
-    $$('[data-extract]').forEach(el => Demo.extract(el, el.dataset.extract));
+    extracts();
     let rw = window.innerWidth;
-    window.addEventListener('resize', () => { if (window.innerWidth === rw) return; rw = window.innerWidth; $$('[data-extract]').forEach(el => Demo.extract(el, el.dataset.extract)); });
+    window.addEventListener('resize', () => { if (window.innerWidth === rw) return; rw = window.innerWidth; extracts(); });
   }
+  // Autre langue : la page est réécrite sur place, la démo refaite au même écran. En plein écran, on attend qu'elle soit fermée
+  function relang() {
+    if (full) { late = true; return; }
+    paint();
+    $$('#install-msg, #copy-msg').forEach(e => { e.textContent = ''; });
+    if (!Demo) return;
+    const at = Demo.at, blank = phone.cloneNode(false);
+    phone.replaceWith(blank); phone = blank;
+    window.MiroirDemo = Demo = window.miroirDemo(LG);
+    Demo.mount(phone);
+    Demo.setPlat(...at);
+    extracts();
+  }
+  LG.onChange(relang);
   const others = () => [$('.top'), $('main'), $('.foot')];
   function openDemo(plat, btn) {
     if (!Demo) return;
@@ -71,6 +105,7 @@
     $('.ring', stage).after(frame);
     phone.inert = true;
     if (from) from.focus({ preventScroll: true });
+    if (late) { late = false; relang(); }
   }
   $$('[data-demo]').forEach(b => b.addEventListener('click', () => openDemo(b.dataset.demo, b)));
   $('[data-demo-quit]').addEventListener('click', () => { quitting = true; history.go(-(Demo.open + 1)); });
@@ -93,7 +128,7 @@
     track('install-click', 'Installer Miroir');
     if (!ask) {
       showDev(dev);
-      msg.textContent = dev === 'ios' ? "Sur iPhone et iPad, l'installation passe par Safari : suis les étapes." : "Ton navigateur ne propose pas l'installation en un clic, ou Miroir est déjà installé. Sinon, suis les étapes.";
+      msg.textContent = dev === 'ios' ? $t("Sur iPhone et iPad, l'installation passe par Safari : suis les étapes.") : $t("Ton navigateur ne propose pas l'installation en un clic, ou Miroir est déjà installé. Sinon, suis les étapes.");
       return;
     }
     const e = ask;
@@ -101,23 +136,23 @@
     try {
       await e.prompt();
       if ((await e.userChoice).outcome === 'accepted') {
-        msg.textContent = 'Installation en cours…';
+        msg.textContent = $t('Installation en cours…');
         // Les fichiers de l'appli sont mis de côté tout de suite : elle s'ouvrira même en mode avion
         if (APP.origin === location.origin) await navigator.serviceWorker.register(new URL('sw.js', APP), { scope: APP.pathname });
       }
     } catch (_) { /* installation refusée ou déjà proposée : les étapes restent affichées */ }
   });
-  window.addEventListener('appinstalled', () => { track('app-installed', 'Miroir installé'); msg.textContent = "Miroir est installé. Ouvre-le une première fois avec du réseau, puis fais le test du mode avion."; });
+  window.addEventListener('appinstalled', () => { track('app-installed', 'Miroir installé'); msg.textContent = $t('Miroir est installé. Ouvre-le une première fois avec du réseau, puis fais le test du mode avion.'); });
 
   /* ---------- Copie de l'adresse ---------- */
   $('[data-copy]').addEventListener('click', async () => {
     const out = $('#copy-msg'), box = $('#mail');
-    try { await navigator.clipboard.writeText(box.textContent.trim()); out.textContent = 'Adresse copiée.'; } catch (_) {
+    try { await navigator.clipboard.writeText(box.textContent.trim()); out.textContent = $t('Adresse copiée.'); } catch (_) {
       const r = document.createRange(), s = window.getSelection();
       r.selectNodeContents(box); s.removeAllRanges(); s.addRange(r);
       let ok = false;
       try { ok = document.execCommand('copy'); } catch (e) { /* sélection manuelle */ }
-      out.textContent = ok ? 'Adresse copiée.' : "L'adresse est sélectionnée : copie-la depuis le menu de ton appareil.";
+      out.textContent = ok ? $t('Adresse copiée.') : $t("L'adresse est sélectionnée : copie-la depuis le menu de ton appareil.");
     }
   });
 })();

@@ -303,7 +303,7 @@ export async function run({ E, Tt, Y, Sc, ctx, vm, ok, eq, assert, chunked, read
     // Toutes les versions de modules identiques (sinon « mise à jour incomplète »)
     const V = E.VERSION, files = {};
     for (const f of ['app.js', 'yt-app.js', 'snap-app.js', 'tt-app.js', 'fb-app.js', 'ms-app.js', 'nf-app.js', 'sw.js']) files[f] = readFileSync(new URL(f, here), 'utf8');
-    eq([V, Y.VERSION, Sc.VERSION, Tt.VERSION, E.MODULES.facebook.api.VERSION, E.MODULES.messenger.api.VERSION, E.MODULES.netflix.api.VERSION], new Array(7).fill('5.5.0'));
+    eq([V, Y.VERSION, Sc.VERSION, Tt.VERSION, E.MODULES.facebook.api.VERSION, E.MODULES.messenger.api.VERSION, E.MODULES.netflix.api.VERSION], new Array(7).fill('5.6.0'));
     eq(files['app.js'].match(/APP_VERSION = '([^']+)'/)[1], V);
     for (const f of ['yt-app.js', 'snap-app.js', 'tt-app.js', 'fb-app.js', 'ms-app.js', 'nf-app.js']) eq(files[f].match(/UI\.VERSION = '([^']+)'/)[1], V);
     eq(readFileSync(new URL('kit.js', here), 'utf8').match(/miroirKit\.VERSION = '([^']+)'/)[1], V); eq(readFileSync(new URL('geste.js', here), 'utf8').match(/miroirGeste\.VERSION = '([^']+)'/)[1], V);

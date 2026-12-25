@@ -1,4 +1,4 @@
-/* Miroir 5.5.0 — les 42 secrets : ce qui les déclenche, ce qu'ils disent, et où en est la chasse. Aucun accès à la page ni au réseau :
+/* Miroir 5.6.0 — les 42 secrets : ce qui les déclenche, ce qu'ils disent, et où en est la chasse. Aucun accès à la page ni au réseau :
  * leur place à l'écran est dans secrets.js. Aucun effet sur les données importées.
  * Règle stricte : une réplique ne répond qu'à ce que tu tapes ou touches toi-même. Un message, un titre ou un pseudo venu d'une archive
  * n'est jamais examiné ici (des gens parlent de code, et c'est très bien comme ça). Seule exception, à l'envers : ta propre saisie est

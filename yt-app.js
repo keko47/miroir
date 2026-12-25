@@ -453,5 +453,5 @@ function youtubeUI(U, Y) {
 
   return { id: 'youtube', label: 'YouTube & YouTube Music', nav, sens, resume, me: () => [st.acc.name], get switchLabel() { return $t('Vidéo ou musique'); }, load, hasData, summary, switchOpts, setFilter, view, click, openSearch, settingsHTML, resultHTML, guide, entSheet, daySheet, cardRows: year => (hasData() ? Y.cardRows(st.agg, year) : []) };
 }
-youtubeUI.VERSION = '5.5.0';
+youtubeUI.VERSION = '5.6.0';
 if (typeof self !== 'undefined') (self.MIROIR_UI = self.MIROIR_UI || {}).youtube = youtubeUI;

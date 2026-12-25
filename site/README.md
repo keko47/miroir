@@ -6,15 +6,22 @@ Rien, dans ce dossier, ne modifie ni ne lit l'appli ou ses données.
 | Fichier | Rôle |
 |---|---|
 | `index.html`, `style.css` | La page |
-| `site.js` | Démo, installation, copie de l'adresse, événements GoatCounter |
-| `demo.js` | Démo interactive : profil inventé, écrans de l'appli 5.5.0 |
-| `kit.js`, `geste.js`, `demo.css` | Repris de l'appli par `maj-demo.mjs` : à ne pas modifier ici |
-| `maj-demo.mjs` | Remet ces trois fichiers à jour : `node site/maj-demo.mjs`, à relancer quand `kit.js`, `geste.js` ou `style.css` changent dans l'appli (les tests le vérifient) |
+| `site.js` | Langue, démo, installation, copie de l'adresse, événements GoatCounter |
+| `en.js` | Textes anglais de la page, de la démo et du profil inventé |
+| `demo.js` | Démo interactive : profil inventé, écrans de l'appli 5.6.0, dans les deux langues |
+| `kit.js`, `geste.js`, `i18n.js`, `kit-en.js`, `demo.css` | Repris de l'appli par `maj-demo.mjs` : à ne pas modifier ici |
+| `maj-demo.mjs` | Remet ces fichiers à jour : `node site/maj-demo.mjs`, à relancer quand `kit.js`, `geste.js`, `i18n.js`, `en.js` ou `style.css` changent dans l'appli (les tests le vérifient) |
 | `count.js` | Copie figée du script officiel de GoatCounter, sans aucune modification |
 | `sw.js` | Script hors ligne vide : réserve le dossier au site |
 | `app.js` | Rattrapage quand l'appli, déjà installée, s'affiche à la place du site (voir plus bas) |
 | `og.png`, `icon-192.png` | Image de partage et icône |
 | `tests/site.mjs` | Tests dans Chromium : `node site/tests/site.mjs` |
+
+## Langues
+
+La page est écrite en français. Un élément marqué `data-h` est une phrase entière, balises comprises ; `data-ta` marque un nom lu par un lecteur d'écran. L'anglais est dans `en.js`, avec la phrase française pour clé. À la première visite, la langue du navigateur ; ensuite, le choix fait en haut de la page, rangé à la même place que celui de l'appli : c'est le même choix. Les tests refusent une phrase sans anglais, ou un mot de français dans la page anglaise.
+
+Le profil inventé de la démo a aussi ses textes anglais (rubrique « profil » de `en.js`) ; ses nombres sont les mêmes dans les deux langues. L'image de partage (`og.png`) et les balises lues par les réseaux sociaux restent en français : ils n'exécutent pas de script.
 
 ## Mesure
 
