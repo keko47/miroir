@@ -1,6 +1,17 @@
 # Miroir : versions précédentes
 
-Ce que chaque version a changé, de la 5.5.0 à la 4.0. La dernière version est décrite dans [README.md](README.md), le fonctionnement dans [TECHNIQUE.md](TECHNIQUE.md).
+Ce que chaque version a changé, de la 5.6.0 à la 4.0. La dernière version est décrite dans [README.md](README.md), le fonctionnement dans [TECHNIQUE.md](TECHNIQUE.md).
+
+## Nouveautés de la 5.6.0 (français et anglais)
+
+- **Deux langues** (`i18n.js`, `en.js`) : Réglages › Appli › Langue, au choix Automatique, Français ou English. Le changement est immédiat, partout : écrans, guides, erreurs, images à partager, secrets, verrouillage. Nombres, dates, heures et pluriels suivent. Le choix reste sur l'appareil, jamais dans une sauvegarde ; la base est la même dans les deux langues.
+- **Pubs et centres d'intérêt en français** (`lexique.js`) : 1 526 catégories publicitaires et 85 codes techniques traduits à l'affichage, hors ligne, sans réimport. Un nom propre ou un libellé rare reste tel quel : jamais de mot à mot. La recherche trouve le mot de l'archive ou sa traduction.
+- **Archives d'un compte en anglais** : les sept lecteurs donnent les mêmes chiffres qu'en français. Corrigé : textes automatiques d'Instagram et de Messenger comptés comme des messages écrits, photo de profil et vidéo en direct sur Facebook, étiquettes privées en anglais. Un compte passé d'une langue à l'autre entre deux exports ne compte plus rien deux fois.
+- **Site et démo** dans les deux langues, avec le même choix que l'appli.
+- **Première visite** : chaque fichier n'est plus téléchargé qu'une fois (`sw.js`) : 2 Mo au lieu de 3,1, l'anglais et le lexique compris. La barre de raccourcis des Réglages tient sur 360 px.
+- **Sans réimport** : base v8, schéma 5 et format de sauvegarde inchangés.
+
+Limites connues : les archives anglaises des tests sont fabriquées d'après les formats connus, aucune ne vient d'un vrai compte anglais ; les autres langues d'export ne sont pas garanties ; le rapport de structure anonyme et l'image d'aperçu du site restent en français ; quelques catégories ambiguës (« Football », « Holidays ») sont laissées telles quelles.
 
 ## Nouveautés de la 5.5.0 (Netflix)
 

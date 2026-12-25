@@ -81,13 +81,13 @@ for (const lang of ['fr', 'en']) for (const [w, h] of [[320, 568], [360, 740], [
     const R = q => document.querySelector(q).getBoundingClientRect(), ring = R('.ring'), fr = R('#frame'), cap = R('.cap'), tx = R('.intro-t'), pill = R('.launch .b');
     const hero = [ring.left < fr.left - 12, ring.right > fr.right + 12, ring.bottom <= cap.top, vw < 960 ? tx.bottom <= ring.top : tx.right <= ring.left + 1, pill.bottom < fr.bottom && pill.left > fr.left, fr.bottom < cap.top].map((v, i) => (v ? '' : 'règle ' + i)).filter(Boolean);
     // Teintes : chaque carte de plateforme a la sienne, et son extrait aussi
-    const teints = new Set([...document.querySelectorAll('.plat')].map(e => getComputedStyle(e.querySelector('.pic')).color + getComputedStyle(e.querySelector('.extract')).getPropertyValue('--pa'))).size;
-    return { teints, hero, sw: document.documentElement.scrollWidth - vw, out, small, cut, low, ext: [...document.querySelectorAll('.extract')].map(e => [e.children.length, e.scrollWidth - e.clientWidth]) };
+    const teints = new Set([...document.querySelectorAll('.plat')].filter(e => getComputedStyle(e).getPropertyValue('--pt').trim() && getComputedStyle(e).backgroundImage !== 'none').map(e => getComputedStyle(e).getPropertyValue('--pt') + getComputedStyle(e.querySelector('.pic')).color + getComputedStyle(e.querySelector('.extract')).getPropertyValue('--pa'))).size;
+    return { teints, hero, sw: document.documentElement.scrollWidth - vw, out, small, cut, low, ext: [...document.querySelectorAll('.extract')].map(e => [e.children.length, e.scrollWidth - e.clientWidth, e.dataset.extract]) };
   });
   assert.ok(r.sw <= 0, `défilement horizontal à ${w} px, ${lang} : ${r.sw}`);
   for (const k of ['hero', 'out', 'small', 'cut', 'low']) assert.deepEqual(r[k], [], `${k} à ${w} px, ${lang}`);
-  assert.equal(r.teints, 7);
-  r.ext.forEach(([c, over]) => { assert.ok(c > 1); assert.ok(over <= 0, 'extrait trop large'); });
+  assert.equal(r.teints, 8);
+  r.ext.forEach(([c, over, k]) => { assert.ok(c > 1); assert.ok(over <= 0, `extrait trop large à ${w} px : ${k}, ${over}`); });
   clean(s); await s.ctx.close();
 }
 ok('mise en page de 320 à 1920 px, en français et en anglais : aucun débordement, zones tactiles de 44 px, contrastes de 4,5 au moins');
@@ -182,7 +182,7 @@ for (const lang of ['fr', 'en']) {
     assert.ok(r.nav.every(x => x <= 0), where + ' : barre du bas');
     await fuite();
   };
-  const PLATS = ['instagram', 'youtube', 'snapchat', 'tiktok', 'facebook', 'messenger', 'netflix'];
+  const PLATS = ['instagram', 'youtube', 'snapchat', 'tiktok', 'facebook', 'messenger', 'whatsapp', 'netflix'];
   for (const p of PLATS) {
     await s.page.evaluate(x => window.MiroirDemo.setPlat(x), p);
     for (let v = 0; v < 4; v++) {
@@ -196,7 +196,7 @@ for (const lang of ['fr', 'en']) {
       }
       if (F) await s.page.click('#phone .d-switch button:nth-child(1)');
       // Toutes les fiches de l'écran s'ouvrent, sans rien casser, et se ferment
-      const L = await s.page.evaluate(() => [...new Set([...document.querySelectorAll('#phone .d-main [data-d^="p:"], #phone .d-main [data-d^="ent:"], #phone .d-main [data-d^="acc:"], #phone .d-main [data-d^="nf:"], #phone .d-main [data-d^="search:"]')].map(b => b.dataset.d))]);
+      const L = await s.page.evaluate(() => [...new Set([...document.querySelectorAll('#phone .d-main [data-d^="p:"], #phone .d-main [data-d^="ent:"], #phone .d-main [data-d^="acc:"], #phone .d-main [data-d^="nf:"], #phone .d-main [data-d^="wc:"], #phone .d-main [data-d^="search:"]')].map(b => b.dataset.d))]);
       for (const d of L) {
         const r = await s.page.evaluate(x => { [...document.querySelectorAll('#phone .d-main [data-d]')].find(b => b.dataset.d === x).click(); const b = document.querySelector('#phone .sheet.on .body'); const o = { t: b.innerText, over: b.scrollWidth - b.clientWidth, open: window.MiroirDemo.open }; document.querySelector('#phone .sheet.on [data-d=close]').click(); return { ...o, after: window.MiroirDemo.open }; }, d);
         sheets++; if (en && FR.test(r.t)) leak.add(r.t.split('\n').filter(t => FR.test(t)).join(' / '));
@@ -207,6 +207,14 @@ for (const lang of ['fr', 'en']) {
   // Cohérence des chiffres affichés
   const c = await s.page.evaluate(() => { const { IG, SC, TT, YT, FB, MS, fbOff } = window.MiroirDemo.data, S = a => a.reduce((x, y) => x + y, 0), V = (o, i) => S(Object.values(o).map(x => x[i])); return [S(FB.codes.map(x => x[1])) === FB.react, S(FB.months.map(m => m[1])) === FB.react, S(FB.hours) === FB.react + FB.comments, V(FB.p, 0) < FB.react, V(FB.p, 1) < FB.comments, S(FB.types.map(x => x[1])) === fbOff, S(MS.H) === MS.me, S(MS.months.map(m => m[1])) === MS.n, S(MS.formats.map(x => x[1])) === MS.n, V(MS.p, 2) === MS.calls, V(MS.p, 3) === MS.min, MS.me + MS.th === MS.n, S(IG.heat) === IG.mine, S(IG.months.map(m => m[1])) === IG.mine + IG.recv, S(TT.sizes.map(x => x[1])) === TT.sessions, S(TT.hours) === TT.nW, S(TT.heat) === TT.nW, S(YT.hV) === YT.nV, S(YT.hM) === YT.nM, S(SC.hours.snaps) === SC.sS + SC.sR, IG.curve.at(-1)[1] === IG.F, IG.curve.at(-1)[1] - IG.curve.at(-2)[1] === IG.plus - IG.minus, S(YT.artists.map(a => a[1])) < YT.nM, S(YT.chans.map(a => a[1])) < YT.nV]; });
   assert.ok(c.every(Boolean), 'chiffres incohérents ' + c);
+  // WhatsApp : chaque discussion retombe sur ses participants, et « Toutes » sur ses discussions
+  const w = await s.page.evaluate(() => {
+    const { C, all, P } = window.MiroirDemo.data.WA, S = a => a.reduce((p, q) => p + q, 0), bad = [], see = (ok, what) => { if (!ok) bad.push(what); }, L = Object.values(C);
+    for (const [k, g] of [...Object.entries(C), ['toutes', all]]) { see(S(g.H) === g.n, k + ' horloge'); see(S(g.hours) === g.n, k + ' heures'); see(S(g.months.map(m => m[1])) === g.n, k + ' mois'); see(S(g.med) < g.n && S(g.ret) + S(g.ed) < g.n, k + ' médias'); if (g.who) { const W = Object.values(g.who); see(S(W.map(x => x[0])) === g.n && S(W.map(x => x[3])) === S(g.init) && S(W.map(x => x[1])) === S(g.words) && g.best[1] < g.n, k + ' participants'); } }
+    for (const q of ['n', 'me', 'missed']) see(all[q] === S(L.map(c => c[q])), 'somme : ' + q); for (const q of ['med', 'ret', 'ed', 'init']) see(all[q].every((v, i) => v === S(L.map(c => c[q][i]))), 'somme : ' + q);
+    see(S(Object.values(P).map(o => o.n)) === all.n - all.me, 'personnes'); return bad;
+  });
+  assert.deepEqual(w, [], 'démo WhatsApp');
   // Netflix : pour « Tous » comme pour chaque profil, tout ce qui est réparti retombe sur le total, et « Tous » est la somme des deux profils
   const x = await s.page.evaluate(() => {
     const X = window.MiroirDemo.data.NX, S = a => a.reduce((p, q) => p + q, 0), bad = [], see = (ok, what) => { if (!ok) bad.push(what); };
@@ -298,7 +306,7 @@ for (const lang of ['fr', 'en']) {
   [held, over, done] = await drag('.d-nav button:first-child', 'youtube');
   assert.ok(held.in); assert.deepEqual([done.plat, done.v], ['youtube', 'accueil']);
   await s.page.click('#phone .d-nav button:nth-child(2)');
-  [held, over, done] = await drag('.plat-pill', 'netflix'); // sept lignes, toutes dans le téléphone, et l'onglet de même sens
+  [held, over, done] = await drag('.plat-pill', 'netflix'); // huit cases, toutes dans le téléphone, et l'onglet de même sens
   assert.ok(held.in); assert.deepEqual([over.aim, over.pill], ['netflix', 'Netflix']); assert.deepEqual([done.plat, done.v, done.open, done.sheets], ['netflix', 'rangs', false, 0]);
   [held, over, done] = await drag('.d-nav button:first-child', 'youtube'); assert.deepEqual([done.plat, done.v], ['youtube', 'accueil']);
   [held, over, done] = await drag('.plat-pill', null); assert.deepEqual([held.open, done.open, done.sheets, done.plat], [true, false, 0, 'youtube']);
@@ -307,7 +315,7 @@ for (const lang of ['fr', 'en']) {
   const t = await open({ w: 360, h: 700, hasTouch: true, isMobile: true }), cdp = await t.ctx.newCDPSession(t.page), T = (type, ...p) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: p.map(([x, y]) => ({ x, y })) });
   await t.page.tap('.intro-t [data-demo]'); await t.page.waitForTimeout(150);
   const at = q => t.page.locator('#phone ' + q).evaluate(e => { const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }), a = await at('.d-nav button:first-child');
-  await T('touchStart', a); await t.page.waitForTimeout(430); const b = await at('.qm [data-q="messenger"]'); await T('touchMove', [a[0], a[1] - 20]); await t.page.waitForTimeout(30); await T('touchMove', [a[0], b[1]]); await t.page.waitForTimeout(30); await T('touchEnd'); await t.page.waitForTimeout(80);
+  await T('touchStart', a); await t.page.waitForTimeout(430); const b = await at('.qm [data-q="messenger"]'); await T('touchMove', [a[0], a[1] - 20]); await t.page.waitForTimeout(30); await T('touchMove', b); await t.page.waitForTimeout(30); await T('touchEnd'); await t.page.waitForTimeout(80);
   assert.deepEqual(await t.page.evaluate(() => [document.querySelector('#phone').dataset.plat, document.querySelector('#phone .qm-veil'), window.MiroirDemo.open]), ['messenger', null, 0]);
   await t.page.goBack(); await t.page.waitForFunction(() => !document.documentElement.classList.contains('full'));
   clean(t); await t.ctx.close();

@@ -1,10 +1,10 @@
 # Miroir : règles permanentes
 
-Miroir lit les exports officiels de sept plateformes (Instagram, YouTube, Snapchat, TikTok, Facebook, Messenger, Netflix) sur le téléphone, sans rien envoyer. Le détail est dans `TECHNIQUE.md` ; ici, ce qui ne se discute pas.
+Miroir lit les exports officiels de huit plateformes (Instagram, YouTube, Snapchat, TikTok, Facebook, Messenger, WhatsApp, Netflix) sur le téléphone, sans rien envoyer. Le détail est dans `TECHNIQUE.md` ; ici, ce qui ne se discute pas.
 
 ## Livraison
 
-- Une branche par version (`v5.6.0`), créée depuis `main`. **Jamais de fusion dans `main` sans le feu vert explicite de Robin** : `main` est en ligne dès qu'elle bouge.
+- Une branche par version (`v5.7.0`), créée depuis `main`. **Jamais de fusion dans `main` sans le feu vert explicite de Robin** : `main` est en ligne dès qu'elle bouge.
 - Une étape finie et vérifiée = un commit, poussé. Message en français, factuel, avec ce qui a été vérifié.
 - Même numéro partout (liste dans `TECHNIQUE.md`, « Mettre à jour »). Un test échoue si un fichier est en retard.
 - `README.md` : la dernière version, en français et en anglais. La précédente passe dans `HISTORIQUE.md`.
@@ -13,17 +13,18 @@ Miroir lit les exports officiels de sept plateformes (Instagram, YouTube, Snapch
 ## Technique
 
 - HTML, CSS et JavaScript purs. Aucune dépendance, aucune étape de construction, aucune ressource extérieure.
-- `connect-src 'none'` dans `index.html` et `_headers` : l'appli n'a le droit de joindre personne. Pas de style ni de script en attribut (largeurs : `data-w`, `data-hh`).
+- `connect-src 'none'` dans `index.html` et `_headers` : l'appli n'a le droit de joindre personne. `form-action` : `'none'` dans la page, `'self'` dans `_headers`, pour l'adresse du partage d'Android que `sw.js` reçoit sur place. Pas de style ni de script en attribut (largeurs : `data-w`, `data-hh`).
 - Seul le site (`site/`) a un compteur de visites. Jamais l'appli.
 - Tout ce qui vient d'une archive est hostile : échappé (`esc`, `P`), borné, rangé dans des dictionnaires sans prototype.
-- Base IndexedDB v8, schéma 5. Une mise à jour ne demande jamais de réimporter. Un changement de statistiques passe par `AGG_V`.
+- Base IndexedDB v9, schéma 5. Une mise à jour ne demande jamais de réimporter. Un changement de statistiques passe par `AGG_V`.
 - `tests/sauvegardes/` : un fichier figé par version, fait par le vrai code de cette version. On en ajoute un, on n'en modifie aucun. Tous doivent se restaurer sans perte.
 
 ## Données
 
 - Zéro chiffre estimé ou inventé. Sans la donnée, pas de ligne ; un doute est dit à l'écran.
 - Un fichier abîmé est signalé en clair, jamais passé sous silence, et ne crée jamais de faux départ.
-- Dossiers sensibles (paiements, connexions, positions, contacts) : jamais ouverts.
+- Dossiers sensibles (paiements, connexions, positions, contacts) : jamais ouverts. WhatsApp : seul le texte de la discussion est lu ; médias comptés au sommaire du ZIP, jamais décompressés.
+- Une question posée avant l'import (profils Netflix, « Qui es-tu ? » de WhatsApp) précède toute écriture ; l'annuler laisse la base intacte.
 - Mode discret : tout nom, pseudo, titre ou texte d'archive porte la classe `pii`.
 
 ## Langues
@@ -38,6 +39,7 @@ Miroir lit les exports officiels de sept plateformes (Instagram, YouTube, Snapch
 
 ## Interface
 
+- Changement rapide (`geste.js`) : grille de deux colonnes à partir de quatre plateformes, toujours entière sur 360 × 640.
 - Cartes « Bento », une teinte par plateforme, trois habillages : Sombre (par défaut), Clair, terminal vert (code Konami). Couleurs par jetons, jamais en dur.
 - Contraste de 4,5 au moins pour tout texte, dans les trois habillages et les deux langues. Rien de coupé à 360 px.
 - 42 secrets, ni plus ni moins. Les images à partager restent sur fond noir.

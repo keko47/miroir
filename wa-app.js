@@ -61,7 +61,7 @@ function whatsappUI(U, T) {
   const msgs = k => pl(k, 'message', 'messages'), kc = (g, k) => T.kindCount(g, k);
   // Deux informations sur une ligne, ou l'une sous l'autre si la place manque : jamais coupées en plein milieu
   const two = (a, b) => `<span class="ib">${a} ·</span> <span class="ib">${b}</span>`;
-  const whoHTML = p => (p.me ? `<span class="me-tag">${$t`Toi`}</span>` : P(p.f)), kindName = g => (g ? $t('Groupe') : $t('Privée'));
+  const whoHTML = p => (p.me ? $t`Toi` : P(p.f)), kindName = g => (g ? $t('Groupe') : $t('Privée'));
   // Libellés courts, pour les barres. « Médias omis » : WhatsApp a exporté la discussion sans eux, et n'en dit pas plus
   const FMT = LG.keep(() => ({ photo: $t('Photos'), video: $t('Vidéos'), vocal: $t('Vocaux'), audio: $t('Audios'), sticker: $t('Autocollants'), gif: 'GIF', doc: $t('Documents'), contact: $t('Contacts'), omis: $t('Omis') }));
   const OTHER = LG.keep(() => ({ lien: $t('Liens'), sondage: $t('Sondages'), lieu: $t('Positions'), autre: $t('Autres') }));
@@ -69,7 +69,7 @@ function whatsappUI(U, T) {
   // Une ligne de classement : rang, visage, nom, détail, barre à l'échelle du premier
   const rkRow = (attr, rank, face, name, sub, end, bar) => `<button class="prow rk" ${attr}><span class="rkn num">${rank}</span>${face}<div class="main"><div class="t">${name}</div><div class="s">${sub}</div>${bar == null ? '' : `<div class="bar-track"><i data-w="${bar}"></i></div>`}</div><span class="end num">${end}</span></button>`;
   const chatRow = (x, rank, tot, max) => rkRow(`data-wachat="${esc(x.c)}"`, rank, chatIcon(x.g), convHTML(x.c), `${kindName(x.g)} · ${msgs(x.n)}`, pc(x.n, tot), (100 * x.n) / max);
-  const manRow = (p, rank, tot, max) => rkRow(`data-wawho="${esc(p.f)}"`, rank, p.me ? `<span class="pav me">${ME_IC}</span>` : avatar(p.f), whoHTML(p), two(msgs(p.n), $t`${avg(p)} mots par message`), pc(p.n, tot), (100 * p.n) / max);
+  const manRow = (p, rank, tot, max) => rkRow(`data-wawho="${esc(p.f)}"`, rank, p.me ? `<span class="pav">${ME_IC}</span>` : avatar(p.f), whoHTML(p), two(msgs(p.n), $t`${avg(p)} mots par message`), pc(p.n, tot), (100 * p.n) / max);
 
   /* ---------- Accueil ---------- */
   function quips(g) {
@@ -152,7 +152,7 @@ function whatsappUI(U, T) {
     let rows;
     if (g.u !== ALL) {
       const [val, show, keep] = ORD[st.sort], L = g.who.filter(keep).sort((x, y) => val(y) - val(x)), top = Math.max(...L.map(p => Math.abs(val(p))), 1e-9);
-      rows = L.map((p, i) => (hit(p.me ? $t('Toi') : p.f) ? rkRow(`data-wawho="${esc(p.f)}"`, i + 1, p.me ? `<span class="pav me">${ME_IC}</span>` : avatar(p.f), whoHTML(p), st.sort === 'n' ? two(msgs(p.n), $t`${avg(p)} mots par message`) : msgs(p.n), show(p, g), (100 * Math.abs(val(p))) / top) : '')).filter(Boolean);
+      rows = L.map((p, i) => (hit(p.me ? $t('Toi') : p.f) ? rkRow(`data-wawho="${esc(p.f)}"`, i + 1, p.me ? `<span class="pav">${ME_IC}</span>` : avatar(p.f), whoHTML(p), st.sort === 'n' ? two(msgs(p.n), $t`${avg(p)} mots par message`) : msgs(p.n), show(p, g), (100 * Math.abs(val(p))) / top) : '')).filter(Boolean);
     } else if (st.tab === 'gens') { const max = Math.max(1, ...g.people.map(p => p.n)); rows = g.people.map((p, i) => (hit(p.f) ? rkRow(`data-wawho="${esc(p.f)}"`, i + 1, avatar(p.f), P(p.f), two($t`${avg(p)} mots par message`, pl(p.in.length, 'discussion', 'discussions')), n(p.n), (100 * p.n) / max) : '')).filter(Boolean); }
     else { const L = g.convs.filter(x => x.n && (st.tab === 'all' || !!x.g === (st.tab === 'grp'))), max = Math.max(1, ...L.map(x => x.n)); rows = L.map((x, i) => (hit(convName(x.c)) ? chatRow(x, i + 1, g.n, max) : '')).filter(Boolean); }
     box.innerHTML = moreList(rows, 25) || `<p class="empty">${nq ? $t('Personne de ce nom ici.') : $t('Pas encore assez de messages pour ce classement.')}</p>`;
@@ -171,7 +171,7 @@ function whatsappUI(U, T) {
     sh.el.classList.add('tt-fiche');
     sh.body.innerHTML = `<div class="ent-head"><span class="pav big">${g.g ? PPL_IC : CHAT_IC}</span><div><div class="n pii">${esc(convName(c))}</div><div class="u">${range(g.first, g.last)}</div></div></div>
       <div class="kv">${kvn(g.n, 'message', 'messages')}${g.g ? kvn(g.nWho, 'participant', 'participants') : g.streak ? kvn(g.streak.n, 'jour de suite au mieux', 'jours de suite au mieux') : ''}${kvn(Object.keys(g.days).length, 'jour d\'échange', 'jours d\'échange')}</div>
-      <h3 class="sec">${g.g ? $t('Les plus bavards') : $t('Qui écrit le plus')}</h3><div class="plist ranks wr">${moreList(g.who.map((p, i) => `<button class="prow rk" data-wawho="${esc(p.f)}" data-wain="${esc(c)}"><span class="rkn num">${i + 1}</span>${p.me ? `<span class="pav me">${ME_IC}</span>` : avatar(p.f)}<div class="main"><div class="t">${whoHTML(p)}</div><div class="s">${two(msgs(p.n), $t`${avg(p)} mots par message`)}</div><div class="bar-track"><i data-w="${(100 * p.n) / max}"></i></div></div><span class="end num">${pc(p.n, g.n)}</span></button>`), 5)}</div>
+      <h3 class="sec">${g.g ? $t('Les plus bavards') : $t('Qui écrit le plus')}</h3><div class="plist ranks wr">${moreList(g.who.map((p, i) => `<button class="prow rk" data-wawho="${esc(p.f)}" data-wain="${esc(c)}"><span class="rkn num">${i + 1}</span>${p.me ? `<span class="pav">${ME_IC}</span>` : avatar(p.f)}<div class="main"><div class="t">${whoHTML(p)}</div><div class="s">${two(msgs(p.n), $t`${avg(p)} mots par message`)}</div><div class="bar-track"><i data-w="${(100 * p.n) / max}"></i></div></div><span class="end num">${pc(p.n, g.n)}</span></button>`), 5)}</div>
       ${kindsHTML(k)}<h3 class="sec">${$t`Mois par mois`}</h3><div class="chart" id="wa-cm"></div><h3 class="sec">${$t`À quelle heure`}</h3>${hoursHTML(g.hours, $t('des messages'))}
       ${records(g)}<div class="actions"><button class="btn sm pri" data-waread="${esc(c)}">${$t`Ouvrir la discussion`}</button>${st.u === c || st.convs.length < 2 ? '' : `<button class="btn sm" data-waonly="${esc(c)}">${$t`N'afficher qu'elle`}</button>`}</div>`;
     fill(sh.body);
@@ -195,7 +195,7 @@ function whatsappUI(U, T) {
     const first = Math.min(...L.map(x => x[1].first)), last = Math.max(...L.map(x => x[1].last)), solo = L.length === 1 && L[0];
     const others = where && !me && st.agg ? (st.agg.people.find(p => p.f === f) || { in: [] }).in.filter(x => x[0] !== where) : [];
     sh.el.classList.add('tt-fiche');
-    sh.body.innerHTML = `<div class="ent-head">${me ? `<span class="pav big me">${ME_IC}</span>` : avatar(f, true)}<div><div class="n pii">${esc(f)}</div><div class="u">${range(first, last)}</div></div></div>
+    sh.body.innerHTML = `<div class="ent-head">${me ? `<span class="pav big">${ME_IC}</span>` : avatar(f, true)}<div><div class="n pii">${esc(f)}</div><div class="u">${range(first, last)}</div></div></div>
       ${solo ? share(solo[0], solo[1]) : `<div class="kv">${kvn(tot.n, 'message', 'messages')}${kvn(L.length, 'discussion', 'discussions')}<div><b>${avg(tot)}</b><span>${$t`mots par message`}</span></div></div>`}
       ${solo ? `<p class="faint">${$t`Dans ${convHTML(solo[0].u)}.`}</p>${rhythmLines(solo[1]).length ? `<h3 class="sec">${$t`Ses habitudes`}</h3>${ul(rhythmLines(solo[1]))}` : ''}` : `<h3 class="sec">${$t`Discussion par discussion`}</h3><div class="plist">${moreList(L.map(([g, p]) => `<button class="frow" data-wawho="${esc(f)}" data-wain="${esc(g.u)}"><div class="main"><div class="t">${convHTML(g.u)}</div><div class="faint">${$t`${pc(p.n, g.n)} des messages`}</div></div><div class="end num">${n(p.n)}</div></button>`), 8)}</div>`}
       ${kindsHTML(k)}${others.length ? `<h3 class="sec">${$t`Écrit aussi dans`}</h3><div class="plist">${others.map(([o, v]) => `<button class="frow" data-wawho="${esc(f)}" data-wain="${esc(o)}"><div class="main"><div class="t">${convHTML(o)}</div></div><div class="end num">${n(v)}</div></button>`).join('')}</div>` : ''}
@@ -469,5 +469,5 @@ function whatsappUI(U, T) {
 
   return { id: 'whatsapp', label: 'WhatsApp', nav, sens, resume, me: () => (st.acc && st.acc.me) || [], get switchLabel() { return $t('Discussion affichée'); }, load, hasData, summary, switchOpts, setFilter, view, click, openSearch, askWho, chatSheet, personSheet, settingsHTML, resultHTML, guide, cardRows: () => (hasData() ? T.cardRows(st.agg) : []) };
 }
-whatsappUI.VERSION = '5.6.0';
+whatsappUI.VERSION = '5.7.0';
 if (typeof self !== 'undefined') (self.MIROIR_UI = self.MIROIR_UI || {}).whatsapp = whatsappUI;

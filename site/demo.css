@@ -378,6 +378,8 @@
 .mi .rk.r1 .t { font-size: 19px; letter-spacing: -.01em; }
 .mi[data-plat="netflix"] .tile .v.vt, .mi [data-plat="netflix"] .tile .v.vt, .mi .tile.x2 .v.vt { -webkit-line-clamp: 3; }
 .mi .rk .bar-track { margin-top: 6px; }
+.mi .wr .rk .s { white-space: normal; }
+.mi .wr .rk .s .ib { display: inline-block; }
 .mi .ranks { margin-top: 4px; }
 .mi .ent-head { display: flex; gap: 14px; align-items: center; padding: 6px 0 4px; }
 .mi .ent-head .n { font-size: 24px; font-weight: 600; line-height: 1.2; letter-spacing: -.02em; overflow-wrap: anywhere; }

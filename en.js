@@ -1,4 +1,4 @@
-/* Miroir 5.6.0 — textes anglais. Chaque phrase a pour clé sa version française, telle qu'elle est écrite dans le code (voir i18n.js).
+/* Miroir 5.7.0 — textes anglais. Chaque phrase a pour clé sa version française, telle qu'elle est écrite dans le code (voir i18n.js).
  * Rangés par fichier d'origine ; une phrase commune à plusieurs n'est écrite qu'une fois. Les tests comparent ces clés à celles du code. */
 self.MIROIR_EN = {
   'index.html': {

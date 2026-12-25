@@ -11,7 +11,7 @@
  * 5.7 : WhatsApp (wa-engine.js, wa-app.js), « Qui es-tu ? » avant l'import, discussions reçues par le partage d'Android (sw.js).) */
 (() => {
   'use strict';
-  const APP_VERSION = '5.6.0';
+  const APP_VERSION = '5.7.0';
   // Modules de plateforme chargés par la page (moteur) : passés au moteur ici et au fil d'arrière-plan à chaque tâche
   const MODS = (typeof self !== 'undefined' && self.MIROIR_MODULES) || [];
   const E = engineMain(MODS);

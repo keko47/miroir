@@ -8,7 +8,7 @@
 <!-- L'interface existe déjà en français et en anglais : sans ces deux marques, le traducteur du navigateur la réécrit par-dessus (« Messenger » devenait « Messager »). -->
 <meta name="google" content="notranslate">
 <title>Miroir : vois ce que les réseaux sociaux savent de toi</title>
-<meta name="description" content="Miroir lit tes archives Instagram, YouTube, Snapchat, TikTok, Facebook, Messenger et Netflix sur ton appareil. Gratuit, sans compte : vérifie en mode avion, rien ne part.">
+<meta name="description" content="Miroir lit tes archives Instagram, YouTube, Snapchat, TikTok, Facebook, Messenger, WhatsApp et Netflix sur ton appareil. Gratuit, sans compte, même en mode avion.">
 <meta name="theme-color" content="#000000">
 <meta name="color-scheme" content="dark">
 <link rel="canonical" href="https://keko47.github.io/miroir/site/">
@@ -18,12 +18,12 @@
 <meta property="og:locale:alternate" content="en_US">
 <meta property="og:url" content="https://keko47.github.io/miroir/site/">
 <meta property="og:title" content="Miroir : vois ce que les réseaux sociaux savent de toi">
-<meta property="og:description" content="Tes archives Instagram, YouTube, Snapchat, TikTok, Facebook, Messenger et Netflix, lues sur ton appareil. Coupe Internet et vérifie : rien n'est envoyé.">
+<meta property="og:description" content="Tes archives Instagram, YouTube, Snapchat, TikTok, Facebook, Messenger, WhatsApp et Netflix, lues sur ton appareil. Coupe Internet et vérifie : rien n'est envoyé.">
 <meta property="og:image" content="https://keko47.github.io/miroir/site/og.png">
 <meta property="og:image:type" content="image/png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="L'ovale violet de Miroir et les icônes de sept plateformes, à côté de la phrase : vois ce que les réseaux sociaux savent de toi.">
+<meta property="og:image:alt" content="L'ovale violet de Miroir et les icônes de huit plateformes, à côté de la phrase : vois ce que les réseaux sociaux savent de toi.">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="icon-192.png" type="image/png">
 <link rel="apple-touch-icon" href="icon-192.png">
@@ -55,7 +55,7 @@
 <section class="intro w">
   <div class="intro-t">
     <h1 data-h>Vois ce que les réseaux sociaux savent de toi</h1>
-    <p data-h class="lead">Instagram, YouTube, Snapchat, TikTok, Facebook, Messenger et Netflix te remettent une copie de tes données si tu la demandes. Miroir la lit et te montre ton activité en clair, sans rien envoyer&nbsp;: tout se passe sur ton appareil.</p>
+    <p data-h class="lead">Instagram, YouTube, Snapchat, TikTok, Facebook, Messenger, WhatsApp et Netflix te remettent une copie de tes données si tu la demandes. Miroir la lit et te montre ton activité en clair, sans rien envoyer&nbsp;: tout se passe sur ton appareil.</p>
     <div class="acts"><a data-h class="b b-pri" data-open href="../">Ouvrir l'application</a><button data-h class="b" type="button" data-demo>Essayer la démo</button></div>
     <p data-h class="note">Gratuit, sans compte et sans publicité. Sur Android, iPhone et ordinateur.</p>
   </div>
@@ -111,7 +111,13 @@
         <button data-h class="b b-sm" type="button" data-demo="messenger">Voir Messenger dans la démo</button></div>
       <div class="extract mi" data-extract="messenger" inert></div>
     </article>
-    <article class="plat big p-netflix">
+    <article class="plat p-whatsapp">
+      <div class="plat-t"><h3><span class="pic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 4.2h11a3.2 3.2 0 0 1 3.2 3.2v5.7a3.2 3.2 0 0 1-3.2 3.2h-6L6.6 20v-3.7h-.1a3.2 3.2 0 0 1-3.2-3.2V7.4a3.2 3.2 0 0 1 3.2-3.2z"/><path d="m7.3 10.6 2.1 2.1 4-4.6M12.6 12.7l4-4.6"/></svg></span>WhatsApp</h3>
+        <ul><li data-h>Qui parle le plus dans chaque groupe, et qui relance après un silence.</li><li data-h>Combien de mots par message, de vocaux, de messages supprimés ou modifiés.</li><li data-h>Le poids de tes photos et de tes vidéos, sans en ouvrir une seule.</li></ul>
+        <button data-h class="b b-sm" type="button" data-demo="whatsapp">Voir WhatsApp dans la démo</button></div>
+      <div class="extract mi" data-extract="whatsapp" inert></div>
+    </article>
+    <article class="plat p-netflix">
       <div class="plat-t"><h3><span class="pic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.5 20V4l9 16V4"/></svg></span>Netflix</h3>
         <ul><li data-h>Tes heures réelles, profil par profil&nbsp;: bandes-annonces et faux départs sont mis de côté.</li><li data-h>Tes marathons&nbsp;: combien d'épisodes d'affilée, et jusqu'à quelle heure.</li><li data-h>Ce que Ma liste attend encore, parfois depuis des années.</li></ul>
         <button data-h class="b b-sm" type="button" data-demo="netflix">Voir Netflix dans la démo</button></div>
@@ -153,12 +159,13 @@
   <h2 data-h>Trois étapes pour te lancer</h2>
   <ol class="trois">
     <li><h3 data-h>Demande ton archive</h3>
-      <p data-h>La plateforme la prépare en quelques heures ou quelques jours, jusqu'à 30 chez Netflix. Si elle te demande un format, choisis JSON.</p>
+      <p data-h>La plateforme la prépare en quelques heures ou quelques jours, jusqu'à 30 chez Netflix. Si elle te demande un format, choisis JSON. WhatsApp la donne tout de suite, une discussion à la fois.</p>
       <details><summary>Instagram</summary><p data-h>Espace Comptes, puis « Vos informations et autorisations », « Exporter vos informations », « Créer une exportation », « Exporter sur mon appareil ». Format <b>JSON</b>, plage de dates « Depuis toujours ».</p><p><a data-h href="https://accountscenter.instagram.com/info_and_permissions/dyi/" target="_blank" rel="noopener noreferrer">Ouvrir la page d'export de Meta</a></p></details>
       <details><summary data-h>YouTube et YouTube Music</summary><p data-h>Dans Google Takeout, « Tout désélectionner », puis coche seulement « YouTube et YouTube Music ». Dans « Formats multiples », mets l'historique en <b>JSON</b>. Le HTML proposé par défaut est lu aussi.</p><p><a data-h href="https://takeout.google.com/" target="_blank" rel="noopener noreferrer">Ouvrir Google Takeout</a></p></details>
       <details><summary>Snapchat</summary><p data-h>Paramètres, puis « Mes données ». Coche « Informations utilisateur », « Historique des discussions » et surtout <b>« Exporter des fichiers JSON »</b>. Laisse la plage de dates désactivée.</p><p><a data-h href="https://accounts.snapchat.com/" target="_blank" rel="noopener noreferrer">Ouvrir le site de Snapchat</a></p></details>
       <details><summary>TikTok</summary><p data-h>Profil, menu ☰, « Paramètres et confidentialité », « Compte », « Télécharger tes données ». Choisis « Toutes les données » et le format <b>JSON</b> : le TXT proposé par défaut n'est pas lisible par Miroir. Le lien expire au bout de 4 jours.</p></details>
       <details><summary data-h>Facebook et Messenger</summary><p data-h>Une seule archive pour les deux. Espace Comptes, puis « Vos informations et autorisations », « Exporter vos informations », « Créer une exportation ». Choisis ton profil Facebook, le format <b>JSON</b> et la plage de dates « Depuis toujours ».</p><p data-h>Miroir n'ouvre ni les photos, ni les vidéos, ni les dossiers de sécurité, de paiement, de localisation et de contacts.</p><p><a data-h href="https://accountscenter.facebook.com/info_and_permissions/dyi/" target="_blank" rel="noopener noreferrer">Ouvrir la page d'export de Meta</a></p></details>
+      <details><summary>WhatsApp</summary><p data-h>Une discussion à la fois, groupe ou privée. Sur Android&nbsp;: ouvre-la, menu ⋮, « Plus », « Exporter la discussion ». Sur iPhone&nbsp;: touche son nom en haut, puis « Exporter la discussion » tout en bas. Choisis <b>« Sans médias »</b>&nbsp;: c'est plus léger, et Miroir n'ouvre de toute façon ni photo ni vidéo.</p><p data-h>Si Miroir est installé sur Android, il apparaît dans le menu de partage de WhatsApp&nbsp;: choisis-le, l'import s'ouvre tout seul. Sinon, enregistre le fichier et importe-le.</p></details>
       <details><summary>Netflix</summary><p data-h><b>L'archive complète</b> (ZIP) donne tout&nbsp;: heures, durées, profils, recherches, notes et Ma liste. Seul le titulaire du compte peut la demander, et Netflix peut mettre jusqu'à 30 jours à l'envoyer.</p><p><a data-h href="https://www.netflix.com/account/getmyinfo" target="_blank" rel="noopener noreferrer">Demander l'archive à Netflix</a></p><p data-h><b>La liste rapide</b> (CSV) est prête tout de suite, mais n'a que des titres et des dates. Dans un navigateur&nbsp;: «&nbsp;Compte&nbsp;», «&nbsp;Profils&nbsp;», ton profil, «&nbsp;Historique&nbsp;», puis «&nbsp;Tout télécharger&nbsp;» en bas de la page. L'archive complète la remplacera plus tard, sans rien compter deux fois.</p><p><a data-h href="https://www.netflix.com/settings/viewed" target="_blank" rel="noopener noreferrer">Ouvrir l'historique de Netflix</a></p></details></li>
     <li><h3 data-h>Ouvre Miroir</h3>
       <p data-h>Dans ton navigateur ou installé sur ton écran d'accueil. Il n'y a pas de compte à créer.</p>
@@ -196,7 +203,7 @@
 
 <footer class="foot"><div class="w">
   <p data-h><b>Ce que mesure ce site.</b> Cette page de présentation utilise GoatCounter, un compteur libre, anonyme et sans cookie, pour connaître le nombre de visites et d'installations. L'application Miroir, elle, fonctionne 100 % hors ligne et n'envoie strictement aucune donnée.</p>
-  <p data-h>Miroir est un projet indépendant, sans lien avec Instagram, YouTube, Snapchat, TikTok, Facebook, Messenger ou Netflix.</p>
+  <p data-h>Miroir est un projet indépendant, sans lien avec Instagram, YouTube, Snapchat, TikTok, Facebook, Messenger, WhatsApp ou Netflix.</p>
   <p class="links"><a data-h data-open href="../">Ouvrir l'application</a><a data-h href="https://github.com/keko47/miroir" rel="noopener">Code source</a><a href="https://www.goatcounter.com/" rel="noopener">GoatCounter</a></p>
 </div></footer>
 </body>

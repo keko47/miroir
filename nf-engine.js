@@ -15,7 +15,7 @@
  */
 function netflixEngine(core) {
   'use strict';
-  const VERSION = '5.6.0';
+  const VERSION = '5.7.0';
   const AGG_V = 1; // version des statistiques Netflix : plus ancienne → recalcul local au lancement
   const ALL = '*'; // la vue « Tous les profils »
   const UNTITLED = core.$k('Sans titre'); // case vide : la durée est vraie, elle compte ; le titre manquant est dit tel quel

@@ -13,7 +13,7 @@
  */
 function youtubeEngine(core) {
   'use strict';
-  const VERSION = '5.6.0';
+  const VERSION = '5.7.0';
   const ACC = 'yt'; // un seul profil YouTube par appareil (le champ « a » garde la porte ouverte à plusieurs)
   const AGG_V = 1;  // version des statistiques YouTube : plus ancienne → recalcul local au lancement
   const STORES = {
