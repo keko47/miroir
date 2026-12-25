@@ -240,7 +240,7 @@ function youtubeUI(U, Y) {
   }
 
   /* ---------- Activité ---------- */
-  const SECS = LG.keep(() => [['annees', $t('Années')], ['horloge', $t('Horloge')], ['obs', $t('Obsessions')], ['fantomes', $t('Abonnements')], ['playlists', $t('Playlists')], ['recherches', $t('Recherches')], ['commentaires', $t('Commentaires')]]);
+  const SECS = LG.keep(() => [['annees', $t('Années')], ['horloge', $t('Horloge')], ['obs', $t('Obsessions')], ['fantomes', $t('Abonnements‖yt')], ['playlists', $t('Playlists')], ['recherches', $t('Recherches')], ['commentaires', $t('Commentaires')]]);
   function activity() {
     const A = st.agg, b = B(), m = st.mode;
     let h = `<div class="view yt"><h1 class="ttl">${$t`Activité`}</h1><p class="lede">${$t`${m === 'music' ? $t('Tes écoutes') : m === 'video' ? $t('Tes vidéos') : $t('Tes vidéos et tes écoutes')} au fil des années et des heures, tes boucles, tes abonnements, tes playlists, recherches et commentaires.`}</p>
@@ -268,7 +268,7 @@ function youtubeUI(U, Y) {
     // Abonnements fantômes
     if (A.subs) {
       const G = A.subs;
-      h += `<div class="card" id="y-fantomes"><h2>${$t`Abonnements fantômes`}</h2><p class="faint">${$t`Chaînes de tes ${n(G.n)} abonnements jamais regardées, ou plus regardées depuis plus d'un an (par rapport à ta dernière vidéo importée). Ton historique ne remonte qu'à son activation.`}</p>
+      h += `<div class="card" id="y-fantomes"><h2>${$t('Abonnements fantômes‖yt')}</h2><p class="faint">${$t`Chaînes de tes ${n(G.n)} abonnements jamais regardées, ou plus regardées depuis plus d'un an (par rapport à ta dernière vidéo importée). Ton historique ne remonte qu'à son activation.`}</p>
         <div class="kv"><div><b>${n(G.never)}</b><span>${$t`jamais regardées`}</span></div><div><b>${n(G.old)}</b><span>${$t`plus depuis un an`}</span></div><div><b>${n(G.watched)}</b><span>${$t`regardées au moins une fois`}</span></div></div>
         <div class="plist">${moreList(G.ghosts.map(g => ghostRow(g)), 8)}</div></div>`;
     }
@@ -316,7 +316,7 @@ function youtubeUI(U, Y) {
   function ghostSheet() {
     const G = st.agg.subs;
     if (!G) return;
-    const sh = sheet($t('Abonnements fantômes'));
+    const sh = sheet($t('Abonnements fantômes‖yt'));
     sh.body.innerHTML = `<p class="faint">${$t`${pl(G.never, 'chaîne jamais regardée', 'chaînes jamais regardées')}, ${pl(G.old, 'plus regardée', 'plus regardées')} depuis plus d'un an, sur ${n(G.n)} abonnements.`}</p><div class="plist">${moreList(G.ghosts.map(ghostRow), 30)}</div>`;
   }
 
@@ -373,7 +373,7 @@ function youtubeUI(U, Y) {
     if (r.seen.s || r.added.s) L.push($t`Recherches : ${n(r.added.s)} ajoutées${r.known.s ? $t`, ${n(r.known.s)} déjà connues` : ''}`);
     if (r.seen.c || r.added.c) L.push($t`Commentaires : ${n(r.added.c)} ajoutés${r.known.c ? $t`, ${n(r.known.c)} déjà connus` : ''}`);
     const T = [];
-    if (r.subs != null) T.push(pl(r.subs, 'abonnement', 'abonnements'));
+    if (r.subs != null) T.push(pl(r.subs, 'abonnement‖yt', 'abonnements‖yt'));
     if (r.pl) T.push(pl(r.pl, 'playlist', 'playlists'));
     if (r.lib != null) T.push(pl(r.lib, 'titre de bibliothèque', 'titres de bibliothèque'));
     if (T.length) L.push(T.join(', '));

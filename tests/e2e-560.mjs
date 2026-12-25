@@ -140,11 +140,19 @@ if (part('5')) {
 }
 
 /* ================= 6. Lisibilité en anglais ================= */
+// Libellé de Miroir abrégé par des points de suspension, ou nombre coupé en deux au milieu d'un mot (« 10h 53 / m »)
+const coupe = (page, nom) => page.evaluate(nom => {
+  const out = [], r = document.createRange();
+  for (const e of document.querySelectorAll('.sheet.on .drow .when')) if (e.scrollWidth > e.clientWidth) out.push(`${nom} : heure trop large « ${e.textContent} »`);
+  for (const e of document.querySelectorAll('#main .tile .v.vt, #main .tile .l, #main .tile .d')) if (!e.querySelector('.pii') && e.getClientRects().length && e.scrollHeight > e.clientHeight + 2 && getComputedStyle(e).overflow === 'hidden') out.push(`${nom} : abrégé « ${e.textContent} »`);
+  for (const b of document.querySelectorAll('#main .kv b')) for (const t of b.childNodes) if (t.nodeType === 3) for (const m of t.data.matchAll(/[^\s\u00a0]+/g)) { r.setStart(t, m.index); r.setEnd(t, m.index + m[0].length); if (r.getClientRects().length > 1) out.push(`${nom} : coupé « ${b.textContent} »`); }
+  return out;
+}, nom);
 if (part('6')) {
   for (const th of ['dark', 'light', 'retro']) {
     const { ctx, page } = await open({ w: 360, h: 740 }), low = [], out = []; let k = 0; await importFiles(page, seven()); await english(page); if (th === 'retro') await page.evaluate(() => localStorage.setItem('miroir-theme', 'retro')); else await B.setTheme(page, th); await page.reload(); await page.waitForSelector('#main .hero'); if (th === 'retro') await page.evaluate(() => document.documentElement.classList.contains('retro') || document.documentElement.classList.add('retro'));
-    const at = async nom => { k++; await page.evaluate(() => document.querySelectorAll('#main details').forEach(d => { d.open = true; })); low.push(...await lowText(page, nom)); out.push(...await wide(page, nom)); await page.evaluate(() => document.querySelectorAll('#main details').forEach(d => { d.open = false; })); };
-    for (const p of PLATS) { await plat(page, p); for (const v of VIEWS) { await go(page, v); await at(`${p}-${v}`); if (process.argv[2] && th !== 'retro') await shot(page, `${th}-${p}-${v}`); } } await settings(page); await at('reglages'); await shot(page, `${th}-reglages`);
+    const at = async nom => { k++; await page.evaluate(() => document.querySelectorAll('#main details').forEach(d => { d.open = true; })); low.push(...await lowText(page, nom)); out.push(...await wide(page, nom), ...await coupe(page, nom)); await page.evaluate(() => document.querySelectorAll('#main details').forEach(d => { d.open = false; })); };
+    for (const p of PLATS) { await plat(page, p); for (const v of VIEWS) { await go(page, v); await at(`${p}-${v}`); if (process.argv[2] && th !== 'retro') await shot(page, `${th}-${p}-${v}`); } } await plat(page, 'netflix'); await go(page, 'activite'); await page.locator('#main [data-nfday]').first().click(); await page.waitForSelector('.sheet.on .drow'); out.push(...await coupe(page, 'netflix-journee')); await closeSheets(page); await settings(page); await at('reglages'); await shot(page, `${th}-reglages`);
     const pills = await page.$$eval('#settings .chips.jump .chip, .chips.jump .chip', L => L.map(b => { const r = b.getBoundingClientRect(); return [b.textContent, r.left >= 0 && r.right <= innerWidth, b.scrollWidth <= b.clientWidth + 1]; })); if (low.length || out.length) console.log([...new Set(low)].slice(0, 30).join('\n'), out.join('\n'));
     check(`anglais, ${({ dark: 'sombre', light: 'clair', retro: 'terminal vert' })[th]}, 360 px : ${k} écrans, chaque texte à 4,5 de contraste au moins, rien ne dépasse ; les quatre pastilles des Réglages tiennent`, () => { assert.deepEqual([...new Set(low)], []); assert.deepEqual(out, []); assert.ok(pills.length >= 4 && pills.every(p => p[1] && p[2]), JSON.stringify(pills)); });
     await ctx.close();

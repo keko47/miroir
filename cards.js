@@ -117,7 +117,7 @@ function miroirCards(U) {
     return { F, cv, ctx, width, fit, put, wrap, wrapFit, panel, badge, ghost, bars, sign, mirror: (mood, x, y, h) => drawSVG(ctx, mascot(mood), x, y, h / 192) };
   }
   const plainRuns = t => [{ t: String(t), h: false }];
-  const MONTHS = [...'JFMAMJJASOND'].map((c, i) => [i, c]), HOURS = [[0, '0 h'], [6, '6 h'], [12, '12 h'], [18, '18 h'], [23, '23 h']];
+  const MONTHS = [...'JFMAMJJASOND'].map((c, i) => [i, c]), hours = () => [0, 6, 12, 18, 23].map(h => [h, LG.fr() ? h + ' h' : LG.hr(h)]);
 
   /* ================= Une anecdote ================= */
   // Morceaux de texte : visibles, ou à masquer (noms)
@@ -190,10 +190,10 @@ function miroirCards(U) {
       D.bars(c.list, x + p, y + p + 56, w - 2 * p, h - 2 * p - 56, col, c.marks);
     }
     function hero(x, y, w, h, head) {
-      const p = story ? 48 : 40, big = n(R.n), room = h - 2 * p - head, fs = D.fit(big, Math.min(story ? 270 : 184, Math.round(room * (story ? 0.62 : 0.56))), 600, w - 2 * p), L = D.wrapFit(plainRuns(R.label), story ? 50 : 38, 28, 500, w - 2 * p, 110, 1.2), P = R.per ? D.wrapFit(plainRuns(R.per), story ? 32 : 27, 24, 400, w - 2 * p, 76, 1.25) : null;
-      const tot = fs * 0.76 + 22 + L.h + (P ? 8 + P.h : 0), y0 = y + p + head + Math.max(0, (room - tot) / 2);
+      const p = story ? 48 : 40, big = n(R.n), low = big.includes(',') ? 0.12 : 0, /* une virgule anglaise descend sous la ligne : la suite s'écarte */ room = h - 2 * p - head, fs = D.fit(big, Math.min(story ? 270 : 184, Math.round(room * ((story ? 0.62 : 0.56) - low / 2))), 600, w - 2 * p), L = D.wrapFit(plainRuns(R.label), story ? 50 : 38, 28, 500, w - 2 * p, 110, 1.2), P = R.per ? D.wrapFit(plainRuns(R.per), story ? 32 : 27, 24, 400, w - 2 * p, 76, 1.25) : null;
+      const tot = fs * (0.76 + low) + 22 + L.h + (P ? 8 + P.h : 0), y0 = y + p + head + Math.max(0, (room - tot) / 2);
       D.put(big, x + p - fs * 0.04, y0 + fs * 0.74, fs, 600, INK);
-      let yy = y0 + fs * 0.76 + 22;
+      let yy = y0 + fs * (0.76 + low) + 22;
       for (const [T, w8, c] of [[L, 500, INK], ...(P ? [[P, 400, INK2]] : [])]) { T.lines.forEach((l, i) => D.put(l.map(k => k.t).join(''), x + p, yy + T.fs * (0.92 + i * 1.2), T.fs, w8, c)); yy += T.h + 8; }
     }
     if (story) {
@@ -314,7 +314,7 @@ function miroirCards(U) {
   const MONTH_YEAR = LG.date({ month: 'short', year: 'numeric' });
   function resumeCharts(R) {
     const L = [], H = R.hours;
-    if (H && H.some(Boolean)) L.push({ title: $t('Mon rythme'), note: $t`pic vers ${H.indexOf(Math.max(...H))}\u00a0h`, list: H, marks: HOURS });
+    if (H && H.some(Boolean)) L.push({ title: $t('Mon rythme'), note: $t`pic vers ${H.indexOf(Math.max(...H))}\u00a0h`, list: H, marks: hours() });
     const ks = Object.keys(R.months || {}).filter(k => R.months[k] > 0).sort();
     if (ks.length > 2) {
       const [y, m] = ks[ks.length - 1].split('-').map(Number), M = Array.from({ length: 12 }, (_, i) => new Date(y, m - 12 + i, 15)), lab = d => MONTH_YEAR.format(d);
