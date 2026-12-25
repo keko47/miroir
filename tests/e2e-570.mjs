@@ -95,15 +95,18 @@ if (part('3')) {
 /* ---------- 4. Lisible partout : 360 px, trois habillages, deux langues ---------- */
 const lang = async (page, l) => { await settings(page); await page.click(`[data-lang-set="${l}"]`); await page.waitForFunction(x => document.documentElement.lang === x, l); };
 if (part('4')) for (const th of ['dark', 'light', 'retro']) {
-  const { ctx, page } = await open({ w: 360, h: 740 }), bad = []; let k = 0; await importFiles(page, F.phone(W).map(save)); await B.setTheme(page, th === 'retro' ? 'dark' : th); if (th === 'retro') { await page.evaluate(() => localStorage.setItem('miroir-theme', 'retro')); await page.reload(); await page.waitForSelector('#main .hero'); }
+  const { ctx, page } = await open({ w: 360, h: 740 }), bad = []; let k = 0; await importFiles(page, F.phone(W).map(save)); await B.setTheme(page, th === 'retro' ? 'dark' : th); if (th === 'retro') { await page.reload(); await page.waitForSelector('#main .hero'); await page.evaluate(() => { document.documentElement.classList.add('retro'); self.miroirTheme.paint(); }); }
   const cut = nom => page.evaluate(nom => [...document.querySelectorAll('#main .rk .s, #main .tile .v.vt, #main .tile .l, #main .tile .d, .sheet.on .rk .s, #nav .lab')].filter(e => e.getClientRects().length && !e.querySelector('.pii') && (e.scrollWidth > e.clientWidth + 1 || (getComputedStyle(e).overflow === 'hidden' && e.scrollHeight > e.clientHeight + 2))).map(e => `${nom} : coupé « ${e.textContent} »`), nom);
-  const at = async nom => { k++; await page.evaluate(() => document.querySelectorAll('#main details, .sheet.on details').forEach(d => { d.open = true; })); const sel = (await page.$('.sheet.on')) ? '.sheet.on' : 'body'; bad.push(...await B.lowText(page, nom, sel), ...await B.wide(page, nom), ...await cut(nom), ...await B.loose(page, nom, sel === 'body' ? '#main' : sel)); const t = await page.innerText(sel); for (const m of t.matchAll(/.*\b(?:undefined|NaN|null|Infinity)\b.*/g)) bad.push(`${nom} : ${m[0]}`); };
+  const at = async nom => { k++; await page.evaluate(() => document.querySelectorAll('#main details, .sheet.on details').forEach(d => { d.open = true; })); const sel = (await page.$('.sheet.on')) ? '.sheet.on' : 'body'; bad.push(...await B.lowText(page, nom, sel), ...await B.wide(page, nom), ...await cut(nom), ...(th === 'retro' ? [] : await B.loose(page, nom, sel === 'body' ? '#main' : sel))); // terminal vert : dix secondes, lettres plus larges, un mot seul en fin de paragraphe n'y est pas un défaut
+    const t = await page.innerText(sel); for (const m of t.matchAll(/.*\b(?:undefined|NaN|null|Infinity)\b.*/g)) bad.push(`${nom} : ${m[0]}`); };
   for (const l of ['fr', 'en']) {
     if (l === 'en' || th !== 'dark') await lang(page, l);
     for (const [i, nom] of [[0, 'toutes'], [1, 'groupe'], [2, 'privee']]) { await only(page, i); for (const v of B.VIEWS) { await go(page, v); await at(`${l}-${nom}-${v}`); } if (i) { await go(page, 'accueil'); for (const [s, f] of [['#wa-top .actions [data-wachat]', 'fiche'], ['#wa-top [data-wawho]', 'participant'], ['#wa-top [data-waread]', 'lecteur']]) { await page.locator(s).first().click(); await page.waitForTimeout(500); await at(`${l}-${nom}-${f}`); await closeSheets(page); } } }
     await settings(page); await at(`${l}-reglages`);
   }
   if (bad.length) console.log([...new Set(bad)].slice(0, 40).join('\n'));
+  // L'habillage mesuré est bien celui annoncé : le terminal vert est une classe, pas un thème enregistré
+  eq(await page.evaluate(() => [document.documentElement.classList.contains('retro'), document.documentElement.dataset.theme]), [th === 'retro', th === 'light' ? 'light' : 'dark']);
   check(`WhatsApp en ${({ dark: 'sombre', light: 'clair', retro: 'terminal vert' })[th]}, 360 px, français et anglais : ${k} écrans et fiches, contraste de 4,5 au moins, rien de coupé ni de vide`, () => eq([...new Set(bad)], [])); await ctx.close();
 }
 

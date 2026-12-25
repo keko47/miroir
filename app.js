@@ -2769,7 +2769,7 @@
     ['tiktok', 'TikTok', $t('ZIP « TikTok_Data », format JSON'), $t('JSON, pas TXT ; ou le fichier user_data_tiktok.json seul. Le lien de TikTok expire au bout de 4 jours.')],
     ['facebook', 'Facebook', $t('ZIP de Meta, format JSON'), $t('JSON, pas HTML. Le même fichier contient Messenger. Photos, vidéos et dossiers sensibles ne sont jamais ouverts.')],
     ['messenger', 'Messenger', $t('Le même ZIP que Facebook'), $t('Un seul fichier à importer pour les deux : Miroir les sépare tout seul.')],
-    ['whatsapp', 'WhatsApp', $t('Une discussion exportée, .txt ou .zip'), $t('Une discussion à la fois, groupe ou privée, et autant que tu veux. « Sans médias » suffit : Miroir compte les photos et les vidéos d\'un ZIP sans jamais les ouvrir.')],
+    ['whatsapp', 'WhatsApp', $t('Une discussion, .txt ou .zip'), $t('Une discussion à la fois, groupe ou privée, et autant que tu veux. « Sans médias » suffit : Miroir compte les photos et les vidéos d\'un ZIP sans jamais les ouvrir.')],
     ['netflix', 'Netflix', $t('ZIP demandé à Netflix, ou liste rapide'), $t('Le ZIP donne tout : heures, durées, profils, recherches, notes et Ma liste. NetflixViewingHistory.csv, prêt tout de suite, n\'a qu\'un titre et une date par ligne. Le ZIP peut le compléter plus tard, sans doublon.')],
   ]);
   async function viewSettings() {

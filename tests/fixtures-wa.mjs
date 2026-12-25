@@ -99,3 +99,16 @@ export function heavy(conv, fmt, sizes, o = {}) {
 }
 // Trois discussions dans une langue, telles qu'un téléphone les exporte : le groupe avec ses médias, les deux autres sans
 export const phone = (W = world(), lang = 'fr') => (lang === 'fr' ? [zip(W.group, 'androidFR'), txt(W.lea, 'androidFR'), txt(W.num, 'androidFR')] : [zip(W.group, 'androidUS'), txt(W.lea, 'androidUS'), txt(W.num, 'androidUS')]);
+
+/* Discussions piégées : du HTML dans les noms, le titre, les messages, les légendes, les sites, l'objet du groupe et les noms de médias ; des auteurs « __proto__ » et « constructor » */
+export function waXss(X) {
+  const who = [X, '__proto__', 'constructor', LEA], rows = [], file = X.replace(/\//g, '∕'), t0 = at(2025, 2, 3, 9);
+  rows.push('03/02/2025, 08:59 - Les messages et les appels sont chiffrés de bout en bout.', `03/02/2025, 08:59 - ${X} a créé le groupe "${X}"`);
+  for (let i = 0; i < 260; i++) {
+    const d = new Date(t0 + i * 5 * HOUR + (i % 7) * MIN), w = who[i % 4], txt = i % 9 === 1 ? `${L}IMG-20250203-WA${String(i).padStart(4, '0')}.jpg (fichier joint)\n${X}` : i % 9 === 4 ? `https://${X}.exemple.fr/${X}` : i % 9 === 6 ? `${X}\n${X} ?` : `Message ${i} ${X} 😂`;
+    rows.push(`${dmy(d)}, ${hm(d)} - ${w}: ${txt}`);
+  }
+  const text = rows.join('\n') + '\n';
+  return [{ name: 'Discussion WhatsApp avec groupe.zip', buf: makeZip([[`Discussion WhatsApp avec ${file}.txt`, text], [`IMG-${file}.jpg`, 'x'], ['__proto__', 'x'], ['PTT-20250203-WA0001.opus', 'x']]) },
+    { name: '_chat.txt', buf: Buffer.from(rows.slice(2).filter(l => /^\d/.test(l)).map(l => l.replace(/ - (?:__proto__|constructor): /, ' - ' + LEA + ': ')).join('\n') + '\n') }];
+}

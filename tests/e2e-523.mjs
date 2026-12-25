@@ -13,6 +13,7 @@ import { snapExports } from './fixtures-snap.mjs';
 import { tiktokExport1 } from './fixtures-tt.mjs';
 import { metaXss } from './fixtures-meta.mjs';
 import { nfXss } from './fixtures-nf.mjs';
+import { waXss } from './fixtures-wa.mjs';
 import { makeZip } from './zip.mjs';
 import { XSS, igXss, ytXss, snXss, ttXss, isPwned, protoZip, bombs, traversal, backupFile, backupBomb, evilBackup, SECRETS, secretFiles } from './fixtures-523.mjs';
 
@@ -60,9 +61,14 @@ async function importFiles(page, files, plan = true) {
   if (!plan) { await page.waitForFunction(n => document.querySelector('#import-card').innerText.includes(n), basename(files[files.length - 1]) + ' : ', { timeout: 60000 }); await idle(page); await toast(page, /Rien n'a été importé : voir le détail/, 5000); return page.innerText('#import-card'); }
   const end = /Import (terminé|interrompu|annulé)|Rien n'a été importé/;
   await page.waitForSelector('[data-go]', { timeout: 60000 }); await page.click('[data-go]');
-  // Archive Netflix à plusieurs profils : une seconde fiche, où tout est coché
-  await page.waitForFunction(r => document.querySelector('.sheet.on [data-all]') || new RegExp(r).test(document.querySelector('#toast').textContent), end.source, { timeout: 90000 });
-  if (await page.$('.sheet.on [data-all]')) { await page.waitForTimeout(350); await page.click('.sheet.on [data-all]'); await page.click('.sheet.on [data-go]'); }
+  // Questions posées avant d'écrire, l'une après l'autre : profils de Netflix (tout coché), « Qui es-tu ? » de WhatsApp (le nom deviné, sinon le premier)
+  const next = () => page.waitForFunction(r => document.querySelector('.sheet.on [data-go]') || new RegExp(r).test(document.querySelector('#toast').textContent), end.source, { timeout: 90000 });
+  await page.waitForTimeout(400); await next();
+  for (let k = 0; k < 2 && await page.$('.sheet.on [data-go]'); k++) {
+    await page.waitForTimeout(350); if (await page.$('.sheet.on [data-all]')) await page.click('.sheet.on [data-all]');
+    for (const c of await page.$$('.sheet.on .who-card')) if (!(await c.$('input[type="radio"]:checked'))) await (await c.$('input[type="radio"]')).click();
+    await page.click('.sheet.on [data-go]'); await page.waitForTimeout(400); await next();
+  }
   await toast(page, end); await idle(page);
   return page.innerText('#import-card');
 }
@@ -80,20 +86,20 @@ async function restore(page, file, yes = true) {
 // Toute la base, à l'identique (sans les horodatages de calcul) : sert à prouver que rien n'a bougé
 const raw = page => page.evaluate(async () => {
   const db = await new Promise((res, rej) => { const r = indexedDB.open('miroir'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }), o = {};
-  // Magasins de Facebook et Messenger (5.3) et de Netflix (5.5) : absents des versions d'avant, ignorés tant qu'ils sont vides
-  for (const s of [...db.objectStoreNames]) if (!/^(?:fba|fbn|fbacc|msm|msc|msacc|nfw|nfs|nfr|nfl|nfacc)$/.test(s) || await new Promise(res => { const q = db.transaction(s).objectStore(s).count(); q.onsuccess = () => res(q.result); })) o[s] = (await new Promise(res => { const q = db.transaction(s).objectStore(s).getAll(); q.onsuccess = () => res(q.result); })).filter(r => !(s === 'kv' && /^(ui|lastBackup|guideSeen)$/.test(r.k)));
+  // Magasins de Facebook et Messenger (5.3) , de Netflix (5.5) et de WhatsApp (5.7) : absents des versions d'avant, ignorés tant qu'ils sont vides
+  for (const s of [...db.objectStoreNames]) if (!/^(?:fba|fbn|fbacc|msm|msc|msacc|nfw|nfs|nfr|nfl|nfacc|wam|wac|waacc)$/.test(s) || await new Promise(res => { const q = db.transaction(s).objectStore(s).count(); q.onsuccess = () => res(q.result); })) o[s] = (await new Promise(res => { const q = db.transaction(s).objectStore(s).getAll(); q.onsuccess = () => res(q.result); })).filter(r => !(s === 'kv' && /^(ui|lastBackup|guideSeen)$/.test(r.k)));
   db.close();
   return JSON.stringify(o, (k, v) => (k === 'at' ? 0 : v && v.buffer ? [...v] : v));
 });
 // Parcours : chaque plateforme, chaque onglet, et un clic sur chaque genre de bouton (feuilles comprises) ; rien ne doit s'exécuter
-const SKIP = /"(?:pick|wipe|delacc|clearact|backup|restore|pin-on|pin-change|pin-off|lock-now|upd-check|share-app|share-copy|dir-pick|dir-del|install|persist|structure|bilan-img|anec-share|guide|sas|recalc)"|data-ywipe|data-scwipe|data-ttwipe|data-fbwipe|data-mswipe|data-nfwipe|data-nfdrop|data-delimp|data-yrecalc|data-screcalc|data-ttrecalc|data-fbrecalc|data-msrecalc|data-nfrecalc|data-close|data-scalias|data-scunalias|data-how|data-setgo/;
+const SKIP = /"(?:pick|wipe|delacc|clearact|backup|restore|pin-on|pin-change|pin-off|lock-now|upd-check|share-app|share-copy|dir-pick|dir-del|install|persist|structure|bilan-img|anec-share|guide|sas|recalc)"|data-ywipe|data-scwipe|data-ttwipe|data-fbwipe|data-mswipe|data-nfwipe|data-nfdrop|data-wawipe|data-wadrop|data-delimp|data-yrecalc|data-screcalc|data-ttrecalc|data-fbrecalc|data-msrecalc|data-nfrecalc|data-warecalc|data-close|data-scalias|data-scunalias|data-how|data-setgo/;
 async function crawl(page, max = 60) {
   const bad = [], visited = []; let clicks = 0;
   const look = async where => { const p = await page.evaluate(`(${isPwned})()`); if (p.el || p.run) bad.push([where, p]); };
   const closeAll = async () => { await closeSheets(page, 60); await page.evaluate(() => { const m = document.querySelector('.modal .btn:last-child'); if (m) m.click(); }); };
   await page.click('#nav [data-v="accueil"]'); await page.waitForTimeout(150);
   const plats = await page.evaluate(() => { const b = document.querySelector('#btn-plat'); return !b.classList.contains('hidden'); });
-  const list = plats ? ['instagram', 'youtube', 'snapchat', 'tiktok', 'facebook', 'messenger', 'netflix'] : [null];
+  const list = plats ? ['instagram', 'youtube', 'snapchat', 'tiktok', 'facebook', 'messenger', 'netflix', 'whatsapp'] : [null];
   for (const pf of list) {
     if (pf) { await page.click('#nav [data-v="accueil"]'); await page.click('#btn-plat'); const b = await page.waitForSelector(`.sheet.on [data-plat="${pf}"]`); if (!b || !/Ouvrir|Affichée/.test(await b.innerText())) { await closeAll(); continue; } await b.click(); await page.waitForTimeout(450); visited.push(pf); }
     for (const v of ['accueil', 'relations', 'activite', 'anecdotes', 'reglages']) {
@@ -107,7 +113,7 @@ async function crawl(page, max = 60) {
           // Les onglets d'un écran en dernier : tout ce qu'un onglet montre est essayé avant de passer au suivant
           const all = [...document.querySelectorAll('#main button:not([disabled]), #main .vrow')], tab = b => /tab2?=|data-rcat|data-otd|data-back/.test(b.outerHTML.slice(0, 200)) ? 1 : 0;
           for (const b of all.sort((x, y) => tab(x) - tab(y))) {
-            const a = [...b.attributes].filter(x => /^data-|^class/.test(x.name)).map(x => x.name + '="' + (/^data-(act|atab|akind|aw|ae|rcat|rtag|clock|goto|cat|smode|sctab|scsort|ytab2|ttmtab|ttntab|ttsec|ttgo|fbtab|fbgo|mstab|msgo|msslot|nftab2|nfsort|nfnote|nfwait|nfjump|otd|day)$/.test(x.name) ? x.value : '') + '"').join(' ');
+            const a = [...b.attributes].filter(x => /^data-|^class/.test(x.name)).map(x => x.name + '="' + (/^data-(act|atab|akind|aw|ae|rcat|rtag|clock|goto|cat|smode|sctab|scsort|ytab2|ttmtab|ttntab|ttsec|ttgo|fbtab|fbgo|mstab|msgo|msslot|nftab2|nfsort|nfnote|nfwait|nfjump|watab|wagrp|wasort|wafsrc|waslot|wajump|otd|day)$/.test(x.name) ? x.value : '') + '"').join(' ');
             if (S.has(a) || re.test(b.outerHTML.slice(0, 400))) continue;
             if (b.getBoundingClientRect().width === 0) continue;
             b.scrollIntoView({ block: 'center' }); b.click();
@@ -130,7 +136,7 @@ async function crawl(page, max = 60) {
   }
   return { bad, clicks, visited };
 }
-const evilP = save({ name: 'piege.miroir', buf: evilBackup() }), xssFiles = [igXss(), ytXss(), snXss(), ttXss(), metaXss(XSS), nfXss(XSS)].map(save);
+const evilP = save({ name: 'piege.miroir', buf: evilBackup() }), xssFiles = [igXss(), ytXss(), snXss(), ttXss(), metaXss(XSS), nfXss(XSS), ...waXss(XSS)].map(save);
 
 /* ---------- 0. L'ancienne version tombe dans le panneau (sinon le test ne prouverait rien) ---------- */
 if (part('0') && V522 && existsSync(join(V522, 'engine.js'))) {
@@ -164,14 +170,14 @@ if (part('b') && V522 && existsSync(join(V522, 'engine.js'))) {
   await ctx.close();
 }
 
-/* ---------- 1. Archives piégées des six plateformes : tout s'affiche en texte ---------- */
+/* ---------- 1. Archives piégées des huit plateformes : tout s'affiche en texte ---------- */
 if (part('1')) {
   const { ctx, page, logs } = await open();
   const card = await importFiles(page, xssFiles);
   const pol = await page.evaluate(() => [({}).n, ({}).size, ({}).like, ({}).last, ({}).pollue]);
   const { bad, clicks, visited } = await crawl(page);
   await page.screenshot({ path: join(SHOTS, '130-attaques-en-texte.png') });
-  check(`XSS : les six archives piégées importées (sept plateformes), ${clicks} boutons et leurs feuilles parcourus, aucun élément créé ni script lancé`, () => { assert.deepEqual(bad, []); assert.deepEqual(visited, ['instagram', 'youtube', 'snapchat', 'tiktok', 'facebook', 'messenger', 'netflix']); assert.ok(clicks > 140, String(clicks)); assert.ok(!/illisible|interrompu/.test(card), card); });
+  check(`XSS : les huit archives piégées importées (huit plateformes), ${clicks} boutons et leurs feuilles parcourus, aucun élément créé ni script lancé`, () => { assert.deepEqual(bad, []); assert.deepEqual(visited, ['instagram', 'youtube', 'snapchat', 'tiktok', 'facebook', 'messenger', 'netflix', 'whatsapp']); assert.ok(clicks > 160, String(clicks)); assert.ok(!/illisible|interrompu/.test(card), card); });
   check('pollution : dossiers « __proto__ » et « constructor », pseudos « __proto__ » et « constructor » importés sans toucher aux objets de la page', () => assert.deepEqual(pol, [null, null, null, null, null].map(() => undefined)));
   // Pseudo « constructor » : une fiche comme les autres ; lien « javascript: » et faux site jamais proposés
   await page.click('#nav [data-v="accueil"]'); await page.click('#btn-plat'); await page.click('.sheet.on [data-plat="instagram"]'); await page.waitForTimeout(450);
@@ -358,9 +364,10 @@ if (part('6')) {
   await ctx.setOffline(false);
   const vis = await ctx.newPage(), refus = []; vis.on('console', m => { if (/Content Security Policy|Refused/.test(m.text())) refus.push(m.text()); });
   await vis.goto(URL0 + 'site/'); await vis.waitForTimeout(600); const h1 = await vis.innerText('h1');
-  check('_headers (Cloudflare Pages) : même règle que la page, « frame-ancestors » en plus, une seule règle par adresse ; appli installée et relancée sans réseau ; site vitrine sans blocage', () => {
+  check('_headers (Cloudflare Pages) : même règle que la page, « frame-ancestors » et l\'adresse du partage d\'Android en plus, une seule règle par adresse ; appli installée et relancée sans réseau ; site vitrine sans blocage', () => {
     const meta = readFileSync(join(CUR, 'index.html'), 'utf8').match(/Content-Security-Policy" content="([^"]+)"/)[1];
-    assert.equal(h['content-security-policy'], meta + "; frame-ancestors 'none'"); for (const x of [h, hs, hw]) { assert.ok(!/, default-src/.test(x['content-security-policy'])); assert.match(x['content-security-policy'], /frame-ancestors 'none'|connect-src 'self'/); }
+    assert.match(meta, /connect-src 'none'.*form-action 'none'/); assert.equal(h['content-security-policy'], meta.replace("form-action 'none'", "form-action 'self'") + "; frame-ancestors 'none'"); // 5.7 : 'self' ici seulement, pour le partage d'Android
+    for (const x of [h, hs, hw]) { assert.ok(!/, default-src/.test(x['content-security-policy'])); assert.match(x['content-security-policy'], /frame-ancestors 'none'|connect-src 'self'/); }
     assert.ok(cached >= 17, String(cached)); assert.match(card, /Instantané d'abonnés/); assert.ok(h1.length > 3); assert.deepEqual(refus, []);
   });
   await ctx.close(); CF = false;

@@ -109,12 +109,12 @@ async function open(profile, o = {}) {
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
   return { ctx, page };
 }
-// 5.3 : la base passe en v7 avec six magasins de plus (Facebook, Messenger), 5.5 : en v8 avec cinq autres (Netflix), vides tant que rien
+// 5.3 : la base passe en v7 avec six magasins de plus (Facebook, Messenger), 5.5 : en v8 avec cinq autres (Netflix), 5.7 : en v9 avec trois autres (WhatsApp), vides tant que rien
 // n'y est importé. Pour comparer à une base d'avant : ces magasins doivent exister et être vides, et tout le reste être identique.
-const NEW53 = ['fba', 'fbn', 'fbacc', 'msm', 'msc', 'msacc', 'nfw', 'nfs', 'nfr', 'nfl', 'nfacc'];
+const NEW53 = ['fba', 'fbn', 'fbacc', 'msm', 'msc', 'msacc', 'nfw', 'nfs', 'nfr', 'nfl', 'nfacc', 'wam', 'wac', 'waacc'];
 const sans53 = o => {
   const x = { ...o };
-  if (o.stores) { assert.deepEqual([o.version, o.n53, NEW53.every(s => o.stores.includes(s))], [8, 0, true]); x.version = 6; x.stores = o.stores.filter(s => !NEW53.includes(s)); } else for (const s of NEW53) { assert.equal(o[s], '[]', s); delete x[s]; }
+  if (o.stores) { assert.deepEqual([o.version, o.n53, NEW53.every(s => o.stores.includes(s))], [9, 0, true]); x.version = 6; x.stores = o.stores.filter(s => !NEW53.includes(s)); } else for (const s of NEW53) { assert.equal(o[s], '[]', s); delete x[s]; }
   return x;
 };
 async function dump(page) {
@@ -122,7 +122,7 @@ async function dump(page) {
     const db = await new Promise((res, rej) => { const r = indexedDB.open('miroir'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
     const all = s => new Promise((res, rej) => { if (!db.objectStoreNames.contains(s)) return res([]); const q = db.transaction(s).objectStore(s).getAll(); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); });
     const o = { version: db.version, stores: [...db.objectStoreNames] };
-    o.n53 = (await Promise.all(['fba', 'fbn', 'fbacc', 'msm', 'msc', 'msacc', 'nfw', 'nfs', 'nfr', 'nfl', 'nfacc'].map(all))).flat().length;
+    o.n53 = (await Promise.all(['fba', 'fbn', 'fbacc', 'msm', 'msc', 'msacc', 'nfw', 'nfs', 'nfr', 'nfl', 'nfacc', 'wam', 'wac', 'waacc'].map(all))).flat().length;
     o.accounts = await all('accounts');
     o.act = (await all('act')).map(r => ({ a: r.a, id: r.id, k: r.k, u: r.u, ts: r.ts, h: r.h || '' }));
     o.ev = (await all('ev')).map(r => ({ a: r.a, f: r.f, id: r.id, ts: r.ts }));
@@ -2836,7 +2836,7 @@ await ctx.close();
   let js = null; try { const m = await import(process.env.JSQR_MODULE || 'jsqr'); js = m.default.default || m.default; } catch (_) { /* second lecteur, facultatif */ }
   const seen2 = js && (await page.evaluate(async b64 => { const i = new Image(); i.src = 'data:image/png;base64,' + b64; await i.decode(); const c = document.createElement('canvas'); c.width = i.width; c.height = i.height; const g = c.getContext('2d'); g.drawImage(i, 0, 0); return [c.width, c.height, [...g.getImageData(0, 0, c.width, c.height).data]]; }, qrShot.toString('base64')));
   check('partager Miroir : lien exact avec sa barre finale, texte prêt, annulation sans effet, copie si le partage est refusé', () => {
-    assert.deepEqual(sent[0][0], { title: 'Miroir', text: "Miroir lit tes archives Instagram, YouTube, Snapchat, TikTok, Facebook, Messenger et Netflix directement sur ton téléphone. Rien n'est envoyé nulle part.", url: SITE });
+    assert.deepEqual(sent[0][0], { title: 'Miroir', text: "Miroir lit tes archives Instagram, YouTube, Snapchat, TikTok, Facebook, Messenger, WhatsApp et Netflix directement sur ton téléphone. Rien n'est envoyé nulle part.", url: SITE });
     assert.match(share1, /Partager Miroir[\s\S]*jamais tes données[\s\S]*https:\/\/keko47\.github\.io\/miroir\/site\/[\s\S]*Partager[\s\S]*Copier le lien/);
     assert.deepEqual([s1.slice(0, 3), s2.slice(0, 3)], [[1, 0, ''], [2, 0, '']]); assert.deepEqual([s3[0], s3[1], s3[3]], [3, 1, 'Lien copié ✓']); assert.match(s3[2], /Lien copié/); assert.deepEqual(sent[1], [SITE]);
   });

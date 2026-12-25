@@ -60,7 +60,7 @@ function whatsappUI(U, T) {
   const sum2 = m => Object.fromEntries(Object.entries(m || {}).map(([k, v]) => [k, v[0] + v[1]]));
   const msgs = k => pl(k, 'message', 'messages'), kc = (g, k) => T.kindCount(g, k);
   // Deux informations sur une ligne, ou l'une sous l'autre si la place manque : jamais coupées en plein milieu
-  const two = (a, b) => `<span class="ib">${a} ·</span> <span class="ib">${b}</span>`;
+  const two = (a, b) => `<span class="two"><span>${a}</span> <span>${b}</span></span>`;
   const whoHTML = p => (p.me ? $t`Toi` : P(p.f)), kindName = g => (g ? $t('Groupe') : $t('Privée'));
   // Libellés courts, pour les barres. « Médias omis » : WhatsApp a exporté la discussion sans eux, et n'en dit pas plus
   const FMT = LG.keep(() => ({ photo: $t('Photos'), video: $t('Vidéos'), vocal: $t('Vocaux'), audio: $t('Audios'), sticker: $t('Autocollants'), gif: 'GIF', doc: $t('Documents'), contact: $t('Contacts'), omis: $t('Omis') }));
@@ -207,8 +207,8 @@ function whatsappUI(U, T) {
   const KTXT = LG.keep(() => ({ photo: $t('photo'), video: $t('vidéo'), vocal: $t('message vocal'), audio: $t('fichier audio'), sticker: $t('autocollant'), gif: 'GIF', doc: $t('document'), contact: $t('fiche de contact (jamais gardée)'), lieu: $t('position partagée (jamais gardée)'), sondage: $t('sondage'), omis: $t('média omis'), retire: $t('message supprimé'), autre: $t('élément') }));
   function bubble(r, g, me) {
     const hm = HM.format(new Date(r.tm)), mine = !!me && r.f === me, x = r.x ? `<span class="pii">${esc(r.x)}</span>` : '';
-    if (r.k === 'systeme') return `<div class="msg sys">${x || $t('évènement')} · ${hm}</div>`;
-    if (r.k === 'appel') return `<div class="msg sys">${r.v ? $t('appel manqué') : $t('appel')} · ${hm}</div>`;
+    if (r.k === 'systeme') return `<div class="msg sys">${hm} · ${x || $t('évènement')}</div>`;
+    if (r.k === 'appel') return `<div class="msg sys">${hm} · ${r.v ? $t('appel manqué') : $t('appel')}</div>`;
     const body = r.k === 'texte' ? x : r.k === 'lien' ? `<i class="faint">${$t`🔗 lien${r.l ? ` · <span class="pii">${esc(r.l)}</span>` : ''}`}</i>` : `<i class="faint">${KTXT[r.k] || KTXT.autre}</i>${x ? ' ' + x : ''}`, marks = [r.e ? $t('modifié') : '', r.u && r.k !== 'retire' ? $t('supprimé depuis') : ''].filter(Boolean).join(', ');
     return `<div class="msg${mine ? ' me' : ''}"><small>${!mine && g ? `<span class="pii">${esc(r.f)}</span> · ` : ''}${hm}${marks ? ` · ${marks}` : ''}</small>${body}</div>`;
   }
@@ -388,7 +388,7 @@ function whatsappUI(U, T) {
       if (!x.me) say($t('Ton nom n\'y est pas indiqué : envoyés et reçus ne sont pas séparés'));
     }
     if (r.better) say($t`${pl(r.better, 'message complété', 'messages complétés')} par ce nouvel export (média, modification ou suppression)`);
-    if (r.period && r.period[0]) say($t`Période de ce fichier : ${range(r.period[0], r.period[1])}`);
+    if (r.period && r.period[0]) say(r.parts > 1 ? $t`Période de ces fichiers : ${range(r.period[0], r.period[1])}` : $t`Période de ce fichier : ${range(r.period[0], r.period[1])}`);
     if (r.doubt) say(r.doubt === 'mdy' ? $t('Dates lues mois puis jour : rien dans ce fichier ne permet d\'en être certain.') : $t('Dates lues jour puis mois : rien dans ce fichier ne permet d\'en être certain.'));
     if (r.media) say(`${pl(r.media, 'média compté sans être ouvert', 'médias comptés sans être ouverts')} (${size(r.mediaSize)})`);
     if (r.lost) say(`${pl(r.lost, 'ligne sans date en tête de fichier, écartée', 'lignes sans date en tête de fichier, écartées')}`);

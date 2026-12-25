@@ -840,7 +840,9 @@ button.hb:active { opacity: .7; }
 [data-plat="netflix"] .tile .v.vt, .tile.x2 .v.vt { -webkit-line-clamp: 3; }
 .rk .bar-track { margin-top: 6px; }
 .wr .rk .s { white-space: normal; } /* WhatsApp : rien de coupé à 360 px, le deuxième chiffre passe dessous */
-.wr .rk .s .ib { display: inline-block; }
+.wr .two { display: flex; flex-wrap: wrap; margin-left: -1.2em; clip-path: inset(0 0 0 1.2em); } /* le point entre deux chiffres s'efface quand le second passe à la ligne : chacun porte le sien à gauche, le bord cache celui de tête */
+.wr .two > * { padding-left: 1.2em; text-indent: -1.2em; }
+.wr .two > *::before { content: "·"; display: inline-block; width: 1.2em; text-align: center; text-indent: 0; }
 .ranks { margin-top: 4px; }
 .ent-head { display: flex; gap: 14px; align-items: center; padding: 6px 0 4px; }
 .ent-head .n { font-size: 24px; font-weight: 600; line-height: 1.2; letter-spacing: -.02em; overflow-wrap: anywhere; }

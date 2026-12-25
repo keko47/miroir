@@ -13,7 +13,7 @@ import { bench } from './page.mjs';
 
 const REF = process.env.MIROIR_REF ? resolve(process.env.MIROIR_REF) : '', B = await bench('540', REF);
 const { HERE, SHOTS, check, open, toastIs, noToast, closeSheets, settings, importFiles, PLATS, VIEWS, plat, go, six, seven, eight, setTheme, lowText, wide } = B;
-const REF_FILE = join(HERE, 'references', 'ecrans-5.3.1.json'), SIX = PLATS.filter(p => p !== 'netflix'); // la 5.3.1 ne connaissait pas Netflix
+const REF_FILE = join(HERE, 'references', 'ecrans-5.3.1.json'), SIX = PLATS.filter(p => !/^(?:netflix|whatsapp)$/.test(p)); // la 5.3.1 ne connaissait ni Netflix ni WhatsApp
 const part = k => REF ? k === '1' : !process.env.MIROIR_PARTIES || process.env.MIROIR_PARTIES.includes(k);
 
 // Tous les écrans et sous-onglets des huit plateformes ; at reçoit un nom pour chacun

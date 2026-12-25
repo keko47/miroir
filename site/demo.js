@@ -450,7 +450,7 @@ window.miroirDemo = LG => {
 
   /* WhatsApp : ce qui est affiché, « Toutes » ou une discussion */
   const wx = () => WA.C[st.f.whatsapp] || WA.all, waAll = () => st.f.whatsapp === 'all', dec = x => n(Math.round(10 * x) / 10), pc = (a, b) => $t`${n(Math.round((100 * a) / b))} %`;
-  const waName = k => (k === 'me' ? $t('Toi') : P(NAMES[k])), waFace = k => (k === 'me' ? `<span class="pav">${IC.one}</span>` : avatar(NAMES[k])), two = (a, b) => `<span class="ib">${a} ·</span> <span class="ib">${b}</span>`, mins = m => $t`${m} min`;
+  const waName = k => (k === 'me' ? $t('Toi') : P(NAMES[k])), waFace = k => (k === 'me' ? `<span class="pav">${IC.one}</span>` : avatar(NAMES[k])), two = (a, b) => `<span class="two"><span>${a}</span> <span>${b}</span></span>`, mins = m => $t`${m} min`;
   const mo = v => (v >= 1000 ? $t`${n(Math.round(v / 100) / 10)} Go` : $t`${n(v)} Mo`);
   const waLine = (d, i, face, name, sub, end, w) => `<button class="prow rk" data-d="${d}"><span class="rkn num">${i + 1}</span>${face}<div class="main"><div class="t">${name}</div><div class="s">${sub}</div><div class="bar-track"><i data-w="${w}"></i></div></div><span class="end num">${end}</span></button>`;
   const waChats = g => Object.entries(WA.C).filter(([, c]) => g == null || c.g === g).sort((a, b) => b[1].n - a[1].n);

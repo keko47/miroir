@@ -343,12 +343,13 @@ function whatsappEngine(core) {
     return o;
   }
   const FIELDS = ['tm', 'o', 'f', 'k', 'x', 'l', 'e', 'u', 'v', 'z'], alike = (a, b) => FIELDS.every(k => (a[k] || 0) === (b[k] || 0));
+  const isMsg = r => !!r.f && r.k !== 'systeme' && r.k !== 'appel'; // ce qui compte comme un message, à l'écran comme dans les comptes rendus : un auteur ; ni annonce de WhatsApp, ni appel
   /* S : { L: messages connus, triés } ; D : le fichier lu. newer : le fichier va plus loin dans le temps que ce qui est connu, et ses noms font foi.
    * Rend { added, known, better, renamed: [[ancien, nouveau]] } ; S.L devient la discussion complète */
   function merge(S, D, newer) {
     const endA = S.L[S.L.length - 1], endB = D.M[D.M.length - 1];
     let cutA = null, cutB = null;
-    const I = byMinute(S.L), J = byMinute(D.M), votes = new Map(), R = { added: 0, known: 0, better: 0, renamed: [] }, real = r => r.k !== 'systeme';
+    const I = byMinute(S.L), J = byMinute(D.M), votes = new Map(), R = { added: 0, known: 0, better: 0, renamed: [] }, real = r => r.k !== 'systeme', said = r => (isMsg(r) ? 1 : 0);
     // Un contact renommé : là où le contenu est le même, un autre nom, et l'ancien n'écrit plus. Toi, si tu as changé de nom : c'est toi qui l'as dit
     const an = new Set(S.L.map(r => r.f)), bn = new Set(D.M.map(r => r.f)), alias = new Map();
     for (const [k, B] of J) { const A = I.get(k); if (A) pairUp(A, B).pb.forEach((i, j) => { if (i >= 0 && A[i].f && B[j].f) inc(votes.get(A[i].f) || votes.set(A[i].f, new Map()).get(A[i].f), B[j].f); }); }
@@ -360,7 +361,7 @@ function whatsappEngine(core) {
     const kn = new Set([...S.L.map(r => r.f), ...an]); // après un changement de nom, l'ancien et le nouveau
     for (const [k, B] of J) {
       const A = I.get(k);
-      if (!A) { I.set(k, B); R.added += B.filter(real).length; continue; }
+      if (!A) { I.set(k, B); R.added += B.filter(isMsg).length; continue; }
       const { pa, pb, pass } = pairUp(A, B, kn, bn);
       if (endA && k === minOf(endA.tm)) { const i = A.length - 1; pass((a, b) => a === A[i] && torn(a, b) && !!(cutA = a)); }
       if (endB && k === minOf(endB.tm)) { const j = B.length - 1; pass((a, b) => b === B[j] && torn(b, a) && !!(cutB = b)); }
@@ -370,9 +371,9 @@ function whatsappEngine(core) {
       pass((a, b) => !real(a) && !real(b)); // la même annonce de WhatsApp, dans l'autre langue
       const out = B.map((b, j) => {
         const a = A[pb[j]];
-        if (!a) { if (real(b)) R.added++; return [b, -1]; }
+        if (!a) { R.added += said(b); return [b, -1]; }
         const o = a === cutA ? Object.assign({}, b, { o: a.o }) : b === cutB ? a : blend(a, b);
-        if (real(b)) { R.known++; if (!alike(o, a)) R.better++; }
+        if (real(b) && !alike(o, a)) R.better++; R.known += said(b);
         return [o, pb[j]];
       });
       // Ce que le fichier n'a pas (coupé, ou effacé du téléphone depuis) garde sa place, juste après son prédécesseur
@@ -454,11 +455,13 @@ function whatsappEngine(core) {
     }
     // Une question par discussion, même si plusieurs fichiers la racontent. Rien n'est écrit avant la réponse
     const known = list(acc && acc.me).filter(okName), Q = K.filter(S => S.from.length).map(S => {
-      const N = new Map(), first = Math.min(...S.from.map(D => D.first)), lastD = S.from[S.from.length - 1], tw = S.from.find(D => D.twin);
+      const N = new Map(), lastD = S.from[S.from.length - 1], tw = S.from.find(D => D.twin);
+      // Les mêmes chiffres que ceux de l'accueil ensuite : un message a un auteur ; ni évènement de WhatsApp, ni appel
+      const said = S.from.map(D => D.M.filter(isMsg)).filter(L => L.length), ends = said.length ? said : S.from.map(D => D.M);
       for (const D of S.from) for (const [f, k] of D.names) N.set(f, Math.max(N.get(f) || 0, k));
       const all = { names: N, own: new Set(S.from.flatMap(D => [...D.own])), group: S.from.some(D => D.group) }, title = S.rec.t || nameFor(lastD);
       const g = S.me && N.has(S.me) ? { name: S.me, why: 'deja' } : guessMe(all, title, known);
-      return { id: S.c, title, group: S.had ? !!S.rec.g : all.group, n: Math.max(...S.from.map(D => D.M.filter(r => r.k !== 'systeme').length)), first, last: lastD.last, names: [...N].sort((x, y) => y[1] - x[1] || cmpS(x[0], y[0])), guess: g.name, why: g.why, known: S.had, files: S.from.length,
+      return { id: S.c, title, group: S.had ? !!S.rec.g : all.group, n: Math.max(0, ...said.map(L => L.length)), first: Math.min(...ends.map(L => L[0].tm)), last: Math.max(...ends.map(L => L[L.length - 1].tm)), names: [...N].sort((x, y) => y[1] - x[1] || cmpS(x[0], y[0])), guess: g.name, why: g.why, known: S.had, files: S.from.length,
         media: S.from.reduce((t, D) => t + D.med.n, 0), mediaSize: S.from.reduce((t, D) => t + D.med.size, 0), doubt: S.from.some(D => !D.sure) ? S.from.find(D => !D.sure).order : '', twin: tw ? { title: tw.twin.S.rec.t, on: tw.twin.on } : null };
     }).sort((x, y) => y.n - x.n || cmpS(x.id, y.id));
     const ans = await io.ask({ kind: 'moi', list: Q });
@@ -491,8 +494,8 @@ function whatsappEngine(core) {
         for (const k in tot) tot[k] += R[k];
         ren.push(...R.renamed);
         media += D.med.n; mediaSize += D.med.size; undated += D.undated; lost += D.lost; hurt += D.bad; seen += D.M.length;
-        if (!first || D.first < first) first = D.first;
-        if (D.last > last) last = D.last;
+        const L = D.M.filter(isMsg); if (L.length && (!first || L[0].tm < first)) first = L[0].tm;
+        if (L.length && L[L.length - 1].tm > last) last = L[L.length - 1].tm;
         if (D.med.n && (!S.rec.med || D.last >= (S.rec.med.at || 0))) S.rec.med = { at: D.last, by: D.med.by };
       }
       const P = new Map(); for (const r of S.L) if (r.f) P.set(r.f, (P.get(r.f) || 0) + 1);
