@@ -1,4 +1,4 @@
-/* Miroir 5.5.0 — des cartes sur un fond : noir absolu pour écran OLED, ou lavande très clair.
+/* Miroir 5.6.0 — des cartes sur un fond : noir absolu pour écran OLED, ou lavande très clair.
    Toute couleur passe par un jeton défini ci-dessous, une fois par thème : aucune règle ne connaît le thème affiché.
    Profondeur : une ombre retire de la lumière, et sur un noir éteint il n'y a rien à retirer. Le thème sombre empile donc des surfaces
    de plus en plus claires ; le thème clair pose des cartes blanches sur un fond teinté, avec une ombre légère.
@@ -750,7 +750,7 @@ a.btn { color: var(--ink); text-decoration: none; }
 .plat-pill:active { background: var(--s2); }
 .bar:has(.plat-pill:not(.hidden)) .brand { flex: none; }
 /* Petits écrans (360 px) : les mots longs, les trois onglets d'Activité et le rappel de sauvegarde tiennent sans se couper */
-@media (max-width: 400px) { .kv > div, .kv > button { padding-left: 9px; padding-right: 9px; } .seg2 button { padding: 0 6px; font-size: 13.5px; } .change.bk { font-size: 13px; gap: 4px; padding-left: 12px; padding-right: 12px; } }
+@media (max-width: 400px) { html[lang="en"] .kv b { font-size: 19px; letter-spacing: -.03em; word-spacing: 0; } /* « 10h 53m » tient sur une ligne */ :root.retro .kv b { font-size: 17px; word-spacing: 0; } .kv > div, .kv > button { padding-left: 9px; padding-right: 9px; } .seg2 button { padding: 0 6px; font-size: 13.5px; } .change.bk { font-size: 13px; gap: 4px; padding-left: 12px; padding-right: 12px; } }
 @media (max-width: 400px) { .bar:has(.plat-pill:not(.hidden)) .brand span { display: none; } .plat-pill { margin-left: 8px; } }
 .pav { flex: none; width: 42px; height: 42px; border-radius: 14px; background: var(--pt); display: grid; place-items: center; color: var(--pa); }
 .pav svg { width: 22px; height: 22px; }
@@ -826,7 +826,7 @@ button.hb:active { opacity: .7; }
 .rk.r1 .t { font-size: 19px; letter-spacing: -.01em; }
 /* Netflix : un titre de film se lit en entier, deux volets d'une saga ne diffèrent souvent que par la fin */
 [data-plat="netflix"] :is(.rk, .drow) .t { white-space: normal; text-wrap: pretty; line-height: 1.3; }
-[data-plat="netflix"] .tile .v.vt { -webkit-line-clamp: 3; }
+[data-plat="netflix"] .tile .v.vt, .tile.x2 .v.vt { -webkit-line-clamp: 3; }
 .rk .bar-track { margin-top: 6px; }
 .ranks { margin-top: 4px; }
 .ent-head { display: flex; gap: 14px; align-items: center; padding: 6px 0 4px; }
@@ -837,10 +837,13 @@ button.hb:active { opacity: .7; }
 .actions .ext { display: inline-flex; align-items: center; height: 36px; }
 .drow { align-items: center; padding: 10px 0; }
 .drow .when { width: 46px; flex: none; color: var(--ink3); font-size: 13px; }
+html[lang="en"] .drow .when { width: 64px; white-space: nowrap; } /* « 12:23 AM » */
 .drow .t { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .frow.cmt .t { font-weight: 400; overflow-wrap: anywhere; }
 .foot { margin-top: 18px; }
 .chips.jump { position: sticky; top: -4px; z-index: 2; background: var(--bg); padding-bottom: 10px; }
+/* Raccourcis des Réglages : les quatre tiennent sur un écran de 360 px, dans les deux langues et dans le terminal vert */
+@media (max-width: 400px) { #settings .chips.jump { gap: 6px; } #settings .chips.jump .chip { flex: 1 0 auto; justify-content: center; padding: 0 9px; font-size: 13.5px; } :root.retro #settings .chips.jump { gap: 4px; } :root.retro #settings .chips.jump .chip { padding: 0 6px; font-size: 13px; } }
 .chips.jump, .tools { transition: box-shadow .15s; }
 .chips.jump.stuck, .tools.stuck { box-shadow: 0 1px 0 var(--line), 0 12px 14px -4px var(--bg); }
 
@@ -1103,4 +1106,6 @@ details.hunt-cat li .btn { height: 44px; margin: -8px -10px -8px 0; padding: 0 1
 :root.retro body { font-family: ui-monospace, "Roboto Mono", Menlo, Consolas, monospace; letter-spacing: -.03em; }
 :root.retro .av { background: #06280f !important; color: #7dff9b !important; }
 :root.retro #switch.many button { padding: 0 9px; } /* lettres à chasse fixe, plus larges */
+@media (max-width: 400px) { :root.retro #nav .lab { font-size: 11px; padding: 0; letter-spacing: -.07em; } }
+.hunt-cat summary .num { white-space: nowrap; }
 :root.retro body::before { content: ""; position: fixed; inset: 0; z-index: 70; pointer-events: none; background: repeating-linear-gradient(rgba(0, 0, 0, .28) 0 1px, transparent 1px 3px); }

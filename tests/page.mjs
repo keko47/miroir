@@ -24,7 +24,7 @@ export async function bench(tag, dir) {
   const check = (name, fn) => { fn(); console.log('ok', name); };
   const errors = [], outside = [], NOON = new Date(2026, 11, 22, 12), LONG = +process.env.MIROIR_ATTENTE || 90000; // MIROIR_ATTENTE : attente maximale en ms, pour échouer vite en mettant un test au point
   async function open(o = {}) {
-    const ctx = await chromium.launchPersistentContext(mkdtempSync(join(work, 'p-')), { serviceWorkers: 'block', acceptDownloads: true, viewport: { width: o.w || 390, height: o.h || 844 }, deviceScaleFactor: o.dpr || 2, hasTouch: !!o.touch, colorScheme: o.scheme || 'dark', reducedMotion: o.calm ? 'reduce' : 'no-preference', timezoneId: 'Europe/Paris', locale: 'fr-FR' });
+    const ctx = await chromium.launchPersistentContext(mkdtempSync(join(work, 'p-')), { serviceWorkers: 'block', acceptDownloads: true, viewport: { width: o.w || 390, height: o.h || 844 }, deviceScaleFactor: o.dpr || 2, hasTouch: !!o.touch, colorScheme: o.scheme || 'dark', reducedMotion: o.calm ? 'reduce' : 'no-preference', timezoneId: 'Europe/Paris', locale: o.locale || 'fr-FR' });
     if (o.sas) await ctx.addInitScript(() => { window.__sas = true; });
     await ctx.addInitScript(() => {
       if (!window.__sas) try { localStorage.setItem('miroir-sas', 'test'); } catch (_) { /* ignoré */ }
@@ -71,7 +71,8 @@ export async function bench(tag, dir) {
     db.close();
     return JSON.stringify(o, (k, v) => (k === 'at' ? 0 : v && v.buffer ? [...v] : v));
   });
-  const six = () => [exportA(), exportB(), ...ytTakeout().parts, snapExports().exp1, tiktokExport1(), F.metaUnified()].map(save), seven = () => [...six(), save(N.archive(N.household({ from: N.U(2024, 9, 1) })))];
+  // « Ce jour-là » de YouTube : la fabrique y met une entrée au jour même. Jour fixe, celui de tests/references/, pour ne pas dépendre de la date du test
+  const JOUR = new Date(2026, 11, 24, 12), six = () => [exportA(), exportB(), ...ytTakeout(JOUR).parts, snapExports().exp1, tiktokExport1(), F.metaUnified()].map(save), seven = () => [...six(), save(N.archive(N.household({ from: N.U(2024, 9, 1) })))];
   const setTheme = async (page, v) => { await settings(page); await page.click(`[data-theme-set="${v}"]`); await page.waitForTimeout(80); };
   const seen = page => page.evaluate(() => ({ t: document.documentElement.dataset.theme, bg: getComputedStyle(document.body).backgroundColor, bar: document.querySelector('meta[name="theme-color"]').content, on: [...document.querySelectorAll('[data-theme-set].on')].map(b => b.dataset.themeSet + ':' + b.getAttribute('aria-pressed')).join() }));
 

@@ -7,6 +7,9 @@ import { join, extname, resolve } from 'node:path';
 import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import assert from 'node:assert/strict';
+import vm from 'node:vm';
+import { keysOf } from '../../tests/cles.mjs';
+import { blocs, net } from './blocs.mjs';
 
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || '/opt/npm-tools/node_modules/playwright/index.mjs');
 const ROOT = resolve(new URL('../..', import.meta.url).pathname);
@@ -27,8 +30,8 @@ const FAKE = 'window.__hits = window.__hits || []; window.goatcounter = { count:
 let n = 0;
 const ok = t => { n++; console.log('ok  ' + t); };
 
-async function open({ w = 390, h = 844, gc = 'fake', url = SITE, ctx, ...o } = {}) {
-  ctx = ctx || await browser.newContext({ viewport: { width: w, height: h }, ...o });
+async function open({ w = 390, h = 844, gc = 'fake', url = SITE, lang = 'fr', ctx, ...o } = {}) {
+  ctx = ctx || await browser.newContext({ locale: lang === 'en' ? 'en-US' : 'fr-FR', viewport: { width: w, height: h }, ...o });
   const errors = [], outside = [], sent = [];
   if (gc === 'real') await ctx.addInitScript(() => { window.goatcounter = { allow_local: true }; });
   await ctx.route(u => !u.href.startsWith(BASE) || (gc !== 'real' && u.href === SITE + 'count.js'), async route => {
@@ -50,9 +53,9 @@ async function open({ w = 390, h = 844, gc = 'fake', url = SITE, ctx, ...o } = {
 }
 const clean = s => { assert.deepEqual(s.errors, [], 'erreurs dans la console'); assert.deepEqual(s.outside, [], 'requêtes vers l\'extérieur'); };
 
-/* 1. Mise en page : cinq largeurs, aucun débordement, zones tactiles et contrastes */
-for (const [w, h] of [[320, 568], [360, 740], [430, 932], [768, 1024], [1280, 720], [1920, 1080]]) {
-  const s = await open({ w, h });
+/* 1. Mise en page : six largeurs, dans les deux langues ; aucun débordement, zones tactiles et contrastes */
+for (const lang of ['fr', 'en']) for (const [w, h] of [[320, 568], [360, 740], [430, 932], [768, 1024], [1280, 720], [1920, 1080]]) {
+  const s = await open({ w, h, lang });
   const r = await s.page.evaluate(() => {
     const vw = document.documentElement.clientWidth, out = [], small = [], cut = [], low = [];
     // Contraste d'un texte avec chacune des couleurs qu'il peut avoir derrière lui : fonds empilés, transparences et dégradés compris ; le pire compte
@@ -81,13 +84,13 @@ for (const [w, h] of [[320, 568], [360, 740], [430, 932], [768, 1024], [1280, 72
     const teints = new Set([...document.querySelectorAll('.plat')].map(e => getComputedStyle(e.querySelector('.pic')).color + getComputedStyle(e.querySelector('.extract')).getPropertyValue('--pa'))).size;
     return { teints, hero, sw: document.documentElement.scrollWidth - vw, out, small, cut, low, ext: [...document.querySelectorAll('.extract')].map(e => [e.children.length, e.scrollWidth - e.clientWidth]) };
   });
-  assert.ok(r.sw <= 0, `défilement horizontal à ${w} px : ${r.sw}`);
-  for (const k of ['hero', 'out', 'small', 'cut', 'low']) assert.deepEqual(r[k], [], `${k} à ${w} px`);
+  assert.ok(r.sw <= 0, `défilement horizontal à ${w} px, ${lang} : ${r.sw}`);
+  for (const k of ['hero', 'out', 'small', 'cut', 'low']) assert.deepEqual(r[k], [], `${k} à ${w} px, ${lang}`);
   assert.equal(r.teints, 7);
   r.ext.forEach(([c, over]) => { assert.ok(c > 1); assert.ok(over <= 0, 'extrait trop large'); });
   clean(s); await s.ctx.close();
 }
-ok('mise en page de 320 à 1920 px : aucun débordement, zones tactiles de 44 px, contrastes de 4,5 au moins');
+ok('mise en page de 320 à 1920 px, en français et en anglais : aucun débordement, zones tactiles de 44 px, contrastes de 4,5 au moins');
 
 /* 1 bis. La démo suit l'appli : mêmes pièces, même geste, styles tirés de sa feuille */
 {
@@ -160,9 +163,14 @@ ok('mise en page de 320 à 1920 px : aucun débordement, zones tactiles de 44 px
   ok('événements open-app, demo, install-click, app-installed ; vrai script de GoatCounter ; script lent ou bloqué sans erreur');
 }
 
-/* 4. Démo : tous les écrans, onglets et fiches */
-{
-  const s = await open({ w: 1280, h: 900 });
+// Mots du français de tous les jours, absents de l'anglais
+const FR = /[àâçèêëîôùûœæ«»]|\b(?:le|la|les|des|du|une|et|est|sont|avec|pour|dans|sur|pas|ton|tes|ta|cette|qui|que|aux|au|jours?|mois|année|fois|depuis|sans|rien|tous|toi|vu|vues?|écoutes?|vidéos?|amis?|profils?)\b/i;
+/* 4. Démo : tous les écrans, onglets et fiches, dans les deux langues */
+const chiffres = {};
+for (const lang of ['fr', 'en']) {
+  const s = await open({ w: 1280, h: 900, lang }), en = lang === 'en', leak = new Set();
+  const lire = () => s.page.evaluate(() => { const p = document.querySelector('#phone'), out = p.innerText.split('\n'); for (const e of p.querySelectorAll('[aria-label], [placeholder]')) out.push(e.getAttribute('aria-label') || '', e.getAttribute('placeholder') || ''); return out.filter(Boolean); });
+  const fuite = async () => { if (en) for (const t of await lire()) if (t.length > 2 && FR.test(t.replace(/Français/g, ''))) leak.add(t); };
   await s.page.click('.intro-t [data-demo]');
   let screens = 0, sheets = 0;
   const check = async where => {
@@ -172,8 +180,10 @@ ok('mise en page de 320 à 1920 px : aucun débordement, zones tactiles de 44 px
     assert.ok(r.over <= 0, where + ' : débordement ' + r.over);
     assert.deepEqual(r.bad, [], where + ' : chiffre coupé');
     assert.ok(r.nav.every(x => x <= 0), where + ' : barre du bas');
+    await fuite();
   };
-  for (const p of ['instagram', 'youtube', 'snapchat', 'tiktok', 'facebook', 'messenger', 'netflix']) {
+  const PLATS = ['instagram', 'youtube', 'snapchat', 'tiktok', 'facebook', 'messenger', 'netflix'];
+  for (const p of PLATS) {
     await s.page.evaluate(x => window.MiroirDemo.setPlat(x), p);
     for (let v = 0; v < 4; v++) {
       await s.page.click(`#phone .d-nav button:nth-child(${v + 1})`);
@@ -189,7 +199,7 @@ ok('mise en page de 320 à 1920 px : aucun débordement, zones tactiles de 44 px
       const L = await s.page.evaluate(() => [...new Set([...document.querySelectorAll('#phone .d-main [data-d^="p:"], #phone .d-main [data-d^="ent:"], #phone .d-main [data-d^="acc:"], #phone .d-main [data-d^="nf:"], #phone .d-main [data-d^="search:"]')].map(b => b.dataset.d))]);
       for (const d of L) {
         const r = await s.page.evaluate(x => { [...document.querySelectorAll('#phone .d-main [data-d]')].find(b => b.dataset.d === x).click(); const b = document.querySelector('#phone .sheet.on .body'); const o = { t: b.innerText, over: b.scrollWidth - b.clientWidth, open: window.MiroirDemo.open }; document.querySelector('#phone .sheet.on [data-d=close]').click(); return { ...o, after: window.MiroirDemo.open }; }, d);
-        sheets++;
+        sheets++; if (en && FR.test(r.t)) leak.add(r.t.split('\n').filter(t => FR.test(t)).join(' / '));
         assert.ok(r.open === 1 && r.after === 0 && r.t.length > 20 && !/undefined|NaN|null/.test(r.t) && r.over <= 0, `fiche ${d} ${JSON.stringify(r)}`);
       }
     }
@@ -214,13 +224,14 @@ ok('mise en page de 320 à 1920 px : aucun débordement, zones tactiles de 44 px
     return bad;
   });
   assert.deepEqual(x, [], 'démo Netflix');
+  chiffres[lang] = await s.page.evaluate(() => JSON.stringify(window.MiroirDemo.data).match(/(?<=[[,:])-?\d+(?:\.\d+)?(?=[\],}])/g).join());
   // Recherche sans accents, surlignée ; mode discret ; case de l'horloge ; info-bulle
   await s.page.evaluate(() => window.MiroirDemo.setPlat('instagram'));
   await s.page.click('#phone [data-d="search:"]');
-  await s.page.fill('#phone [data-s]', 'RANDONNEE');
-  assert.equal(await s.page.textContent('#phone mark'), 'randonnée');
-  await s.page.fill('#phone [data-s]', 'zzz');
-  assert.match(await s.page.textContent('#phone [data-res]'), /Aucun résultat/);
+  await s.page.fill('#phone .sheet.on [data-s]', en ? 'HIKE' : 'RANDONNEE');
+  assert.equal(await s.page.textContent('#phone .sheet.on mark'), en ? 'hike' : 'randonnée');
+  await s.page.fill('#phone .sheet.on [data-s]', 'zzz');
+  assert.match(await s.page.textContent('#phone .sheet.on [data-res]'), en ? /No results/ : /Aucun résultat/); await fuite();
   await s.page.keyboard.press('Escape');
   await s.page.click('#phone .d-disc');
   await s.page.waitForTimeout(300);
@@ -229,22 +240,25 @@ ok('mise en page de 320 à 1920 px : aucun débordement, zones tactiles de 44 px
   await s.page.click('#phone .d-nav button:nth-child(3)');
   await s.page.click('#phone [data-d="t:act:msg"]');
   await s.page.click('#phone .heat i:nth-child(100)');
-  assert.match(await s.page.textContent('#phone .heat-cap'), /^Le \w+ de \d+ h à \d+ h : .+ messages\.$/);
+  assert.match(await s.page.textContent('#phone .heat-cap'), en ? /^\w+day \d+\s[AP]M to \d+\s[AP]M: [\d,]+ messages\.$/ : /^Le \w+ de \d+ h à \d+ h : .+ messages\.$/);
   // Netflix : recherche dans les titres, profils nommés en haut de l'écran et floutés avec le reste
   await s.page.evaluate(() => window.MiroirDemo.setPlat('netflix'));
   await s.page.click('#phone [data-d="search:"]');
-  await s.page.fill('#phone [data-s]', 'potager');
-  assert.equal(await s.page.textContent('#phone mark'), 'Potager');
+  await s.page.fill('#phone .sheet.on [data-s]', en ? 'garden' : 'potager');
+  assert.equal(await s.page.textContent('#phone .sheet.on mark'), en ? 'Garden' : 'Potager');
+  // Chaque mot proposé trouve quelque chose
+  for (const p of PLATS) { await s.page.keyboard.press('Escape'); await s.page.evaluate(x => window.MiroirDemo.setPlat(x), p); await s.page.click('#phone [data-d="search:"]'); for (const b of await s.page.$$('#phone .sheet.on [data-w0]')) { await b.click(); assert.ok(await s.page.locator('#phone mark').count(), `${lang} ${p} : ${await b.textContent()}`); await fuite(); } }
+  assert.deepEqual([...leak], [], 'français dans la démo en anglais');
   await s.page.keyboard.press('Escape');
   await s.page.click('#phone .d-disc');
   await s.page.waitForTimeout(300);
-  assert.deepEqual(await s.page.evaluate(() => [...document.querySelectorAll('#phone .d-switch button')].map(b => [b.textContent, [b, ...b.querySelectorAll('*')].some(e => getComputedStyle(e).filter.includes('blur'))])), [['Tous', false], ['Camille', true], ['Lou', true]]);
+  assert.deepEqual(await s.page.evaluate(() => [...document.querySelectorAll('#phone .d-switch button')].map(b => [b.textContent, [b, ...b.querySelectorAll('*')].some(e => getComputedStyle(e).filter.includes('blur'))])), [[en ? 'All' : 'Tous', false], ['Camille', true], ['Lou', true]]);
   assert.ok(await s.page.evaluate(() => { const L = [...document.querySelectorAll('#phone .d-main .pii')]; return L.length > 10 && L.every(e => getComputedStyle(e).filter.includes('blur')); }), 'titres et profils floutés');
   await s.page.click('#phone .d-disc');
   // La démo n'ouvre aucune base et ne garde rien
   assert.deepEqual(await s.page.evaluate(async () => [(await indexedDB.databases()).length, localStorage.length, document.cookie]), [0, 0, '']);
   clean(s); await s.ctx.close();
-  ok(`démo : ${screens} écrans et ${sheets} fiches sans texte cassé ni débordement, chiffres cohérents, aucune base ouverte`);
+  ok(`démo en ${en ? 'anglais' : 'français'} : ${screens} écrans et ${sheets} fiches sans texte cassé ni débordement, chiffres cohérents, aucune base ouverte`);
 }
 
 /* 5. Démo en plein écran sur téléphone, bouton Retour */
@@ -372,6 +386,46 @@ ok('mise en page de 320 à 1920 px : aucun débordement, zones tactiles de 44 px
   await b.page.goto(SITE); await isSite(b.page);
   await b.ctx.close();
   ok('cohabitation : site affiché même si l\'appli était déjà installée, appli intacte et toujours hors ligne');
+}
+
+/* 8. Les deux langues */
+{
+  assert.equal(chiffres.fr, chiffres.en, 'les nombres de la démo changent avec la langue');
+  // Dictionnaire : chaque phrase de la page et du code a son anglais, avec les mêmes valeurs et les mêmes balises ; rien en trop
+  const read = f => readFileSync(join(ROOT, 'site', f), 'utf8'), box = vm.createContext({}); vm.runInContext('var self = this;' + read('en.js') + read('kit-en.js'), box);
+  const EN = box.MIROIR_EN, all = new Map(Object.values(EN).flatMap(o => Object.entries(o))), html = read('index.html'), demo = read('demo.js');
+  const asked = new Set([...blocs(html), ...keysOf(read('site.js')).keys(), ...keysOf(demo).keys(), ...keysOf(read('kit.js')).keys(), ...keysOf(read('geste.js')).keys()]);
+  assert.deepEqual([...asked].filter(k => !all.has(k)), [], 'sans traduction');
+  assert.deepEqual(Object.entries(EN).filter(([f]) => f !== 'profil').flatMap(([, o]) => Object.keys(o)).filter(k => !asked.has(k)), [], 'traduction sans phrase');
+  assert.deepEqual(Object.keys(EN.profil).filter(k => !demo.includes(k.replace(/'/g, "\\'")) && !demo.includes(k)), [], 'profil : traduction sans texte');
+  const vars = t => [...new Set([...t.matchAll(/\{(\d+)/g)].map(m => m[1]))].sort().join(), tags = t => (t.match(/<\/?\w+[^>]*>/g) || []).sort().join();
+  for (const [k, v] of all) { assert.equal(vars(v), vars(k), k); assert.equal(tags(v), tags(k), k); assert.ok(!FR.test(v.replace(/<[^>]*>/g, '')), v); }
+  // Première visite : la langue du navigateur ; rien n'est écrit tant que rien n'est choisi
+  const texts = p => p.evaluate(() => ({ lang: document.documentElement.lang, title: document.title, desc: document.querySelector('meta[name=description]').content, h1: document.querySelector('h1').textContent, on: document.querySelector('[data-lang][aria-pressed="true"]').dataset.lang, demo: document.querySelector('#phone .d-nav').innerText.replace(/\s+/g, ' ').trim(), mail: document.querySelector('a[href^="mailto:"]').href.split('=')[1], man: document.querySelector('link[rel=manifest]').getAttribute('href'), keep: localStorage.getItem('miroir-langue') }));
+  const S = { fr: ['fr', 'Vois ce que', '../manifest.webmanifest', 'Retour%20sur%20Miroir'], en: ['en', 'See what', '../manifest-en.webmanifest', 'Feedback%20on%20Miroir'] };
+  for (const [locale, want] of [['fr-FR', 'fr'], ['fr-CA', 'fr'], ['en-GB', 'en'], ['de-DE', 'en']]) {
+    const s = await open({ locale }), t = await texts(s.page), [l, h1, man, mail] = S[want];
+    assert.deepEqual([t.lang, t.on, t.keep, t.man, t.mail], [l, want, null, man, mail], locale); assert.ok(t.h1.startsWith(h1) && t.title.length <= 65 && t.desc.length <= 170, locale);
+    clean(s); await s.ctx.close();
+  }
+  // Tout le texte de la page en anglais, sans un mot de français ; retour au français, au caractère près
+  const s = await open({ w: 1280, h: 900 }), page = () => s.page.evaluate(() => [...document.querySelectorAll('header, main, footer')].map(e => { const c = e.cloneNode(true); c.querySelectorAll('.mi, noscript').forEach(x => x.remove()); return c.innerHTML; }).join('').replace(/aria-pressed="\w+"/g, '')), fr0 = await page();
+  await s.page.click('.intro-t [data-demo]'); await s.page.evaluate(() => window.MiroirDemo.setPlat('netflix', 'activite'));
+  await s.page.click('[data-lang="en"]');
+  const t = await texts(s.page); assert.deepEqual([t.lang, t.on, t.keep, t.demo], ['en', 'en', 'en', 'Home Rankings Activity Trivia']); assert.ok(t.h1.startsWith('See what'));
+  assert.deepEqual(await s.page.evaluate(() => [...window.miroirLangue.missing]), [], 'phrases restées sans traduction dans le navigateur');
+  assert.deepEqual(await s.page.evaluate(() => window.MiroirDemo.at), ['netflix', 'activite'], 'la démo reste au même écran');
+  assert.deepEqual((await s.page.evaluate(() => [...document.querySelectorAll('header, main, footer')].flatMap(e => e.innerText.split('\n').concat([...e.querySelectorAll('[aria-label]')].map(x => x.getAttribute('aria-label')))).filter(Boolean))).filter(x => FR.test(x) && !/^(?:Français|Langue \/ Language)$/.test(x)), [], 'français dans la page en anglais');
+  // Un seul choix pour le site et l'appli, retenu d'une visite à l'autre
+  await s.page.goto(BASE); await s.page.waitForSelector('#sas'); assert.equal(await s.page.evaluate(() => document.documentElement.lang), 'en');
+  await s.page.goto(SITE); await s.page.waitForFunction(() => window.MiroirDemo); assert.equal((await texts(s.page)).lang, 'en');
+  await s.page.click('[data-lang="fr"]'); assert.equal(await page(), fr0); assert.equal((await texts(s.page)).demo, 'Accueil Relations Activité Anecdotes');
+  // La démo refaite répond toujours, une seule fois par appui
+  await s.page.click('.intro-t [data-demo]'); await s.page.click('#phone .d-disc'); assert.equal(await s.page.evaluate(() => document.querySelector('#phone').classList.contains('discreet')), true);
+  await s.page.click('.intro [data-open]'); clean(s); await s.ctx.close();
+  // Script de la page absent : en anglais non plus, la page ne reste jamais cachée
+  const c = await browser.newContext({ locale: 'en-US' }); await c.route('**/site.js', r => r.abort()); await c.route(u => !u.href.startsWith(BASE), r => r.abort()); const p = await c.newPage(); await p.goto(SITE); assert.equal(await p.evaluate(() => getComputedStyle(document.body).visibility), 'hidden'); await p.waitForFunction(() => getComputedStyle(document.body).visibility === 'visible', null, { timeout: 4000 }); await c.close();
+  ok(`langues : ${all.size} phrases, page et démo entières dans les deux ; langue du navigateur, choix immédiat, retenu et commun avec l'appli ; aucun texte d'une langue dans l'autre`);
 }
 
 await browser.close();

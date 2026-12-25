@@ -2,6 +2,7 @@
 //   node tests/resistance.mjs            : tous les cas, valeurs abîmées par échantillon (~2 min)
 //   node tests/resistance.mjs --tout     : chaque champ de chaque fichier, avec chaque valeur (long)
 //   node tests/resistance.mjs tiktok,messenger   : seulement ces plateformes
+//   node tests/resistance.mjs --anglais          : les mêmes cas sur les archives d'un compte réglé en anglais (5.6.0)
 //   MIROIR_PARTIES=1 node tests/resistance.mjs   : seulement ces parties (1 : l'archive elle-même, 2 : ses fichiers, 3 : leurs valeurs, 4 : doublons et
 //   comptes vides, 5 : téléphone plein). Pour aller plus vite : la partie 1 d'un côté, les autres plateforme par plateforme, en même temps
 // Netflix a en plus sa propre suite, sur ce que les tableaux ont de particulier : tests/resistance-nf.mjs.
@@ -17,11 +18,13 @@ import { snapExports } from './fixtures-snap.mjs';
 import { tiktokExport1 } from './fixtures-tt.mjs';
 import { facebookOnly, messengerOnly } from './fixtures-meta.mjs';
 import { archive as nfArchive, household, U } from './fixtures-nf.mjs';
+import { igEN, ytEN, snapEN, ttEN, facebookEN, messengerEN, nfEN } from './fixtures-en.mjs';
 import { BAD, parsed, damage, emptied } from './abime.mjs';
 
-const TOUT = process.argv.includes('--tout'), PICK = process.argv.slice(2).find(a => !a.startsWith('--'));
-const SRC = { instagram: [exportA()], youtube: ytTakeout().parts, snapchat: [snapExports().exp1], tiktok: [tiktokExport1()], facebook: [facebookOnly()], messenger: [messengerOnly()],
-  netflix: [nfArchive(household({ from: U(2026, 11, 20), to: U(2026, 12, 19, 21), scale: 0.4, seed: 5 }))] };
+const TOUT = process.argv.includes('--tout'), EN = process.argv.includes('--anglais'), PICK = process.argv.slice(2).find(a => !a.startsWith('--'));
+const HOME = household({ from: U(2026, 11, 20), to: U(2026, 12, 19, 21), scale: 0.4, seed: 5 });
+const SRC = EN ? { instagram: [igEN()[0]], youtube: ytEN(), snapchat: [snapEN()], tiktok: [ttEN()], facebook: [facebookEN()], messenger: [messengerEN()], netflix: [nfArchive(nfEN(HOME))] } : { instagram: [exportA()], youtube: ytTakeout().parts, snapchat: [snapExports().exp1], tiktok: [tiktokExport1()], facebook: [facebookOnly()], messenger: [messengerOnly()],
+  netflix: [nfArchive(HOME)] };
 const PLATS = PICK ? PICK.split(',') : Object.keys(SRC), B = s => Buffer.from(s), T0 = Date.now();
 let done = 0, runs = 0; const part = k => !process.env.MIROIR_PARTIES || process.env.MIROIR_PARTIES.includes(k);
 // MIROIR_ROOT=<ancienne version> MIROIR_CONSTAT=1 : ne s'arrête pas au premier défaut, les compte

@@ -28,7 +28,7 @@ const save = f => { const p = join(mkdtempSync(join(work, 'f-')), f.name); write
 const check = (name, fn) => { fn(); console.log('ok', name); };
 const errors = [], outside = [], NOON = new Date(2026, 11, 22, 12), LONG = 90000;
 async function open(o = {}) {
-  const ctx = await chromium.launchPersistentContext(mkdtempSync(join(work, 'p-')), { serviceWorkers: 'block', acceptDownloads: true, viewport: { width: o.w || 390, height: 844 }, deviceScaleFactor: 2, colorScheme: o.scheme || 'dark', reducedMotion: o.calm ? 'reduce' : 'no-preference', timezoneId: 'Europe/Paris', locale: 'fr-FR' });
+  const ctx = await chromium.launchPersistentContext(mkdtempSync(join(work, 'p-')), { locale: 'fr-FR', serviceWorkers: 'block', acceptDownloads: true, viewport: { width: o.w || 390, height: 844 }, deviceScaleFactor: 2, colorScheme: o.scheme || 'dark', reducedMotion: o.calm ? 'reduce' : 'no-preference', timezoneId: 'Europe/Paris', locale: 'fr-FR' });
   await ctx.addInitScript(() => {
     try { localStorage.setItem('miroir-sas', 'test'); } catch (_) { /* ignoré */ }
     // Fil d'arrière-plan retardé à la demande : le temps de cliquer pendant un import
@@ -272,9 +272,9 @@ await ctx.close();
 
 /* ---------- 7. Les sauvegardes figées de chaque version : même base qu'avec la 5.3.0 ---------- */
 if (OLD) {
-  const files = readdirSync(join(HERE, 'sauvegardes')).filter(x => /\.miroir$/.test(x)).sort(), diff = [];
+  const files = readdirSync(join(HERE, 'sauvegardes')).filter(x => /\.miroir$/.test(x) && !/-5\.[5-9]\./.test(x)).sort(), diff = []; // à partir de la 5.5.0, une sauvegarde contient Netflix : comparée à la 5.5.0 par tests/figees.mjs
   const by = async (root, f) => {
-    ROOT = root; const c = await chromium.launchPersistentContext(mkdtempSync(join(work, 's-')), { serviceWorkers: 'block' }), p = c.pages()[0]; await p.goto(URL0); await p.waitForTimeout(200);
+    ROOT = root; const c = await chromium.launchPersistentContext(mkdtempSync(join(work, 's-')), { locale: 'fr-FR', serviceWorkers: 'block' }), p = c.pages()[0]; await p.goto(URL0); await p.waitForTimeout(200);
     const err = await p.evaluate(b => new Promise(res => { const w = new Worker(URL.createObjectURL(new Blob(['(' + engineMain + ')([' + self.MIROIR_MODULES.join(',') + '])'], { type: 'text/javascript' }))); w.onmessage = e => { if (e.data.type === 'ask') w.postMessage({ type: 'answer', id: e.data.id, value: true }); if (e.data.type === 'done' || e.data.type === 'error') { w.terminate(); res(e.data.type === 'error' ? e.data.message : ''); } }; w.postMessage({ type: 'restore', file: new File([Uint8Array.from(atob(b), x => x.charCodeAt(0))], 'a.miroir'), password: '' }); }), readFileSync(join(HERE, 'sauvegardes', f)).toString('base64'));
     const d = await raw(p); await c.close(); return { err, d };
   };

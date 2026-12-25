@@ -1,4 +1,4 @@
-/* Miroir 5.5.0 — thème : sombre (par défaut), clair, ou automatique (celui de l'appareil).
+/* Miroir 5.6.0 — thème : sombre (par défaut), clair, ou automatique (celui de l'appareil).
  * Chargé dans l'en-tête de la page, avant la feuille de style : le bon thème est posé avant le premier affichage, y compris derrière
  * le code de verrouillage (les réglages rangés dans la base ne sont lus qu'après le code).
  * Le choix vit dans le stockage local du navigateur : il est propre à l'appareil et ne part jamais dans une sauvegarde. */

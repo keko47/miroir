@@ -15,10 +15,10 @@
  */
 function netflixEngine(core) {
   'use strict';
-  const VERSION = '5.5.0';
+  const VERSION = '5.6.0';
   const AGG_V = 1; // version des statistiques Netflix : plus ancienne → recalcul local au lancement
   const ALL = '*'; // la vue « Tous les profils »
-  const UNTITLED = 'Sans titre'; // case vide : la durée est vraie, elle compte ; le titre manquant est dit tel quel
+  const UNTITLED = core.$k('Sans titre'); // case vide : la durée est vraie, elle compte ; le titre manquant est dit tel quel
   // Ce qu'une sauvegarde peut rapporter : une durée d'un jour au plus, une note de 0 à 5. Le reste est retiré à la restauration
   const oneDay = v => typeof v === 'number' && v >= 0 && v <= 86400, mark = v => Number.isInteger(v) && v >= 0 && v <= 5;
   // Le champ « a » est le profil Netflix (une empreinte de son nom) : chaque ligne appartient à un seul profil
@@ -29,7 +29,7 @@ function netflixEngine(core) {
     nfl: { keyPath: ['a', 'id'], types: { t: 's', d: 's' }, def: { t: UNTITLED, d: '' } },       // Ma liste (le dernier état connu)
     nfacc: { keyPath: 'u', types: { name: 's', list: 's', whole: 'n', imports: 'a' } },  // profils et historique de leurs imports
   };
-  const { normText, h53, pathKey, norm, txt } = core;
+  const { normText, h53, pathKey, norm, txt, LG, $t, $k, pl, word } = core;
   const pad = x => String(x).padStart(2, '0'), MIN = 60000, DAY = 86400000;
   const SHORT = 60; // en secondes : en dessous, c'est un lancement, pas un visionnage
   const ROWS_MAX = 1e6; // dix ans d'une famille entière en font 40 000 : au-delà d'un million, le fichier n'est pas une archive Netflix
@@ -214,7 +214,7 @@ function netflixEngine(core) {
   // Familles d'étiquettes : la même en français et en anglais, pour qu'une saison ne se dédouble pas quand la langue change
   const FAM = {};
   for (const [f, L] of Object.entries({ s: 'saison season series staffel temporada stagione seizoen sezon sasong sesong', p: 'partie part parte teil', v: 'volume vol volumen', c: 'chapitre chapter capitulo kapitel', b: 'livre book libro buch', k: 'collection coleccion collezione', t: 'tome', y: 'cycle', a: 'annee year', e: 'episode ep episodio folge aflevering' })) for (const w of L.split(' ')) FAM[w] = f;
-  const FAM_FR = { s: 'Saison', p: 'Partie', v: 'Volume', c: 'Chapitre', b: 'Livre', k: 'Collection', t: 'Tome', y: 'Cycle', a: 'Année', e: 'Épisode' };
+  const FAM_FR = { s: n => $t`Saison ${n}`, p: n => $t`Partie ${n}`, v: n => $t`Volume ${n}`, c: n => $t`Chapitre ${n}`, b: n => $t`Livre ${n}`, k: n => $t`Collection ${n}`, t: n => $t`Tome ${n}`, y: n => $t`Cycle ${n}`, a: n => $t`Année ${n}`, e: n => $t`Épisode ${n}` };
   const MINI = /^(?:mini[- ]?series?|limited series|series? limitee|serie limitada|miniserie)$/, LAST = /^(?:(?:la )?derniere saison|(?:la )?saison finale|(?:the )?(?:final|last) season)$/;
   /* Un segment entier est-il une étiquette ? → { f famille, n numéro, sure, rom }, ou null. « Saison 5, partie 2 » : la saison 5.
      name : ce qui précède (« Stranger Things 3 » sous « Stranger Things » est la saison 3) */
@@ -287,10 +287,10 @@ function netflixEngine(core) {
       let tail = P.seg.slice(P.at);
       if (L && L.f !== 'e') {
         r.sk = L.f + L.n; tail = tail.slice(1);
-        r.sl = L.f === 'm' ? 'Mini-série' : L.n === 999 ? 'Dernière saison' : FAM_FR[L.f] + ' ' + L.n;
+        r.sl = L.f === 'm' ? $k('Mini-série') : L.n === 999 ? $k('Dernière saison') : FAM_FR[L.f](L.n);
         // « Saison 5 : Volume 1 : … » : la partie précise la saison
         const sub = L.f === 's' && tail.length > 1 ? label(tail[0], '') : null;
-        if (sub && (sub.f === 'p' || sub.f === 'v')) { r.sk += sub.f + sub.n; r.sl += `, ${FAM_FR[sub.f].toLowerCase()} ${sub.n}`; tail = tail.slice(1); }
+        if (sub && (sub.f === 'p' || sub.f === 'v')) { r.sk += sub.f + sub.n; r.sl += sub.f === 'p' ? `, partie ${sub.n}` : `, volume ${sub.n}`; tail = tail.slice(1); }
       } else if (!L && tail.length > 1) { r.sk = 'n' + keyOf(tail[0]); r.sl = tail[0]; tail = tail.slice(1); }
       if (r.e == null && tail.length) { const q = label(tail[0], ''); if (q && (q.f === 'e' || q.f === 'c') && !q.rom) r.e = q.n; }
       r.et = tail.join(' : ');
@@ -302,7 +302,7 @@ function netflixEngine(core) {
   }
 
   /* ---------- Appareils ---------- */
-  const FAMILIES = { tv: 'Télé et boîtiers', web: 'Navigateur', android: 'Android', ios: 'iPhone et iPad', console: 'Console', autre: 'Autres' };
+  const FAMILIES = LG.keep(() => ({ tv: $t('Télé et boîtiers'), web: $t('Navigateur'), android: $t('Android'), ios: $t('iPhone et iPad'), console: $t('Console'), autre: $t('Autres') }));
   function deviceFamily(raw) {
     const s = normText(raw);
     if (/playstation|\bps ?[2-6]\b|\bxbox|nintendo|\bwii\b/.test(s)) return 'console';
@@ -342,7 +342,7 @@ function netflixEngine(core) {
       const label = z.single ? z.name : NAMES[kind], L = [];
       const t = { kind, label, L, c: null, n: 0, undated: 0, odd: 0, loose: null, before: null, nl: false };
       const take = rows => {
-        if ((t.n += rows.length) > ROWS_MAX) throw Object.assign(new Error('plus d\'un million de lignes : ce n\'est pas une archive Netflix'), { said: true });
+        if ((t.n += rows.length) > ROWS_MAX) throw Object.assign(new Error($t('plus d\'un million de lignes : ce n\'est pas une archive Netflix')), { said: true });
         for (const r of rows) { const o = MAKE[kind](r, t.c); if (!o) { t.undated++; continue; } if (o.odd) { t.odd++; delete o.odd; } if (!o.no) { for (const k of ['t', 'd', 'q']) if (typeof o[k] === 'string') o[k] = one(o[k]); L.push(o); } }
         t.before = rows[rows.length - 1];
         post(label, rows.length, 0);
@@ -361,12 +361,12 @@ function netflixEngine(core) {
     for (const t of T) {
       const { kind, label, L, c } = t;
       // Sans nom de profil, impossible de dire à qui sont ces lignes : elles n'entrent pas, et ne remplacent rien
-      if (noName(t)) { A.errors.push(label + (named ? ' : laissé de côté, aucun nom de profil dans ce tableau' : ' : aucun nom de profil dans ce tableau')); if (named) continue; }
+      if (noName(t)) { A.errors.push(label + (named ? $t(' : laissé de côté, aucun nom de profil dans ce tableau') : $t(' : aucun nom de profil dans ce tableau'))); if (named) continue; }
       if (t.loose && !ended && whole(t.loose, t.before, c)) t.take([t.loose]);
-      else if (t.loose || (ended && !t.nl && !t.n && !A.part[kind])) { A.errors.push(label + ' : lu en partie (fichier incomplet, la fin manque)'); A.part[kind] = 1; } // coupé dans sa dernière ligne, ou dès ses titres
+      else if (t.loose || (ended && !t.nl && !t.n && !A.part[kind])) { A.errors.push(label + ' : ' + $t('lu en partie (fichier incomplet, la fin manque)')); A.part[kind] = 1; } // coupé dans sa dernière ligne, ou dès ses titres
       if ((t.n - L.length) * 2 > t.n) A.part[kind] = 1; // plus de la moitié de ses lignes illisibles : ce tableau complète, il ne remplace rien
       A.files[kind] = (A.files[kind] || 0) + 1; A.undated += t.undated; A.odd += t.odd;
-      if (c && kind === 'view' && c.dur < 0) A.errors.push(label + ' : aucune durée dans ce tableau');
+      if (c && kind === 'view' && c.dur < 0) A.errors.push(label + ' : ' + $t('aucune durée dans ce tableau'));
       if (kind === 'quick') { const Q = quickDates(L, langOf()); A.undated += Q.undated; if (Q.rows.length || t.n) A.quick = Object.assign(Q, { n: t.n, file: z.name }); for (const r of Q.rows) if (r.tm > A.last) A.last = r.tm; continue; }
       for (const o of L) { prof(o.p)[kind].push(o); delete o.p; if (o.tm > A.last) A.last = o.tm; }
     }
@@ -496,15 +496,15 @@ function netflixEngine(core) {
     const wanted = z => z.entries.filter(e => (z.single ? headKind(z.head) : kindOf(e.name)));
     const totalBytes = zips.reduce((t, z) => t + wanted(z).reduce((s, e) => s + (e.csize || 0), 0), 0) || 1;
     let bytes = 0, done = 0, lastPost = 0;
-    const post = (label, dn, nb) => { bytes += nb; done += dn; const now = Date.now(); if (now - lastPost > 120) { lastPost = now; io.progress({ phase: 'mod', label: 'Netflix', text: 'Lecture de ' + label, done, total: 0, bytes, totalBytes }); } };
+    const post = (label, dn, nb) => { bytes += nb; done += dn; const now = Date.now(); if (now - lastPost > 120) { lastPost = now; io.progress({ phase: 'mod', label: 'Netflix', text: $t`Lecture de ${label}`, done, total: 0, bytes, totalBytes }); } };
     const A = [];
     for (const z of zips) if (wanted(z).length) A.push(await readArchive(z, post));
-    if (!A.length) throw new Error('Archive Netflix reconnue, mais sans les tableaux que Miroir lit (visionnages, recherches, notes, Ma liste) : redemande-la en cochant toutes les données. Rien n\'a été importé.');
+    if (!A.length) throw new Error($t('Archive Netflix reconnue, mais sans les tableaux que Miroir lit (visionnages, recherches, notes, Ma liste) : redemande-la en cochant toutes les données. Rien n\'a été importé.'));
     // La plus ancienne d'abord, pour que la plus récente ait le dernier mot
     A.sort((x, y) => cmpS(x.date, y.date));
     const errors = A.flatMap(x => x.errors.map(e => (A.length > 1 && !x.z.single ? x.z.name + ' › ' : '') + e));
     const full = A.filter(x => x.profs.size), quick = A.filter(x => x.quick && x.quick.rows.length);
-    if (!full.length && !quick.length) throw new Error(errors.length ? `Aucune ligne lisible dans cette archive Netflix (${errors[0]}). Rien n'a été importé.` : A.some(x => x.undated) ? 'Aucune date lisible dans ce fichier Netflix. Rien n\'a été importé.' : 'Cette archive Netflix est vide : aucun visionnage, aucune recherche, aucune note, aucun titre dans Ma liste. Rien n\'a été importé.');
+    if (!full.length && !quick.length) throw new Error(errors.length ? $t`Aucune ligne lisible dans cette archive Netflix (${errors[0]}). Rien n'a été importé.` : A.some(x => x.undated) ? $t('Aucune date lisible dans ce fichier Netflix. Rien n\'a été importé.') : $t('Cette archive Netflix est vide : aucun visionnage, aucune recherche, aucune note, aucun titre dans Ma liste. Rien n\'a été importé.'));
     // Profils déjà là, puis ceux de chaque archive, reliés entre eux
     const K = new Map();
     for (const acc of await core.getAll(db, 'nfacc')) { const rows = await core.getAll(db, 'nfw', core.prefix(acc.u)); const k = { u: acc.u, acc, name: acc.name || '', rows, tms: new Set(rows.filter(r => !r.q).map(r => r.tm)), quick: rows.filter(r => r.q), known: true }; k.apart = apart(k); K.set(acc.u, k); }
@@ -646,7 +646,7 @@ function netflixEngine(core) {
       profiles.push({ u: S.u, name: S.acc.name, apart: !S.acc.name && quickN > 0 && quickN === S.view.size, fresh: S.fresh, was: S.was, added: S.added, seen: S.seen, older, n: main });
     }
     let lastPost = 0;
-    await commit(db, ops, (w, n) => { const now = Date.now(); if (now - lastPost > 120) { lastPost = now; io.progress({ phase: 'mod', label: 'Netflix', text: 'Écriture…', done: w, total: n, bytes: w, totalBytes: n || 1 }); } });
+    await commit(db, ops, (w, n) => { const now = Date.now(); if (now - lastPost > 120) { lastPost = now; io.progress({ phase: 'mod', label: 'Netflix', text: $t('Écriture…'), done: w, total: n, bytes: w, totalBytes: n || 1 }); } });
     await aggregate(db, io);
     return { date: A[A.length - 1].date, older: profiles.length > 0 && profiles.every(p => p.older), parts: zips.length, size, media, mediaSize, files, added, known: Object.fromEntries([...'wsrl'].map(k => [k, Math.max(0, seen[k] - added[k])])), seen, aside, profiles, left: plan.left, quick, upgraded,
       dup: plan.dup, undated: A.reduce((t, x) => t + x.undated, 0), odd: A.reduce((t, x) => t + x.odd, 0), errors: plan.errors, noView: !files.view && !files.quick };
@@ -866,7 +866,7 @@ function netflixEngine(core) {
     return { text: lines.join('\n'), off: Uint32Array.from(off), ci: Uint8Array.from(ci), ts: Uint32Array.from(ts), ref: Uint32Array.from(ref), T };
   }
   async function aggregate(db, io) {
-    const post = (done, total) => io && io.progress({ phase: 'final', text: 'Statistiques Netflix et texte de recherche…', done, total, bytes: done, totalBytes: total });
+    const post = (done, total) => io && io.progress({ phase: 'final', text: $t('Statistiques Netflix et texte de recherche…'), done, total, bytes: done, totalBytes: total });
     const accs = await core.getAll(db, 'nfacc'), G = [];
     post(0, accs.length + 1);
     for (const acc of accs) G.push({ acc, W: await core.getAll(db, 'nfw', core.prefix(acc.u)), S: await core.getAll(db, 'nfs', core.prefix(acc.u)), R: await core.getAll(db, 'nfr', core.prefix(acc.u)), L: await core.getAll(db, 'nfl', core.prefix(acc.u)) });
@@ -900,7 +900,7 @@ function netflixEngine(core) {
     try {
       if (d.op === 'aggregate') { await aggregateAll(db, io); return { ok: true }; }
       if (d.op === 'wipe') { await wipe(db, d.a, io); return { ok: true }; }
-      throw new Error('opération inconnue');
+      throw new Error($t('opération inconnue'));
     } finally { db.close(); }
   }
 
@@ -979,13 +979,13 @@ function netflixEngine(core) {
   // 2 700 s → « 45 min » ; 8 040 s → « 2 h 14 » ; au-delà de 100 h, l'heure suffit
   function hm(sec) {
     const m = Math.round((sec || 0) / 60), h = Math.floor(m / 60);
-    return m < 60 ? m + ' min' : h >= 100 ? wide(core.NF0.format(Math.round(sec / 3600))) + ' h' : h + ' h' + (m % 60 ? ' ' + pad(m % 60) : '');
+    return m < 60 ? $t`${m} min` : h >= 100 ? $t`${wide(core.NF0.format(Math.round(sec / 3600)))} h` : m % 60 ? $t`${h} h ${pad(m % 60)}` : $t`${h} h`;
   }
-  const daysOf = sec => { const d = sec / 86400; return wide((d < 100 ? Math.round(d * 10) / 10 : Math.round(d)).toLocaleString('fr-FR')) + (d < 1.95 ? ' jour' : ' jours'); };
-  let REG = null;
-  const landName = c => { try { REG = REG || new Intl.DisplayNames(['fr'], { type: 'region' }); return REG.of(c) || c; } catch (_) { return c; } };
-  const SUP_FR = { HOOK: 'aperçus automatiques', TRAILER: 'bandes-annonces', TEASER_TRAILER: 'bandes-annonces courtes', RECAP: 'résumés', CINEMAGRAPH: 'images animées', TUTORIAL: 'modes d\'emploi', PREVIEW: 'extraits', BUMPER: 'génériques courts', BONUS_VIDEO: 'bonus' };
-  const supOf = agg => Object.entries((agg && agg.sup) || {}).map(([k, v]) => [SUP_FR[k] || 'autres vidéos annexes', v[0], v[1]]).reduce((L, x) => { const o = L.find(y => y[0] === x[0]); if (o) { o[1] += x[1]; o[2] += x[2]; } else L.push(x); return L; }, []).sort((x, y) => y[1] - x[1]);
+  const daysOf = sec => { const d = sec / 86400; const v = d < 100 ? Math.round(d * 10) / 10 : Math.round(d); return LG.n(v) + ' ' + word(LG.fr() ? (d < 1.95 ? 1 : 2) : v, 'jour', 'jours'); };
+  const REG = {};
+  const landName = c => { const l = LG.fr() ? 'fr' : 'en'; try { REG[l] = REG[l] || new Intl.DisplayNames([l], { type: 'region' }); return REG[l].of(c) || c; } catch (_) { return c; } };
+  const SUP_FR = LG.keep(() => ({ HOOK: $t('aperçus automatiques'), TRAILER: $t('bandes-annonces'), TEASER_TRAILER: $t('bandes-annonces courtes'), RECAP: $t('résumés'), CINEMAGRAPH: $t('images animées'), TUTORIAL: $t('modes d\'emploi'), PREVIEW: $t('extraits'), BUMPER: $t('génériques courts'), BONUS_VIDEO: $t('bonus') }));
+  const supOf = agg => Object.entries((agg && agg.sup) || {}).map(([k, v]) => [SUP_FR[k] || $t('autres vidéos annexes'), v[0], v[1]]).reduce((L, x) => { const o = L.find(y => y[0] === x[0]); if (o) { o[1] += x[1]; o[2] += x[2]; } else L.push(x); return L; }, []).sort((x, y) => y[1] - x[1]);
 
   /* ---------- Anecdotes Netflix ----------
    * Uniquement des chiffres déjà calculés. Chaque anecdote : humeur du petit miroir, texte, noms à flouter (hide), et sa source (fiche, journée,
@@ -993,42 +993,42 @@ function netflixEngine(core) {
   function anecdotes(agg) {
     const F = [], add = (id, mood, text, hide, src) => F.push({ id, mood, text, hide: (hide || []).filter(Boolean), src: src || null });
     if (!agg || !agg.n) return F;
-    const nf = x => core.NF0.format(Math.round(x || 0)), q = s => `« ${s} »`, s1 = (n, w) => `${nf(n)} ${w}${n > 1 ? 's' : ''}`, day = tm => core.fdl(tm / 1000), dayQ = (tm, quick) => (quick ? core.fdk(new Date(tm).toISOString().slice(0, 10)) : day(tm));
+    const nf = x => core.NF0.format(Math.round(x || 0)), q = s => $t`« ${s} »`, day = tm => core.fdl(tm / 1000), dayQ = (tm, quick) => (quick ? core.fdk(new Date(tm).toISOString().slice(0, 10)) : day(tm));
     const src = tag => (tag ? { ent: tag } : null), T = agg.series[0], sup = supOf(agg), supN = sup.reduce((t, x) => t + x[1], 0), supS = sup.reduce((t, x) => t + x[2], 0);
-    if (agg.sec >= 36000) add('temps', 'fier', `${nf(agg.sec / 3600)} heures de visionnage depuis le ${dayQ(agg.first, agg.oldest[3])}, soit ${daysOf(agg.sec)} sans interruption.${core.quipLine('heures', { sec: agg.sec })}`, [], { tab: 'annees' });
-    if (T && T[4] >= 5) add('devoree', 'rieur', `Ta série la plus dévorée : ${T[1]}, ${T[3] ? `${hm(T[3])} pour ` : ''}${s1(T[4], 'épisode')} différents.`, [T[1]], src('s|' + T[0]));
+    if (agg.sec >= 36000) add('temps', 'fier', `${$t`${nf(agg.sec / 3600)} heures de visionnage depuis le ${dayQ(agg.first, agg.oldest[3])}, soit ${daysOf(agg.sec)} sans interruption.`}${core.quipLine('heures', { sec: agg.sec })}`, [], { tab: 'annees' });
+    if (T && T[4] >= 5) add('devoree', 'rieur', $t`Ta série la plus dévorée : ${T[1]}, ${T[3] ? `${$t`${hm(T[3])} pour`} ` : ''}${pl(T[4], 'épisode', 'épisodes')} différents.`, [T[1]], src('s|' + T[0]));
     const m = agg.run && agg.run.top[0], ml = agg.run && agg.run.long;
-    if (m && m[2] >= 4) add('marathon', 'surpris', `${m[1]}, le ${day(m[4])} : ${nf(m[2])} épisodes d'affilée, ${hm(m[3])} de visionnage.${core.quipLine('marathon', { n: m[2] })}`, [m[1]], { tab: 'marathons' });
-    if (ml && m && ml[4] !== m[4] && ml[3] >= 3 * 3600) add('marathon-long', 'pensif', `Ta plus longue traite sur une même série : ${ml[1]}, ${hm(ml[3])}, le ${day(ml[4])}.`, [ml[1]], { tab: 'marathons' });
-    if (agg.night && agg.night.sec >= 3 * 3600) { const d = new Date(agg.night.dk + 'T12:00:00'), e = new Date(d); e.setDate(d.getDate() + 1); add('nuit', 'nuit', `Ta nuit la plus longue, commencée le ${core.fdk(agg.night.dk)} : ${hm(agg.night.sec)} de visionnages lancés entre 22 h et 6 h${agg.night.top && agg.night.top[1] ? `, surtout ${agg.night.top[1]}` : ''}.`, [agg.night.top && agg.night.top[1]], { day: agg.night.dk }); }
+    if (m && m[2] >= 4) add('marathon', 'surpris', `${$t`${m[1]}, le ${day(m[4])} : ${nf(m[2])} épisodes d'affilée, ${hm(m[3])} de visionnage.`}${core.quipLine('marathon', { n: m[2] })}`, [m[1]], { tab: 'marathons' });
+    if (ml && m && ml[4] !== m[4] && ml[3] >= 3 * 3600) add('marathon-long', 'pensif', $t`Ta plus longue traite sur une même série : ${ml[1]}, ${hm(ml[3])}, le ${day(ml[4])}.`, [ml[1]], { tab: 'marathons' });
+    if (agg.night && agg.night.sec >= 3 * 3600) { const d = new Date(agg.night.dk + 'T12:00:00'), e = new Date(d); e.setDate(d.getDate() + 1); add('nuit', 'nuit', $t`Ta nuit la plus longue, commencée le ${core.fdk(agg.night.dk)} : ${hm(agg.night.sec)} de visionnages lancés entre 22 h et 6 h${agg.night.top && agg.night.top[1] ? $t`, surtout ${agg.night.top[1]}` : ''}.`, [agg.night.top && agg.night.top[1]], { day: agg.night.dk }); }
     const L = agg.list;
-    if (L && L.never >= 3) add('cimetiere', 'pensif', `${nf(L.never)} titres de Ma liste n'ont jamais été lancés, sur ${nf(L.told)}.${core.quipLine('cimetiere', { n: L.never })}`, [], { tab: 'liste' });
+    if (L && L.never >= 3) add('cimetiere', 'pensif', `${$t`${nf(L.never)} titres de Ma liste n'ont jamais été lancés, sur ${nf(L.told)}.`}${core.quipLine('cimetiere', { n: L.never })}`, [], { tab: 'liste' });
     const old = L && L.rows.find(r => !r[2] && r[1]);
-    if (old) add('patience', 'nostalgique', `${q(old[0])} attend dans Ma liste depuis le ${core.fdk(old[1])}. Toujours pas lancé.`, [old[0]], { tab: 'liste' });
-    if (supN >= 20) add('annonces', 'surpris', `${nf(supN)} aperçus et bandes-annonces${supS >= 60 ? `, soit ${hm(supS)}` : ''}. Rien de tout ça ne compte dans tes heures.${core.quipLine('annonces', { sec: supS })}`, [], { aside: 1 });
-    if (agg.short[0] >= 20) add('faux-departs', 'pensif', `${nf(agg.short[0])} lancements n'ont pas tenu une minute. Ils sont comptés à part, eux aussi.`, [], { aside: 1 });
-    if (agg.inter.length) { const n = agg.inter.reduce((t, x) => t + x[1], 0); add('interactif', 'content', `${s1(n, 'lecture')} d'histoires où c'est toi qui choisis la suite, dont ${q(agg.inter[0][0])}.`, [agg.inter[0][0]], src(agg.inter[0][3])); }
-    if (agg.auto >= 20) add('tout-seul', 'rieur', `${nf(agg.auto)} visionnages ont démarré tout seuls, sans la moindre action de ta part.${core.quipLine('toutseul', { n: agg.auto })}`, [], { tab: 'annees' });
+    if (old) add('patience', 'nostalgique', $t`${q(old[0])} attend dans Ma liste depuis le ${core.fdk(old[1])}. Toujours pas lancé.`, [old[0]], { tab: 'liste' });
+    if (supN >= 20) add('annonces', 'surpris', `${$t`${nf(supN)} aperçus et bandes-annonces${supS >= 60 ? $t`, soit ${hm(supS)}` : ''}. Rien de tout ça ne compte dans tes heures.`}${core.quipLine('annonces', { sec: supS })}`, [], { aside: 1 });
+    if (agg.short[0] >= 20) add('faux-departs', 'pensif', $t`${nf(agg.short[0])} lancements n'ont pas tenu une minute. Ils sont comptés à part, eux aussi.`, [], { aside: 1 });
+    if (agg.inter.length) { const n = agg.inter.reduce((t, x) => t + x[1], 0); add('interactif', 'content', $t`${pl(n, 'lecture', 'lectures')} d'histoires où c'est toi qui choisis la suite, dont ${q(agg.inter[0][0])}.`, [agg.inter[0][0]], src(agg.inter[0][3])); }
+    if (agg.auto >= 20) add('tout-seul', 'rieur', `${$t`${nf(agg.auto)} visionnages ont démarré tout seuls, sans la moindre action de ta part.`}${core.quipLine('toutseul', { n: agg.auto })}`, [], { tab: 'annees' });
     const ag = agg.again.top[0];
-    if (ag) add('revu', 'nostalgique', `${q(ag[0])}, vu ${nf(ag[2])} fois d'après tes signets.${ag[2] > 4 ? ' La fin ne surprend plus personne.' : ''}`, [ag[0]], src(ag[1]));
-    if (agg.bestDay && (agg.bestDay.sec >= 3 * 3600 || (!agg.sec && agg.bestDay.n >= 5))) add('journee', 'surpris', `Le ${core.fdk(agg.bestDay.dk)}, ${agg.bestDay.sec ? hm(agg.bestDay.sec) + ' de visionnage' : nf(agg.bestDay.n) + ' titres'} en une seule journée. Ton record.`, [], { day: agg.bestDay.dk });
+    if (ag) add('revu', 'nostalgique', `${$t`${q(ag[0])}, vu ${nf(ag[2])} fois d'après tes signets.`}${ag[2] > 4 ? $t(' La fin ne surprend plus personne.') : ''}`, [ag[0]], src(ag[1]));
+    if (agg.bestDay && (agg.bestDay.sec >= 3 * 3600 || (!agg.sec && agg.bestDay.n >= 5))) add('journee', 'surpris', $t`Le ${core.fdk(agg.bestDay.dk)}, ${agg.bestDay.sec ? $t`${hm(agg.bestDay.sec)} de visionnage` : $t`${nf(agg.bestDay.n)} titres`} en une seule journée. Ton record.`, [], { day: agg.bestDay.dk });
     const dv = agg.dev[0], dt = agg.dev.reduce((t, x) => t + x[2], 0);
-    if (dv && dt >= 36000 && dv[0] !== 'autre') add('appareil', 'content', `${nf((100 * dv[2]) / dt)} % de ton temps passe par ${{ tv: 'la télé ou un boîtier', web: 'un navigateur', android: 'un appareil Android', ios: 'un iPhone ou un iPad', console: 'une console de jeu' }[dv[0]]}.`, [], { rank: 'appareils' });
-    if (agg.land.length > 1) { const N = agg.land.map(x => landName(x[0])), t = N.length > 5 ? N.slice(0, 4).join(', ') + ` et ${N.length - 4} autres` : N.slice(0, -1).join(', ') + ' et ' + N[N.length - 1]; add('pays', 'fier', `Regardé depuis ${nf(N.length)} pays : ${t}.`, [t], { rank: 'appareils' }); }
+    if (dv && dt >= 36000 && dv[0] !== 'autre') add('appareil', 'content', $t`${nf((100 * dv[2]) / dt)} % de ton temps passe par ${{ tv: $t('la télé ou un boîtier'), web: $t('un navigateur'), android: $t('un appareil Android'), ios: $t('un iPhone ou un iPad'), console: $t('une console de jeu') }[dv[0]]}.`, [], { rank: 'appareils' });
+    if (agg.land.length > 1) { const N = agg.land.map(x => landName(x[0])), t = N.length > 5 ? $t`${N.slice(0, 4).join(', ')} et ${N.length - 4} autres` : $t`${N.slice(0, -1).join(', ')} et ${N[N.length - 1]}`; add('pays', 'fier', $t`Regardé depuis ${nf(N.length)} pays : ${t}.`, [t], { rank: 'appareils' }); }
     const Q = agg.search;
-    if (Q && Q.top[0] && Q.top[0][1] > 1) add('recherche', 'pensif', `Ta recherche la plus fréquente : ${q(Q.top[0][0])}, tapée ${nf(Q.top[0][1])} fois.`, [Q.top[0][0]], { search: Q.top[0][0] });
-    if (Q && Q.n >= 20) add('conversion', 'content', `${nf(Q.played)} de tes ${nf(Q.n)} recherches ont fini par une lecture, soit ${nf((100 * Q.played) / Q.n)} %.`, [], { tab: 'recherches' });
+    if (Q && Q.top[0] && Q.top[0][1] > 1) add('recherche', 'pensif', $t`Ta recherche la plus fréquente : ${q(Q.top[0][0])}, tapée ${nf(Q.top[0][1])} fois.`, [Q.top[0][0]], { search: Q.top[0][0] });
+    if (Q && Q.n >= 20) add('conversion', 'content', $t`${nf(Q.played)} de tes ${nf(Q.n)} recherches ont fini par une lecture, soit ${nf((100 * Q.played) / Q.n)} %.`, [], { tab: 'recherches' });
     const N = agg.rate;
-    if (N && N.thumb.n >= 3) add('pouces', 'content', [[N.thumb.love, 'coup de cœur', 'coups de cœur'], [N.thumb.up, 'pouce vers le haut', 'pouces vers le haut'], [N.thumb.down, 'pouce vers le bas', 'pouces vers le bas']].filter(x => x[0]).map(x => `${nf(x[0])} ${x[0] > 1 ? x[2] : x[1]}`).join(', ').replace(/, ([^,]*)$/, ' et $1') + '.', [], { rank: 'notes' });
-    if (N && N.star.n >= 3) add('etoiles', 'nostalgique', `Du temps des étoiles, tu as noté ${nf(N.star.n)} titres : ${(Math.round((10 * N.star.sum) / N.star.n) / 10).toLocaleString('fr-FR')} sur 5 en moyenne. La dernière date du ${day(N.star.last)}.`, [], { rank: 'notes' });
-    if (agg.loyal && agg.loyal[8] >= 3) add('fidele', 'fier', `${agg.loyal[1]} revient dans ton historique sur ${nf(agg.loyal[8])} années différentes.`, [agg.loyal[1]], src('s|' + agg.loyal[0]));
-    if (agg.oldest && agg.oldest[0]) add('premier', 'nostalgique', `Le plus vieux visionnage de ton archive : ${q(agg.oldest[0])}, le ${dayQ(agg.oldest[2], agg.oldest[3])}.`, [agg.oldest[0]], { day: agg.oldest[3] ? new Date(agg.oldest[2]).toISOString().slice(0, 10) : dkOf(agg.oldest[2]) });
+    if (N && N.thumb.n >= 3) add('pouces', 'content', [[N.thumb.love, $t('coup de cœur'), $t('coups de cœur')], [N.thumb.up, $t('pouce vers le haut'), $t('pouces vers le haut')], [N.thumb.down, $t('pouce vers le bas'), $t('pouces vers le bas')]].filter(x => x[0]).map(x => pl(x[0], x[1], x[2])).join(', ').replace(/, ([^,]*)$/, (z, a) => $t(' et ') + a) + '.', [], { rank: 'notes' });
+    if (N && N.star.n >= 3) add('etoiles', 'nostalgique', $t`Du temps des étoiles, tu as noté ${nf(N.star.n)} titres : ${LG.n(Math.round((10 * N.star.sum) / N.star.n) / 10)} sur 5 en moyenne. La dernière date du ${day(N.star.last)}.`, [], { rank: 'notes' });
+    if (agg.loyal && agg.loyal[8] >= 3) add('fidele', 'fier', $t`${agg.loyal[1]} revient dans ton historique sur ${nf(agg.loyal[8])} années différentes.`, [agg.loyal[1]], src('s|' + agg.loyal[0]));
+    if (agg.oldest && agg.oldest[0]) add('premier', 'nostalgique', $t`Le plus vieux visionnage de ton archive : ${q(agg.oldest[0])}, le ${dayQ(agg.oldest[2], agg.oldest[3])}.`, [agg.oldest[0]], { day: agg.oldest[3] ? new Date(agg.oldest[2]).toISOString().slice(0, 10) : dkOf(agg.oldest[2]) });
     let pi = 0;
     agg.heat.forEach((v, i) => { if (v > agg.heat[pi]) pi = i; });
-    if (agg.heat[pi] >= 5) add('heure', 'content', `Ton heure de pointe sur Netflix : le ${core.DAYS_FR[Math.floor(pi / 24)]} vers ${pi % 24} h.`, [], { tab: 'horloge' });
-    if (agg.streak && agg.streak.n >= 5) add('jours', 'fier', `${nf(agg.streak.n)} jours de suite avec au moins un visionnage, du ${core.fdk(agg.streak.from)} au ${core.fdk(agg.streak.to)}.${core.quipLine('serie', { n: agg.streak.n })}`, [], { day: agg.streak.from });
-    if (agg.bestMonth && Object.keys(agg.months).length >= 3) add('mois', 'surpris', `Ton mois le plus chargé : ${core.MFL.format(new Date(agg.bestMonth.ym + '-15T12:00:00'))}, avec ${agg.bestMonth.sec ? hm(agg.bestMonth.sec) + ' de visionnage' : nf(agg.bestMonth.n) + ' titres'}.`, [], { tab: 'annees' });
-    if (agg.stopped >= 3) add('vingt-minutes', 'pensif', `${nf(agg.stopped)} films ou programmes n'ont jamais dépassé la 20e minute.`, [], { rank: 'films/laisses' });
+    if (agg.heat[pi] >= 5) add('heure', 'content', $t`Ton heure de pointe sur Netflix : le ${core.DAYS_FR[Math.floor(pi / 24)]} vers ${pi % 24} h.`, [], { tab: 'horloge' });
+    if (agg.streak && agg.streak.n >= 5) add('jours', 'fier', `${$t`${nf(agg.streak.n)} jours de suite avec au moins un visionnage, du ${core.fdk(agg.streak.from)} au ${core.fdk(agg.streak.to)}.`}${core.quipLine('serie', { n: agg.streak.n })}`, [], { day: agg.streak.from });
+    if (agg.bestMonth && Object.keys(agg.months).length >= 3) add('mois', 'surpris', $t`Ton mois le plus chargé : ${core.MFL.format(new Date(agg.bestMonth.ym + '-15T12:00:00'))}, avec ${agg.bestMonth.sec ? $t`${hm(agg.bestMonth.sec)} de visionnage` : $t`${nf(agg.bestMonth.n)} titres`}.`, [], { tab: 'annees' });
+    if (agg.stopped >= 3) add('vingt-minutes', 'pensif', $t`${nf(agg.stopped)} films ou programmes n'ont jamais dépassé la 20e minute.`, [], { rank: 'films/laisses' });
     return F;
   }
 
@@ -1042,15 +1042,15 @@ function netflixEngine(core) {
   function cardRows(agg) {
     const L = [], f = i => Object.fromEntries(Object.entries(agg.months).map(([k, v]) => [k, v[i]]));
     if (!agg || !agg.n) return L;
-    if (agg.sec) L.push({ k: 'time', one: 'heure regardée', many: 'heures regardées', months: f(1), div: 3600, first: agg.first, last: agg.last });
-    L.push({ k: 'view', one: 'visionnage', many: 'visionnages', months: f(0), first: agg.first, last: agg.last });
-    if (agg.search) L.push({ k: 'search', one: 'recherche', many: 'recherches', months: agg.search.months, first: agg.search.first, last: agg.search.last });
+    if (agg.sec) L.push({ k: 'time', one: $k('heure regardée'), many: $k('heures regardées'), months: f(1), div: 3600, first: agg.first, last: agg.last });
+    L.push({ k: 'view', one: $k('visionnage'), many: $k('visionnages'), months: f(0), first: agg.first, last: agg.last });
+    if (agg.search) L.push({ k: 'search', one: $k('recherche'), many: $k('recherches'), months: agg.search.months, first: agg.search.first, last: agg.search.last });
     return L;
   }
 
   return {
     id: 'netflix', label: 'Netflix', short: 'Netflix', VERSION, AGG_V, ACC: ALL, stores: STORES,
-    rebuiltKv: /^(nfagg|nfcorpus)\|/, aggvKv: /^nfaggv\|/, accStore: 'nfacc', accWords: ['profil', 'profils'], vol: { nfw: ['visionnage ou aperçu', 'visionnages et aperçus'], nfs: ['recherche', 'recherches'], nfr: ['note', 'notes'], nfl: ['titre dans Ma liste', 'titres dans Ma liste'] },
+    rebuiltKv: /^(nfagg|nfcorpus)\|/, aggvKv: /^nfaggv\|/, accStore: 'nfacc', accWords: [$k('profil'), $k('profils')], vol: { nfw: [$k('visionnage ou aperçu'), $k('visionnages et aperçus')], nfs: [$k('recherche'), $k('recherches')], nfr: [$k('note'), $k('notes')], nfl: [$k('titre dans Ma liste'), $k('titres dans Ma liste')] },
     wants, detect, prepare, importArchives, aggregateAll, task,
     api: {
       VERSION, AGG_V, ALL, KIND, FAMILIES, utc, dur, when, dkOf, ymOf, dayOf, isMain, kindOf, columns, headKind, triple, quickDates, keyOf, splitTitle, classifyTitles, classifyRows, deviceFamily, readArchive,

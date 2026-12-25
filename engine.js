@@ -19,13 +19,20 @@
 function engineMain(platformModules) {
   'use strict';
   const IS_WORKER = typeof WorkerGlobalScope !== 'undefined' && self instanceof WorkerGlobalScope;
+  /* Langue (5.6) : dans la page, celle de l'appli (i18n.js). Dans le fil d'arrière-plan et les tests, toujours le français : ce qui en sort
+   * ou entre en base est le même dans les deux langues, et la page le traduit en l'affichant ($x). */
+  const LG = (typeof self !== 'undefined' && self.miroirLangue) || {
+    $t: (s, ...v) => (Array.isArray(s) ? s.reduce((out, x, i) => out + v[i - 1] + x) : s == null ? '' : String(s)), $k: s => s, $x: s => (s == null ? '' : s),
+    n: (x, o) => new Intl.NumberFormat('fr-FR', o).format(x || 0).replace(/\u202f/g, '\u00a0'), date: o => new Intl.DateTimeFormat('fr-FR', o), word: (k, a, b) => (k > 1 ? b : a), hr: h => h + '\u00a0h', keep: f => f(), fr: () => true,
+  };
+  const { $t, $k, word } = LG, pl = (k, a, b) => LG.n(k) + ' ' + word(k, a, b);
 
   /* ---------- Base de données locale (IndexedDB) ---------- */
   // Base v4 (5.0) : seuls des magasins s'ajoutent (YouTube), ceux d'Instagram ne bougent pas : rien à réimporter.
   // Base v5 (5.1) : idem pour Snapchat. Base v6 (5.2) : idem pour TikTok. Base v7 (5.3) : idem pour Facebook et Messenger.
   // Base v8 (5.5) : idem pour Netflix.
   // Le schéma des données reste le 5 : aucune migration, aucun recalcul, rien à réimporter.
-  const DB_NAME = 'miroir', DB_VERSION = 8, SCHEMA = 5, VERSION = '5.5.0';
+  const DB_NAME = 'miroir', DB_VERSION = 8, SCHEMA = 5, VERSION = '5.6.0';
   const STORES = {
     accounts: { keyPath: 'u' },
     imports: { keyPath: 'id', idx: [['acc', 'acc']] },
@@ -60,7 +67,7 @@ function engineMain(platformModules) {
       };
       r.onsuccess = () => { const db = r.result; db.onversionchange = () => db.close(); res(db); };
       r.onerror = () => rej(r.error);
-      r.onblocked = () => rej(new Error("La base est bloquée : ferme les autres onglets de l'appli."));
+      r.onblocked = () => rej(new Error($t("La base est bloquée : ferme les autres onglets de l'appli.")));
     });
   }
   // Ouverture à la version déjà en place ; mise à niveau seulement s'il manque un magasin (nouvelle plateforme)
@@ -79,7 +86,7 @@ function engineMain(platformModules) {
     return new Promise((res, rej) => {
       t.oncomplete = () => res();
       t.onerror = () => rej(t.error);
-      t.onabort = () => rej(t.error || new Error('Écriture annulée'));
+      t.onabort = () => rej(t.error || new Error($t('Écriture annulée')));
     });
   }
   const prefix = (...k) => IDBKeyRange.bound(k, [...k, []]);
@@ -144,32 +151,32 @@ function engineMain(platformModules) {
     depth: 200,       // objets JSON imbriqués les uns dans les autres (les exports n'en dépassent pas 20)
     index: 3e8,       // sommaire du ZIP
   };
-  const mo = b => Math.max(1, Math.round(b / 1e6)).toLocaleString('fr-FR') + ' Mo';
+  const mo = b => Math.max(1, Math.round(b / 1e6)).toLocaleString('fr-FR') + ' Mo'; // relu et traduit par $x, comme le message qui le porte
   // Compteur de décompression : lève une erreur dès que la sortie dépasse les plafonds. src : octets compressés
   function meter(src, max) {
     let out = 0;
     return nb => {
       out += nb;
-      if (max === LIMITS.text && out > max) throw new Error('fichier trop gros pour être lu (plus de ' + mo(max) + ')');
-      if (out > max || (out > LIMITS.ratioMin && out > src * LIMITS.ratio)) throw guardErr('bombe', `Bombe ZIP : ${mo(src)} compressé${src >= 1.5e6 ? 's' : ''} qui se déplie${src >= 1.5e6 ? 'nt' : ''} en plus de ${mo(out)}. Lecture arrêtée, rien n'a été écrit.`);
+      if (max === LIMITS.text && out > max) throw new Error($t`fichier trop gros pour être lu (plus de ${mo(max)})`);
+      if (out > max || (out > LIMITS.ratioMin && out > src * LIMITS.ratio)) throw guardErr('bombe', src >= 1.5e6 ? $t`Bombe ZIP : ${mo(src)} compressés qui se déplient en plus de ${mo(out)}. Lecture arrêtée, rien n'a été écrit.` : $t`Bombe ZIP : ${mo(src)} compressé qui se déplie en plus de ${mo(out)}. Lecture arrêtée, rien n'a été écrit.`);
       return out;
     };
   }
   /* ---------- Erreurs dites en clair (5.4.1) ----------
    * Une archive abîmée déclenche toutes sortes d'erreurs du navigateur, en anglais (JSON coupé, décompression, fichier déplacé…).
    * Aucune n'est montrée telle quelle : readErr pour une lecture d'octets qui casse, why pour tout le reste. */
-  const GONE_FILE = /^(NotReadableError|NotFoundError|SecurityError|AbortError)$/, MOVED = 'fichier devenu inaccessible : déplacé, supprimé, ou pas encore téléchargé sur ce téléphone';
-  const readErr = e => (e && (e.guard || e.said) ? e : Object.assign(new Error(e && GONE_FILE.test(e.name) ? MOVED : 'données compressées abîmées'), { said: true }));
-  const why = e => (!e ? 'erreur inconnue' : e.guard || e.said || (e.name === 'Error' && !e.code) ? e.message : GONE_FILE.test(e.name) ? MOVED : e.name === 'SyntaxError' ? 'JSON abîmé' : /^(QuotaExceededError)$/.test(e.name) ? "plus assez d'espace de stockage" : 'contenu inattendu');
+  const GONE_FILE = /^(NotReadableError|NotFoundError|SecurityError|AbortError)$/, MOVED = $k('fichier devenu inaccessible : déplacé, supprimé, ou pas encore téléchargé sur ce téléphone');
+  const readErr = e => (e && (e.guard || e.said) ? e : Object.assign(new Error(e && GONE_FILE.test(e.name) ? MOVED : $t('données compressées abîmées')), { said: true }));
+  const why = e => (!e ? $t('erreur inconnue') : e.guard || e.said || (e.name === 'Error' && !e.code) ? e.message : GONE_FILE.test(e.name) ? MOVED : e.name === 'SyntaxError' ? $t('JSON abîmé') : /^(QuotaExceededError)$/.test(e.name) ? $t("plus assez d'espace de stockage") : $t('contenu inattendu'));
   // Fin d'une lecture en flux : ce qui était lisible a déjà été remis ; ce qui manque est dit, jamais passé sous silence
   function streamEnd(r, words) {
-    if (r.first == null) throw new Error('fichier vide');
-    if (!r.root) throw new Error(r.first === '<' ? 'page web à la place des données' : 'contenu inattendu');
+    if (r.first == null) throw new Error($t('fichier vide'));
+    if (!r.root) throw new Error(r.first === '<' ? $t('page web à la place des données') : $t('contenu inattendu'));
     const L = [];
-    if (r.bad) L.push(r.bad > 1 ? `${r.bad} ${words ? words[1] : 'éléments abîmés ignorés'}` : words ? words[0] : 'un élément abîmé ignoré');
-    if (r.odd) L.push('texte mal formé');
-    if (!r.closed) L.push('fichier incomplet, la fin manque');
-    if (L.length) throw Object.assign(new Error('lu en partie (' + L.join(' ; ') + ')'), { part: true });
+    if (r.bad) L.push(r.bad > 1 ? `${r.bad} ${words ? words[1] : $t('éléments abîmés ignorés')}` : words ? words[0] : $t('un élément abîmé ignoré'));
+    if (r.odd) L.push($t('texte mal formé'));
+    if (!r.closed) L.push($t('fichier incomplet, la fin manque'));
+    if (L.length) throw Object.assign(new Error($t`lu en partie (${L.join(' ; ')})`), { part: true });
   }
   const chunk = async rd => { try { return await rd.read(); } catch (e) { throw readErr(e); } };
   const metered = (stream, m) => stream.pipeThrough(new TransformStream({ transform(ch, c) { m(ch.byteLength); c.enqueue(ch); } }));
@@ -177,7 +184,7 @@ function engineMain(platformModules) {
   const jsonKey = w => [...w].map(c => { const h = c.charCodeAt(0).toString(16).padStart(4, '0'); return `(?:${c}|\\\\u${[...h].map(x => (/[a-f]/.test(x) ? `[${x}${x.toUpperCase()}]` : x)).join('')})`; }).join('');
   const PROTO_KEY = new RegExp(`"(?:${jsonKey('__proto__')}|${jsonKey('constructor')}"\\s*:\\s*\\{\\s*"${jsonKey('prototype')})"\\s*:`);
   const hasProtoKey = text => PROTO_KEY.test(text);
-  const PROTO_MSG = "Fichier piégé : une clé « __proto__ » essaie de modifier le fonctionnement interne de l'appli. Rien n'a été écrit.";
+  const PROTO_MSG = $k("Fichier piégé : une clé « __proto__ » essaie de modifier le fonctionnement interne de l'appli. Rien n'a été écrit.");
   // Imbrication d'un JSON déjà lu, sans récursion (une structure de 100 000 niveaux ferait déborder la pile)
   function tooDeep(v, max) {
     let level = [v];
@@ -205,13 +212,13 @@ function engineMain(platformModules) {
 
   async function readZipIndex(file) {
     try { return await zipIndex(file); }
-    catch (e) { if (e instanceof RangeError) throw new Error('Sommaire ZIP incohérent : fichier abîmé ou modifié.'); throw e && e.name !== 'Error' ? readErr(e) : e; }
+    catch (e) { if (e instanceof RangeError) throw new Error($t('Sommaire ZIP incohérent : fichier abîmé ou modifié.')); throw e && e.name !== 'Error' ? readErr(e) : e; }
   }
   // Rend la liste des fichiers ; .odd : chemins anormaux écartés (« ../ », racine…), jamais lus ni gardés
   async function zipIndex(file) {
     const size = file.size;
-    if (!size) throw new Error("Fichier vide (0 octet) : le téléchargement n'a pas abouti. Retélécharge-le, puis réessaie.");
-    if (size < 22) throw new Error('Fichier trop petit pour être un ZIP : le téléchargement n\'a pas abouti. Retélécharge-le, puis réessaie.');
+    if (!size) throw new Error($t("Fichier vide (0 octet) : le téléchargement n'a pas abouti. Retélécharge-le, puis réessaie."));
+    if (size < 22) throw new Error($t('Fichier trop petit pour être un ZIP : le téléchargement n\'a pas abouti. Retélécharge-le, puis réessaie.'));
     const tailLen = Math.min(size, 65535 + 22 + 20);
     const tail = await bytes(file, size - tailLen, size);
     let eo = -1;
@@ -220,13 +227,13 @@ function engineMain(platformModules) {
     }
     if (eo < 0) {
       const h = await peekText(file, 64), t = h.replace(/^\uFEFF/, '').trimStart();
-      if (/^PK/.test(h)) throw new Error("Archive incomplète : le téléchargement s'est arrêté en route. Retélécharge-la en entier, puis importe-la sans l'ouvrir.");
-      if (t[0] === '<') throw new Error("C'est une page web, pas une archive : le lien de téléchargement a sans doute expiré. Reconnecte-toi au site d'origine et retélécharge l'archive.");
-      throw new Error("Ce fichier n'est pas un ZIP, malgré son nom. Choisis l'archive telle que la plateforme te l'a donnée.");
+      if (/^PK/.test(h)) throw new Error($t("Archive incomplète : le téléchargement s'est arrêté en route. Retélécharge-la en entier, puis importe-la sans l'ouvrir."));
+      if (t[0] === '<') throw new Error($t("C'est une page web, pas une archive : le lien de téléchargement a sans doute expiré. Reconnecte-toi au site d'origine et retélécharge l'archive."));
+      throw new Error($t("Ce fichier n'est pas un ZIP, malgré son nom. Choisis l'archive telle que la plateforme te l'a donnée."));
     }
     // Vraie archive en volumes (.z01, .z02… puis .zip) : le sommaire est dans le dernier, les données dans les autres
     const disk = u16(tail, eo + 4);
-    if (disk && disk !== 0xffff) throw new Error('Morceau d\'une archive coupée en volumes (.z01, .z02…) : réunis-les d\'abord en un seul ZIP avec une appli de décompression, puis importe-le.');
+    if (disk && disk !== 0xffff) throw new Error($t('Morceau d\'une archive coupée en volumes (.z01, .z02…) : réunis-les d\'abord en un seul ZIP avec une appli de décompression, puis importe-le.'));
     let count = u16(tail, eo + 10), cdSize = u32(tail, eo + 12), cdOff = u32(tail, eo + 16);
     const lo = eo - 20;
     if (lo >= 0 && u32(tail, lo) === 0x07064b50) {
@@ -234,8 +241,8 @@ function engineMain(platformModules) {
       const z = await bytes(file, zo, zo + 56);
       if (u32(z, 0) === 0x06064b50) { count = u64(z, 32); cdSize = u64(z, 40); cdOff = u64(z, 48); }
     }
-    if (cdOff + cdSize > size) throw new Error('Sommaire ZIP incohérent : archive incomplète ou abîmée. Retélécharge-la.');
-    if (cdSize > LIMITS.index) throw guardErr('bombe', 'Sommaire ZIP démesuré : fichier refusé, rien n\'a été écrit.');
+    if (cdOff + cdSize > size) throw new Error($t('Sommaire ZIP incohérent : archive incomplète ou abîmée. Retélécharge-la.'));
+    if (cdSize > LIMITS.index) throw guardErr('bombe', $t('Sommaire ZIP démesuré : fichier refusé, rien n\'a été écrit.'));
     const cd = await bytes(file, cdOff, cdOff + cdSize);
     const entries = [];
     let p = 0, packed = 0, odd = 0;
@@ -262,23 +269,23 @@ function engineMain(platformModules) {
       if (!name.endsWith('/')) { if (unsafePath(name)) odd++; else entries.push({ name, method, csize, usize, off, crc, enc: !!(flags & 1) }); }
       p += 46 + nlen + elen + clen;
     }
-    if (!entries.length && !odd) throw new Error(!count ? 'Ce ZIP est vide : il ne contient aucun fichier.' : p ? 'Ce ZIP ne contient que des dossiers vides.' : 'Sommaire ZIP illisible : archive abîmée. Retélécharge-la.');
+    if (!entries.length && !odd) throw new Error(!count ? $t('Ce ZIP est vide : il ne contient aucun fichier.') : p ? $t('Ce ZIP ne contient que des dossiers vides.') : $t('Sommaire ZIP illisible : archive abîmée. Retélécharge-la.'));
     // Fichiers qui se partagent les mêmes octets : impossible dans une vraie archive, classique dans une bombe
-    if (packed > cdOff) throw guardErr('bombe', 'Bombe ZIP : les fichiers de cette archive se recouvrent. Rien n\'a été écrit.');
+    if (packed > cdOff) throw guardErr('bombe', $t('Bombe ZIP : les fichiers de cette archive se recouvrent. Rien n\'a été écrit.'));
     entries.odd = odd;
     return entries;
   }
-  const LOCKED = 'protégé par un mot de passe';
+  const LOCKED = $k('protégé par un mot de passe');
   async function readEntryText(file, e) {
     if (e.enc) throw new Error(LOCKED);
     const h = await bytes(file, e.off, e.off + 30);
-    if (u32(h, 0) !== 0x04034b50) throw new Error('données compressées abîmées');
+    if (u32(h, 0) !== 0x04034b50) throw new Error($t('données compressées abîmées'));
     const start = e.off + 30 + u16(h, 26) + u16(h, 28);
     const blob = file.slice(start, start + e.csize);
     let stream;
     if (e.method === 0) stream = blob.stream();
     else if (e.method === 8) stream = metered(blob.stream().pipeThrough(new DecompressionStream('deflate-raw')), meter(e.csize, LIMITS.text));
-    else throw new Error('compression non gérée (méthode ' + e.method + ')');
+    else throw new Error($t`compression non gérée (méthode ${e.method})`);
     try { return await new Response(stream).text(); } catch (err) { throw readErr(err); }
   }
   // Fichier choisi seul (JSON ou CSV, sans ZIP autour) : une « entrée » qui couvre tout le fichier
@@ -292,13 +299,13 @@ function engineMain(platformModules) {
     else {
       if (e.enc) throw new Error(LOCKED);
       const h = await bytes(file, e.off, e.off + 30);
-      if (u32(h, 0) !== 0x04034b50) throw new Error('données compressées abîmées');
+      if (u32(h, 0) !== 0x04034b50) throw new Error($t('données compressées abîmées'));
       const start = e.off + 30 + u16(h, 26) + u16(h, 28);
       s = file.slice(start, start + e.csize).stream();
     }
     if (onBytes) s = s.pipeThrough(new TransformStream({ transform(ch, c) { onBytes(ch.byteLength); c.enqueue(ch); } }));
     if (e.method === 8) s = metered(s.pipeThrough(new DecompressionStream('deflate-raw')), meter(e.csize, LIMITS.entry));
-    else if (e.method !== 0 && e.method !== SINGLE) throw new Error('compression non gérée (méthode ' + e.method + ')');
+    else if (e.method !== 0 && e.method !== SINGLE) throw new Error($t`compression non gérée (méthode ${e.method})`);
     return s;
   }
   /* Contrôle d'une archive reconnue, avant toute écriture en base : chaque fichier de données qui sera lu est déplié pour de vrai
@@ -310,13 +317,13 @@ function engineMain(platformModules) {
     let total = 0;
     for (const e of list) {
       total += e.usize;
-      if (e.method !== SINGLE && (e.usize > LIMITS.entry || total > LIMITS.total || (e.usize > LIMITS.ratioMin && e.usize > e.csize * LIMITS.ratio))) throw guardErr('bombe', `Bombe ZIP : ${mo(z.size)} qui annonce${z.size >= 1.5e6 ? 'nt' : ''} ${mo(Math.max(e.usize, total))} une fois dépliés. Rien n'a été écrit.`);
+      if (e.method !== SINGLE && (e.usize > LIMITS.entry || total > LIMITS.total || (e.usize > LIMITS.ratioMin && e.usize > e.csize * LIMITS.ratio))) throw guardErr('bombe', z.size >= 1.5e6 ? $t`Bombe ZIP : ${mo(z.size)} qui annoncent ${mo(Math.max(e.usize, total))} une fois dépliés. Rien n'a été écrit.` : $t`Bombe ZIP : ${mo(z.size)} qui annonce ${mo(Math.max(e.usize, total))} une fois dépliés. Rien n'a été écrit.`);
     }
     const all = list.reduce((t, e) => t + (e.csize || 0), 0) || 1;
     let read = 0, out = 0;
     for (const e of list) {
       const json = /\.json$/i.test(e.name) || (e.method === SINGLE && /^[\s\uFEFF]*[[{]/.test(z.head || ''));
-      if (e.method === SINGLE && !json) { if (z.head && z.head.trim()) { R.n++; R.ok++; } else fail(e, 'fichier vide'); continue; }
+      if (e.method === SINGLE && !json) { if (z.head && z.head.trim()) { R.n++; R.ok++; } else fail(e, $t('fichier vide')); continue; }
       let s;
       try { s = await entryStream(z.file, e, nb => { read += nb; if (tick) tick(read, all); }); if (/\.csv$/i.test(e.name)) s = checked(s, e); } catch (err) { fail(e, why(err)); continue; }
       const rd = s.getReader(), dec = new TextDecoder('latin1');
@@ -327,20 +334,20 @@ function engineMain(platformModules) {
           if (done) break;
           out += value.byteLength;
           if (!first) first = new TextDecoder('latin1').decode(value.subarray(0, 4096)).replace(/^\u00ef\u00bb\u00bf/, '').trimStart()[0] || '';
-          if (out > LIMITS.total) throw guardErr('bombe', `Bombe ZIP : plus de ${mo(LIMITS.total)} une fois dépliés. Rien n'a été écrit.`);
+          if (out > LIMITS.total) throw guardErr('bombe', $t`Bombe ZIP : plus de ${mo(LIMITS.total)} une fois dépliés. Rien n'a été écrit.`);
           if (!json) continue;
           const t = tail + dec.decode(value, { stream: true });
           if (hasProtoKey(t)) throw guardErr('proto', PROTO_MSG);
           tail = t.slice(-160);
         }
-        if (!first) fail(e, 'fichier vide'); else if (json && first !== '{' && first !== '[') fail(e, first === '<' ? 'page web à la place des données' : 'contenu inattendu'); else { R.n++; R.ok++; }
+        if (!first) fail(e, $t('fichier vide')); else if (json && first !== '{' && first !== '[') fail(e, first === '<' ? $t('page web à la place des données') : $t('contenu inattendu')); else { R.n++; R.ok++; }
       } catch (err) { rd.cancel().catch(() => { /* déjà fini */ }); if (err && err.guard) throw err; fail(e, why(err)); }
     }
     return R;
   }
   // Aucun fichier lisible : l'archive entière est refusée, avec la raison et ce qu'il faut faire
-  const deadZip = (z, R) => (R.enc === R.n ? "Archive protégée par un mot de passe : Miroir ne peut pas l'ouvrir. Décompresse-la avec ce mot de passe, refais un ZIP sans mot de passe, puis importe-le." : z.single ? `Fichier illisible : ${R.why}. Rien n'en a été importé.`
-    : `Archive abîmée : ${R.n > 1 ? `aucun de ses ${R.n} fichiers de données n'est lisible` : 'son fichier de données est illisible'} (${R.why}). Retélécharge-la, puis importe-la sans l'ouvrir. Rien n'en a été importé.`);
+  const deadZip = (z, R) => (R.enc === R.n ? $t("Archive protégée par un mot de passe : Miroir ne peut pas l'ouvrir. Décompresse-la avec ce mot de passe, refais un ZIP sans mot de passe, puis importe-le.") : z.single ? $t`Fichier illisible : ${R.why}. Rien n'en a été importé.`
+    : $t`Archive abîmée : ${R.n > 1 ? $t`aucun de ses ${R.n} fichiers de données n'est lisible` : $t('son fichier de données est illisible')} (${R.why}). Retélécharge-la, puis importe-la sans l'ouvrir. Rien n'en a été importé.`);
   // Début d'un fichier (pour reconnaître un JSON ou un CSV choisi seul), sans le lire en entier
   async function peekText(file, n) { return UTF8.decode(new Uint8Array(await file.slice(0, n || 65536).arrayBuffer())); }
 
@@ -746,7 +753,7 @@ function engineMain(platformModules) {
     } finally { reader.cancel().catch(() => { /* déjà fini */ }); }
     await flush();
     if (o && o.end) o.end(loose, nl);
-    streamEnd(R, ['une ligne abîmée ignorée', 'lignes abîmées ignorées']);
+    streamEnd(R, [$t('une ligne abîmée ignorée'), $t('lignes abîmées ignorées')]);
     return R;
   }
   /* Somme de contrôle du ZIP (CRC-32). Un JSON abîmé se voit à la lecture ; un tableau, lui, resterait lisible avec des titres ou des dates
@@ -1316,25 +1323,25 @@ function engineMain(platformModules) {
   // Agent utilisateur → appareil lisible ; la version de l'appli n'en fait pas partie (sinon chaque mise à jour = un « appareil »)
   function uaInfo(ua) {
     const s = String(ua || '').trim();
-    if (!s) return { key: '?', label: 'Appareil inconnu', os: '', ver: null };
-    const appName = n => (/barcelona/i.test(n) ? 'Appli Threads' : 'Appli Instagram');
+    if (!s) return { key: '?', label: $t('Appareil inconnu'), os: '', ver: null };
+    const appName = n => { const k = /barcelona/i.test(n) ? $k('Appli Threads') : $k('Appli Instagram'); return [k, $t(k)]; }; // la clé d'un appareil ne dépend pas de la langue
     let m = s.match(/(Instagram|Barcelona)\s+(\d+)[\d.]*\s+Android\s*\(([^)]*)\)/i);
     if (m) {
       const p = m[3].split(';').map(x => x.trim());
       const rel = (p[0] || '').split('/')[1] || '', maker = p[3] || '', model = p[4] || '';
       const app = appName(m[1]);
-      return { key: app + '|android|' + (maker + ' ' + model).toLowerCase().trim(), label: `${app} · ${maker} ${model}`.trim(), os: rel ? 'Android ' + rel : 'Android', ver: +m[2] };
+      return { key: app[0] + '|android|' + (maker + ' ' + model).toLowerCase().trim(), label: `${app[1]} · ${maker} ${model}`.trim(), os: rel ? 'Android ' + rel : 'Android', ver: +m[2] };
     }
     m = s.match(/(Instagram|Barcelona)\s+(\d+)[\d.]*\s*\(([^)]*)\)/i);
     if (m) {
       const p = m[3].split(';').map(x => x.trim());
       const model = p[0] || '', osm = (p[1] || '').match(/(iOS|iPadOS)\s*([\d_.]+)/i);
       const app = appName(m[1]);
-      return { key: app + '|ios|' + model.toLowerCase(), label: `${app} · ${model}`, os: osm ? osm[1] + ' ' + osm[2].replace(/_/g, '.') : 'iOS', ver: +m[2] };
+      return { key: app[0] + '|ios|' + model.toLowerCase(), label: `${app[1]} · ${model}`, os: osm ? osm[1] + ' ' + osm[2].replace(/_/g, '.') : 'iOS', ver: +m[2] };
     }
     const os = /Windows NT/i.test(s) ? 'Windows' : /Android/i.test(s) ? 'Android' : /iPhone|iPad|iPod/i.test(s) ? 'iOS' : /Mac OS X|Macintosh/i.test(s) ? 'macOS' : /CrOS/i.test(s) ? 'ChromeOS' : /Linux/i.test(s) ? 'Linux' : '';
     const br = /Edg\//.test(s) ? 'Edge' : /OPR\/|Opera/.test(s) ? 'Opera' : /SamsungBrowser/.test(s) ? 'Samsung Internet' : /Firefox\/|FxiOS/.test(s) ? 'Firefox' : /CriOS|Chrome\//.test(s) ? 'Chrome' : /Safari\//.test(s) ? 'Safari' : '';
-    if (br || os) return { key: 'web|' + br + '|' + os, label: `Navigateur ${br || 'web'}${os ? ' · ' + os : ''}`, os, ver: null };
+    if (br || os) return { key: 'web|' + br + '|' + os, label: `${$t`Navigateur ${br || 'web'}`}${os ? ' · ' + os : ''}`, os, ver: null };
     return { key: 'raw|' + s, label: s, os: '', ver: null };
   }
 
@@ -1392,7 +1399,7 @@ function engineMain(platformModules) {
 
   /* ---------- Classes de messages et analyse fine des conversations (4.0) ---------- */
   // Appels : Instagram les écrit comme des textes (« Audio call ended », « Appel vocal terminé »…)
-  const CALL = /^(?:(?:audio|video|vocal|vidéo)\s+)?(?:call|chat)\s+ended\.?$|^appel(?:\s+(?:vocal|vidéo))?\s+(?:terminé|manqué)\.?$|^missed\s+(?:audio|video)\s+call\.?$|\b(?:missed|started|joined|left)\s+(?:an?\s+|your\s+|the\s+)?(?:audio\s+|video\s+)?(?:call|chat)\b|\b(?:a|as|avez)\s+(?:manqué|lancé|démarré|rejoint|quitté)\s+(?:un|votre|ton|l['’])\s*appel\b/i;
+  const CALL = /^(?:the\s+)?(?:(?:audio|video|voice)\s+)?(?:call|chat)\s+ended\.?$|^appel(?:\s+(?:vocal|vidéo))?\s+(?:terminé|manqué)\.?$|^missed\s+(?:audio|video|voice)\s+(?:call|chat)\.?$|\b(?:missed|started|joined|left)\s+(?:an?\s+|your\s+|the\s+)?(?:audio\s+|video\s+)?(?:call|chat)\b|\b(?:a|as|avez)\s+(?:manqué|lancé|démarré|rejoint|quitté)\s+(?:un|votre|ton|l['’])\s*appel\b/i;
   // Autres textes générés par Instagram : vie des groupes, surnoms, thèmes, mentions, messages retirés…
   const SYSTEM2 = /^(?:.{1,80}\s)?(?:named the group|a nommé le groupe|changed the group (?:name|photo)|a modifié (?:le nom|la photo) du groupe|added .{1,80} to the group|a ajouté .{1,80} au groupe|left the group|a quitté le groupe|removed .{1,80} from the group|a retiré .{1,80} du groupe|set (?:the|your|his|her|their) nickname|a défini (?:le|votre|ton|son) surnom|changed the (?:chat )?theme|a modifié le thème|set the (?:quick reaction|emoji)|a (?:remplacé|défini) (?:l['’]emoji|la réaction)|mentioned you in (?:their|his|her) story|(?:vous|t['’]) a mentionnée? dans (?:sa|son) story|sent a voice message|a envoyé un message vocal|you are now connected|you can now message|vous pouvez maintenant|this message was unsent|ce message a été (?:retiré|supprimé))/i;
   // 4.1 : modifications, réactions, suppressions et pièces jointes, en anglais et en français (message entier, auteur facultatif devant)
@@ -1404,6 +1411,16 @@ function engineMain(platformModules) {
     '(?:vous avez |a |as )?(?:annulé l[\'’]envoi d[\'’]un|retiré un|supprimé un) message',
     '(?:sent|you sent) (?:you )?an? (?:attachment|photo|video|gif|sticker|voice message|audio clip|file)',
     '(?:vous avez |a |as )?envoyé (?:une pièce jointe|une photo|une vidéo|un gif|un autocollant|un fichier|un message vocal)', 'vous a envoyé (?:une pièce jointe|une photo|une vidéo)',
+  ].join('|') + ')[.!]?$', 'i');
+  // 5.6 : les mêmes événements dans un compte en anglais ou en français (message entier) : administrateurs, messages éphémères, sondages, positions
+  const SYSTEM4 = new RegExp('^(?!(?:i|we|he|she|je|on|il|elle)\\s|j[\'’]ai\\s)(?:.{1,60}\\s)?(?:' + [
+    'liked a message', '(?:replied|responded) to (?:your|their|his|her|.{1,60}[\'’]s) story', 'mentioned .{1,60} in (?:your|their|his|her) story', '(?:a |avez )répondu à (?:votre|sa|leur) story',
+    'turned (?:on|off) (?:vanish mode|disappearing messages)(?:\\. new messages .{1,120})?', '(?:a |avez )(?:activé|désactivé) (?:le mode éphémère|les messages éphémères)(?:\\. les nouveaux messages .{1,120})?',
+    '(?:made|added|removed) .{1,60} (?:as )?an? (?:group )?admin', '(?:is|are) (?:now|no longer) an? (?:group )?admin', '(?:est|êtes) (?:maintenant|désormais) administrat(?:eur|rice)(?: du groupe)?', '(?:a |avez )(?:ajouté|retiré) .{1,60} comme admin(?:istrat(?:eur|rice))?(?: du groupe)?',
+    'created (?:the|this) group', '(?:a |avez )créé (?:le|ce) groupe', '(?:pinned|unpinned) a message', '(?:a |avez )(?:épinglé|détaché) un message', 'created a poll(?:\\s?: .{1,120})?', '(?:a |avez )créé un sondage(?:\\s?: .{1,120})?',
+    '(?:started|stopped) sharing (?:their |his |her |your )?(?:live )?location', '(?:live )?location (?:sharing )?ended', '(?:sent|shared) (?:a|their|his|her|your) (?:live )?location', '(?:a |avez )(?:envoyé|partagé) (?:une|sa|votre) position(?: en direct)?',
+    'accepted your (?:message|chat) request', '(?:a accepté votre|avez accepté la) demande de message', 'this message is no longer available because it was unsent by the sender', 'ce message n[\'’]est plus disponible,? car .{1,80}',
+    'wasn[\'’]t notified about this message because .{1,60}', 'n[\'’]a pas (?:été averti|reçu de notification).{1,100}',
   ].join('|') + ')[.!]?$', 'i');
   // Texte réduit à la marque elle-même : « Edited », « (modifié) », « Message supprimé »…
   const SYSTEM_BARE = /^(?:\(?(?:edited|modifié|modifie)\)?|message (?:edited|deleted|removed|unavailable|modifié|supprimé|retiré|indisponible))[.!]?$/i;
@@ -1417,7 +1434,7 @@ function engineMain(platformModules) {
     const k = m.k || (m.x ? 'texte' : 'autre');
     if (k === 'texte' && m.x && m.x.length <= 200) {
       if (CALL.test(m.x)) return 'appel';
-      if (SYSTEM.test(m.x) || SYSTEM2.test(m.x) || SYSTEM3.test(m.x.trim()) || SYSTEM_BARE.test(m.x.trim())) return 'systeme';
+      if (SYSTEM.test(m.x) || SYSTEM2.test(m.x) || SYSTEM3.test(m.x.trim()) || SYSTEM4.test(m.x.trim()) || SYSTEM_BARE.test(m.x.trim())) return 'systeme';
     }
     return k;
   }
@@ -1515,155 +1532,155 @@ function engineMain(platformModules) {
   /* ---------- Descriptions en français des fichiers de l'export ---------- */
   const FOLDERS = {
     __proto__: null, // table lue avec des noms de dossiers venus des archives : aucun nom hérité
-    connections: 'Relations', your_instagram_activity: 'Ton activité', ads_information: 'Publicités et ciblage',
-    personal_information: 'Informations personnelles', security_and_login_information: 'Sécurité et connexions',
-    logged_information: 'Informations enregistrées par Instagram', preferences: 'Préférences',
-    apps_and_websites_off_of_instagram: 'Applis et sites hors Instagram', media: 'Tes photos et vidéos', files: 'Fichiers',
+    connections: $k('Relations'), your_instagram_activity: $k('Ton activité'), ads_information: $k('Publicités et ciblage'),
+    personal_information: $k('Informations personnelles'), security_and_login_information: $k('Sécurité et connexions'),
+    logged_information: $k('Informations enregistrées par Instagram'), preferences: $k('Préférences'),
+    apps_and_websites_off_of_instagram: $k('Applis et sites hors Instagram'), media: $k('Tes photos et vidéos'), files: $k('Fichiers'),
   };
   // Testées sur le chemin, avant les descriptions par nom : un même nom de fichier existe dans plusieurs dossiers
   const PDESCR = [
-    [/(^|\/)threads\/followers\.json$/i, 'Threads : tes abonnés', 'Les comptes qui te suivent sur Threads (appli séparée, pas Instagram).'],
-    [/(^|\/)threads\/following\.json$/i, 'Threads : tes abonnements', 'Les comptes que tu suis sur Threads (appli séparée, pas Instagram).'],
-    [/(^|\/)threads\/personal_information\.json$/i, 'Threads : ton profil', 'Pseudo, nom et statut de ton profil Threads, distinct de ton profil Instagram.'],
-    [/(^|\/)threads\/recently_unfollowed_profiles\.json$/i, 'Threads : désabonnements récents', "Les comptes dont tu t'es désabonné sur Threads."],
-    [/(^|\/)threads\/liked_threads\.json$/i, 'Threads : publications aimées', 'Les threads que tu as aimés.'],
-    [/(^|\/)threads\/threads_and_replies\.json$/i, 'Threads : tes publications et réponses', 'Ce que tu as publié ou répondu sur Threads.'],
-    [/(^|\/)threads\/follow_requests_you.ve_received\.json$/i, "Threads : demandes d'abonnement reçues", 'Les personnes qui demandent à te suivre sur Threads.'],
-    [/(^|\/)threads\/pending_follow_requests\.json$/i, "Threads : demandes d'abonnement envoyées", "Comptes privés à qui tu as demandé à t'abonner sur Threads, sans réponse."],
-    [/(^|\/)threads\/saved_threads\.json$/i, 'Threads : publications enregistrées', 'Les threads que tu as enregistrés.'],
-    [/(^|\/)threads\/threads_viewed\.json$/i, 'Threads : publications vues', 'Les threads qui te sont passés sous les yeux.'],
-    [/(^|\/)(past_instagram_)?insights\/posts\.json$/i, 'Statistiques : tes publications', 'Ce qu’Instagram mesurait de tes publications (portée, interactions).'],
-    [/(^|\/)(past_instagram_)?insights\/stories\.json$/i, 'Statistiques : tes stories', 'Ce qu’Instagram mesurait de tes stories (vues, réponses).'],
-    [/(^|\/)(past_instagram_)?insights\/reels\.json$/i, 'Statistiques : tes reels', 'Ce qu’Instagram mesurait de tes reels.'],
-    [/(^|\/)subscriptions\/reels\.json$/i, 'Abonnements payants : reels', 'Reels liés aux abonnements payants à des créateurs (à confirmer en lisant le fichier).'],
+    [/(^|\/)threads\/followers\.json$/i, $k('Threads : tes abonnés'), $k('Les comptes qui te suivent sur Threads (appli séparée, pas Instagram).')],
+    [/(^|\/)threads\/following\.json$/i, $k('Threads : tes abonnements'), $k('Les comptes que tu suis sur Threads (appli séparée, pas Instagram).')],
+    [/(^|\/)threads\/personal_information\.json$/i, $k('Threads : ton profil'), $k('Pseudo, nom et statut de ton profil Threads, distinct de ton profil Instagram.')],
+    [/(^|\/)threads\/recently_unfollowed_profiles\.json$/i, $k('Threads : désabonnements récents'), $k("Les comptes dont tu t'es désabonné sur Threads.")],
+    [/(^|\/)threads\/liked_threads\.json$/i, $k('Threads : publications aimées'), $k('Les threads que tu as aimés.')],
+    [/(^|\/)threads\/threads_and_replies\.json$/i, $k('Threads : tes publications et réponses'), $k('Ce que tu as publié ou répondu sur Threads.')],
+    [/(^|\/)threads\/follow_requests_you.ve_received\.json$/i, $k("Threads : demandes d'abonnement reçues"), $k('Les personnes qui demandent à te suivre sur Threads.')],
+    [/(^|\/)threads\/pending_follow_requests\.json$/i, $k("Threads : demandes d'abonnement envoyées"), $k("Comptes privés à qui tu as demandé à t'abonner sur Threads, sans réponse.")],
+    [/(^|\/)threads\/saved_threads\.json$/i, $k('Threads : publications enregistrées'), $k('Les threads que tu as enregistrés.')],
+    [/(^|\/)threads\/threads_viewed\.json$/i, $k('Threads : publications vues'), $k('Les threads qui te sont passés sous les yeux.')],
+    [/(^|\/)(past_instagram_)?insights\/posts\.json$/i, $k('Statistiques : tes publications'), $k('Ce qu’Instagram mesurait de tes publications (portée, interactions).')],
+    [/(^|\/)(past_instagram_)?insights\/stories\.json$/i, $k('Statistiques : tes stories'), $k('Ce qu’Instagram mesurait de tes stories (vues, réponses).')],
+    [/(^|\/)(past_instagram_)?insights\/reels\.json$/i, $k('Statistiques : tes reels'), $k('Ce qu’Instagram mesurait de tes reels.')],
+    [/(^|\/)subscriptions\/reels\.json$/i, $k('Abonnements payants : reels'), $k('Reels liés aux abonnements payants à des créateurs (à confirmer en lisant le fichier).')],
   ];
   const DESCR = [
-    [/^followers(_\d+)?$/, 'Tes abonnés', 'Les comptes qui te suivent, avec la date où ils ont commencé.'],
-    [/^following$/, 'Tes abonnements', 'Les comptes que tu suis, avec la date.'],
-    [/^pending_follow_requests$/, 'Demandes envoyées en attente', "Comptes privés à qui tu as demandé à t'abonner, sans réponse."],
-    [/^recent_follow_requests$/, 'Demandes envoyées récentes', "Tes demandes d'abonnement récentes, acceptées ou non."],
-    [/^follow_requests_you.ve_received$/, 'Demandes reçues', 'Les personnes qui demandent à te suivre.'],
-    [/^close_friends$/, 'Amis proches', 'Ta liste « Amis proches » pour les stories.'],
-    [/^blocked_profiles$/, 'Comptes bloqués', 'Les comptes que tu as bloqués.'],
-    [/^restricted_profiles$/, 'Comptes restreints', 'Les comptes que tu as restreints.'],
-    [/^hide_story_from$/, 'Stories masquées', 'Les comptes à qui tu caches tes stories.'],
-    [/^recently_unfollowed_profiles$/, 'Désabonnements récents', "Les comptes dont tu t'es désabonné récemment."],
-    [/^removed_suggestions$/, 'Suggestions retirées', 'Les suggestions de comptes que tu as écartées.'],
-    [/^following_hashtags$/, 'Hashtags suivis', 'Les hashtags auxquels tu es abonné.'],
-    [/^liked_posts$/, 'Publications aimées', 'Chaque publication que tu as likée, avec son auteur et la date.'],
-    [/^liked_comments$/, 'Commentaires aimés', 'Les commentaires que tu as likés.'],
-    [/^post_comments(_\d+)?$/, 'Tes commentaires', 'Ce que tu as écrit sous des publications, et sous les publications de qui.'],
-    [/^reels_comments$/, 'Tes commentaires sur des reels', 'Ce que tu as écrit sous des reels.'],
-    [/^hype$/, 'Commentaires Hype', 'Tes commentaires publics sous les stories des autres, visibles par tous ceux qui regardent la story.'],
-    [/^story_likes$/, 'Stories aimées', 'Les stories que tu as likées.'],
-    [/^polls$/, 'Réponses aux sondages', 'Tes réponses aux sondages des stories.'],
-    [/^quizzes$/, 'Réponses aux quiz', 'Tes réponses aux quiz des stories.'],
-    [/^emoji_sliders$/, 'Curseurs emoji', 'Tes réponses aux curseurs emoji des stories.'],
-    [/^questions$/, 'Questions de stories', 'Tes réponses aux boîtes à questions.'],
-    [/^countdowns$/, 'Comptes à rebours', 'Les comptes à rebours de stories que tu as suivis.'],
-    [/^story_reaction_sticker_reactions$/, 'Réactions par autocollant', "Tes réactions avec l'autocollant de réaction des stories."],
-    [/^stories_viewed$/, 'Stories vues', 'Les stories qui te sont passées sous les yeux.'],
-    [/^saved_posts$/, 'Publications enregistrées', 'Ce que tu as mis de côté avec le signet.'],
-    [/^saved_collections$/, 'Collections', 'Tes collections de publications enregistrées.'],
-    [/^saved_music$/, 'Musiques enregistrées', 'Les sons et musiques que tu as mis de côté.'],
-    [/^message_\d+$/, 'Conversation privée', 'Les messages d’une conversation.'],
-    [/^reported_conversations$/, 'Conversations signalées', 'Les conversations que tu as signalées à Instagram.'],
-    [/^personal_information$/, 'Informations personnelles', 'Pseudo, nom, e-mail, téléphone, bio, date de naissance…'],
-    [/^account_information$/, 'Informations du compte', 'Création du compte, type, appareil…'],
-    [/^professional_information$/, 'Informations professionnelles', 'Catégorie et coordonnées du compte professionnel.'],
-    [/^profile_changes$/, 'Modifications du profil', 'Historique des changements de pseudo, nom, bio, e-mail…'],
-    [/^login_activity$/, 'Connexions', 'Chaque connexion : date, adresse IP, appareil et navigateur.'],
-    [/^logout_activity$/, 'Déconnexions', 'Chaque déconnexion : date, adresse IP, appareil.'],
-    [/^password_change_activity$/, 'Changements de mot de passe', 'Dates des changements de mot de passe.'],
-    [/^devices$/, 'Appareils', 'Les appareils utilisés sur ton compte.'],
-    [/^signup_(details|information)$/, 'Création du compte', "Date, appareil et adresse IP à l'inscription."],
-    [/^last_known_location$/, 'Dernière position connue', 'La dernière position associée à ton compte.'],
-    [/^account_privacy_changes$/, 'Changements de confidentialité', 'Passages du compte entre public et privé.'],
-    [/^your_information_download_requests$/, "Tes demandes d'export", 'Historique de tes téléchargements de données, comme celui-ci.'],
-    [/^ads_viewed$/, 'Publicités vues', 'Les pubs affichées et leur annonceur.'],
-    [/^ads_clicked$/, 'Publicités cliquées', 'Les pubs sur lesquelles tu as appuyé.'],
-    [/^in-app_message$/, "Messages dans l'appli", "Messages promotionnels ou d'information affichés par Instagram (à confirmer en lisant le fichier)."],
-    [/^posts_you.re_interested_or_not_interested_in$/, 'Tes avis « Intéressé / Pas intéressé »', 'Les publications suggérées que tu as notées.'],
-    [/^posts_you.re_not_interested_in$/, 'Publications marquées « Pas intéressé »', "Les publications suggérées que tu as écartées."],
-    [/^profiles_you.re_not_interested_in$/, 'Profils marqués « Pas intéressé »', 'Les profils suggérés que tu as écartés.'],
-    [/^ad_preferences$/, 'Tes réglages publicitaires', 'Ce que tu as choisi dans les préférences publicitaires.'],
-    [/^information_you.ve_submitted_to_advertisers$/, 'Infos transmises aux annonceurs', 'Ce que tu as rempli dans des formulaires ouverts depuis une pub.'],
-    [/^subscription_for_no_ads$/, 'Abonnement sans publicité', "Statut de l'abonnement payant pour ne plus voir de pub."],
-    [/^posts_viewed$/, 'Publications vues', 'Les publications affichées, avec leur auteur.'],
-    [/^videos_watched$/, 'Vidéos regardées', 'Les vidéos regardées, avec leur auteur.'],
-    [/^suggested_profiles_viewed$/, 'Suggestions vues', 'Les profils suggérés qui te sont passés sous les yeux.'],
-    [/^advertisers_using_your_activity_or_information$/, 'Annonceurs qui te ciblent', 'Les marques qui ont utilisé ton activité ou une liste de clients contenant tes coordonnées.'],
-    [/^other_categories_used_to_reach_you$/, 'Catégories de ciblage', 'Les catégories dans lesquelles Instagram te range pour la pub.'],
-    [/^(your_topics|recommended_topics)$/, "Centres d'intérêt attribués", 'Les sujets qu’Instagram pense que tu aimes.'],
-    [/^locations_of_interest$/, "Lieux d'intérêt", "Les lieux qu'Instagram associe à toi."],
-    [/^(account_based_in|profile_based_in)$/, 'Pays du profil', 'Le pays où Instagram estime que tu te trouves.'],
-    [/^possible_phone_numbers$/, 'Numéros possibles', 'Numéros de téléphone qu’Instagram associe peut-être à toi.'],
-    [/^(recent_searches|account_searches)$/, 'Recherches de comptes', 'Les comptes que tu as cherchés.'],
-    [/^word_or_phrase_searches$/, 'Recherches de mots', 'Les mots et phrases que tu as cherchés.'],
-    [/^tag_searches$/, 'Recherches de hashtags', 'Les hashtags que tu as cherchés.'],
-    [/^link_history$/, 'Liens ouverts', 'Les sites ouverts depuis Instagram.'],
-    [/^(your_activity_off_meta_technologies|off_meta_activity)$/, 'Activité hors Meta', 'Applis et sites qui envoient ton activité à Meta.'],
-    [/^posts(_\d+)?$/, 'Tes publications', 'Tes publications, avec légende et date.'],
-    [/^stories$/, 'Tes stories', 'Tes stories, avec date.'],
-    [/^reels$/, 'Tes reels', 'Tes reels, avec légende et date.'],
-    [/^reposts$/, 'Tes republications', 'Les publications et reels que tu as republiés.'],
-    [/^other_content$/, 'Autres contenus publiés', 'Contenus qui ne sont ni publications, ni stories, ni reels (à confirmer en lisant le fichier).'],
-    [/^profile_photos$/, 'Photos de profil', 'Tes photos de profil successives.'],
-    [/^archived_posts$/, 'Publications archivées', 'Ce que tu as archivé.'],
-    [/^recently_deleted_content$/, 'Supprimé récemment', 'Ce que tu as supprimé ces 30 derniers jours.'],
-    [/^camera_information$/, 'Infos caméra', 'Réglages et effets de la caméra Instagram.'],
-    [/^instants_interactions$/, 'Instants : interactions', 'Réactions et réponses aux Instants, les photos éphémères envoyées aux amis proches ou aux abonnés mutuels.'],
-    [/^your_instants$/, 'Tes Instants', 'Les photos éphémères que tu as envoyées (gardées dans ton archive privée).'],
-    [/^avatar_items$/, 'Articles de ton avatar', 'Vêtements et accessoires de ton avatar.'],
-    [/^your_stars_transfers$/, 'Étoiles offertes ou reçues', 'Cadeaux en étoiles envoyés à des créateurs, ou reçus.'],
-    [/^eligibility$/, 'Éligibilité à la monétisation', 'Ce qu’Instagram indique sur la possibilité de gagner de l’argent avec ton compte.'],
-    [/^digital_product_payment_quotes$/, "Devis d'achats numériques", 'Prix proposés pour des achats dans l’appli (à confirmer en lisant le fichier).'],
-    [/^your_ownership_of_digital_items$/, 'Objets numériques possédés', 'Objets numériques rattachés à ton compte (à confirmer en lisant le fichier).'],
-    [/^checkout_payment_information$/, 'Infos de paiement (achats)', 'Moyens de paiement enregistrés pour les achats. Sensible : garde ce fichier pour toi.'],
-    [/^recently_viewed_items$/, 'Articles consultés récemment', 'Produits vus dans la partie Shopping.'],
-    [/^synced_contacts$/, 'Contacts synchronisés', 'Les contacts de ton téléphone transmis à Instagram pour te suggérer des comptes.'],
-    [/^custom_lists$/, 'Listes personnalisées', 'Les listes de comptes que tu as créées.'],
-    [/^profiles_you.ve_favorited$/, 'Profils favoris', 'Les comptes de ta liste « Favoris » (affichés en priorité dans le fil).'],
-    [/^your_activity_off_meta_technologies_settings$/, "Réglages de l'activité hors Meta", "Ce que tu as autorisé ou coupé pour l'activité transmise par d'autres sites et applis."],
-    [/^expired_apps$/, 'Applis expirées', 'Applis et sites connectés à ton compte dont l’accès a expiré.'],
-    [/^your_link_history_settings$/, "Réglages de l'historique des liens", "Si Instagram garde ou non la liste des liens que tu ouvres."],
-    [/^your_meta_account_password_information$/, 'Mot de passe du compte Meta', 'Informations sur le mot de passe (dates de changement), jamais le mot de passe lui-même.'],
-    [/^advanced_protection$/, 'Protection avancée', 'Réglages de protection renforcée du compte.'],
-    [/^confirmed_emails$/, 'E-mails confirmés', 'Les adresses e-mail confirmées sur ton compte.'],
-    [/^confirmed_mobile_numbers$/, 'Numéros de mobile confirmés', 'Les numéros de téléphone confirmés sur ton compte.'],
-    [/^instagram_friend_map$/, 'Carte des amis', 'Réglages et partages de la Carte des amis (position partagée avec des amis).'],
-    [/^instagram_profile_information$/, 'Informations du profil Instagram', 'Détails du profil : catégorie, liens, réglages d’affichage…'],
-    [/^meta_account$/, 'Compte Meta', 'Le compte Meta auquel ton compte Instagram est rattaché.'],
-    [/^note_and_repost_interactions$/, 'Interactions avec les notes et republications', 'Réactions et réponses autour des notes (petits statuts) et des republications.'],
-    [/^consents$/, 'Consentements', 'Les autorisations que tu as données ou refusées (cookies, traitements…).'],
-    [/^see_less_topics$/, 'Sujets à voir moins', 'Les sujets publicitaires que tu as demandé à voir moins.'],
-    [/^notification_preferences$/, 'Préférences de notification', 'Les notifications activées ou coupées.'],
-    [/^profile_activity$/, 'Activité du profil', 'Événements du compte : changements, connexions à des services, actions sensibles.'],
-    [/^profile_privacy_changes$/, 'Changements de confidentialité', 'Passages du compte entre public et privé.'],
-    [/^profile_searches$/, 'Recherches de profils', 'Les profils que tu as cherchés.'],
-    [/^autofill_information$/, 'Infos de saisie automatique', 'Ce que Meta garde pour préremplir les formulaires (adresse, téléphone…). Sensible.'],
-    [/^device_camera_effects_support$/, 'Effets caméra pris en charge', 'Ce que la caméra de ton appareil peut faire dans Instagram.'],
-    [/^two-factor_authentication$/, 'Double authentification', 'Réglages de la validation en deux étapes. Sensible.'],
-    [/^audience_insights$/, 'Statistiques : audience', 'Ce qu’Instagram mesurait de ton audience (âge, villes, heures…).'],
-    [/^content_interactions$/, 'Statistiques : interactions', 'Interactions mesurées sur tes contenus.'],
-    [/^live_videos$/, 'Statistiques : lives', 'Mesures de tes vidéos en direct.'],
-    [/^profiles_reached$/, 'Statistiques : comptes touchés', 'Le nombre de comptes que tes contenus ont atteints.'],
+    [/^followers(_\d+)?$/, $k('Tes abonnés'), $k('Les comptes qui te suivent, avec la date où ils ont commencé.')],
+    [/^following$/, $k('Tes abonnements'), $k('Les comptes que tu suis, avec la date.')],
+    [/^pending_follow_requests$/, $k('Demandes envoyées en attente'), $k("Comptes privés à qui tu as demandé à t'abonner, sans réponse.")],
+    [/^recent_follow_requests$/, $k('Demandes envoyées récentes'), $k("Tes demandes d'abonnement récentes, acceptées ou non.")],
+    [/^follow_requests_you.ve_received$/, $k('Demandes reçues'), $k('Les personnes qui demandent à te suivre.')],
+    [/^close_friends$/, $k('Amis proches'), $k('Ta liste « Amis proches » pour les stories.')],
+    [/^blocked_profiles$/, $k('Comptes bloqués'), $k('Les comptes que tu as bloqués.')],
+    [/^restricted_profiles$/, $k('Comptes restreints'), $k('Les comptes que tu as restreints.')],
+    [/^hide_story_from$/, $k('Stories masquées'), $k('Les comptes à qui tu caches tes stories.')],
+    [/^recently_unfollowed_profiles$/, $k('Désabonnements récents'), $k("Les comptes dont tu t'es désabonné récemment.")],
+    [/^removed_suggestions$/, $k('Suggestions retirées'), $k('Les suggestions de comptes que tu as écartées.')],
+    [/^following_hashtags$/, $k('Hashtags suivis'), $k('Les hashtags auxquels tu es abonné.')],
+    [/^liked_posts$/, $k('Publications aimées'), $k('Chaque publication que tu as likée, avec son auteur et la date.')],
+    [/^liked_comments$/, $k('Commentaires aimés'), $k('Les commentaires que tu as likés.')],
+    [/^post_comments(_\d+)?$/, $k('Tes commentaires'), $k('Ce que tu as écrit sous des publications, et sous les publications de qui.')],
+    [/^reels_comments$/, $k('Tes commentaires sur des reels'), $k('Ce que tu as écrit sous des reels.')],
+    [/^hype$/, $k('Commentaires Hype'), $k('Tes commentaires publics sous les stories des autres, visibles par tous ceux qui regardent la story.')],
+    [/^story_likes$/, $k('Stories aimées'), $k('Les stories que tu as likées.')],
+    [/^polls$/, $k('Réponses aux sondages'), $k('Tes réponses aux sondages des stories.')],
+    [/^quizzes$/, $k('Réponses aux quiz'), $k('Tes réponses aux quiz des stories.')],
+    [/^emoji_sliders$/, $k('Curseurs emoji'), $k('Tes réponses aux curseurs emoji des stories.')],
+    [/^questions$/, $k('Questions de stories'), $k('Tes réponses aux boîtes à questions.')],
+    [/^countdowns$/, $k('Comptes à rebours'), $k('Les comptes à rebours de stories que tu as suivis.')],
+    [/^story_reaction_sticker_reactions$/, $k('Réactions par autocollant'), $k("Tes réactions avec l'autocollant de réaction des stories.")],
+    [/^stories_viewed$/, $k('Stories vues'), $k('Les stories qui te sont passées sous les yeux.')],
+    [/^saved_posts$/, $k('Publications enregistrées'), $k('Ce que tu as mis de côté avec le signet.')],
+    [/^saved_collections$/, $k('Collections'), $k('Tes collections de publications enregistrées.')],
+    [/^saved_music$/, $k('Musiques enregistrées'), $k('Les sons et musiques que tu as mis de côté.')],
+    [/^message_\d+$/, $k('Conversation privée'), $k('Les messages d’une conversation.')],
+    [/^reported_conversations$/, $k('Conversations signalées'), $k('Les conversations que tu as signalées à Instagram.')],
+    [/^personal_information$/, $k('Informations personnelles'), $k('Pseudo, nom, e-mail, téléphone, bio, date de naissance…')],
+    [/^account_information$/, $k('Informations du compte'), $k('Création du compte, type, appareil…')],
+    [/^professional_information$/, $k('Informations professionnelles'), $k('Catégorie et coordonnées du compte professionnel.')],
+    [/^profile_changes$/, $k('Modifications du profil'), $k('Historique des changements de pseudo, nom, bio, e-mail…')],
+    [/^login_activity$/, $k('Connexions'), $k('Chaque connexion : date, adresse IP, appareil et navigateur.')],
+    [/^logout_activity$/, $k('Déconnexions'), $k('Chaque déconnexion : date, adresse IP, appareil.')],
+    [/^password_change_activity$/, $k('Changements de mot de passe'), $k('Dates des changements de mot de passe.')],
+    [/^devices$/, $k('Appareils'), $k('Les appareils utilisés sur ton compte.')],
+    [/^signup_(details|information)$/, $k('Création du compte'), $k("Date, appareil et adresse IP à l'inscription.")],
+    [/^last_known_location$/, $k('Dernière position connue'), $k('La dernière position associée à ton compte.')],
+    [/^account_privacy_changes$/, $k('Changements de confidentialité'), $k('Passages du compte entre public et privé.')],
+    [/^your_information_download_requests$/, $k("Tes demandes d'export"), $k('Historique de tes téléchargements de données, comme celui-ci.')],
+    [/^ads_viewed$/, $k('Publicités vues'), $k('Les pubs affichées et leur annonceur.')],
+    [/^ads_clicked$/, $k('Publicités cliquées'), $k('Les pubs sur lesquelles tu as appuyé.')],
+    [/^in-app_message$/, $k("Messages dans l'appli"), $k("Messages promotionnels ou d'information affichés par Instagram (à confirmer en lisant le fichier).")],
+    [/^posts_you.re_interested_or_not_interested_in$/, $k('Tes avis « Intéressé / Pas intéressé »'), $k('Les publications suggérées que tu as notées.')],
+    [/^posts_you.re_not_interested_in$/, $k('Publications marquées « Pas intéressé »'), $k("Les publications suggérées que tu as écartées.")],
+    [/^profiles_you.re_not_interested_in$/, $k('Profils marqués « Pas intéressé »'), $k('Les profils suggérés que tu as écartés.')],
+    [/^ad_preferences$/, $k('Tes réglages publicitaires'), $k('Ce que tu as choisi dans les préférences publicitaires.')],
+    [/^information_you.ve_submitted_to_advertisers$/, $k('Infos transmises aux annonceurs'), $k('Ce que tu as rempli dans des formulaires ouverts depuis une pub.')],
+    [/^subscription_for_no_ads$/, $k('Abonnement sans publicité'), $k("Statut de l'abonnement payant pour ne plus voir de pub.")],
+    [/^posts_viewed$/, $k('Publications vues'), $k('Les publications affichées, avec leur auteur.')],
+    [/^videos_watched$/, $k('Vidéos regardées'), $k('Les vidéos regardées, avec leur auteur.')],
+    [/^suggested_profiles_viewed$/, $k('Suggestions vues'), $k('Les profils suggérés qui te sont passés sous les yeux.')],
+    [/^advertisers_using_your_activity_or_information$/, $k('Annonceurs qui te ciblent'), $k('Les marques qui ont utilisé ton activité ou une liste de clients contenant tes coordonnées.')],
+    [/^other_categories_used_to_reach_you$/, $k('Catégories de ciblage'), $k('Les catégories dans lesquelles Instagram te range pour la pub.')],
+    [/^(your_topics|recommended_topics)$/, $k("Centres d'intérêt attribués"), $k('Les sujets qu’Instagram pense que tu aimes.')],
+    [/^locations_of_interest$/, $k("Lieux d'intérêt"), $k("Les lieux qu'Instagram associe à toi.")],
+    [/^(account_based_in|profile_based_in)$/, $k('Pays du profil'), $k('Le pays où Instagram estime que tu te trouves.')],
+    [/^possible_phone_numbers$/, $k('Numéros possibles'), $k('Numéros de téléphone qu’Instagram associe peut-être à toi.')],
+    [/^(recent_searches|account_searches)$/, $k('Recherches de comptes'), $k('Les comptes que tu as cherchés.')],
+    [/^word_or_phrase_searches$/, $k('Recherches de mots'), $k('Les mots et phrases que tu as cherchés.')],
+    [/^tag_searches$/, $k('Recherches de hashtags'), $k('Les hashtags que tu as cherchés.')],
+    [/^link_history$/, $k('Liens ouverts'), $k('Les sites ouverts depuis Instagram.')],
+    [/^(your_activity_off_meta_technologies|off_meta_activity)$/, $k('Activité hors Meta'), $k('Applis et sites qui envoient ton activité à Meta.')],
+    [/^posts(_\d+)?$/, $k('Tes publications'), $k('Tes publications, avec légende et date.')],
+    [/^stories$/, $k('Tes stories'), $k('Tes stories, avec date.')],
+    [/^reels$/, $k('Tes reels'), $k('Tes reels, avec légende et date.')],
+    [/^reposts$/, $k('Tes republications'), $k('Les publications et reels que tu as republiés.')],
+    [/^other_content$/, $k('Autres contenus publiés'), $k('Contenus qui ne sont ni publications, ni stories, ni reels (à confirmer en lisant le fichier).')],
+    [/^profile_photos$/, $k('Photos de profil'), $k('Tes photos de profil successives.')],
+    [/^archived_posts$/, $k('Publications archivées'), $k('Ce que tu as archivé.')],
+    [/^recently_deleted_content$/, $k('Supprimé récemment'), $k('Ce que tu as supprimé ces 30 derniers jours.')],
+    [/^camera_information$/, $k('Infos caméra'), $k('Réglages et effets de la caméra Instagram.')],
+    [/^instants_interactions$/, $k('Instants : interactions'), $k('Réactions et réponses aux Instants, les photos éphémères envoyées aux amis proches ou aux abonnés mutuels.')],
+    [/^your_instants$/, $k('Tes Instants'), $k('Les photos éphémères que tu as envoyées (gardées dans ton archive privée).')],
+    [/^avatar_items$/, $k('Articles de ton avatar'), $k('Vêtements et accessoires de ton avatar.')],
+    [/^your_stars_transfers$/, $k('Étoiles offertes ou reçues'), $k('Cadeaux en étoiles envoyés à des créateurs, ou reçus.')],
+    [/^eligibility$/, $k('Éligibilité à la monétisation'), $k('Ce qu’Instagram indique sur la possibilité de gagner de l’argent avec ton compte.')],
+    [/^digital_product_payment_quotes$/, $k("Devis d'achats numériques"), $k('Prix proposés pour des achats dans l’appli (à confirmer en lisant le fichier).')],
+    [/^your_ownership_of_digital_items$/, $k('Objets numériques possédés'), $k('Objets numériques rattachés à ton compte (à confirmer en lisant le fichier).')],
+    [/^checkout_payment_information$/, $k('Infos de paiement (achats)'), $k('Moyens de paiement enregistrés pour les achats. Sensible : garde ce fichier pour toi.')],
+    [/^recently_viewed_items$/, $k('Articles consultés récemment'), $k('Produits vus dans la partie Shopping.')],
+    [/^synced_contacts$/, $k('Contacts synchronisés'), $k('Les contacts de ton téléphone transmis à Instagram pour te suggérer des comptes.')],
+    [/^custom_lists$/, $k('Listes personnalisées'), $k('Les listes de comptes que tu as créées.')],
+    [/^profiles_you.ve_favorited$/, $k('Profils favoris'), $k('Les comptes de ta liste « Favoris » (affichés en priorité dans le fil).')],
+    [/^your_activity_off_meta_technologies_settings$/, $k("Réglages de l'activité hors Meta"), $k("Ce que tu as autorisé ou coupé pour l'activité transmise par d'autres sites et applis.")],
+    [/^expired_apps$/, $k('Applis expirées'), $k('Applis et sites connectés à ton compte dont l’accès a expiré.')],
+    [/^your_link_history_settings$/, $k("Réglages de l'historique des liens"), $k("Si Instagram garde ou non la liste des liens que tu ouvres.")],
+    [/^your_meta_account_password_information$/, $k('Mot de passe du compte Meta'), $k('Informations sur le mot de passe (dates de changement), jamais le mot de passe lui-même.')],
+    [/^advanced_protection$/, $k('Protection avancée'), $k('Réglages de protection renforcée du compte.')],
+    [/^confirmed_emails$/, $k('E-mails confirmés'), $k('Les adresses e-mail confirmées sur ton compte.')],
+    [/^confirmed_mobile_numbers$/, $k('Numéros de mobile confirmés'), $k('Les numéros de téléphone confirmés sur ton compte.')],
+    [/^instagram_friend_map$/, $k('Carte des amis'), $k('Réglages et partages de la Carte des amis (position partagée avec des amis).')],
+    [/^instagram_profile_information$/, $k('Informations du profil Instagram'), $k('Détails du profil : catégorie, liens, réglages d’affichage…')],
+    [/^meta_account$/, $k('Compte Meta'), $k('Le compte Meta auquel ton compte Instagram est rattaché.')],
+    [/^note_and_repost_interactions$/, $k('Interactions avec les notes et republications'), $k('Réactions et réponses autour des notes (petits statuts) et des republications.')],
+    [/^consents$/, $k('Consentements'), $k('Les autorisations que tu as données ou refusées (cookies, traitements…).')],
+    [/^see_less_topics$/, $k('Sujets à voir moins'), $k('Les sujets publicitaires que tu as demandé à voir moins.')],
+    [/^notification_preferences$/, $k('Préférences de notification'), $k('Les notifications activées ou coupées.')],
+    [/^profile_activity$/, $k('Activité du profil'), $k('Événements du compte : changements, connexions à des services, actions sensibles.')],
+    [/^profile_privacy_changes$/, $k('Changements de confidentialité'), $k('Passages du compte entre public et privé.')],
+    [/^profile_searches$/, $k('Recherches de profils'), $k('Les profils que tu as cherchés.')],
+    [/^autofill_information$/, $k('Infos de saisie automatique'), $k('Ce que Meta garde pour préremplir les formulaires (adresse, téléphone…). Sensible.')],
+    [/^device_camera_effects_support$/, $k('Effets caméra pris en charge'), $k('Ce que la caméra de ton appareil peut faire dans Instagram.')],
+    [/^two-factor_authentication$/, $k('Double authentification'), $k('Réglages de la validation en deux étapes. Sensible.')],
+    [/^audience_insights$/, $k('Statistiques : audience'), $k('Ce qu’Instagram mesurait de ton audience (âge, villes, heures…).')],
+    [/^content_interactions$/, $k('Statistiques : interactions'), $k('Interactions mesurées sur tes contenus.')],
+    [/^live_videos$/, $k('Statistiques : lives'), $k('Mesures de tes vidéos en direct.')],
+    [/^profiles_reached$/, $k('Statistiques : comptes touchés'), $k('Le nombre de comptes que tes contenus ont atteints.')],
   ];
   function describe(path) {
     const base = baseOf(path);
-    for (const [re, title, text] of PDESCR) if (re.test(path)) return { title, text, base };
+    for (const [re, title, text] of PDESCR) if (re.test(path)) return { title: $t(title), text: $t(text), base };
     if (isThreadsPath(path)) {
       // Fichier Threads sans description propre : celle du fichier Instagram du même nom, ou un titre neutre
-      for (const [re, title, text] of DESCR) if (re.test(base)) return { title: 'Threads : ' + title.charAt(0).toLowerCase() + title.slice(1), text: 'Sur Threads (appli séparée) : ' + text.charAt(0).toLowerCase() + text.slice(1), base };
-      return { title: 'Threads : fichier non décrit', text: 'Fichier de Threads (appli séparée), pas encore décrit.', base };
+      for (const [re, title, text] of DESCR) if (re.test(base)) { const low = s => $t(s).charAt(0).toLowerCase() + $t(s).slice(1); return { title: $t`Threads : ${low(title)}`, text: $t`Sur Threads (appli séparée) : ${low(text)}`, base }; }
+      return { title: $t('Threads : fichier non décrit'), text: $t('Fichier de Threads (appli séparée), pas encore décrit.'), base };
     }
-    for (const [re, title, text] of DESCR) if (re.test(base)) return { title, text, base };
+    for (const [re, title, text] of DESCR) if (re.test(base)) return { title: $t(title), text: $t(text), base };
     return { title: null, text: null, base };
   }
   function folderOf(path) {
-    if (isThreadsPath(path)) return { key: 'threads', title: 'Threads (appli séparée)' };
+    if (isThreadsPath(path)) return { key: 'threads', title: $t('Threads (appli séparée)') };
     const top = path.split('/')[0];
-    return { key: top, title: FOLDERS[top] || top.replace(/_/g, ' ') };
+    return { key: top, title: $t(FOLDERS[top]) || top.replace(/_/g, ' ') };
   }
 
   /* ---------- Import ---------- */
@@ -1682,6 +1699,21 @@ function engineMain(platformModules) {
   function rankTwin(id) {
     const m = /^(.*\|)#(n?)(\d+)((?:\|#c\d+)?)$/.exec(String(id || ''));
     return m ? m[1] + '#' + (m[2] ? '' : 'n') + m[3] + m[4] : null;
+  }
+  // Entrées déjà en base d'un journal, retrouvées par leur empreinte ou, à défaut, par leur date et leurs valeurs (libellés mis à part)
+  const evSig = (ts, j) => h53(ts + '|' + lvPairs(j).map(p => String(p.v) + '|' + (p.h || '')).sort().join('\u0001'));
+  async function evKnown(db, a, f) {
+    const L = await getAll(db, 'ev', prefix(a, f)); if (!L.length) return null;
+    const ids = new Set(L.map(r => r.id)), sigs = new Map(); let loaded = false;
+    const load = () => { for (const r of L) if (!mine.has(r.id)) { const s = evSig(r.ts, r.j); (sigs.get(s) || sigs.set(s, new Set()).get(s)).add(r.id); } loaded = true; };
+    // Les entrées identiques d'abord : une copie en base déjà reconnue ne peut pas en cacher une autre
+    const mine = new Set();
+    return { claim(L) { for (const id of L) if (ids.has(id)) mine.add(id); }, twin(id, r) {
+      if (ids.has(id)) return false;
+      if (!loaded) load();
+      const S = sigs.get(evSig(tsOfEv(r), r)); if (!S || !S.size) return false;
+      S.delete(S.values().next().value); return true; // une copie en base ne sert qu'à une entrée de l'archive
+    } };
   }
   // Écritures par lots. Export plus ancien que le dernier importé : un élément déjà présent
   // n'est pas remplacé (ajout seulement, l'erreur « clé existante » est ignorée).
@@ -1817,8 +1849,8 @@ function engineMain(platformModules) {
     return hit ? s : 0;
   }
   const tiktokNote = z => (z.single || z.entries.some(e => TT_JSON.test(pathKey(e.name)))
-    ? 'Garde-la telle quelle : la 5.2 la lira sans rien changer.'
-    : "Elle est au format TXT : pour la 5.2, redemande-la au format JSON (TikTok › Paramètres et confidentialité › Compte › Télécharger tes données).");
+    ? $t('Garde-la telle quelle : la 5.2 la lira sans rien changer.')
+    : $t("Elle est au format TXT : pour la 5.2, redemande-la au format JSON (TikTok › Paramètres et confidentialité › Compte › Télécharger tes données)."));
   const PLATS = [
     { id: 'instagram', label: 'Instagram', short: 'Instagram', ready: true, native: true,
       // Le contenu décide (5.4.1) : le nom « instagram-… » ne pèse que s'il est confirmé, ou si l'archive ne ressemble à aucune autre
@@ -1922,10 +1954,10 @@ function engineMain(platformModules) {
     const all = [];
     for (let i = 0; i < files.length; i++) {
       const f = files[i];
-      io.progress({ phase: 'scan', text: 'Lecture du sommaire de ' + f.name, done: i, total: files.length });
+      io.progress({ phase: 'scan', text: $t`Lecture du sommaire de ${f.name}`, done: i, total: files.length });
       const z = { file: f, name: f.name, size: f.size, err: null, info: null, plat: null };
       try {
-        if (/\.(?:z\d\d|zip\.\d{3})$/i.test(f.name)) throw new Error('Morceau d\'une archive coupée en volumes : réunis-les d\'abord en un seul ZIP avec une appli de décompression, puis importe-le.');
+        if (/\.(?:z\d\d|zip\.\d{3})$/i.test(f.name)) throw new Error($t('Morceau d\'une archive coupée en volumes : réunis-les d\'abord en un seul ZIP avec une appli de décompression, puis importe-le.'));
         if (await isZipFile(f)) {
           // Sommaire seul (fin de l'archive) : ni les photos ni les vidéos ne sont lues
           z.entries = await readZipIndex(f);
@@ -1939,13 +1971,13 @@ function engineMain(platformModules) {
         }
         z.own = ownCode(z);
         const p = z.own ? null : detectPlatform(z);
-        if (z.own) { z.err = "C'est le code de Miroir, pas une archive de tes données. Rien n'en a été importé."; z.guard = 'miroir'; }
-        else if (p && !p.ready) z.err = `Archive ${p.label} reconnue : son analyse arrive avec Miroir ${p.soon}. Rien n'a été importé.` + (p.note ? ' ' + p.note(z) : '');
+        if (z.own) { z.err = $t("C'est le code de Miroir, pas une archive de tes données. Rien n'en a été importé."); z.guard = 'miroir'; }
+        else if (p && !p.ready) z.err = $t`Archive ${p.label} reconnue : son analyse arrive avec Miroir ${p.soon}. Rien n'a été importé.` + (p.note ? ' ' + p.note(z) : '');
         else if (p) { z.plat = p.id; z.plats = platsOf(z, p); z.sure = true; }
         else if (z.single) z.err = /^\s*\{/.test(z.head) && /"[A-Za-z0-9._]{1,30}"\s*:\s*"[^"]*"\s*[,}]/.test(z.head.slice(0, 400)) && !/"(header|title|titleUrl)"/.test(z.head)
-          ? "Ce fichier ressemble à un annuaire (pseudo → nom) : importe-le dans Réglages › Annuaire local."
-          : 'Fichier non reconnu : pour Instagram, choisis le ZIP de l\'export ; pour YouTube, le ZIP Google Takeout ou watch-history (.json ou .html) ; pour Snapchat, le ZIP « mydata » ou un de ses fichiers JSON ; pour TikTok, le ZIP « TikTok_Data » au format JSON ou user_data_tiktok.json ; pour Facebook et Messenger, le ZIP de Meta au format JSON ; pour Netflix, le ZIP reçu par e-mail ou NetflixViewingHistory.csv.';
-        else if (z.entries.some(e => /^takeout\//i.test(e.name))) z.err = "Archive Google Takeout sans YouTube : dans Takeout, coche « YouTube et YouTube Music ».";
+          ? $t("Ce fichier ressemble à un annuaire (pseudo → nom) : importe-le dans Réglages › Annuaire local.")
+          : $t('Fichier non reconnu : pour Instagram, choisis le ZIP de l\'export ; pour YouTube, le ZIP Google Takeout ou watch-history (.json ou .html) ; pour Snapchat, le ZIP « mydata » ou un de ses fichiers JSON ; pour TikTok, le ZIP « TikTok_Data » au format JSON ou user_data_tiktok.json ; pour Facebook et Messenger, le ZIP de Meta au format JSON ; pour Netflix, le ZIP reçu par e-mail ou NetflixViewingHistory.csv.');
+        else if (z.entries.some(e => /^takeout\//i.test(e.name))) z.err = $t("Archive Google Takeout sans YouTube : dans Takeout, coche « YouTube et YouTube Music ».");
         else z.plat = 'instagram'; // format inconnu : lu comme Instagram, comme avant la 5.0 (aucune régression)
       } catch (e) { z.err = why(e); z.guard = e.guard; }
       all.push(z);
@@ -1957,7 +1989,7 @@ function engineMain(platformModules) {
     const format = bad.map(({ z, b }) => Object.assign({ name: z.name }, b));
     for (const { z, b } of bad) {
       const p = platOf(b.plat);
-      z.err = `Archive${p ? ' ' + p.label : ''} au format ${b.fmt.toUpperCase()} : Miroir a besoin du format JSON. Rien n'en a été importé.`;
+      z.err = $t`Archive${p ? ' ' + p.label : ''} au format ${b.fmt.toUpperCase()} : Miroir a besoin du format JSON. Rien n'en a été importé.`;
     }
     if (bad.length) {
       // Une partie qui ne contient que des photos n'a rien à apporter seule
@@ -1970,7 +2002,7 @@ function engineMain(platformModules) {
       if (z.err) continue;
       const L = (z.plats || [z.plat]).map(platOf).filter(P => P && P.wants), wanted = L.length ? e => L.some(P => P.wants(e, z)) : e => z.single || /\.json$/i.test(e.name);
       let last = 0, R = null;
-      try { R = await guardArchive(z, wanted, (b, t) => { const now = Date.now(); if (now - last > 120) { last = now; io.progress({ phase: 'scan', text: 'Contrôle de ' + z.name, done: b, total: t, bytes: b, totalBytes: t }); } }); }
+      try { R = await guardArchive(z, wanted, (b, t) => { const now = Date.now(); if (now - last > 120) { last = now; io.progress({ phase: 'scan', text: $t`Contrôle de ${z.name}`, done: b, total: t, bytes: b, totalBytes: t }); } }); }
       catch (e) { z.err = why(e); z.guard = e.guard; }
       if (R && R.n && !R.ok) z.err = deadZip(z, R); // rien de lisible : refusée ici, base intacte
     }
@@ -2020,9 +2052,9 @@ function engineMain(platformModules) {
         const json = z.entries.filter(e => /\.json$/i.test(e.name));
         if (!json.length) {
           z.err = z.entries.some(e => /\.html?$/i.test(e.name))
-            ? 'Export au format HTML : redemande-le au format JSON (« format de fichier de données »).'
-            : (z.entries.find(e => /\.zip$/i.test(e.name)) || {}).name ? 'Ce ZIP en contient un autre : décompresse-le une fois, puis importe celui qui est à l\'intérieur, sans l\'ouvrir.'
-              : 'Aucune donnée reconnue dans ce ZIP (ni fichier JSON, ni export Google Takeout ou Netflix). Si c\'est une partie qui ne contient que des photos ou des vidéos, importe-la avec les autres.';
+            ? $t('Export au format HTML : redemande-le au format JSON (« format de fichier de données »).')
+            : (z.entries.find(e => /\.zip$/i.test(e.name)) || {}).name ? $t('Ce ZIP en contient un autre : décompresse-le une fois, puis importe celui qui est à l\'intérieur, sans l\'ouvrir.')
+              : $t('Aucune donnée reconnue dans ce ZIP (ni fichier JSON, ni export Google Takeout ou Netflix). Si c\'est une partie qui ne contient que des photos ou des vidéos, importe-la avec les autres.');
         }
         // Profil Instagram, jamais celui de Threads (même nom de fichier, ailleurs dans l'archive)
         const pis = json.filter(e => /(^|\/)personal_information\.json$/i.test(e.name) && !isThreadsPath(e.name));
@@ -2039,7 +2071,7 @@ function engineMain(platformModules) {
       if (z.acc) continue;
       if (known.length === 1) { z.acc = known[0]; continue; }
       const ans = await io.ask({ kind: 'account', zip: z.name, options: [...new Set([...known, ...inDb])] });
-      if (!ans) { z.err = 'Ignoré : aucun compte choisi.'; continue; }
+      if (!ans) { z.err = $t('Ignoré : aucun compte choisi.'); continue; }
       z.acc = String(ans).replace(/^@/, '').trim();
     }
     const groups = new Map();
@@ -2085,17 +2117,17 @@ function engineMain(platformModules) {
       const ref = g.date ? new Date(g.date + 'T12:00:00').getTime() / 1000 : Date.now() / 1000;
       const recent = sum.minFollow && sum.minFollow > ref - 400 * 86400;
       if (sum.followers != null && recent && sum.prev && sum.followers < 0.7 * sum.prev.followers) {
-        sum.warn = `Nettement moins d'abonnés que le dernier instantané (${sum.followers} contre ${sum.prev.followers}) et aucun abonnement de plus de 13 mois : ça ressemble à un export « Dernière année ».`;
+        sum.warn = $t`Nettement moins d'abonnés que le dernier instantané (${sum.followers} contre ${sum.prev.followers}) et aucun abonnement de plus de 13 mois : ça ressemble à un export « Dernière année ».`;
       } else if (sum.followers != null && recent && !sum.prev && sum.followers >= 30) {
-        sum.warn = 'Tous les abonnements de cet export datent de moins de 13 mois. Si tu as demandé une période limitée à Instagram, choisis « Période partielle ».';
+        sum.warn = $t('Tous les abonnements de cet export datent de moins de 13 mois. Si tu as demandé une période limitée à Instagram, choisis « Période partielle ».');
       }
       // Liste vide alors que tu avais des abonnés (5.4.1) : le plus souvent, un export limité ou un fichier vide
-      if (sum.bad) { sum.followers = null; sum.safe = true; sum.warn = 'Un fichier de la liste d\'abonnés est abîmé, illisible. « Période partielle » est choisie par prudence (aucun faux départ). Pour un nouvel instantané, retélécharge l\'archive.'; }
-      else if (sum.followers === 0 && sum.prev && sum.prev.followers > 0) { sum.safe = true; sum.warn = `La liste d'abonnés de cet export est vide, alors que le dernier instantané en comptait ${sum.prev.followers}. « Période partielle » est choisie par prudence (aucun faux départ).`; }
+      if (sum.bad) { sum.followers = null; sum.safe = true; sum.warn = $t('Un fichier de la liste d\'abonnés est abîmé, illisible. « Période partielle » est choisie par prudence (aucun faux départ). Pour un nouvel instantané, retélécharge l\'archive.'); }
+      else if (sum.followers === 0 && sum.prev && sum.prev.followers > 0) { sum.safe = true; sum.warn = $t`La liste d'abonnés de cet export est vide, alors que le dernier instantané en comptait ${sum.prev.followers}. « Période partielle » est choisie par prudence (aucun faux départ).`; }
       // Une liste d'abonnés incomplète ferait croire à des départs : « Période partielle » est alors proposée d'office
       if (sum.rels && (sum.gap.length || sum.cut)) {
         sum.safe = true;
-        sum.warn = `${sum.gap.length ? `Il manque ${sum.gap.length > 1 ? 'les parties' : 'la partie'} ${sum.gap.join(', ')}` : 'Il manque un fichier de la liste d\'abonnés'} : la liste peut être incomplète. « Période partielle » est choisie par prudence (aucun faux départ). Quand tu auras toutes les parties, réimporte-les ensemble pour un instantané complet.`;
+        sum.warn = $t`${sum.gap.length ? $t`Il manque ${sum.gap.length > 1 ? $t('les parties') : $t('la partie')} ${sum.gap.join(', ')}` : $t('Il manque un fichier de la liste d\'abonnés')} : la liste peut être incomplète. « Période partielle » est choisie par prudence (aucun faux départ). Quand tu auras toutes les parties, réimporte-les ensemble pour un instantané complet.`;
       }
       summaries.push(sum);
     }
@@ -2211,8 +2243,9 @@ function engineMain(platformModules) {
       try { json = JSON.parse(fixMoji(await readEntryText(item.z.file, item.e))); read = true; } catch (err) { imp.errors.push(item.p + ' : ' + why(err)); }
       // Un fichier à la structure anormale est signalé et n'arrête pas les autres
       if (read) try {
-        if (!json || typeof json !== 'object') throw new Error('contenu inattendu');
-        if (tooDeep(json, LIMITS.depth)) throw new Error('structure anormalement imbriquée, fichier ignoré');
+        if (!json || typeof json !== 'object') throw new Error($t('contenu inattendu'));
+        if (tooDeep(json, LIMITS.depth)) throw new Error($t('structure anormalement imbriquée, fichier ignoré'));
+        st.known = await evKnown(db, acc, evKey(item.p));
         handleFile(id, item.p, json, item.e, st, sink);
       } catch (err) { imp.errors.push(item.p + ' : ' + why(err)); }
       await sink.maybeFlush();
@@ -2275,9 +2308,9 @@ function engineMain(platformModules) {
     if (info && info.u === acc && !older) {
       if (info.name) acct.name = info.name;
       // Public / Privé suit le vrai profil Instagram, sauf si tu l'as choisi toi-même dans Imports
-      if (info.priv !== null) { acct.priv = info.priv; if (!acct.labelManual) acct.label = info.priv ? 'Privé' : 'Public'; }
+      if (info.priv !== null) { acct.priv = info.priv; if (!acct.labelManual) acct.label = info.priv ? $k('Privé') : $k('Public'); }
     }
-    if (!acct.label) acct.label = acct.priv === true ? 'Privé' : acct.priv === false ? 'Public' : null;
+    if (!acct.label) acct.label = acct.priv === true ? $k('Privé') : acct.priv === false ? $k('Public') : null;
     await putOne(db, 'accounts', acct);
     if (st.rawChanged) await kvSet(db, 'rawdate|' + acc, rawdates);
 
@@ -2398,8 +2431,13 @@ function engineMain(platformModules) {
         // Rangés par chemin quand deux fichiers portent le même nom (threads/, subscriptions/, statistiques passées…)
         const f = evKey(p);
         inv.f = f;
-        for (const r of recs) {
-          const id = h53(canon(r));
+        // 5.6 : les libellés de Meta entrent dans l'empreinte. Un compte passé du français à l'anglais donnerait donc une seconde copie de
+        // chaque entrée : une entrée au même instant et aux mêmes valeurs, déjà en base sous d'autres libellés, est la même
+        const ids = recs.map(r => h53(canon(r)));
+        if (st.known) st.known.claim(ids);
+        for (const [i, r] of recs.entries()) {
+          const id = ids[i];
+          if (st.known && st.known.twin(id, r)) continue;
           sink.add('ev', { a, f, id, ts: tsOfEv(r), j: r });
           if (f !== base) sink.del('ev', [a, base, id]); // copie rangée sous le seul nom de fichier par une version précédente
         }
@@ -2464,7 +2502,7 @@ function engineMain(platformModules) {
   const inc = (m, k) => m.set(k, (m.get(k) || 0) + 1);
 
   async function aggregate(db, a, io) {
-    io && io.progress({ phase: 'final', acc: a, text: 'Calcul des statistiques et du texte de recherche…', done: 0, total: 1, bytes: 0, totalBytes: 1 });
+    io && io.progress({ phase: 'final', acc: a, text: $t('Calcul des statistiques et du texte de recherche…'), done: 0, total: 1, bytes: 0, totalBytes: 1 });
     const acct = (await getOne(db, 'accounts', a)) || { u: a, selfNames: [] };
     const self = new Set(acct.selfNames || []);
     const ownAccs = new Set((await getAll(db, 'accounts')).map(x => x.u));
@@ -2563,11 +2601,11 @@ function engineMain(platformModules) {
       const others = others0;
       Object.assign(c, {
         n: msgs.length, byS, mine, first, last, months, words: topN(wc, 12), emo: topN(ec, 8), group: others.length > 1,
-        other: others.join(', ') || c.title || '(sans nom)', otherName: others.length === 1 ? others[0] : others.length ? '' : c.title || '',
+        other: others.join(', ') || c.title || $k('(sans nom)'), otherName: others.length === 1 ? others[0] : others.length ? '' : c.title || '',
         small: msgs.length <= 3 || sys === msgs.length, sl: topN(sl, 3), slN,
       });
       c.slug = String(c.lastFolder || (c.folders || [])[(c.folders || []).length - 1] || c.c).replace(/_\d+$/, '');
-      if (io && i % 25 === 0) io.progress({ phase: 'final', acc: a, text: `Conversations analysées : ${i + 1} / ${convs.length}`, done: i + 1, total: convs.length, bytes: i + 1, totalBytes: convs.length });
+      if (io && i % 25 === 0) io.progress({ phase: 'final', acc: a, text: $t`Conversations analysées : ${i + 1} / ${convs.length}`, done: i + 1, total: convs.length, bytes: i + 1, totalBytes: convs.length });
     }
     if (convs.length) await putMany(db, 'convs', convs);
     await kvSet(db, 'known|' + a, [...cand]);
@@ -2731,7 +2769,7 @@ function engineMain(platformModules) {
     for (const s of old) {
       if (!s.complete) { await delKeys(db, 'snaps', [s.id]); continue; }
       accs.add(s.acc);
-      io && io.progress({ phase: 'migrate', text: "Conversion de l'export du " + s.date, done: 0, total: 1, bytes: 0, totalBytes: 1 });
+      io && io.progress({ phase: 'migrate', text: $t`Conversion de l'export du ${s.date}`, done: 0, total: 1, bytes: 0, totalBytes: 1 });
       const st = s.stats || {};
       await putOne(db, 'imports', {
         id: s.id, acc: s.acc, date: s.date, at: s.at, mode: 'full', complete: true, migrated: true, parts: s.parts || [],
@@ -2819,14 +2857,14 @@ function engineMain(platformModules) {
     // 4 → 5 (Miroir 5.0, multi-plateformes) : la base a seulement reçu les magasins des nouvelles plateformes.
     // Les données Instagram restent telles quelles sous la plateforme Instagram : ni recalcul lourd, ni réimport.
     if (sc === 4) {
-      io && io.progress({ phase: 'migrate', text: 'Mise à jour de la base (' + VERSION + ') : passage au multi-plateformes', done: 0, total: 1, bytes: 0, totalBytes: 1 });
+      io && io.progress({ phase: 'migrate', text: $t`Mise à jour de la base (${VERSION}) : passage au multi-plateformes`, done: 0, total: 1, bytes: 0, totalBytes: 1 });
       if (accs.length && !(await kvGet(db, 'platform'))) await kvSet(db, 'platform', 'instagram');
       for (const p of PLATS) if (p.migrate) await p.migrate(db, sc, io);
       await kvSet(db, 'schema', SCHEMA);
       db.close();
       return Object.assign({ upgraded: true, accounts: accs.length, platforms: true, cleaned: 0 }, r1);
     }
-    io && io.progress({ phase: 'migrate', text: 'Mise à jour de la base (' + VERSION + ') : recalcul des statistiques et des liens', done: 0, total: 1, bytes: 0, totalBytes: 1 });
+    io && io.progress({ phase: 'migrate', text: $t`Mise à jour de la base (${VERSION}) : recalcul des statistiques et des liens`, done: 0, total: 1, bytes: 0, totalBytes: 1 });
     // V2 → V3 : nom et Public/Privé relus dans le profil Instagram gardé en brut (la V2 lisait parfois celui de Threads)
     if (!(sc >= 3)) for (const acct of accs) {
       const raw = (await getAll(db, 'rawx', prefix(acct.u))).filter(r => /personal_information\/personal_information\.json$/i.test(r.p) && !isThreadsPath(r.p))
@@ -2834,7 +2872,7 @@ function engineMain(platformModules) {
       const info = raw ? personalInfo(raw.j) : null;
       if (!info || info.u !== acct.u) continue;
       if (info.name) acct.name = info.name;
-      if (info.priv !== null) { acct.priv = info.priv; if (!acct.labelManual) acct.label = info.priv ? 'Privé' : 'Public'; }
+      if (info.priv !== null) { acct.priv = info.priv; if (!acct.labelManual) acct.label = info.priv ? $k('Privé') : $k('Public'); }
       await putOne(db, 'accounts', acct);
     }
     // 3.0 → 3.0.1 : la 3.0 prenait les libellés d'un fichier à élément unique pour autant d'éléments (sans date, rang « #n »)
@@ -2874,7 +2912,7 @@ function engineMain(platformModules) {
     const withDir = !!(await kvGet(db, 'dirInBackup')); // l'annuaire ne sort de la base que si tu l'as demandé
     for (const s of BACKUP_STORES) {
       if (s === 'dir' && !withDir) continue;
-      io.progress({ phase: 'backup', text: 'Lecture : ' + s, done: BACKUP_STORES.indexOf(s), total: BACKUP_STORES.length, bytes: BACKUP_STORES.indexOf(s), totalBytes: BACKUP_STORES.length });
+      io.progress({ phase: 'backup', text: $t`Lecture : ${s}`, done: BACKUP_STORES.indexOf(s), total: BACKUP_STORES.length, bytes: BACKUP_STORES.indexOf(s), totalBytes: BACKUP_STORES.length });
       let chunk = [];
       for (const r of await getAll(db, s)) {
         if (s === 'kv' && /^(corpus|agg)\|/.test(String(r.k))) continue; // reconstruits après restauration
@@ -2888,11 +2926,11 @@ function engineMain(platformModules) {
     }
     const found = secretIds(secrets);
     if (found.length) parts.push(JSON.stringify({ s: SECRETS_LINE, v: found }) + '\n');
-    io.progress({ phase: 'backup', text: 'Compression…', done: 1, total: 1, bytes: 1, totalBytes: 1 });
+    io.progress({ phase: 'backup', text: $t('Compression…'), done: 1, total: 1, bytes: 1, totalBytes: 1 });
     let payload = new Uint8Array(await new Response(new Blob(parts).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer());
     const head = { v: BACKUP_V, app: 'miroir', appv: VERSION, schema: SCHEMA, date: new Date().toISOString(), records: n, enc: !!password };
     if (password) {
-      io.progress({ phase: 'backup', text: 'Chiffrement…', done: 1, total: 1, bytes: 1, totalBytes: 1 });
+      io.progress({ phase: 'backup', text: $t('Chiffrement…'), done: 1, total: 1, bytes: 1, totalBytes: 1 });
       const salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
       payload = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await keyFrom(password, salt), payload));
       head.salt = b64(salt); head.iv = b64(iv);
@@ -2907,15 +2945,15 @@ function engineMain(platformModules) {
   async function readHeader(file) {
     const u8 = new Uint8Array(await file.slice(0, 4096).arrayBuffer());
     const txt = UTF8.decode(u8);
-    if (!txt.startsWith('MIROIR-SAUVEGARDE\n')) throw new Error("Ce fichier n'est pas une sauvegarde Miroir.");
+    if (!txt.startsWith('MIROIR-SAUVEGARDE\n')) throw new Error($t("Ce fichier n'est pas une sauvegarde Miroir."));
     const nl = u8.indexOf(10, 18);
     let head = null;
     if (nl > 0) { const line = UTF8.decode(u8.subarray(18, nl)); if (hasProtoKey(line)) throw guardErr('proto', PROTO_MSG); try { head = JSON.parse(line); } catch (_) { /* signalé juste après */ } }
-    if (!head || typeof head !== 'object' || Array.isArray(head)) throw new Error('Sauvegarde abîmée : son en-tête est illisible.');
-    if (!Number.isInteger(head.v) || head.v < 1) throw new Error('Sauvegarde abîmée : numéro de version absent.');
-    if (head.v > BACKUP_V || head.schema > SCHEMA) throw new Error("Sauvegarde créée par une version plus récente de Miroir : mets l'appli à jour, puis restaure-la.");
+    if (!head || typeof head !== 'object' || Array.isArray(head)) throw new Error($t('Sauvegarde abîmée : son en-tête est illisible.'));
+    if (!Number.isInteger(head.v) || head.v < 1) throw new Error($t('Sauvegarde abîmée : numéro de version absent.'));
+    if (head.v > BACKUP_V || head.schema > SCHEMA) throw new Error($t("Sauvegarde créée par une version plus récente de Miroir : mets l'appli à jour, puis restaure-la."));
     const b64ok = x => typeof x === 'string' && /^[A-Za-z0-9+/]{16,64}={0,2}$/.test(x);
-    if (head.enc && !(b64ok(head.salt) && b64ok(head.iv))) throw new Error('Sauvegarde abîmée : paramètres de chiffrement illisibles.');
+    if (head.enc && !(b64ok(head.salt) && b64ok(head.iv))) throw new Error($t('Sauvegarde abîmée : paramètres de chiffrement illisibles.'));
     // Seuls les champs connus, au bon type, sortent d'ici
     const t = Date.parse(head.date);
     return { head: { v: head.v, appv: typeof head.appv === 'string' ? head.appv.slice(0, 20) : null, schema: Number.isInteger(head.schema) ? head.schema : null, date: t > 0 && t < MAX_TS * 1000 ? new Date(t).toISOString() : null,
@@ -2969,7 +3007,7 @@ function engineMain(platformModules) {
   const skipKv = k => DEVICE_KV.has(k) || /^(corpus|agg|aggv|known)\|/.test(k) || PLATS.some(p => (p.rebuiltKv && p.rebuiltKv.test(k)) || (p.aggvKv && p.aggvKv.test(k)));
   /* Aperçu d'une sauvegarde (5.4.1) : ce qu'elle contient, plateforme par plateforme, face à ce qui est déjà dans l'appli.
      Compté sur les éléments vérifiés, donc exactement ce qui sera écrit. Chaque module dit ce qu'il range et où (vol). */
-  const IG_VOL = { id: 'instagram', accStore: 'accounts', vol: { msg: ['message', 'messages'], act: ['like, commentaire ou autre activité', 'likes, commentaires et autres activités'] } };
+  const IG_VOL = { id: 'instagram', accStore: 'accounts', vol: { msg: [$k('message'), $k('messages')], act: [$k('like, commentaire ou autre activité'), $k('likes, commentaires et autres activités')] } };
   async function restoreSummary(db, recs) {
     const count = s => (db.objectStoreNames.contains(s) ? reqP(db.transaction(s).objectStore(s).count()) : 0), size = s => (recs.get(s) || []).length, plats = [];
     for (const p of [IG_VOL, ...PLATS]) {
@@ -2988,12 +3026,12 @@ function engineMain(platformModules) {
     const { head, offset } = await readHeader(file);
     let payload = file.slice(offset);
     if (head.enc) {
-      if (!password) throw new Error('Cette sauvegarde est protégée : saisis son mot de passe.');
+      if (!password) throw new Error($t('Cette sauvegarde est protégée : saisis son mot de passe.'));
       try { payload = new Blob([await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(head.iv) }, await keyFrom(password, unb64(head.salt)), await payload.arrayBuffer())]); }
-      catch (_) { throw new Error('Mot de passe incorrect (ou fichier abîmé).'); }
+      catch (_) { throw new Error($t('Mot de passe incorrect (ou fichier abîmé).')); }
     }
     const post = (text, n, total) => io.progress({ phase: 'restore', text, done: n, total, bytes: n, totalBytes: total || 1 });
-    post('Vérification de la sauvegarde…', 0, 1);
+    post($t('Vérification de la sauvegarde…'), 0, 1);
     const recs = new Map(), fix = { n: 0 };
     let n = 0, gone = 0, sc = 2, secrets = [];
     const take = line => {
@@ -3001,16 +3039,16 @@ function engineMain(platformModules) {
       if (hasProtoKey(line)) throw guardErr('proto', PROTO_MSG.replace("Rien n'a été écrit.", "Restauration refusée, ta base n'a pas bougé."));
       let j = null;
       try { j = JSON.parse(line); } catch (_) { /* signalé juste après */ }
-      if (!j || typeof j !== 'object' || typeof j.s !== 'string') throw new Error("Sauvegarde abîmée ou modifiée (une ligne est illisible). Ta base n'a pas bougé.");
+      if (!j || typeof j !== 'object' || typeof j.s !== 'string') throw new Error($t("Sauvegarde abîmée ou modifiée (une ligne est illisible). Ta base n'a pas bougé."));
       if (j.s === SECRETS_LINE) { secrets = secretIds(j.v); return; }
       n++;
-      if (n % 20000 === 0) post(`Vérification : ${n} éléments`, n, head.records || n);
+      if (n % 20000 === 0) post($t`Vérification : ${n} éléments`, n, head.records || n);
       if (!Object.hasOwn(STORES, j.s)) return; // magasin inconnu de cette version
       const v = cleanRecord(j.s, j.v, fix);
-      if (v === 0) throw new Error("Sauvegarde abîmée ou modifiée (un élément n'a pas la forme attendue). Ta base n'a pas bougé.");
+      if (v === 0) throw new Error($t("Sauvegarde abîmée ou modifiée (un élément n'a pas la forme attendue). Ta base n'a pas bougé."));
       if (v === 1) { gone++; return; }
       if (j.s === 'kv') { if (v.k === 'schema') { sc = Number.isInteger(v.v) ? v.v : 2; return; } if (skipKv(v.k)) return; }
-      if (tooDeep(v, LIMITS.depth + 10)) throw new Error("Sauvegarde abîmée ou modifiée (structure anormale). Ta base n'a pas bougé.");
+      if (tooDeep(v, LIMITS.depth + 10)) throw new Error($t("Sauvegarde abîmée ou modifiée (structure anormale). Ta base n'a pas bougé."));
       let L = recs.get(j.s);
       if (!L) recs.set(j.s, (L = []));
       L.push(v);
@@ -3027,12 +3065,12 @@ function engineMain(platformModules) {
       }
       take(tail);
     } catch (e) {
-      if (e && e.guard === 'bombe') throw guardErr('bombe', "Sauvegarde piégée : quelques octets qui se déplient en plusieurs centaines de Mo. Restauration refusée, ta base n'a pas bougé.");
+      if (e && e.guard === 'bombe') throw guardErr('bombe', $t("Sauvegarde piégée : quelques octets qui se déplient en plusieurs centaines de Mo. Restauration refusée, ta base n'a pas bougé."));
       if (e && (e.guard || /Ta base/.test(e.message || ''))) throw e;
-      throw new Error("Sauvegarde abîmée ou incomplète (téléchargement interrompu ?). Ta base n'a pas bougé.");
+      throw new Error($t("Sauvegarde abîmée ou incomplète (téléchargement interrompu ?). Ta base n'a pas bougé."));
     }
-    if (head.records != null && n < head.records) throw new Error(`Sauvegarde incomplète : ${n} éléments sur ${head.records}. Ta base n'a pas bougé.`);
-    if (sc > SCHEMA) throw new Error("Sauvegarde créée par une version plus récente de Miroir : mets l'appli à jour, puis restaure-la. Ta base n'a pas bougé.");
+    if (head.records != null && n < head.records) throw new Error($t`Sauvegarde incomplète : ${n} éléments sur ${head.records}. Ta base n'a pas bougé.`);
+    if (sc > SCHEMA) throw new Error($t("Sauvegarde créée par une version plus récente de Miroir : mets l'appli à jour, puis restaure-la. Ta base n'a pas bougé."));
 
     let db = await openDB();
     if (!(await io.ask({ kind: 'restore', date: head.date, appv: head.appv, enc: head.enc, size: file.size, records: n, odd: fix.n + gone, plats: await restoreSummary(db, recs) }))) { db.close(); return { cancelled: true }; }
@@ -3053,7 +3091,7 @@ function engineMain(platformModules) {
           for (const v of L.slice(i, i + 2000)) last = st.put(v);
           await reqP(last); // la transaction reste ouverte : tout passe, ou rien
           w += Math.min(2000, L.length - i);
-          post(`Écriture : ${w} éléments`, w, n);
+          post($t`Écriture : ${w} éléments`, w, n);
         }
         recs.delete(s);
       }
@@ -3372,12 +3410,12 @@ function engineMain(platformModules) {
           for (const p of PLATS) if (p.aggregateAll && (d.mods === true || (Array.isArray(d.mods) && d.mods.includes(p.id)))) await p.aggregateAll(db, io);
           db.close();
         }
-        else if (d.type === 'mod') { const p = platOf(d.plat); if (!p || !p.task) throw new Error('Module absent : ' + d.plat); res = await p.task(d, io); }
+        else if (d.type === 'mod') { const p = platOf(d.plat); if (!p || !p.task) throw new Error($t`Module absent : ${d.plat}`); res = await p.task(d, io); }
         else return;
         self.postMessage({ type: 'done', res });
       } catch (e) {
         const quota = e && (e.name === 'QuotaExceededError' || /quota/i.test(e.message || ''));
-        self.postMessage({ type: 'error', guard: (e && e.guard) || null, message: quota ? (d.type === 'restore' ? "Plus assez d'espace de stockage sur le téléphone : rien n'a été modifié." : "Plus assez d'espace de stockage sur le téléphone.") : (e && e.message) || String(e) });
+        self.postMessage({ type: 'error', guard: (e && e.guard) || null, message: quota ? (d.type === 'restore' ? $t("Plus assez d'espace de stockage sur le téléphone : rien n'a été modifié.") : $t("Plus assez d'espace de stockage sur le téléphone.")) : (e && e.message) || String(e) });
       }
     };
   }
@@ -3493,8 +3531,8 @@ function engineMain(platformModules) {
       ps.forEach((p, i) => {
         const b = bases[i], m = b.match(/_(\d+)$/);
         let suf;
-        if (bases.filter(x => x === b).length > 1) { const seg = String(p).split('/'); suf = 'dossier ' + (seg[seg.length - 2] || '?').replace(/_/g, ' '); }
-        else suf = m ? 'partie ' + m[1] : 'fichier ' + b + '.json';
+        if (bases.filter(x => x === b).length > 1) { const seg = String(p).split('/'); suf = $t`dossier ${(seg[seg.length - 2] || '?').replace(/_/g, ' ')}`; }
+        else suf = m ? $t`partie ${m[1]}` : $t`fichier ${b}.json`;
         out.set(p, t + ' · ' + suf);
       });
     }
@@ -3582,19 +3620,19 @@ function engineMain(platformModules) {
   /* ---------- Anecdotes (4.0) ----------
    * Faits tirés des statistiques déjà calculées. Chaque anecdote : humeur du petit personnage, texte,
    * et les noms à flouter en mode discret (hide). Rien n'est estimé : sans la donnée, pas d'anecdote. */
-  const NF0 = new Intl.NumberFormat('fr-FR');
-  const DFL = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
-  const DAYS_FR = ['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche'];
+  const NF_FR = new Intl.NumberFormat('fr-FR'), NF0 = { format: x => (LG.fr() ? NF_FR.format(x) : LG.n(x)) };
+  const DFL = LG.date({ day: 'numeric', month: 'long', year: 'numeric' });
+  const DAYS_FR = LG.keep(() => [$t('lundi'), $t('mardi'), $t('mercredi'), $t('jeudi'), $t('vendredi'), $t('samedi'), $t('dimanche')]);
   const fdl = ts => DFL.format(new Date(ts * 1000));
   const fdk = k => DFL.format(new Date(k + 'T12:00:00'));
-  const MFL = new Intl.DateTimeFormat('fr-FR', { month: 'long', year: 'numeric' });
+  const MFL = LG.date({ month: 'long', year: 'numeric' });
   function durFr(sec) {
-    if (sec < 3600) return Math.max(1, Math.round(sec / 60)) + ' min';
-    if (sec < 86400) return Math.round(sec / 3600) + ' h';
+    if (sec < 3600) return $t`${Math.max(1, Math.round(sec / 60))} min`;
+    if (sec < 86400) return $t`${Math.round(sec / 3600)} h`;
     const d = Math.round(sec / 86400);
-    if (d < 60) return d + (d > 1 ? ' jours' : ' jour');
+    if (d < 60) return pl(d, 'jour', 'jours');
     const m = Math.round(d / 30.44);
-    return m < 24 ? m + ' mois' : (Math.round((m / 12) * 10) / 10).toLocaleString('fr-FR') + ' ans';
+    return m < 24 ? $t`${m} mois` : $t`${LG.n(Math.round((m / 12) * 10) / 10)} ans`;
   }
   /* ---------- Constats (5.2.2) ----------
    * Une remarque pince-sans-rire, posée sous un vrai chiffre. Règles tenues par les tests :
@@ -3608,47 +3646,47 @@ function engineMain(platformModules) {
     nuit(d) {
       const p = d.n / d.tot;
       if (!(d.n >= 50 && p >= 0.15)) return null;
-      return [`${nfq(100 * p)} % de tes ${d.quoi} entre minuit et 5 h.`, p >= 0.5 ? "À ce stade, c'est le jour qui fait exception." : p >= 0.3 ? 'Ton fuseau horaire officiel reste à confirmer.' : "Le reste de la journée sert d'échauffement."];
+      return [$t`${nfq(100 * p)} % de tes ${d.quoi} entre minuit et 5 h.`, p >= 0.5 ? $t("À ce stade, c'est le jour qui fait exception.") : p >= 0.3 ? $t('Ton fuseau horaire officiel reste à confirmer.') : $t("Le reste de la journée sert d'échauffement.")];
     },
     // { n, next, tot, sujet, quoi, suivant } : un n° 1 très loin devant
     ecrase(d) {
       if (!(d.n >= 200 && d.next > 0 && d.n > 3 * d.next)) return null;
-      return [`${d.sujet} pèse ${nfq((100 * d.n) / d.tot)} % de tes ${d.quoi}.`, `Plus de ${nfq(Math.ceil(d.n / d.next) - 1)} fois ${d.suivant} : pas eu besoin de photo-finish.`];
+      return [$t`${d.sujet} pèse ${nfq((100 * d.n) / d.tot)} % de tes ${d.quoi}.`, $t`Plus de ${nfq(Math.ceil(d.n / d.next) - 1)} fois ${d.suivant} : pas eu besoin de photo-finish.`];
     },
     // { n } jours de suite
     serie(d) {
       if (!(d.n >= 30)) return null;
-      return [`Ta plus longue série : ${nfq(d.n)} jours de suite.`, d.n >= 366 ? "Plus d'un an sans en sauter un. Peu de plantes vertes ont ce suivi." : d.n >= 100 ? 'Beaucoup de bonnes résolutions ont tenu moins longtemps.' : 'Dimanches compris.'];
+      return [$t`Ta plus longue série : ${nfq(d.n)} jours de suite.`, d.n >= 366 ? $t("Plus d'un an sans en sauter un. Peu de plantes vertes ont ce suivi.") : d.n >= 100 ? $t('Beaucoup de bonnes résolutions ont tenu moins longtemps.') : $t('Dimanches compris.')];
     },
     // { n, quoi } en une seule journée
     rafale(d) {
       if (!(d.n >= 300)) return null;
       const m = Math.round(1440 / d.n);
-      return [`${nfq(d.n)} ${d.quoi} en une seule journée.`, d.n > 1440 ? "Plus d'un par minute, nuit comprise." : m <= 1 ? 'Environ un par minute, nuit comprise.' : `Environ un toutes les ${m} minutes, nuit comprise.`];
+      return [$t`${nfq(d.n)} ${d.quoi} en une seule journée.`, d.n > 1440 ? $t("Plus d'un par minute, nuit comprise.") : m <= 1 ? $t('Environ un par minute, nuit comprise.') : $t`Environ un toutes les ${m} minutes, nuit comprise.`];
     },
     // TikTok : { n } vidéos ouvertes en une journée ; { n } vidéos dans une même session
-    pouce: d => (d.n >= 500 ? [`${nfq(d.n)} vidéos ouvertes en une seule journée.`, 'Le pouce a fait des heures sup.'] : null),
-    session: d => (d.n >= 100 ? [`${nfq(d.n)} vidéos dans ta plus longue session.`, '« Allez, la dernière » est une notion assez souple.'] : null),
+    pouce: d => (d.n >= 500 ? [$t`${nfq(d.n)} vidéos ouvertes en une seule journée.`, $t('Le pouce a fait des heures sup.')] : null),
+    session: d => (d.n >= 100 ? [$t`${nfq(d.n)} vidéos dans ta plus longue session.`, $t('« Allez, la dernière » est une notion assez souple.')] : null),
     // { n, abonnes } : annonceurs
     annonceurs(d) {
       if (!(d.n >= 50)) return null;
-      return [`${nfq(d.n)} annonceurs te ciblent.`, d.abonnes && d.n > d.abonnes ? `Pour ${nfq(d.abonnes)} abonné${d.abonnes > 1 ? 's' : ''} : ton public le plus fourni n'est pas celui que tu as choisi.` : `À un par jour, il faudrait ${durFr(d.n * 86400)} pour tous les saluer.`];
+      return [$t`${nfq(d.n)} annonceurs te ciblent.`, d.abonnes && d.n > d.abonnes ? $t`Pour ${pl(d.abonnes, 'abonné', 'abonnés')} : ton public le plus fourni n'est pas celui que tu as choisi.` : $t`À un par jour, il faudrait ${durFr(d.n * 86400)} pour tous les saluer.`];
     },
     // { n, src, chez } : activité hors TikTok, ou hors Facebook (5.3)
     pistage(d) {
       const chez = d.chez === 'Facebook' ? 'Facebook' : 'TikTok';
-      return d.n >= 100 && d.src >= 2 ? [`${nfq(d.n)} événements envoyés à ${chez} par ${nfq(d.src)} applis et sites.`, `Aucun n'a eu besoin que tu ouvres ${chez}.`] : null;
+      return d.n >= 100 && d.src >= 2 ? [$t`${nfq(d.n)} événements envoyés à ${chez} par ${nfq(d.src)} applis et sites.`, $t`Aucun n'a eu besoin que tu ouvres ${chez}.`] : null;
     },
-    fantomes: d => (d.n >= 30 ? [`${nfq(d.n)} comptes suivis depuis plus d'un an sans un like ni un mot.`, 'Une cohabitation très calme.'] : null),
-    likes: d => (d.n >= 5000 ? [`${nfq(d.n)} likes donnés.`, `À une seconde pièce, ça fait ${durFr(d.n)} de pouce.`] : null),
-    plustard: d => (d.n >= 30 ? [`${nfq(d.n)} vidéos dans « À regarder plus tard ».`, `À une par jour, la liste sera vide dans ${durFr(d.n * 86400)}. À condition de ne plus rien y ajouter.`] : null),
-    boucle: d => (d.n >= 50 ? [`${nfq(d.n)} écoutes pour ton morceau le plus rejoué.`, "À ce stade, c'est lui qui te connaît par cœur."] : null),
+    fantomes: d => (d.n >= 30 ? [$t`${nfq(d.n)} comptes suivis depuis plus d'un an sans un like ni un mot.`, $t('Une cohabitation très calme.')] : null),
+    likes: d => (d.n >= 5000 ? [$t`${nfq(d.n)} likes donnés.`, $t`À une seconde pièce, ça fait ${durFr(d.n)} de pouce.`] : null),
+    plustard: d => (d.n >= 30 ? [$t`${nfq(d.n)} vidéos dans « À regarder plus tard ».`, $t`À une par jour, la liste sera vide dans ${durFr(d.n * 86400)}. À condition de ne plus rien y ajouter.`] : null),
+    boucle: d => (d.n >= 50 ? [$t`${nfq(d.n)} écoutes pour ton morceau le plus rejoué.`, $t("À ce stade, c'est lui qui te connaît par cœur.")] : null),
     // Netflix (5.5) : { sec } de visionnage ; { n } épisodes d'affilée ; { n } titres de Ma liste jamais lancés ; { sec } de bandes-annonces ; { n } lancés tout seuls
-    heures: d => (d.sec >= 360000 ? [`${nfq(d.sec / 3600)} heures de visionnage.`, `À 35 heures par semaine, c'est ${nfq(Math.floor(d.sec / 126000))} semaines de travail. Congés non compris.`] : null),
-    marathon: d => (d.n >= 6 ? [`${nfq(d.n)} épisodes d'affilée.`, d.n >= 15 ? '« Encore un » a fini par vouloir dire « tous ».' : '« Encore un, et au lit. »'] : null),
-    cimetiere: d => (d.n >= 20 ? [`${nfq(d.n)} titres de Ma liste jamais lancés.`, `À un par soir, il faudrait ${durFr(d.n * 86400)} pour en venir à bout.`] : null),
-    annonces: d => (d.sec >= 3600 ? [`${durFr(d.sec)} d'aperçus et de bandes-annonces.`, 'De la réclame pour un service déjà payé.'] : null),
-    toutseul: d => (d.n >= 100 ? [`${nfq(d.n)} visionnages lancés tout seuls.`, 'La télécommande a connu des périodes calmes.'] : null),
+    heures: d => (d.sec >= 360000 ? [$t`${nfq(d.sec / 3600)} heures de visionnage.`, $t`À 35 heures par semaine, c'est ${nfq(Math.floor(d.sec / 126000))} semaines de travail. Congés non compris.`] : null),
+    marathon: d => (d.n >= 6 ? [$t`${nfq(d.n)} épisodes d'affilée.`, d.n >= 15 ? $t('« Encore un » a fini par vouloir dire « tous ».') : $t('« Encore un, et au lit. »')] : null),
+    cimetiere: d => (d.n >= 20 ? [$t`${nfq(d.n)} titres de Ma liste jamais lancés.`, $t`À un par soir, il faudrait ${durFr(d.n * 86400)} pour en venir à bout.`] : null),
+    annonces: d => (d.sec >= 3600 ? [$t`${durFr(d.sec)} d'aperçus et de bandes-annonces.`, $t('De la réclame pour un service déjà payé.')] : null),
+    toutseul: d => (d.n >= 100 ? [$t`${nfq(d.n)} visionnages lancés tout seuls.`, $t('La télécommande a connu des périodes calmes.')] : null),
   };
   function quip(kind, d) {
     const r = d && Object.prototype.hasOwnProperty.call(QUIPS, kind) ? QUIPS[kind](d) : null;
@@ -3663,38 +3701,38 @@ function engineMain(platformModules) {
   function anecdotes(d) {
     const F = [], add = (id, mood, text, hide) => F.push({ id, mood, text, hide: (hide || []).filter(Boolean) });
     const T = d.deep || {}, nf = x => NF0.format(Math.round(x || 0));
-    if (T.laughMe >= 3) add('rires', 'rieur', `Tu as ri ${nf(T.laughMe)} fois par écrit (mdr, ptdr, haha, 😂…), contre ${nf(T.laughThem)} fois chez les autres. ${T.laughMe > T.laughThem ? 'Tu ris plus qu\'on ne rit avec toi.' : 'On rit plus avec toi que tu ne ris.'}`);
-    if (T.nightMe >= 5 && T.sent) add('nuit', 'nuit', `${nf(T.nightMe)} de tes messages sont partis entre minuit et 5 h, soit ${nf((100 * T.nightMe) / T.sent)} % de tout ce que tu as envoyé.${quipLine('nuit', { n: T.nightMe, tot: T.sent, quoi: 'messages' })}${d.nightName ? ` Ton complice de nuit : ${d.nightName}.` : ''}`, [d.nightName]);
-    if (T.wordsMe >= 500) { const pages = T.wordsMe / 250, novels = T.wordsMe / 80000; add('pages', 'fier', `Tu as écrit ${nf(T.wordsMe)} mots dans tes messages : de quoi remplir environ ${nf(pages)} pages de livre${novels >= 1 ? `, soit ${(Math.round(novels * 10) / 10).toLocaleString('fr-FR')} roman${novels >= 2 ? 's' : ''}` : ''}.`); }
-    if (T.longest && T.longest.n >= 200) add('long', 'surpris', `${T.longest.me ? 'Ton plus long message' : 'Le plus long message que tu as reçu'} fait ${nf(T.longest.n)} caractères, le ${fdl(T.longest.ts)}. À ce stade, c'est une lettre.`);
-    if (T.bestDay && T.bestDay.n >= 20) add('jour', 'surpris', `Le ${fdk(T.bestDay.date)}, ${nf(T.bestDay.n)} messages en une seule journée${d.bestDayName ? `, surtout avec ${d.bestDayName}` : ''}. Ta journée la plus bavarde.${quipLine('rafale', { n: T.bestDay.n, quoi: 'messages' })}`, [d.bestDayName]);
-    if (T.streak && T.streak.n >= 3) add('serie', 'fier', `${nf(T.streak.n)} jours de suite à échanger avec ${d.streakName || 'la même personne'}, du ${fdk(T.streak.from)} au ${fdk(T.streak.to)}.${quipLine('serie', { n: T.streak.n })}`, [d.streakName]);
-    if (T.silence && T.silence.s >= 60 * 86400) add('silence', 'nostalgique', `Le plus long silence brisé : ${durFr(T.silence.s)} sans un mot${d.silenceName ? ` avec ${d.silenceName}` : ''}, puis ${T.silence.me ? 'c\'est toi qui as relancé' : 'on t\'a relancé'} le ${fdl(T.silence.to)}.`, [d.silenceName]);
-    if (d.rtMe != null && d.rtThem != null) add('delais', 'pensif', `En médiane, tu réponds en ${durFr(d.rtMe)} ; on te répond en ${durFr(d.rtThem)}. ${d.rtMe < d.rtThem ? 'Tu dégaines plus vite.' : d.rtMe > d.rtThem ? 'Tu prends ton temps.' : 'Même tempo.'}${d.rtWho ? ` (Compte ${d.rtWho}.)` : ''}`, [d.rtWho]);
-    if (d.emo && d.emo[1] >= 3) add('emoji', 'rieur', `Ton émoji fétiche : ${d.emo[0]}, envoyé ${nf(d.emo[1])} fois.`);
-    if (d.word && d.word[1] >= 3) add('mot', 'content', `Ton mot fétiche : « ${d.word[0]} », écrit ${nf(d.word[1])} fois.`, [d.word[0]]);
-    if (d.peak && d.peak.n) add('heure', 'content', `Ton heure de pointe sur Instagram : le ${DAYS_FR[Math.floor(d.peak.i / 24)]} vers ${d.peak.i % 24} h.`);
-    if (d.likes >= 10 && d.likesFrom) { const days = Math.max(1, ((d.likesTo || d.likesFrom) - d.likesFrom) / 86400); add('likes', 'fier', `${nf(d.likes)} likes donnés depuis ${MFL.format(new Date(d.likesFrom * 1000))}, soit ${(Math.round((d.likes / days) * 10) / 10).toLocaleString('fr-FR')} par jour en moyenne.${quipLine('likes', { n: d.likes })}`); }
-    if (d.topLike && d.topLike[1] >= 3) add('fan', 'content', `La personne que tu likes le plus : ${d.topLike[0]}, ${nf(d.topLike[1])} fois.`, [d.topLike[0]]);
-    if (d.ghosts >= 1) add('fantomes', 'pensif', `${nf(d.ghosts)} compte${d.ghosts > 1 ? 's' : ''} suivi${d.ghosts > 1 ? 's' : ''} depuis plus d'un an sans un seul like, commentaire ni message de ta part.${quipLine('fantomes', { n: d.ghosts })}`);
-    if (d.lost) add('perdu', 'nostalgique', `${d.lost.name} : ${nf(d.lost.n)} messages échangés, puis plus rien depuis ${durFr(d.lost.since)}.`, [d.lost.name]);
-    if (d.ads >= 5 && d.adsFrom) add('pubs', 'surpris', `${nf(d.ads)} publicités vues, d'après ton archive, depuis le ${fdl(d.adsFrom)}.`);
-    if (d.advertisers >= 1) add('annonceurs', 'surpris', `${nf(d.advertisers)} annonceur${d.advertisers > 1 ? 's ont' : ' a'} utilisé ton activité ou une liste de clients contenant tes coordonnées.${quipLine('annonceurs', { n: d.advertisers, abonnes: d.followers })}`);
-    if (d.logins >= 5 && d.loginsFrom) add('connexions', 'pensif', `${nf(d.logins)} connexions enregistrées par Instagram depuis le ${fdl(d.loginsFrom)}.`);
-    if (d.firstMsg && d.firstMsg.ts) add('premier', 'nostalgique', `Ton plus vieux message conservé date du ${fdl(d.firstMsg.ts)}${d.firstMsg.name ? `, avec ${d.firstMsg.name}` : ''}.`, [d.firstMsg.name]);
-    if (d.oldest) add('ancien', 'fier', `Ton plus ancien abonné encore là : ${d.oldest.name}, depuis le ${fdl(d.oldest.ts)}.`, [d.oldest.name]);
-    if (d.followers >= 10) add('mutuels', 'content', `${nf((100 * d.mutual) / d.followers)} % de tes abonnés sont des mutuels : tu les suis aussi.`);
-    if (d.epoch) add('epoque', 'nostalgique', `En ${d.epoch.year}, ta conversation la plus active était avec ${d.epoch.name} : ${nf(d.epoch.n)} messages cette année-là.`, [d.epoch.name]);
-    if ((T.fmt || {}).vocal >= 3) add('vocaux', 'content', `${nf(T.fmt.vocal)} messages vocaux échangés. Les doigts, eux, se reposent.`);
-    if ((T.fmt || {}).reel >= 3) add('reels', 'rieur', `${nf(T.fmt.reel)} reels partagés en message : autant de « regarde ça ».`);
-    if (T.relMe + T.relThem >= 3) add('relances', 'pensif', `Tu as relancé ${nf(T.relMe)} conversations après au moins 2 jours de silence ; on t'a relancé ${nf(T.relThem)} fois.`);
-    if (d.bestMonth) add('mois', 'surpris', `Ton mois le plus actif de tout l'historique : ${d.bestMonth.label}, avec ${nf(d.bestMonth.n)} likes, commentaires et messages envoyés.`);
+    if (T.laughMe >= 3) add('rires', 'rieur', $t`Tu as ri ${nf(T.laughMe)} fois par écrit (mdr, ptdr, haha, 😂…), contre ${nf(T.laughThem)} fois chez les autres. ${T.laughMe > T.laughThem ? $t('Tu ris plus qu\'on ne rit avec toi.') : $t('On rit plus avec toi que tu ne ris.')}`);
+    if (T.nightMe >= 5 && T.sent) add('nuit', 'nuit', `${$t`${nf(T.nightMe)} de tes messages sont partis entre minuit et 5 h, soit ${nf((100 * T.nightMe) / T.sent)} % de tout ce que tu as envoyé.`}${quipLine('nuit', { n: T.nightMe, tot: T.sent, quoi: 'messages' })}${d.nightName ? ` ${$t`Ton complice de nuit : ${d.nightName}.`}` : ''}`, [d.nightName]);
+    if (T.wordsMe >= 500) { const pages = T.wordsMe / 250, novels = T.wordsMe / 80000; add('pages', 'fier', $t`Tu as écrit ${nf(T.wordsMe)} mots dans tes messages : de quoi remplir environ ${nf(pages)} pages de livre${novels >= 1 ? `, soit ${LG.n(Math.round(novels * 10) / 10)} ${word(novels >= 2 ? 2 : 1, 'roman', 'romans')}` : ''}.`); }
+    if (T.longest && T.longest.n >= 200) add('long', 'surpris', $t`${T.longest.me ? $t('Ton plus long message') : $t('Le plus long message que tu as reçu')} fait ${nf(T.longest.n)} caractères, le ${fdl(T.longest.ts)}. À ce stade, c'est une lettre.`);
+    if (T.bestDay && T.bestDay.n >= 20) add('jour', 'surpris', `${$t`Le ${fdk(T.bestDay.date)}, ${nf(T.bestDay.n)} messages en une seule journée${d.bestDayName ? $t`, surtout avec ${d.bestDayName}` : ''}. Ta journée la plus bavarde.`}${quipLine('rafale', { n: T.bestDay.n, quoi: $t('messages') })}`, [d.bestDayName]);
+    if (T.streak && T.streak.n >= 3) add('serie', 'fier', `${$t`${nf(T.streak.n)} jours de suite à échanger avec ${d.streakName || $t('la même personne')}, du ${fdk(T.streak.from)} au ${fdk(T.streak.to)}.`}${quipLine('serie', { n: T.streak.n })}`, [d.streakName]);
+    if (T.silence && T.silence.s >= 60 * 86400) add('silence', 'nostalgique', $t`Le plus long silence brisé : ${durFr(T.silence.s)} sans un mot${d.silenceName ? $t` avec ${d.silenceName}` : ''}, puis ${T.silence.me ? $t('c\'est toi qui as relancé') : $t('on t\'a relancé')} le ${fdl(T.silence.to)}.`, [d.silenceName]);
+    if (d.rtMe != null && d.rtThem != null) add('delais', 'pensif', `${$t`En médiane, tu réponds en ${durFr(d.rtMe)} ; on te répond en ${durFr(d.rtThem)}. ${d.rtMe < d.rtThem ? $t('Tu dégaines plus vite.') : d.rtMe > d.rtThem ? $t('Tu prends ton temps.') : $t('Même tempo.')}`}${d.rtWho ? $t` (Compte ${d.rtWho}.)` : ''}`, [d.rtWho]);
+    if (d.emo && d.emo[1] >= 3) add('emoji', 'rieur', $t`Ton émoji fétiche : ${d.emo[0]}, envoyé ${nf(d.emo[1])} fois.`);
+    if (d.word && d.word[1] >= 3) add('mot', 'content', $t`Ton mot fétiche : « ${d.word[0]} », écrit ${nf(d.word[1])} fois.`, [d.word[0]]);
+    if (d.peak && d.peak.n) add('heure', 'content', $t`Ton heure de pointe sur Instagram : le ${DAYS_FR[Math.floor(d.peak.i / 24)]} vers ${d.peak.i % 24} h.`);
+    if (d.likes >= 10 && d.likesFrom) { const days = Math.max(1, ((d.likesTo || d.likesFrom) - d.likesFrom) / 86400); add('likes', 'fier', `${$t`${nf(d.likes)} likes donnés depuis ${MFL.format(new Date(d.likesFrom * 1000))}, soit ${LG.n(Math.round((d.likes / days) * 10) / 10)} par jour en moyenne.`}${quipLine('likes', { n: d.likes })}`); }
+    if (d.topLike && d.topLike[1] >= 3) add('fan', 'content', $t`La personne que tu likes le plus : ${d.topLike[0]}, ${nf(d.topLike[1])} fois.`, [d.topLike[0]]);
+    if (d.ghosts >= 1) add('fantomes', 'pensif', `${$t`${pl(d.ghosts, 'compte suivi', 'comptes suivis')} depuis plus d'un an sans un seul like, commentaire ni message de ta part.`}${quipLine('fantomes', { n: d.ghosts })}`);
+    if (d.lost) add('perdu', 'nostalgique', $t`${d.lost.name} : ${nf(d.lost.n)} messages échangés, puis plus rien depuis ${durFr(d.lost.since)}.`, [d.lost.name]);
+    if (d.ads >= 5 && d.adsFrom) add('pubs', 'surpris', $t`${nf(d.ads)} publicités vues, d'après ton archive, depuis le ${fdl(d.adsFrom)}.`);
+    if (d.advertisers >= 1) add('annonceurs', 'surpris', `${$t`${pl(d.advertisers, 'annonceur a', 'annonceurs ont')} utilisé ton activité ou une liste de clients contenant tes coordonnées.`}${quipLine('annonceurs', { n: d.advertisers, abonnes: d.followers })}`);
+    if (d.logins >= 5 && d.loginsFrom) add('connexions', 'pensif', $t`${nf(d.logins)} connexions enregistrées par Instagram depuis le ${fdl(d.loginsFrom)}.`);
+    if (d.firstMsg && d.firstMsg.ts) add('premier', 'nostalgique', $t`Ton plus vieux message conservé date du ${fdl(d.firstMsg.ts)}${d.firstMsg.name ? $t`, avec ${d.firstMsg.name}` : ''}.`, [d.firstMsg.name]);
+    if (d.oldest) add('ancien', 'fier', $t`Ton plus ancien abonné encore là : ${d.oldest.name}, depuis le ${fdl(d.oldest.ts)}.`, [d.oldest.name]);
+    if (d.followers >= 10) add('mutuels', 'content', $t`${nf((100 * d.mutual) / d.followers)} % de tes abonnés sont des mutuels : tu les suis aussi.`);
+    if (d.epoch) add('epoque', 'nostalgique', $t`En ${d.epoch.year}, ta conversation la plus active était avec ${d.epoch.name} : ${nf(d.epoch.n)} messages cette année-là.`, [d.epoch.name]);
+    if ((T.fmt || {}).vocal >= 3) add('vocaux', 'content', $t`${nf(T.fmt.vocal)} messages vocaux échangés. Les doigts, eux, se reposent.`);
+    if ((T.fmt || {}).reel >= 3) add('reels', 'rieur', $t`${nf(T.fmt.reel)} reels partagés en message : autant de « regarde ça ».`);
+    if (T.relMe + T.relThem >= 3) add('relances', 'pensif', $t`Tu as relancé ${nf(T.relMe)} conversations après au moins 2 jours de silence ; on t'a relancé ${nf(T.relThem)} fois.`);
+    if (d.bestMonth) add('mois', 'surpris', $t`Ton mois le plus actif de tout l'historique : ${d.bestMonth.label}, avec ${nf(d.bestMonth.n)} likes, commentaires et messages envoyés.`);
     return F;
   }
   // Moments datés de ton propre compte (publications, stories, reels, photo et changements de profil) pour « Ce jour-là »
   const MOMENT_F = /^(posts(_\d+)?|archived_posts|reels|stories|profile_photos|profile_changes)$/;
   const PROFILE_FIELD = [[/^(name|nom)$/i, 'nom', true], [/^(username|nom d.utilisateur|pseudo)$/i, 'pseudo', true], [/^(bio|biograph)/i, 'bio', true],
-    [/^(website|site)/i, 'site web', false], [/^(e-?mail|adresse e-?mail)/i, 'adresse e-mail', false], [/(phone|t[ée]l[ée]phone)/i, 'numéro de téléphone', false], [/^(gender|genre)/i, 'genre', false]];
+    [/^(website|site)/i, $k('site web'), false], [/^(e-?mail|adresse e-?mail)/i, $k('adresse e-mail'), false], [/(phone|t[ée]l[ée]phone)/i, $k('numéro de téléphone'), false], [/^(gender|genre)/i, 'genre', false]];
   function momentOf(f, j) {
     if (!MOMENT_F.test(f) || !j || typeof j !== 'object') return null;
     const cap = s => { s = typeof s === 'string' ? s.replace(/\s+/g, ' ').trim() : ''; return s.length > 90 ? s.slice(0, 88) + '…' : s; };
@@ -3873,12 +3911,12 @@ function engineMain(platformModules) {
    * L'image est faite pour être publique : ces lignes ne portent que des libellés fixes, des nombres et des dates de début et
    * de fin. Aucun nom, pseudo, mot, titre ni recherche n'y entre, donc aucun ne peut être dessiné.
    * La période est celle de la liste elle-même (première et dernière entrée), coupée à l'année : jamais étendue ni devinée. */
-  const CARD_MONTHS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
+  const CARD_MONTHS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'], CARD_DAY = LG.date({ day: 'numeric', month: 'short' });
   function cardSpan(from, to) {
     if (!from || !to) return '';
-    const a = new Date(from), b = new Date(to), f = d => (d.getDate() === 1 ? '1er' : d.getDate()) + ' ' + CARD_MONTHS[d.getMonth()];
-    if (f(a) === '1er janv.' && f(b) === '31 déc.') return 'année entière';
-    return f(a) === f(b) ? 'le ' + f(a) : `du ${f(a)} au ${f(b)}`;
+    const a = new Date(from), b = new Date(to), f = d => (!LG.fr() ? CARD_DAY.format(d) : (d.getDate() === 1 ? '1er' : d.getDate()) + ' ' + CARD_MONTHS[d.getMonth()]), is = (d, m, j) => d.getMonth() === m && d.getDate() === j;
+    if (is(a, 0, 1) && is(b, 11, 31)) return $t('année entière');
+    return f(a) === f(b) ? $t`le ${f(a)}` : $t`du ${f(a)} au ${f(b)}`;
   }
   // Les 3 premières lignes non vides de l'année. La première donne aussi les 12 cases (une par mois).
   // Une seule période si toutes les lignes couvrent la même ; sinon chaque nombre porte la sienne.
@@ -3889,7 +3927,7 @@ function engineMain(platformModules) {
       const months = new Array(12).fill(0);
       for (const [k, v] of Object.entries(r.months || {})) if (k.startsWith(year + '-')) months[+k.slice(5, 7) - 1] += v;
       const nb = Math.round(months.reduce((a, b) => a + b, 0) / (r.div || 1));
-      if (nb > 0) M.push({ k: r.k, n: nb, label: nb > 1 ? r.many : r.one, months, from: r.first ? Math.max(r.first, t0) : 0, to: r.last ? Math.min(r.last, t1) : 0 });
+      if (nb > 0) M.push({ k: r.k, n: nb, label: word(nb, r.one, r.many), months, from: r.first ? Math.max(r.first, t0) : 0, to: r.last ? Math.min(r.last, t1) : 0 });
     }
     if (!M.length) return null;
     const top = M.slice(0, 3), H = top[0];
@@ -3900,8 +3938,8 @@ function engineMain(platformModules) {
   // Instagram : mêmes règles que le bilan annuel (yearStats). acts : { k, ts } ; convs : { months: { mois: [envoyés, reçus] }, first, last }
   function igCardRows(acts, convs) {
     const mk = (k, one, many) => ({ k, one, many, months: {}, first: 0, last: 0 });
-    const L = { like: mk('like', 'like donné', 'likes donnés'), sent: mk('sent', 'message envoyé', 'messages envoyés'), story: mk('story', 'réaction aux stories', 'réactions aux stories'),
-      comment: mk('comment', 'commentaire', 'commentaires'), saved: mk('saved', 'enregistrement', 'enregistrements') };
+    const L = { like: mk('like', $k('like donné'), $k('likes donnés')), sent: mk('sent', $k('message envoyé'), $k('messages envoyés')), story: mk('story', $k('réaction aux stories'), $k('réactions aux stories')),
+      comment: mk('comment', $k('commentaire'), $k('commentaires')), saved: mk('saved', $k('enregistrement'), $k('enregistrements')) };
     const seen = (r, a, b) => { if (a && (!r.first || a < r.first)) r.first = a; if (b > r.last) r.last = b; };
     for (const a of acts || []) {
       const r = a.ts && L[a.k === 'like_c' ? 'like' : a.k === 'story_like' ? 'story' : a.k];
@@ -3922,6 +3960,7 @@ function engineMain(platformModules) {
    * import, statistiques, et les fonctions pures dont l'interface a besoin (api). Un module en panne
    * n'empêche pas Instagram de fonctionner : il est simplement absent (l'interface le signale). */
   const core = {
+    LG, $t, $k, $x: LG.$x, pl, word, // 5.6 : langue, et accord des nombres
     VERSION, IS_WORKER, openDB, getAll, getOne, putOne, putMany, delKeys, countOf, kvGet, kvSet, prefix, reqP, txDone,
     readEntryText, entryText, entryStream, jsonItems, jsonGroups, jsonDeep, why, parseCSV, csvTables, csvRows, checked, peekText, pathKey, h53, norm, normText, eachWord, eachEmoji,
     nameKey, searchPlan, searchIn, buildVocab, hlRanges, onThisDay, ymd, median, longestStreak, dayNum, pool, durFr, fdl, fdk, NF0, DAYS_FR, MFL, quip, quipLine,
@@ -3948,7 +3987,7 @@ function engineMain(platformModules) {
   const platforms = () => PLATS.map(p => ({ id: p.id, label: p.label, short: p.short || p.label, ready: !!p.ready, soon: p.soon || null, VERSION: p.VERSION || VERSION }));
 
   return {
-    MODULES, platforms, platOf: id => { const p = platOf(id); return p ? { id: p.id, label: p.label, ready: !!p.ready } : null; }, detectPlatform: z => (detectPlatform(z) || {}).id || null,
+    LG, MODULES, platforms, platOf: id => { const p = platOf(id); return p ? { id: p.id, label: p.label, ready: !!p.ready } : null; }, detectPlatform: z => (detectPlatform(z) || {}).id || null,
     parseCSV, csvTables, csvRows, checked, jsonItems, jsonGroups, jsonDeep, entryStream, entryText, singleEntry, pathKey, DB_VERSION,
     crossActivity, crossPeople, igActivity, igPeople, cardSpan, yearCard, cardYears, igCardRows,
     openDB, getAll, getOne, putOne, putMany, delKeys, countOf, kvGet, kvSet, prefix, snapRange, reqP, txDone,

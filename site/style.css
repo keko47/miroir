@@ -1,4 +1,4 @@
-/* Site vitrine de Miroir : les surfaces, les teintes et le noir de l'appli 5.5.0. Des cartes sur un fond éteint ; une teinte par
+/* Site vitrine de Miroir : les surfaces, les teintes et le noir de l'appli 5.6.0. Des cartes sur un fond éteint ; une teinte par
    plateforme, le violet pour agir. */
 :root {
   color-scheme: dark;
@@ -9,6 +9,9 @@
   --r: 28px; --gap: 12px; --in: clamp(22px, 3vw, 36px); --ease: cubic-bezier(.2, .8, .2, 1);
   --safe-t: 0px; --safe-b: 0px; --safe-l: 0px; --safe-r: 0px;
 }
+/* Anglais : la page attend sa traduction avant de se montrer. Si un script manque, elle se montre quand même, en français */
+html[lang="en"]:not(.pret) body { visibility: hidden; animation: montrer 0s 1.5s forwards; }
+@keyframes montrer { to { visibility: visible; } }
 * { box-sizing: border-box; min-width: 0; -webkit-tap-highlight-color: transparent; }
 html { scroll-behavior: smooth; scroll-padding-top: 24px; -webkit-text-size-adjust: 100%; }
 body { margin: 0; background: var(--bg); color: var(--ink); font: 17px/1.55 system-ui, "Google Sans Text", Roboto, -apple-system, "Segoe UI", sans-serif; }
@@ -39,6 +42,10 @@ code { font-family: ui-monospace, "Roboto Mono", monospace; font-size: .88em; co
 .logo { display: flex; align-items: center; gap: 10px; margin-right: auto; color: var(--ink); font-weight: 600; font-size: 20px; letter-spacing: -.01em; text-decoration: none; }
 .logo svg { width: 30px; height: 30px; }
 .top nav { display: none; gap: 26px; }
+.langue { flex: none; }
+.seg.langue button { min-width: 46px; min-height: 44px; padding: 0 10px; font-size: 15px; }
+/* Sur un téléphone, le bouton de l'ouverture est juste en dessous : le haut garde le logo et la langue */
+@media (max-width: 519px) { .top > .b { display: none; } }
 .top nav a { color: var(--ink2); font-size: 15px; text-decoration: none; }
 .top nav a:hover { color: var(--ink); }
 
@@ -192,4 +199,4 @@ html.full { overflow: hidden; }
   .trois { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .install { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 56px; align-items: start; }
 }
-@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } *, *::before, *::after { animation: none !important; transition: none !important; } }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } html[lang="en"]:not(.pret) body { visibility: visible; } *, *::before, *::after { animation: none !important; transition: none !important; } }

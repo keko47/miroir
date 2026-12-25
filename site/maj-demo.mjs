@@ -1,8 +1,11 @@
-// Met la démo à jour d'après l'appli : à relancer quand style.css, kit.js ou geste.js changent (node site/maj-demo.mjs).
-//   kit.js et geste.js : copies exactes, pour que ce dossier reste publiable seul ;
+// Met la démo à jour d'après l'appli : à relancer quand style.css, kit.js, geste.js, i18n.js ou en.js changent (node site/maj-demo.mjs).
+//   kit.js, geste.js et i18n.js : copies exactes, pour que ce dossier reste publiable seul ;
+//   kit-en.js : les phrases anglaises de kit.js et geste.js, prises dans le en.js de l'appli ;
 //   demo.css : les règles de style.css dont la démo a besoin, limitées à .mi pour ne rien changer au reste du site.
 // « node site/maj-demo.mjs --verifie » ne modifie rien et échoue si la démo n'est plus à jour (lancé par les tests).
 import { readFileSync, writeFileSync } from 'node:fs';
+import vm from 'node:vm';
+import { keysOf } from '../tests/cles.mjs';
 const here = f => new URL(f, import.meta.url), src = f => readFileSync(here(f), 'utf8');
 
 // La page de l'appli et le téléphone de la démo ne portent pas les mêmes noms
@@ -56,7 +59,12 @@ const kept = new Set([...css.matchAll(/animation: mi-([\w-]+)/g)].map(m => m[1])
 css = css.replace(/^@keyframes mi-([\w-]+) .*\n/gm, (m, k) => (kept.has(k) ? m : ''));
 css = '/* Produit par maj-demo.mjs à partir de ../style.css : ne pas modifier ici. Les ajouts propres à la démo sont dans style.css (site). */\n' + css;
 
-const files = { 'demo.css': css, 'kit.js': src('../kit.js'), 'geste.js': src('../geste.js') }, late = [];
+// Phrases communes : celles que kit.js et geste.js demandent, avec leur anglais de l'appli
+const box = vm.createContext({}); vm.runInContext('var self = this;' + src('../en.js'), box);
+const EN = new Map(Object.values(box.MIROIR_EN).flatMap(o => Object.entries(o))), keys = [...new Set(['kit.js', 'geste.js'].flatMap(f => [...keysOf(src('../' + f)).keys()]))].filter(k => EN.has(k));
+const kitEN = "/* Produit par maj-demo.mjs à partir de ../en.js : ne pas modifier ici. Textes anglais de kit.js et geste.js. */\nObject.assign(self.MIROIR_EN, { 'kit.js': {\n" + keys.map(k => `  ${JSON.stringify(k)}: ${JSON.stringify(EN.get(k))},\n`).join('') + '} });\n';
+
+const files = { 'demo.css': css, 'kit.js': src('../kit.js'), 'geste.js': src('../geste.js'), 'i18n.js': src('../i18n.js'), 'kit-en.js': kitEN }, late = [];
 for (const [f, t] of Object.entries(files)) {
   let cur = ''; try { cur = src(f); } catch (_) { /* pas encore là */ }
   if (cur === t) continue;

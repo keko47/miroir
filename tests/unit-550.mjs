@@ -279,9 +279,9 @@ export async function run({ E, Nf, ok, eq, assert, chunked, readFileSync, here }
     const p = b1.q.plats.find(x => x.id === 'netflix'); eq([p.accs, p.words, p.inFile, p.inApp, p.more], [3, ['profil', 'profils'], true, false, 0]); eq(p.vol.map(v => [v.n, v.words[1]]), [[REF.nfw.length, 'visionnages et aperçus'], [REF.nfs.length, 'recherches'], [REF.nfr.length, 'notes'], [REF.nfl.length, 'titres dans Ma liste']]); assert.ok(b1.q.plats.filter(x => x.id !== 'netflix').every(x => !x.words));
     eq([b3.r.res.cancelled, b3.q.plats.map(x => [x.id, x.inFile, x.inApp])], [true, [['tiktok', false, true], ['netflix', true, true]]]); const m = b3.q.plats.find(x => x.id === 'netflix'); assert.ok(m.more > 0); same(kept, REF, 'restauration annulée'); assert.ok(!b4.r.error); same(state(full), state(late), 'restauration confirmée'); eq(full.db.dump('ttacc').length, 0);
   });
-  ok(`les ${olds.length} sauvegardes figées, de la 2.0.0 à la 5.4.1 : toutes acceptées sans erreur ni élément écarté ; Netflix y est annoncé absent`, () => {
-    eq([olds.length, olds[0], olds[olds.length - 1]], [19, 'miroir-2.0.0.miroir', 'miroir-5.4.1.miroir']);
-    for (const [f, { r, q }, left, kv] of OB) { assert.ok(!r.error, f + ' : ' + r.error); assert.ok(r.res.records > 50, f); eq([f, r.res.fixed || 0, r.res.dropped || 0, q.odd, left, kv], [f, 0, 0, 0, 0, 0]); const n = q.plats.find(p => p.id === 'netflix'); eq([f, n.inFile, n.inApp], [f, false, true]); assert.ok(q.plats.some(p => p.inFile), f); }
+  ok(`les ${olds.length} sauvegardes figées, de la 2.0.0 à la 5.5.0 : toutes acceptées sans erreur ni élément écarté ; Netflix y est annoncé absent avant la 5.5.0, et complet dans la sienne`, () => {
+    eq([olds.length, olds[0], olds[olds.length - 1]], [20, 'miroir-2.0.0.miroir', 'miroir-5.5.0.miroir']);
+    for (const [f, { r, q }, left, kv] of OB) { assert.ok(!r.error, f + ' : ' + r.error); assert.ok(r.res.records > 50, f); const nf = f.includes('-5.5.'), n = q.plats.find(p => p.id === 'netflix'); eq([f, r.res.fixed || 0, r.res.dropped || 0, q.odd, left, kv], [f, 0, 0, 0, nf ? 183 : 0, nf ? kv : 0]); eq([f, n.inFile, n.inApp], [f, nf, true]); if (nf) { assert.ok(kv > 0); eq(q.plats.filter(p => p.inFile).length, 7); } assert.ok(q.plats.some(p => p.inFile), f); }
   });
 
   /* ---------- Reconnaissance dans l'import commun ---------- */

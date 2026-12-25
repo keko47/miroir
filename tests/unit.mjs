@@ -1183,5 +1183,7 @@ await import(new URL('tests/unit-531.mjs', here)).then(m => m.run({ E, vm, ok, e
 await import(new URL('tests/unit-540.mjs', here)).then(m => m.run({ E, vm, ok, eq, assert, readFileSync, here }));
 await import(new URL('tests/unit-541.mjs', here)).then(m => m.run({ E, vm, ok, eq, assert, readFileSync, here }));
 await import(new URL('tests/unit-550.mjs', here)).then(m => m.run({ E, Nf, ok, eq, assert, chunked, readFileSync, here }));
+await import(new URL('tests/unit-560.mjs', here)).then(m => m.run({ ok, E }));
+await import(new URL('tests/unit-en.mjs', here)).then(m => m.run({ ok }));
 
 console.log(`\n${n} groupes de tests réussis`);

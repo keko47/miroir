@@ -13,6 +13,7 @@
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Miroir">
 <meta property="og:locale" content="fr_FR">
+<meta property="og:locale:alternate" content="en_US">
 <meta property="og:url" content="https://keko47.github.io/miroir/site/">
 <meta property="og:title" content="Miroir : vois ce que les réseaux sociaux savent de toi">
 <meta property="og:description" content="Tes archives Instagram, YouTube, Snapchat, TikTok, Facebook, Messenger et Netflix, lues sur ton appareil. Coupe Internet et vérifie : rien n'est envoyé.">
@@ -28,6 +29,10 @@
 <link rel="manifest" href="../manifest.webmanifest">
 <link rel="stylesheet" href="demo.css">
 <link rel="stylesheet" href="style.css">
+<!-- La langue est choisie avant le premier affichage : pas de page française qui passe en anglais sous les yeux. -->
+<script src="i18n.js"></script>
+<script src="en.js" defer></script>
+<script src="kit-en.js" defer></script>
 <script src="kit.js" defer></script>
 <script src="geste.js" defer></script>
 <script src="demo.js" defer></script>
@@ -36,160 +41,161 @@
 <script data-goatcounter="https://miroir.goatcounter.com/count" async src="count.js"></script>
 </head>
 <body>
-<a class="skip" href="#contenu">Aller au contenu</a>
+<a data-h class="skip" href="#contenu">Aller au contenu</a>
 <header class="top w">
-  <a class="logo" href="#contenu" aria-label="Miroir, haut de la page"><svg viewBox="0 0 32 32" aria-hidden="true"><ellipse cx="16" cy="16" rx="10.5" ry="13.5" fill="#6200ee"/><ellipse cx="16" cy="16" rx="7.5" ry="10.5" fill="#000"/><path d="M11.5 17.5c.4-4.2 2.4-7.3 5.4-8.6" stroke="#a77bff" stroke-width="2" stroke-linecap="round" fill="none"/></svg><span>Miroir</span></a>
-  <nav aria-label="Dans la page"><a href="#montre">Ce qu'il montre</a><a href="#vie-privee">Vie privée</a><a href="#installer">Installer</a><a href="#contact">Contact</a></nav>
-  <a class="b b-sm" data-open href="../">Ouvrir l'application</a>
+  <a data-ta class="logo" href="#contenu" aria-label="Miroir, haut de la page"><svg viewBox="0 0 32 32" aria-hidden="true"><ellipse cx="16" cy="16" rx="10.5" ry="13.5" fill="#6200ee"/><ellipse cx="16" cy="16" rx="7.5" ry="10.5" fill="#000"/><path d="M11.5 17.5c.4-4.2 2.4-7.3 5.4-8.6" stroke="#a77bff" stroke-width="2" stroke-linecap="round" fill="none"/></svg><span>Miroir</span></a>
+  <nav data-ta aria-label="Dans la page"><a data-h href="#montre">Ce qu'il montre</a><a data-h href="#vie-privee">Vie privée</a><a data-h href="#installer">Installer</a><a href="#contact">Contact</a></nav>
+  <div class="seg langue" role="group" aria-label="Langue / Language"><button type="button" data-lang="fr" lang="fr" aria-label="Français" aria-pressed="true">FR</button><button type="button" data-lang="en" lang="en" aria-label="English" aria-pressed="false">EN</button></div>
+  <a data-h class="b b-sm" data-open href="../">Ouvrir l'application</a>
 </header>
 
 <main id="contenu" tabindex="-1">
 <section class="intro w">
   <div class="intro-t">
-    <h1>Vois ce que les réseaux sociaux savent de toi</h1>
-    <p class="lead">Instagram, YouTube, Snapchat, TikTok, Facebook, Messenger et Netflix te remettent une copie de tes données si tu la demandes. Miroir la lit et te montre ton activité en clair, sans rien envoyer&nbsp;: tout se passe sur ton appareil.</p>
-    <div class="acts"><a class="b b-pri" data-open href="../">Ouvrir l'application</a><button class="b" type="button" data-demo>Essayer la démo</button></div>
-    <p class="note">Gratuit, sans compte et sans publicité. Sur Android, iPhone et ordinateur.</p>
+    <h1 data-h>Vois ce que les réseaux sociaux savent de toi</h1>
+    <p data-h class="lead">Instagram, YouTube, Snapchat, TikTok, Facebook, Messenger et Netflix te remettent une copie de tes données si tu la demandes. Miroir la lit et te montre ton activité en clair, sans rien envoyer&nbsp;: tout se passe sur ton appareil.</p>
+    <div class="acts"><a data-h class="b b-pri" data-open href="../">Ouvrir l'application</a><button data-h class="b" type="button" data-demo>Essayer la démo</button></div>
+    <p data-h class="note">Gratuit, sans compte et sans publicité. Sur Android, iPhone et ordinateur.</p>
   </div>
   <div class="stage" id="demo">
     <div class="ring" aria-hidden="true"></div>
     <div class="frame" id="frame">
-      <div class="demo-bar"><span>Démo, profil inventé</span><button class="b b-sm" type="button" data-demo-quit>Quitter</button></div>
-      <div class="phone mi" id="phone" role="region" aria-label="Démo de Miroir avec un profil inventé" inert></div>
-      <button class="launch" type="button" data-demo aria-label="Essayer la démo dans ce téléphone"><span class="b">Essayer la démo</span></button>
+      <div class="demo-bar"><span data-h>Démo, profil inventé</span><button data-h class="b b-sm" type="button" data-demo-quit>Quitter</button></div>
+      <div data-ta class="phone mi" id="phone" role="region" aria-label="Démo de Miroir avec un profil inventé" inert></div>
+      <button data-ta class="launch" type="button" data-demo aria-label="Essayer la démo dans ce téléphone"><span data-h class="b">Essayer la démo</span></button>
     </div>
-    <p class="note cap">Les écrans de Miroir, avec une personne et des chiffres inventés.</p>
+    <p data-h class="note cap">Les écrans de Miroir, avec une personne et des chiffres inventés.</p>
     <noscript><p class="note cap">La démo a besoin de JavaScript.</p></noscript>
   </div>
 </section>
 
 <section class="w block" id="montre">
-  <h2>Ce que Miroir te montre</h2>
-  <p class="lead">Les plateformes gardent la trace de ce que tu fais. Miroir trie ces fichiers illisibles et en tire des réponses.</p>
+  <h2 data-h>Ce que Miroir te montre</h2>
+  <p data-h class="lead">Les plateformes gardent la trace de ce que tu fais. Miroir trie ces fichiers illisibles et en tire des réponses.</p>
   <div class="plats">
     <article class="plat big p-instagram">
       <div class="plat-t"><h3><span class="pic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.2" cy="6.8" r=".6" fill="currentColor"/></svg></span>Instagram</h3>
-        <ul><li>Qui est parti entre deux archives, et qui ne te suit pas en retour.</li><li>Avec qui tu échanges vraiment, et à quelles heures.</li><li>Les annonceurs qui te ciblent et les centres d'intérêt qu'on t'attribue.</li></ul>
-        <button class="b b-sm" type="button" data-demo="instagram">Voir Instagram dans la démo</button></div>
+        <ul><li data-h>Qui est parti entre deux archives, et qui ne te suit pas en retour.</li><li data-h>Avec qui tu échanges vraiment, et à quelles heures.</li><li data-h>Les annonceurs qui te ciblent et les centres d'intérêt qu'on t'attribue.</li></ul>
+        <button data-h class="b b-sm" type="button" data-demo="instagram">Voir Instagram dans la démo</button></div>
       <div class="extract mi" data-extract="instagram" inert></div>
     </article>
     <article class="plat p-youtube">
-      <div class="plat-t"><h3><span class="pic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="5.5" width="19" height="13" rx="4"/><path d="M10 9.200v5.600l4.8-2.800z" fill="currentColor"/></svg></span>YouTube et YouTube Music</h3>
-        <ul><li>Tes chaînes, tes artistes et tes morceaux, année par année.</li><li>Tes phases d'obsession&nbsp;: le même titre en boucle pendant une semaine.</li><li>Tes abonnements fantômes, jamais regardés ou oubliés depuis un an.</li></ul>
-        <button class="b b-sm" type="button" data-demo="youtube">Voir YouTube dans la démo</button></div>
+      <div class="plat-t"><h3><span class="pic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="5.5" width="19" height="13" rx="4"/><path d="M10 9.200v5.600l4.8-2.800z" fill="currentColor"/></svg></span><span data-h>YouTube et YouTube Music</span></h3>
+        <ul><li data-h>Tes chaînes, tes artistes et tes morceaux, année par année.</li><li data-h>Tes phases d'obsession&nbsp;: le même titre en boucle pendant une semaine.</li><li data-h>Tes abonnements fantômes, jamais regardés ou oubliés depuis un an.</li></ul>
+        <button data-h class="b b-sm" type="button" data-demo="youtube">Voir YouTube dans la démo</button></div>
       <div class="extract mi" data-extract="youtube" inert></div>
     </article>
     <article class="plat p-snapchat">
       <div class="plat-t"><h3><span class="pic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.500c3 0 4.8 2.2 4.8 5v2.200l2.2-.6-.6 1.6-1.9.8c.5 1.6 1.9 2.8 3.5 3.3-.6.8-1.9 1-2.9 1.100l-.4 1.300c-1.2-.2-2.4.1-3.4.8-.6.4-1.1.6-1.3.6s-.7-.2-1.3-.6c-1-.7-2.2-1-3.4-.8l-.4-1.300c-1-.1-2.3-.3-2.9-1.1 1.6-.5 3-1.7 3.5-3.300l-1.9-.8-.6-1.6 2.2.6V8.500c0-2.8 1.8-5 4.8-5z"/></svg></span>Snapchat</h3>
-        <ul><li>Tes meilleurs amis, et qui écrit le plus à qui.</li><li>Tes plus longues séries d'échanges, jour après jour.</li><li>Les lieux de tes Souvenirs, et leur distance de chez toi.</li></ul>
-        <button class="b b-sm" type="button" data-demo="snapchat">Voir Snapchat dans la démo</button></div>
+        <ul><li data-h>Tes meilleurs amis, et qui écrit le plus à qui.</li><li data-h>Tes plus longues séries d'échanges, jour après jour.</li><li data-h>Les lieux de tes Souvenirs, et leur distance de chez toi.</li></ul>
+        <button data-h class="b b-sm" type="button" data-demo="snapchat">Voir Snapchat dans la démo</button></div>
       <div class="extract mi" data-extract="snapchat" inert></div>
     </article>
     <article class="plat big p-tiktok">
       <div class="plat-t"><h3><span class="pic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3v11.500a3.5 3.5 0 1 1-3.5-3.5"/><path d="M14 3c.4 2.7 2.3 4.6 5 5"/></svg></span>TikTok</h3>
-        <ul><li>Combien de vidéos tu ouvres, en combien de sessions, jusqu'à quelle heure.</li><li>Ce que d'autres applis et sites racontent sur toi à TikTok.</li><li>Les vidéos reçues en message que tu as fini par aimer.</li></ul>
-        <button class="b b-sm" type="button" data-demo="tiktok">Voir TikTok dans la démo</button></div>
+        <ul><li data-h>Combien de vidéos tu ouvres, en combien de sessions, jusqu'à quelle heure.</li><li data-h>Ce que d'autres applis et sites racontent sur toi à TikTok.</li><li data-h>Les vidéos reçues en message que tu as fini par aimer.</li></ul>
+        <button data-h class="b b-sm" type="button" data-demo="tiktok">Voir TikTok dans la démo</button></div>
       <div class="extract mi" data-extract="tiktok" inert></div>
     </article>
     <article class="plat p-facebook">
       <div class="plat-t"><h3><span class="pic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12.2 20.4v-9.2c0-1.9 1-2.9 3-2.9M9.5 13h5"/></svg></span>Facebook</h3>
-        <ul><li>À qui vont tes réactions et tes commentaires, année par année.</li><li>Tes amis arrivés et partis entre deux archives.</li><li>Les annonceurs qui ont tes informations, et les sites qui racontent à Facebook ce que tu fais chez eux.</li></ul>
-        <button class="b b-sm" type="button" data-demo="facebook">Voir Facebook dans la démo</button></div>
+        <ul><li data-h>À qui vont tes réactions et tes commentaires, année par année.</li><li data-h>Tes amis arrivés et partis entre deux archives.</li><li data-h>Les annonceurs qui ont tes informations, et les sites qui racontent à Facebook ce que tu fais chez eux.</li></ul>
+        <button data-h class="b b-sm" type="button" data-demo="facebook">Voir Facebook dans la démo</button></div>
       <div class="extract mi" data-extract="facebook" inert></div>
     </article>
     <article class="plat p-messenger">
       <div class="plat-t"><h3><span class="pic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5c5 0 8.7 3.5 8.7 8s-3.7 8-8.7 8c-.9 0-1.8-.1-2.6-.4L6 20.8v-3.3c-1.7-1.5-2.7-3.6-2.7-6 0-4.5 3.7-8 8.7-8z"/><path d="m7.8 13.2 2.7-2.8 3 2 2.7-2.7"/></svg></span>Messenger</h3>
-        <ul><li>Tes proches et tes groupes, et qui écrit le plus.</li><li>Tes heures, tes délais de réponse et vos plus longs silences.</li><li>Les appels et les réactions, sans jamais ouvrir une photo.</li></ul>
-        <button class="b b-sm" type="button" data-demo="messenger">Voir Messenger dans la démo</button></div>
+        <ul><li data-h>Tes proches et tes groupes, et qui écrit le plus.</li><li data-h>Tes heures, tes délais de réponse et vos plus longs silences.</li><li data-h>Les appels et les réactions, sans jamais ouvrir une photo.</li></ul>
+        <button data-h class="b b-sm" type="button" data-demo="messenger">Voir Messenger dans la démo</button></div>
       <div class="extract mi" data-extract="messenger" inert></div>
     </article>
     <article class="plat big p-netflix">
       <div class="plat-t"><h3><span class="pic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.5 20V4l9 16V4"/></svg></span>Netflix</h3>
-        <ul><li>Tes heures réelles, profil par profil&nbsp;: bandes-annonces et faux départs sont mis de côté.</li><li>Tes marathons&nbsp;: combien d'épisodes d'affilée, et jusqu'à quelle heure.</li><li>Ce que Ma liste attend encore, parfois depuis des années.</li></ul>
-        <button class="b b-sm" type="button" data-demo="netflix">Voir Netflix dans la démo</button></div>
+        <ul><li data-h>Tes heures réelles, profil par profil&nbsp;: bandes-annonces et faux départs sont mis de côté.</li><li data-h>Tes marathons&nbsp;: combien d'épisodes d'affilée, et jusqu'à quelle heure.</li><li data-h>Ce que Ma liste attend encore, parfois depuis des années.</li></ul>
+        <button data-h class="b b-sm" type="button" data-demo="netflix">Voir Netflix dans la démo</button></div>
       <div class="extract mi" data-extract="netflix" inert></div>
     </article>
   </div>
-  <h3 class="after">Et partout</h3>
+  <h3 data-h class="after">Et partout</h3>
   <div class="partout">
-    <div class="c geste"><div><h4>Changer de plateforme d'un geste</h4><p>Reste appuyé sur le sélecteur ou sur l'onglet Accueil, glisse jusqu'à une plateforme, relâche.</p><button class="b b-sm" type="button" data-demo>L'essayer</button></div><div class="extract mi" data-extract="geste" inert></div></div>
-    <div class="c"><h4>Recherche</h4><p>Dans tes messages et tes titres, sans accents ni majuscules.</p></div>
-    <div class="c"><h4>Mode discret</h4><p>Un appui floute les noms, les titres et les messages.</p></div>
-    <div class="c"><h4>Code et sauvegarde</h4><p>Un code à l'ouverture, un fichier que tu peux chiffrer.</p></div>
-    <div class="c"><h4>Sombre ou clair</h4><p>Ou automatique, comme ton appareil.</p></div>
-    <div class="c large"><h4>Images à partager</h4><p>Ton résumé, ton année ou une anecdote, en story ou en carré. Les résumés et les bilans ne contiennent aucun nom.</p></div>
-    <div class="c large"><h4>Archives abîmées</h4><p>Un fichier coupé ou illisible est nommé, avec la raison. Ce que tu avais déjà importé ne bouge pas.</p></div>
+    <div class="c geste"><div><h4 data-h>Changer de plateforme d'un geste</h4><p data-h>Reste appuyé sur le sélecteur ou sur l'onglet Accueil, glisse jusqu'à une plateforme, relâche.</p><button data-h class="b b-sm" type="button" data-demo>L'essayer</button></div><div class="extract mi" data-extract="geste" inert></div></div>
+    <div class="c"><h4 data-h>Recherche</h4><p data-h>Dans tes messages et tes titres, sans accents ni majuscules.</p></div>
+    <div class="c"><h4 data-h>Mode discret</h4><p data-h>Un appui floute les noms, les titres et les messages.</p></div>
+    <div class="c"><h4 data-h>Code et sauvegarde</h4><p data-h>Un code à l'ouverture, un fichier que tu peux chiffrer.</p></div>
+    <div class="c"><h4 data-h>Sombre ou clair</h4><p data-h>Ou automatique, comme ton appareil.</p></div>
+    <div class="c large"><h4 data-h>Images à partager</h4><p data-h>Ton résumé, ton année ou une anecdote, en story ou en carré. Les résumés et les bilans ne contiennent aucun nom.</p></div>
+    <div class="c large"><h4 data-h>Archives abîmées</h4><p data-h>Un fichier coupé ou illisible est nommé, avec la raison. Ce que tu avais déjà importé ne bouge pas.</p></div>
   </div>
 </section>
 
 <section class="w block proof" id="vie-privee">
-  <div class="zero c"><div class="zero-n" aria-hidden="true">0</div><p><span class="sr">0 </span>octet de tes archives envoyé sur Internet</p></div>
+  <div class="zero c"><div class="zero-n" aria-hidden="true">0</div><p data-h><span class="sr">0 </span>octet de tes archives envoyé sur Internet</p></div>
   <div class="c">
-    <h2>Coupe Internet et vérifie</h2>
-    <p class="lead">Ces archives contiennent tes messages, tes recherches, tes habitudes. Une promesse ne suffit pas, alors voici un test&nbsp;: Miroir fonctionne en mode avion.</p>
+    <h2 data-h>Coupe Internet et vérifie</h2>
+    <p data-h class="lead">Ces archives contiennent tes messages, tes recherches, tes habitudes. Une promesse ne suffit pas, alors voici un test&nbsp;: Miroir fonctionne en mode avion.</p>
     <ol class="steps">
-      <li>Ouvre Miroir une fois avec du réseau. Il s'enregistre sur ton appareil.</li>
-      <li>Active le mode avion, Wi-Fi coupé.</li>
-      <li>Relance Miroir, importe ton archive et parcours tout. Rien ne manque&nbsp;: aucun serveur ne participait.</li>
+      <li data-h>Ouvre Miroir une fois avec du réseau. Il s'enregistre sur ton appareil.</li>
+      <li data-h>Active le mode avion, Wi-Fi coupé.</li>
+      <li data-h>Relance Miroir, importe ton archive et parcours tout. Rien ne manque&nbsp;: aucun serveur ne participait.</li>
     </ol>
   </div>
   <dl class="facts">
-      <div><dt>Tout est lu sur place</dt><dd>Ton navigateur ouvre le fichier ZIP et garde les résultats dans son propre stockage. Tu effaces tout quand tu veux depuis les réglages.</dd></div>
-      <div><dt>L'envoi est bloqué</dt><dd>L'appli porte une règle de sécurité (<code>connect-src 'none'</code>)&nbsp;: le navigateur lui refuse toute connexion à un serveur. Elle ne télécharge que ses propres fichiers, à la première ouverture et aux mises à jour.</dd></div>
-      <div><dt>Le code est public</dt><dd>N'importe qui peut le lire <a href="https://github.com/keko47/miroir" rel="noopener">sur GitHub</a>.</dd></div>
+      <div><dt data-h>Tout est lu sur place</dt><dd data-h>Ton navigateur ouvre le fichier ZIP et garde les résultats dans son propre stockage. Tu effaces tout quand tu veux depuis les réglages.</dd></div>
+      <div><dt data-h>L'envoi est bloqué</dt><dd data-h>L'appli porte une règle de sécurité (<code>connect-src 'none'</code>)&nbsp;: le navigateur lui refuse toute connexion à un serveur. Elle ne télécharge que ses propres fichiers, à la première ouverture et aux mises à jour.</dd></div>
+      <div><dt data-h>Le code est public</dt><dd data-h>N'importe qui peut le lire <a href="https://github.com/keko47/miroir" rel="noopener">sur GitHub</a>.</dd></div>
   </dl>
-  <p class="note">Le fichier ZIP téléchargé reste sensible, lui aussi. Une fois importé, supprime-le ou range-le en lieu sûr.</p>
+  <p data-h class="note">Le fichier ZIP téléchargé reste sensible, lui aussi. Une fois importé, supprime-le ou range-le en lieu sûr.</p>
 </section>
 
 <section class="w block" id="demarrer">
-  <h2>Trois étapes pour te lancer</h2>
+  <h2 data-h>Trois étapes pour te lancer</h2>
   <ol class="trois">
-    <li><h3>Demande ton archive</h3>
-      <p>La plateforme la prépare en quelques heures ou quelques jours, jusqu'à 30 chez Netflix. Si elle te demande un format, choisis JSON.</p>
-      <details><summary>Instagram</summary><p>Espace Comptes, puis « Vos informations et autorisations », « Exporter vos informations », « Créer une exportation », « Exporter sur mon appareil ». Format <b>JSON</b>, plage de dates « Depuis toujours ».</p><p><a href="https://accountscenter.instagram.com/info_and_permissions/dyi/" target="_blank" rel="noopener noreferrer">Ouvrir la page d'export de Meta</a></p></details>
-      <details><summary>YouTube et YouTube Music</summary><p>Dans Google Takeout, « Tout désélectionner », puis coche seulement « YouTube et YouTube Music ». Dans « Formats multiples », mets l'historique en <b>JSON</b>. Le HTML proposé par défaut est lu aussi.</p><p><a href="https://takeout.google.com/" target="_blank" rel="noopener noreferrer">Ouvrir Google Takeout</a></p></details>
-      <details><summary>Snapchat</summary><p>Paramètres, puis « Mes données ». Coche « Informations utilisateur », « Historique des discussions » et surtout <b>« Exporter des fichiers JSON »</b>. Laisse la plage de dates désactivée.</p><p><a href="https://accounts.snapchat.com/" target="_blank" rel="noopener noreferrer">Ouvrir le site de Snapchat</a></p></details>
-      <details><summary>TikTok</summary><p>Profil, menu ☰, « Paramètres et confidentialité », « Compte », « Télécharger tes données ». Choisis « Toutes les données » et le format <b>JSON</b> : le TXT proposé par défaut n'est pas lisible par Miroir. Le lien expire au bout de 4 jours.</p></details>
-      <details><summary>Facebook et Messenger</summary><p>Une seule archive pour les deux. Espace Comptes, puis « Vos informations et autorisations », « Exporter vos informations », « Créer une exportation ». Choisis ton profil Facebook, le format <b>JSON</b> et la plage de dates « Depuis toujours ».</p><p>Miroir n'ouvre ni les photos, ni les vidéos, ni les dossiers de sécurité, de paiement, de localisation et de contacts.</p><p><a href="https://accountscenter.facebook.com/info_and_permissions/dyi/" target="_blank" rel="noopener noreferrer">Ouvrir la page d'export de Meta</a></p></details>
-      <details><summary>Netflix</summary><p><b>L'archive complète</b> (ZIP) donne tout&nbsp;: heures, durées, profils, recherches, notes et Ma liste. Seul le titulaire du compte peut la demander, et Netflix peut mettre jusqu'à 30 jours à l'envoyer.</p><p><a href="https://www.netflix.com/account/getmyinfo" target="_blank" rel="noopener noreferrer">Demander l'archive à Netflix</a></p><p><b>La liste rapide</b> (CSV) est prête tout de suite, mais n'a que des titres et des dates. Dans un navigateur&nbsp;: «&nbsp;Compte&nbsp;», «&nbsp;Profils&nbsp;», ton profil, «&nbsp;Historique&nbsp;», puis «&nbsp;Tout télécharger&nbsp;» en bas de la page. L'archive complète la remplacera plus tard, sans rien compter deux fois.</p><p><a href="https://www.netflix.com/settings/viewed" target="_blank" rel="noopener noreferrer">Ouvrir l'historique de Netflix</a></p></details></li>
-    <li><h3>Ouvre Miroir</h3>
-      <p>Dans ton navigateur ou installé sur ton écran d'accueil. Il n'y a pas de compte à créer.</p>
-      <p><a class="b b-sm" data-open href="../">Ouvrir l'application</a></p></li>
-    <li><h3>Importe le ZIP</h3>
-      <p>Tel quel, sans le décompresser, et en mode avion si tu veux. Miroir reconnaît la plateforme et ne lit que les fichiers utiles. Si une archive Netflix réunit plusieurs profils, tu choisis lesquels garder.</p>
-      <p>Plus tard, importe une archive plus récente&nbsp;: seules les nouveautés s'ajoutent.</p></li>
+    <li><h3 data-h>Demande ton archive</h3>
+      <p data-h>La plateforme la prépare en quelques heures ou quelques jours, jusqu'à 30 chez Netflix. Si elle te demande un format, choisis JSON.</p>
+      <details><summary>Instagram</summary><p data-h>Espace Comptes, puis « Vos informations et autorisations », « Exporter vos informations », « Créer une exportation », « Exporter sur mon appareil ». Format <b>JSON</b>, plage de dates « Depuis toujours ».</p><p><a data-h href="https://accountscenter.instagram.com/info_and_permissions/dyi/" target="_blank" rel="noopener noreferrer">Ouvrir la page d'export de Meta</a></p></details>
+      <details><summary data-h>YouTube et YouTube Music</summary><p data-h>Dans Google Takeout, « Tout désélectionner », puis coche seulement « YouTube et YouTube Music ». Dans « Formats multiples », mets l'historique en <b>JSON</b>. Le HTML proposé par défaut est lu aussi.</p><p><a data-h href="https://takeout.google.com/" target="_blank" rel="noopener noreferrer">Ouvrir Google Takeout</a></p></details>
+      <details><summary>Snapchat</summary><p data-h>Paramètres, puis « Mes données ». Coche « Informations utilisateur », « Historique des discussions » et surtout <b>« Exporter des fichiers JSON »</b>. Laisse la plage de dates désactivée.</p><p><a data-h href="https://accounts.snapchat.com/" target="_blank" rel="noopener noreferrer">Ouvrir le site de Snapchat</a></p></details>
+      <details><summary>TikTok</summary><p data-h>Profil, menu ☰, « Paramètres et confidentialité », « Compte », « Télécharger tes données ». Choisis « Toutes les données » et le format <b>JSON</b> : le TXT proposé par défaut n'est pas lisible par Miroir. Le lien expire au bout de 4 jours.</p></details>
+      <details><summary data-h>Facebook et Messenger</summary><p data-h>Une seule archive pour les deux. Espace Comptes, puis « Vos informations et autorisations », « Exporter vos informations », « Créer une exportation ». Choisis ton profil Facebook, le format <b>JSON</b> et la plage de dates « Depuis toujours ».</p><p data-h>Miroir n'ouvre ni les photos, ni les vidéos, ni les dossiers de sécurité, de paiement, de localisation et de contacts.</p><p><a data-h href="https://accountscenter.facebook.com/info_and_permissions/dyi/" target="_blank" rel="noopener noreferrer">Ouvrir la page d'export de Meta</a></p></details>
+      <details><summary>Netflix</summary><p data-h><b>L'archive complète</b> (ZIP) donne tout&nbsp;: heures, durées, profils, recherches, notes et Ma liste. Seul le titulaire du compte peut la demander, et Netflix peut mettre jusqu'à 30 jours à l'envoyer.</p><p><a data-h href="https://www.netflix.com/account/getmyinfo" target="_blank" rel="noopener noreferrer">Demander l'archive à Netflix</a></p><p data-h><b>La liste rapide</b> (CSV) est prête tout de suite, mais n'a que des titres et des dates. Dans un navigateur&nbsp;: «&nbsp;Compte&nbsp;», «&nbsp;Profils&nbsp;», ton profil, «&nbsp;Historique&nbsp;», puis «&nbsp;Tout télécharger&nbsp;» en bas de la page. L'archive complète la remplacera plus tard, sans rien compter deux fois.</p><p><a data-h href="https://www.netflix.com/settings/viewed" target="_blank" rel="noopener noreferrer">Ouvrir l'historique de Netflix</a></p></details></li>
+    <li><h3 data-h>Ouvre Miroir</h3>
+      <p data-h>Dans ton navigateur ou installé sur ton écran d'accueil. Il n'y a pas de compte à créer.</p>
+      <p><a data-h class="b b-sm" data-open href="../">Ouvrir l'application</a></p></li>
+    <li><h3 data-h>Importe le ZIP</h3>
+      <p data-h>Tel quel, sans le décompresser, et en mode avion si tu veux. Miroir reconnaît la plateforme et ne lit que les fichiers utiles. Si une archive Netflix réunit plusieurs profils, tu choisis lesquels garder.</p>
+      <p data-h>Plus tard, importe une archive plus récente&nbsp;: seules les nouveautés s'ajoutent.</p></li>
   </ol>
 </section>
 
 <section class="w block" id="installer"><div class="install c">
   <div>
-    <h2>Installe-le sur ton écran d'accueil</h2>
-    <p class="lead">Miroir est une application web&nbsp;: aucun magasin d'applis, rien à payer. Installé, il s'ouvre en plein écran et marche sans réseau.</p>
-    <p class="alerte" id="inapp" hidden>Tu lis cette page dans le navigateur intégré d'un réseau social&nbsp;: l'installation n'y est pas possible. Ouvre d'abord le menu et choisis « Ouvrir dans le navigateur ».</p>
-    <div class="acts"><button class="b b-pri" type="button" data-install>Installer Miroir</button></div>
+    <h2 data-h>Installe-le sur ton écran d'accueil</h2>
+    <p data-h class="lead">Miroir est une application web&nbsp;: aucun magasin d'applis, rien à payer. Installé, il s'ouvre en plein écran et marche sans réseau.</p>
+    <p data-h class="alerte" id="inapp" hidden>Tu lis cette page dans le navigateur intégré d'un réseau social&nbsp;: l'installation n'y est pas possible. Ouvre d'abord le menu et choisis « Ouvrir dans le navigateur ».</p>
+    <div class="acts"><button data-h class="b b-pri" type="button" data-install>Installer Miroir</button></div>
     <p class="note" id="install-msg" role="status"></p>
   </div>
   <div>
-    <div class="seg" role="group" aria-label="Ton appareil"><button type="button" data-dev="android" aria-pressed="true">Android</button><button type="button" data-dev="ios" aria-pressed="false">iPhone, iPad</button><button type="button" data-dev="pc" aria-pressed="false">Ordinateur</button></div>
-    <ol class="steps" data-panel="android"><li><a data-open href="../">Ouvre Miroir</a> dans Chrome.</li><li>Touche le menu ⋮, puis « Ajouter à l'écran d'accueil » ou « Installer l'application ».</li><li>Lance Miroir depuis sa nouvelle icône, puis importe ton archive.</li></ol>
-    <ol class="steps" data-panel="ios" hidden><li><a data-open href="../">Ouvre Miroir</a> dans Safari.</li><li>Touche Partager (le carré avec une flèche vers le haut, parfois rangé dans le menu •••), puis « Sur l'écran d'accueil ».</li><li>Lance Miroir depuis sa nouvelle icône <b>avant d'importer</b> : sur iPhone, l'appli installée et Safari ne partagent pas leurs données.</li></ol>
-    <ol class="steps" data-panel="pc" hidden><li><a data-open href="../">Ouvre Miroir</a> dans Chrome ou Edge.</li><li>Clique sur l'icône d'installation, à droite de la barre d'adresse. Dans Safari sur Mac&nbsp;: Fichier, puis « Ajouter au Dock ».</li><li>Dans Firefox, garde la page en favori&nbsp;: Miroir s'utilise directement dans l'onglet.</li></ol>
+    <div data-ta class="seg" role="group" aria-label="Ton appareil"><button type="button" data-dev="android" aria-pressed="true">Android</button><button data-h type="button" data-dev="ios" aria-pressed="false">iPhone, iPad</button><button data-h type="button" data-dev="pc" aria-pressed="false">Ordinateur</button></div>
+    <ol class="steps" data-panel="android"><li data-h><a data-open href="../">Ouvre Miroir</a> dans Chrome.</li><li data-h>Touche le menu ⋮, puis « Ajouter à l'écran d'accueil » ou « Installer l'application ».</li><li data-h>Lance Miroir depuis sa nouvelle icône, puis importe ton archive.</li></ol>
+    <ol class="steps" data-panel="ios" hidden><li data-h><a data-open href="../">Ouvre Miroir</a> dans Safari.</li><li data-h>Touche Partager (le carré avec une flèche vers le haut, parfois rangé dans le menu •••), puis « Sur l'écran d'accueil ».</li><li data-h>Lance Miroir depuis sa nouvelle icône <b>avant d'importer</b> : sur iPhone, l'appli installée et Safari ne partagent pas leurs données.</li></ol>
+    <ol class="steps" data-panel="pc" hidden><li data-h><a data-open href="../">Ouvre Miroir</a> dans Chrome ou Edge.</li><li data-h>Clique sur l'icône d'installation, à droite de la barre d'adresse. Dans Safari sur Mac&nbsp;: Fichier, puis « Ajouter au Dock ».</li><li data-h>Dans Firefox, garde la page en favori&nbsp;: Miroir s'utilise directement dans l'onglet.</li></ol>
   </div>
 </div></section>
 
 <section class="w block" id="contact"><div class="contact c">
-  <h2>Un bug, une idée, un retour&nbsp;?</h2>
-  <p class="lead">Écris-moi ce qui coince ou ce qui manque. Une description suffit&nbsp;: n'envoie jamais ton archive, ni une capture où l'on voit des noms.</p>
+  <h2 data-h>Un bug, une idée, un retour&nbsp;?</h2>
+  <p data-h class="lead">Écris-moi ce qui coince ou ce qui manque. Une description suffit&nbsp;: n'envoie jamais ton archive, ni une capture où l'on voit des noms.</p>
   <p class="mail" id="mail">contact.miroir@proton.me</p>
-  <div class="acts"><button class="b b-pri" type="button" data-copy>Copier l'adresse</button><a class="b" href="mailto:contact.miroir@proton.me?subject=Retour%20sur%20Miroir">Écrire un e-mail</a><a class="b" href="https://github.com/keko47/miroir/issues" target="_blank" rel="noopener">Signaler sur GitHub</a></div>
+  <div class="acts"><button data-h class="b b-pri" type="button" data-copy>Copier l'adresse</button><a data-h class="b" href="mailto:contact.miroir@proton.me?subject=Retour%20sur%20Miroir">Écrire un e-mail</a><a data-h class="b" href="https://github.com/keko47/miroir/issues" target="_blank" rel="noopener">Signaler sur GitHub</a></div>
   <p class="note" id="copy-msg" role="status"></p>
 </div></section>
 </main>
 
 <footer class="foot"><div class="w">
-  <p><b>Ce que mesure ce site.</b> Cette page de présentation utilise GoatCounter, un compteur libre, anonyme et sans cookie, pour connaître le nombre de visites et d'installations. L'application Miroir, elle, fonctionne 100 % hors ligne et n'envoie strictement aucune donnée.</p>
-  <p>Miroir est un projet indépendant, sans lien avec Instagram, YouTube, Snapchat, TikTok, Facebook, Messenger ou Netflix.</p>
-  <p class="links"><a data-open href="../">Ouvrir l'application</a><a href="https://github.com/keko47/miroir" rel="noopener">Code source</a><a href="https://www.goatcounter.com/" rel="noopener">GoatCounter</a></p>
+  <p data-h><b>Ce que mesure ce site.</b> Cette page de présentation utilise GoatCounter, un compteur libre, anonyme et sans cookie, pour connaître le nombre de visites et d'installations. L'application Miroir, elle, fonctionne 100 % hors ligne et n'envoie strictement aucune donnée.</p>
+  <p data-h>Miroir est un projet indépendant, sans lien avec Instagram, YouTube, Snapchat, TikTok, Facebook, Messenger ou Netflix.</p>
+  <p class="links"><a data-h data-open href="../">Ouvrir l'application</a><a data-h href="https://github.com/keko47/miroir" rel="noopener">Code source</a><a href="https://www.goatcounter.com/" rel="noopener">GoatCounter</a></p>
 </div></footer>
 </body>
 </html>

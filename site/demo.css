@@ -375,7 +375,7 @@
 .mi .rk.r1 .rkn { background: var(--pf); color: var(--po); }
 .mi .rk.r2 .rkn, .mi .rk.r3 .rkn { background: var(--pt); color: var(--pa); }
 .mi .rk.r1 .t { font-size: 19px; letter-spacing: -.01em; }
-.mi[data-plat="netflix"] .tile .v.vt, .mi [data-plat="netflix"] .tile .v.vt { -webkit-line-clamp: 3; }
+.mi[data-plat="netflix"] .tile .v.vt, .mi [data-plat="netflix"] .tile .v.vt, .mi .tile.x2 .v.vt { -webkit-line-clamp: 3; }
 .mi .rk .bar-track { margin-top: 6px; }
 .mi .ranks { margin-top: 4px; }
 .mi .ent-head { display: flex; gap: 14px; align-items: center; padding: 6px 0 4px; }
@@ -432,6 +432,7 @@
 .mi .rk .split { max-width: 100%; }
 .mi button.word { color: var(--ink); }
 .mi button.word:active { opacity: .7; }
+.mi .yt .card[id^="y-"] { scroll-margin-top: 64px; }
 .mi .sheet .kv + .faint { margin-top: 14px; }
 .mi .hero .tt-honest { margin-top: 10px; font-size: 13px; }
 .mi .tt-bounds { color: var(--ink); font-weight: 600; font-size: 15px; margin-top: 4px; }

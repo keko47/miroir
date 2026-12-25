@@ -24,7 +24,7 @@
  * « temps regardé » : il compte des vidéos ouvertes, des sessions (écarts entre deux vidéos) et donne les dates réelles. */
 function tiktokEngine(core) {
   'use strict';
-  const VERSION = '5.5.0';
+  const VERSION = '5.6.0';
   const ACC = 'tt'; // un seul compte TikTok par appareil (le champ « a » garde la porte ouverte à plusieurs)
   const AGG_V = 1; // version des statistiques TikTok : plus ancienne → recalcul local au lancement
   const STORES = {
@@ -33,7 +33,7 @@ function tiktokEngine(core) {
     ttn: { keyPath: ['a', 'date'], types: { at: 'n', F: 'a', G: 'a', B: 'a' } },                                       // réseau (abonnés, abonnements, bloqués), un par export
     ttacc: { keyPath: 'u', types: { user: 's', name: 's', region: 's', imports: 'a' } },                                               // compte TikTok et historique des imports
   };
-  const { h53, pathKey } = core;
+  const { h53, pathKey, LG, $t, $k } = core;
   const pad = x => String(x).padStart(2, '0');
   const dkOf = tm => { const d = new Date(tm); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); };
   const ymOf = tm => { const d = new Date(tm); return d.getFullYear() + '-' + pad(d.getMonth() + 1); };
@@ -108,7 +108,7 @@ function tiktokEngine(core) {
     }
     return { t: 'T', x: scrubCdn(x) };
   }
-  const KIND_FR = { T: 'messages écrits', V: 'vidéos TikTok partagées', L: 'liens', K: 'autocollants et médias', O: 'autres' };
+  const KIND_FR = LG.keep(() => ({ T: $t('messages écrits'), V: $t('vidéos TikTok partagées'), L: $t('liens'), K: $t('autocollants et médias'), O: $t('autres') }));
 
   /* ---------- Reconnaissance ---------- */
   const TT_JSON = /(^|\/)user_data(?:_tiktok)?(?:\s*\(\d+\))?\.json$/;
@@ -279,7 +279,7 @@ function tiktokEngine(core) {
   }
 
   /* ---------- Import ---------- */
-  const TXT_ONLY = "Archive TikTok au format TXT : Miroir ne lit que le format JSON. Dans TikTok : Profil › menu ☰ › Paramètres et confidentialité › Compte › Télécharger tes données, choisis « Toutes les données » et le format JSON, puis demande les données. Quand elles sont prêtes, télécharge-les sans tarder : le lien expire au bout de 4 jours. Rien n'a été importé.";
+  const TXT_ONLY = $k("Archive TikTok au format TXT : Miroir ne lit que le format JSON. Dans TikTok : Profil › menu ☰ › Paramètres et confidentialité › Compte › Télécharger tes données, choisis « Toutes les données » et le format JSON, puis demande les données. Quand elles sont prêtes, télécharge-les sans tarder : le lien expire au bout de 4 jours. Rien n'a été importé.");
   // « TikTok_Data_1734567890.zip » : date de l'export d'après le nom
   const dateFromName = nm => { const m = String(nm || '').match(/(\d{10,13})/); if (!m || !/tiktok/i.test(nm)) return ''; const t = numTime(+m[1]); return t ? dkOf(t) : ''; };
   const swallow = q => { q.onerror = ev => { ev.preventDefault(); ev.stopPropagation(); }; };
@@ -367,17 +367,17 @@ function tiktokEngine(core) {
         else { media++; mediaSize += e.usize || 0; }
       }
     }
-    if (!files.length) throw new Error(txt ? TXT_ONLY : "Aucun fichier de données TikTok (user_data_tiktok.json) dans cette archive. Rien n'a été importé.");
+    if (!files.length) throw new Error(txt ? TXT_ONLY : $t("Aucun fichier de données TikTok (user_data_tiktok.json) dans cette archive. Rien n'a été importé."));
     // Plusieurs exports d'un coup : le plus ancien d'abord, pour que le plus récent ait le dernier mot
     files.sort((p, q) => (p.date || '9') < (q.date || '9') ? -1 : (p.date || '9') > (q.date || '9') ? 1 : 0);
     const prevAcc = (await core.getOne(db, 'ttacc', a)) || null;
     // Un seul compte TikTok par téléphone : une archive d'un autre compte n'est jamais mêlée à la base (vérifié avant d'écrire)
     if ((prevAcc && prevAcc.user) || files.length > 1) {
       const users = new Set();
-      for (const x of files) { io.progress({ phase: 'mod', label: 'TikTok', text: 'Vérification du compte…', done: 0, total: 0, bytes: 0, totalBytes: 1 }); const u = await ownerOf(x).catch(() => ''); if (u) users.add(u.toLowerCase()); }
+      for (const x of files) { io.progress({ phase: 'mod', label: 'TikTok', text: $t('Vérification du compte…'), done: 0, total: 0, bytes: 0, totalBytes: 1 }); const u = await ownerOf(x).catch(() => ''); if (u) users.add(u.toLowerCase()); }
       const other = prevAcc && prevAcc.user ? [...users].find(u => u !== prevAcc.user.toLowerCase()) : null;
-      if (other) throw new Error(`Cette archive est celle de @${other}, mais Miroir contient déjà le TikTok de @${prevAcc.user}. Pour changer de compte, efface d'abord TikTok dans les Réglages. Rien n'a été importé.`);
-      if (users.size > 1) throw new Error(`Ces archives viennent de comptes TikTok différents (${[...users].map(u => '@' + u).join(', ')}). Importe-les une par une, un seul compte par téléphone. Rien n'a été importé.`);
+      if (other) throw new Error($t`Cette archive est celle de @${other}, mais Miroir contient déjà le TikTok de @${prevAcc.user}. Pour changer de compte, efface d'abord TikTok dans les Réglages. Rien n'a été importé.`);
+      if (users.size > 1) throw new Error($t`Ces archives viennent de comptes TikTok différents (${[...users].map(u => '@' + u).join(', ')}). Importe-les une par une, un seul compte par téléphone. Rien n'a été importé.`);
     }
     const prevMax = ((prevAcc && prevAcc.imports) || []).reduce((m, i) => (i.date > m ? i.date : m), '');
     const totalBytes = files.reduce((t, x) => t + (x.e.csize || 0), 0) || 1;
@@ -388,7 +388,7 @@ function tiktokEngine(core) {
     const post = (text, force) => { const now = Date.now(); if (force || now - lastPost > 120) { lastPost = now; io.progress({ phase: 'mod', label: 'TikTok', text, done: Object.values(seen).reduce((t, v) => t + v, 0), total: 0, bytes, totalBytes }); } };
     for (const x of files) {
       const R = newRead(), olderFile = !!prevMax && !!x.date && x.date < prevMax;
-      post('Lecture de ' + x.e.name, true);
+      post($t`Lecture de ${x.e.name}`, true);
       try {
         const s = await core.entryStream(x.z.file, x.e, nb => { bytes += nb; });
         await core.jsonDeep(s, async items => {
@@ -396,7 +396,7 @@ function tiktokEngine(core) {
           const ad = await addBatch(db, 'tta', A, olderFile ? null : r => r.k === 'P'), am = await addBatch(db, 'ttm', M);
           for (const [k, v] of Object.entries(ad)) added[k] += v;
           added.m += am.m || 0;
-          post('Lecture de ' + x.e.name);
+          post($t`Lecture de ${x.e.name}`);
         }, wantFor(R));
       } catch (e) { errors.push(x.e.name + ' : ' + core.why(e)); R.net = {}; } // listes peut-être coupées en route : les absents passeraient pour des départs
       offDup += R.offSeen - R.offKeys.size; undated += R.undated || 0;
@@ -418,7 +418,7 @@ function tiktokEngine(core) {
         if (!cur || !cur.date || cur.date <= d) await core.kvSet(db, 'ttprof|' + a, { date: d, v: prof });
       }
     }
-    if (!errors.length && !undated && !prof && !net && !Object.values(seen).some(Boolean)) errors.push(files[0].e.name + ' : aucune donnée TikTok reconnue');
+    if (!errors.length && !undated && !prof && !net && !Object.values(seen).some(Boolean)) errors.push(files[0].e.name + ' : ' + $t('aucune donnée TikTok reconnue'));
     const acct = Object.assign({ u: a, user: '', name: '', imports: [] }, prevAcc || {});
     if (user && !acct.user) acct.user = user;
     if (prof && !older) { if (prof.name) acct.name = prof.name; if (prof.region) acct.region = prof.region; }
@@ -451,7 +451,7 @@ function tiktokEngine(core) {
     }
     return { S, gaps };
   }
-  const SIZES = [[1, 1, '1 vidéo'], [2, 5, '2 à 5'], [6, 20, '6 à 20'], [21, 50, '21 à 50'], [51, 100, '51 à 100'], [101, Infinity, 'plus de 100']];
+  const SIZES = [[1, 1, $k('1 vidéo')], [2, 5, $k('2 à 5')], [6, 20, $k('6 à 20')], [21, 50, $k('21 à 50')], [51, 100, $k('51 à 100')], [101, Infinity, $k('plus de 100')]];
   function buildAgg(A, M, N, X) {
     X = X || {};
     const by = {};
@@ -605,7 +605,7 @@ function tiktokEngine(core) {
     if (by.O.length) {
       const src = new Map(), ev = new Map();
       for (const r of by.O) {
-        const s = r.s || 'Source inconnue', e = r.e || 'Événement inconnu';
+        const s = r.s || $k('Source inconnue'), e = r.e || $k('Événement inconnu');
         let o = src.get(s);
         if (!o) src.set(s, (o = { n: 0, first: r.tm, last: r.tm, ev: new Map() }));
         o.n++; o.last = r.tm; o.ev.set(e, (o.ev.get(e) || 0) + 1);
@@ -638,7 +638,7 @@ function tiktokEngine(core) {
   }
   async function aggregate(db, a, io) {
     a = a || ACC;
-    io && io.progress({ phase: 'final', text: 'Statistiques TikTok et texte de recherche…', done: 0, total: 1, bytes: 0, totalBytes: 1 });
+    io && io.progress({ phase: 'final', text: $t('Statistiques TikTok et texte de recherche…'), done: 0, total: 1, bytes: 0, totalBytes: 1 });
     const A = await core.getAll(db, 'tta', core.prefix(a));
     const M = (await core.getAll(db, 'ttm', core.prefix(a))).sort(bySec);
     const N = await core.getAll(db, 'ttn', core.prefix(a));
@@ -663,7 +663,7 @@ function tiktokEngine(core) {
     try {
       if (d.op === 'aggregate') { await aggregateAll(db, io); return { ok: true }; }
       if (d.op === 'wipe') { await wipe(db, d.a); return { ok: true }; }
-      throw new Error('opération inconnue');
+      throw new Error($t('opération inconnue'));
     } finally { db.close(); }
   }
 
@@ -692,19 +692,19 @@ function tiktokEngine(core) {
   function cardRows(agg) {
     const A = agg || {}, L = [];
     const add = (k, one, many, o) => { if (o && o.n) L.push({ k, one, many, months: o.months || {}, first: o.first, last: o.last }); };
-    add('watch', 'vidéo ouverte', 'vidéos ouvertes', A.watch);
-    add('likes', "j'aime donné", "j'aime donnés", A.likes);
-    add('comments', 'commentaire', 'commentaires', A.comments);
-    add('favs', 'favori', 'favoris', A.favs);
+    add('watch', $k('vidéo ouverte'), $k('vidéos ouvertes'), A.watch);
+    add('likes', $k("j'aime donné"), $k("j'aime donnés"), A.likes);
+    add('comments', $k('commentaire'), $k('commentaires'), A.comments);
+    add('favs', $k('favori'), $k('favoris'), A.favs);
     return L;
   }
 
   // Valeurs techniques de l'export, dites en français à l'affichage (5.2.1). La base garde la valeur de TikTok : rien à recalculer.
   // Une valeur inconnue est montrée telle quelle ; deux valeurs de même sens sont additionnées.
-  const VALUE_FR = {
-    'only you': 'Toi uniquement', 'only me': 'Toi uniquement', private: 'Toi uniquement', friends: 'Tes amis', everyone: 'Tout le monde', public: 'Tout le monde',
-    chat_head: 'Message privé', chat_merge: 'Message privé', copy: 'Lien copié', copy_link: 'Lien copié',
-  };
+  const VALUE_FR = LG.keep(() => ({
+    'only you': $t('Toi uniquement'), 'only me': $t('Toi uniquement'), private: $t('Toi uniquement'), friends: $t('Tes amis'), everyone: $t('Tout le monde'), public: $t('Tout le monde'),
+    chat_head: $t('Message privé'), chat_merge: $t('Message privé'), copy: $t('Lien copié'), copy_link: $t('Lien copié'),
+  }));
   const valueFr = v => { const k = String(v == null ? '' : v).trim().toLowerCase(); return Object.prototype.hasOwnProperty.call(VALUE_FR, k) ? VALUE_FR[k] : v; };
   function valuesFr(entries) {
     const m = new Map();
@@ -714,7 +714,7 @@ function tiktokEngine(core) {
 
   return {
     id: 'tiktok', label: 'TikTok', short: 'TikTok', VERSION, AGG_V, ACC, stores: STORES,
-    rebuiltKv: /^(ttagg|ttcorpus)\|/, aggvKv: /^ttaggv\|/, accStore: 'ttacc', vol: { tta: ['vidéo ouverte, j\'aime ou autre activité', 'vidéos ouvertes, j\'aime et autres activités'], ttm: ['message', 'messages'] }, wants: (e, z) => z.single || TT_JSON.test(pathKey(e.name)), detect, importArchives, aggregateAll, task,
+    rebuiltKv: /^(ttagg|ttcorpus)\|/, aggvKv: /^ttaggv\|/, accStore: 'ttacc', vol: { tta: [$k('vidéo ouverte, j\'aime ou autre activité'), $k('vidéos ouvertes, j\'aime et autres activités')], ttm: [$k('message'), $k('messages')] }, wants: (e, z) => z.single || TT_JSON.test(pathKey(e.name)), detect, importArchives, aggregateAll, task,
     api: {
       VERSION, AGG_V, ACC, SESSION_GAP, KIND_FR, fld, ttTime, whenOf, intOf, videoId, msgClass, CDN, listKind, want, convName, actRec, msgRec, netRow, newRead, guessMe, takeItems, wantFor, addBatch, dateFromName,
       notePartner, singleIsTT, detect, sessionsOf, buildAgg, buildCorpus, convRecords, load, loadCorpus, stale, activity, people, cardRows, valueFr, valuesFr, dkOf, ymOf, TXT_ONLY,
