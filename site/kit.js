@@ -208,4 +208,11 @@ function miroirKit(U) {
 
   return { P, own, fdm, noteLX, pubs, fdtm, fdk, HM, DMF, MSF, cap, dayName, dayTitle, range, ext, kvn, shuffle, applyHeights, box, rows, fill, podium, why, hero, tile, tiles, cover, coverRow, split, balrow, hbars, hoursHTML, spark, importRows, upkeep, imports, otdHTML, factOf, factHTML, nextFact, hlText, group, search, toast };
 }
+/* Initiales d'un avatar. Un nom : première lettre de son premier mot et de son dernier (« Léa Martin » : LM). Un mot seul, un pseudo : ses deux premiers
+ * signes. Toute écriture : une lettre garde son accent, même rangé à part, et une lettre stylisée redevient ordinaire (NFKC). Rien de lisible : « ? » (5.7.1) */
+miroirKit.initials = s => {
+  const W = String(s).normalize('NFKC').split(/\s+/).map(w => w.match(/[\p{L}\p{N}]\p{M}*/gu) || []).filter(w => w.length), L = W.filter(w => w.some(c => /\p{L}/u.test(c)));
+  const two = L.length > 1 ? [L[0][0], L[L.length - 1][0]] : (L[0] || W.flat()).slice(0, 2);
+  return two.map(c => (c.toUpperCase().match(/[\p{L}\p{N}]\p{M}*/u) || [c])[0]).join('') || '?';
+};
 miroirKit.VERSION = '5.7.0';

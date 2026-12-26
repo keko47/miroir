@@ -58,8 +58,7 @@
     return (i ? LG.n(b, { maximumFractionDigits: b < 10 ? 1 : 0 }) : Math.round(b)) + ' ' + u[i];
   }
   function hue(s) { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return Math.abs(h) % 12; }
-  const initials = u => (String(u).replace(/[^a-z0-9]/gi, '').slice(0, 2) || '?').toUpperCase();
-  const avatar = (u, lg) => `<span class="av h${hue(String(u))}${lg ? ' lg' : ''}" aria-hidden="true">${esc(initials(u))}</span>`;
+  const avatar = (u, lg) => `<span class="av h${hue(String(u))}${lg ? ' lg' : ''}" aria-hidden="true">${esc(miroirKit.initials(u))}</span>`;
   const igUrl = u => 'https://www.instagram.com/' + encodeURIComponent(u) + '/';
   const lg2 = x => Math.log2(1 + (x || 0));
   function bigrams(s) { const b = new Map(); for (let i = 0; i < s.length - 1; i++) { const g = s.slice(i, i + 2); b.set(g, (b.get(g) || 0) + 1); } return b; }
@@ -2288,8 +2287,8 @@
     if (!x.convs.length) return '';
     const s0 = convStats(x);
     return `<div class="card"><h2>${$t`Conversations et pseudos${multi() ? ` <span class="faint">${esc(accLabel(x.a.u))}</span>` : ''}`}</h2><p class="faint">${$t`Instagram enregistre les conversations par nom affiché, pas par pseudo.`}</p>
-      <div class="kv"><div><b>${n(s0.linked)}</b><span>${$t`reliées`}</span></div><div><b>${n(s0.probable)}</b><span>${$t`liens probables`}</span></div><div><b>${n(s0.todo)}</b><span>${$t`à traiter`}</span></div></div>
-      <details class="fold"><summary>${$t`Détail`}</summary><p class="faint">${$t`Un lien n'est posé tout seul que sur une preuve qui ne désigne qu'une personne\u00a0; le reste t'est proposé.`}</p><div class="kv"><div><b>${n(s0.ambigu)}</b><span>${$t`plusieurs pistes`}</span></div><div><b>${n(s0.none)}</b><span>${$t`sans piste`}</span></div><div><b>${n(s0.supprime)}</b><span>${$t`comptes supprimés`}</span></div><div><b>${n(s0.moi)}</b><span>${$t`entre tes comptes`}</span></div><div><b>${n(s0.small)}</b><span>${$t`petits échanges`}</span></div><div><b>${n(s0.groups)}</b><span>${$t`groupes`}</span></div></div></details>
+      <div class="kv"><div><b>${n(s0.linked)}</b><span>${word(s0.linked, 'reliée', 'reliées')}</span></div><div><b>${n(s0.probable)}</b><span>${word(s0.probable, 'lien probable', 'liens probables')}</span></div><div><b>${n(s0.todo)}</b><span>${$t`à traiter`}</span></div></div>
+      <details class="fold"><summary>${$t`Détail`}</summary><p class="faint">${$t`Un lien n'est posé tout seul que sur une preuve qui ne désigne qu'une personne\u00a0; le reste t'est proposé.`}</p><div class="kv"><div><b>${n(s0.ambigu)}</b><span>${$t`plusieurs pistes`}</span></div><div><b>${n(s0.none)}</b><span>${$t`sans piste`}</span></div><div><b>${n(s0.supprime)}</b><span>${word(s0.supprime, 'compte supprimé', 'comptes supprimés')}</span></div><div><b>${n(s0.moi)}</b><span>${$t`entre tes comptes`}</span></div><div><b>${n(s0.small)}</b><span>${word(s0.small, 'petit échange', 'petits échanges')}</span></div><div><b>${n(s0.groups)}</b><span>${word(s0.groups, 'groupe', 'groupes')}</span></div></div></details>
       <div class="actions">${s0.probable ? `<button class="btn sm pri" data-act="batch" data-acc="${esc(x.a.u)}">${$t`Valider en lot (${n(s0.probable)})`}</button>` : ''}${s0.todo + s0.small ? `<button class="btn sm${s0.probable ? '' : ' pri'}" data-act="triage" data-acc="${esc(x.a.u)}">${$t`Relier en série`}</button>` : ''}<button class="btn sm" data-act="threads" data-acc="${esc(x.a.u)}">${$t`Toutes les conversations`}</button></div></div>`;
   }
   // Mode avancé (Réglages) : dernière archive, rapport de lecture, fichiers bruts et journaux horodatés d'un compte
@@ -3002,7 +3001,7 @@
       if (x.errors) lines.push(pl(x.errors, 'fichier illisible', 'fichiers illisibles') + $t(', le reste est importé'), ...badLines(x));
       h += `<div class="res"><b><span class="pii">@${esc(x.acc)}</span></b> · ${$t`export du ${fday(x.date)} · ${pl(x.parts, 'partie', 'parties')} · ${esc(MODE_TXT[x.mode] || '')}`}<br><span class="faint">${lines.map(l => esc(nbspFr(l))).join('<br>')}</span></div>`;
     }
-    if (r.links && r.results && r.results.length) { const L = r.links; h += `<div class="res">${$t`Conversations : ${n(L.sur + L.moi)} reliées automatiquement, ${n(L.probable)} liens probables, ${n(L.ambigu)} à plusieurs pistes, ${n(L.supprime)} comptes supprimés.`}</div>`; }
+    if (r.links && r.results && r.results.length) { const L = r.links; h += `<div class="res">${$t`Conversations : ${pl(L.sur + L.moi, 'reliée', 'reliées')} automatiquement, ${pl(L.probable, 'lien probable', 'liens probables')}, ${n(L.ambigu)} à plusieurs pistes, ${pl(L.supprime, 'compte supprimé', 'comptes supprimés')}.`}</div>`; }
     for (const m of r.mods || []) h += UIS[m.plat] ? UIS[m.plat].resultHTML(m) : `<div class="res">${$t`<b>${esc(m.label || m.plat)}</b> importé.`}</div>`;
     for (const g of r.gaps || []) h += `<div class="res"><span class="badge warn">${$t`Incomplet`}</span> ${$t`${esc(gapLine(g))} ${g.missing.length > 1 ? $t('Ajoute-les quand tu les auras') : $t('Ajoute-la quand tu l\'auras')} : rien ne sera compté deux fois.`}</div>`;
     if (r.odd) h += `<div class="res">${pl(r.odd, 'fichier au chemin anormal (« ../ ») a été ignoré', 'fichiers aux chemins anormaux (« ../ ») ont été ignorés')}.</div>`;

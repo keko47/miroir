@@ -734,6 +734,7 @@ p, .hero .sub, .tile .sub { text-wrap: pretty; }
 /* Un intertitre appartient au bloc qui le suit, pas à celui qui le précède */
 #guide .g-body > h2 { margin: 24px 4px 8px; }
 #guide .g-body > .g-hero + h2 { margin-top: 16px; }
+#guide .g-body { padding-bottom: 52px; } /* la dernière note reste à distance de la barre du bas, une fois la page défilée jusqu'au bout */
 .g-choice { display: grid; gap: 14px; padding: 16px; margin: 0 0 var(--gap); background: var(--s1); box-shadow: var(--elev); border-radius: var(--r); }
 .g-choice > div { display: grid; grid-template-columns: 26px 1fr; column-gap: 8px; align-items: baseline; }
 .g-choice .faint { grid-column: 2; }

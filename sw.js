@@ -42,12 +42,23 @@ self.addEventListener('message', e => {
 /* ---------- Partage direct (5.7) ----------
  * Miroir installé apparaît dans « Partager » d'Android (share_target du manifeste). Le téléphone ouvre alors l'adresse « partage » de l'appli avec
  * les fichiers. La demande s'arrête ici : rien ne part sur le réseau. Les fichiers sont posés dans une boîte du navigateur, hors de la base, et
- * l'appli, relancée, les prend, la vide et ouvre l'import. Un partage raté le dit : « vide » (pas de fichier) ou « plein » (plus de place). */
+ * l'appli, relancée, les prend, la vide et ouvre l'import. Un partage raté le dit : « vide » (pas de fichier) ou « plein » (plus de place).
+ *   Texte d'accompagnement : WhatsApp en joint un à la discussion. Le manifeste n'a pas de champ pour lui, le navigateur le remet donc sous la forme
+ *   d'un fichier de plus, « shared.txt ». À côté d'un vrai fichier, il est écarté (5.7.1).
+ *   Médias : WhatsApp peut remettre photos, vidéos, vocaux et documents en vrac à côté du .txt. Miroir ne les lit jamais : écartés à côté
+ *   d'un vrai fichier, avant de compter les fichiers et de prendre de la place. Le ZIP, lui, passe entier : ses médias sont comptés d'après son sommaire (5.7.1). */
 const BOX = 'miroir-partage';
+const LU = /\.(?:txt|zip|json|csv|html?)$/i, MEDIA = /\.(?:jpe?g|png|gif|webp|heic|heif|avif|bmp|tiff?|svg|mp4|m4v|3gpp?|mov|mkv|webm|avi|opus|ogg|oga|mp3|m4a|aac|amr|wav|flac|pdf|vcf|ics|docx?|xlsx?|pptx?|odt|ods|odp|rtf|epub|apk)$/i;
+// Les fichiers à remettre à l'import, parmi ceux du partage
+function sort(files) {
+  const media = f => /^(?:image|video|audio)\//i.test(f.type) || MEDIA.test(f.name) || /^(?:IMG|VID|PTT|AUD|STK|DOC)-\d{8}-WA\d+\b/i.test(f.name); // un document nommé par WhatsApp peut être un .txt ou un .zip
+  const rest = files.filter(f => !media(f)), note = f => /^(?:shared\.txt|blob|)$/i.test(f.name || '') && /^(?:text\/|$)/i.test(f.type), real = rest.filter(f => !note(f)), sure = real.filter(f => LU.test(f.name) || /^(?:text\/|application\/(?:zip|x-zip|json))/i.test(f.type));
+  return sure.length ? sure : real.length ? real : files; // rien d'autre : tout passe, et l'import dit pourquoi il refuse
+}
 async function receive(req) {
   const back = why => Response.redirect('./?partage=' + why, 303);
   try {
-    const files = (await req.formData()).getAll('fichiers').filter(f => typeof f !== 'string' && f.size).slice(0, 50);
+    const files = sort((await req.formData()).getAll('fichiers').filter(f => typeof f !== 'string' && f.size)).slice(0, 50);
     await caches.delete(BOX);
     if (!files.length) return back('vide');
     const box = await caches.open(BOX);
