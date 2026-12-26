@@ -22,7 +22,7 @@ export const releve = (page, sel = 'body') => page.evaluate(sel => {
   return [...out];
 }, sel);
 const DATE = /\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec|January|February|March|April|June|July|August|September|October|November|December|Sun|Mon|Tues|Wednes|Thurs|Fri|Satur)(?:day)?\b/g;
-const NOM = /\b(?:YouTube Music|YouTube|Instagram|Snapchat|TikTok|Facebook|Messenger|Netflix|Miroir|Meta|Marketplace|Spotlight|Android|iPhone|iPad|iOS|Chrome|Windows|Français|English|Langue|Language|AM|PM|min|km|KB|MB|GB|kB)\b/g;
+const NOM = /\b(?:YouTube Music|YouTube|Instagram|Snapchat|TikTok|Facebook|Messenger|WhatsApp|Netflix|Miroir|Meta|Marketplace|Spotlight|Android|iPhone|iPad|iOS|Chrome|Windows|Français|English|Langue|Language|AM|PM|min|km|KB|MB|GB|kB)\b/g;
 export const reste = (L, db, faits = new Set()) => {
   const base = db.replace(/\\u([0-9a-f]{4})/gi, (m, h) => String.fromCharCode(parseInt(h, 16))).replace(/\\"/g, '"').replace(/\s+/g, ' ').toLowerCase(), out = [];
   for (const t of L) for (const p of t.split(/ · |, | → |[“”]|\(|\)/)) {

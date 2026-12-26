@@ -69,6 +69,7 @@ import { snapExports, snapOldChat, snapHtmlOnly, snapOtherAccount, tiktokArchive
 import { tiktokExport1, tiktokExport2, tiktokTxtOnly, TT_EXPECT, SENSITIVE } from './fixtures-tt.mjs';
 import { chromium } from './navigateur.mjs';
 import { serve } from './serveur.mjs';
+import { guideVu } from './page.mjs';
 
 const CUR = resolve(new URL('..', import.meta.url).pathname);
 const V2 = resolve(process.argv[2] || ''), V30 = resolve(process.argv[3] || ''), V301 = resolve(process.argv[4] || ''), V31 = resolve(process.argv[5] || ''), V32 = resolve(process.argv[6] || ''), V40 = resolve(process.argv[7] || ''), V41 = resolve(process.argv[8] || ''), V50 = resolve(process.argv[9] || ''), V511 = resolve(process.argv[10] || ''), V512 = resolve(process.argv[11] || ''), V520 = resolve(process.argv[12] || ''), V521 = resolve(process.argv[13] || '');
@@ -1982,8 +1983,7 @@ if (part('e')) {
   ({ ctx, page } = await open(prof14));
   await page.goto(URL0);
   await page.waitForSelector('[data-act="pick"]');
-  await page.waitForTimeout(400);
-  if (await page.$('#guide')) await page.click('[data-guide-skip]');
+  await page.waitForSelector('#guide'); await page.click('[data-guide-skip]');
   await importZips(page, [zipA, zipB]);
   await importAny(ytFiles);
   const b50 = await dump(page);
@@ -2038,8 +2038,7 @@ if (part('f')) {
   ({ ctx, page } = await open(prof15));
   await page.goto(URL0);
   await page.waitForSelector('[data-act="pick"]');
-  await page.waitForTimeout(400);
-  if (await page.$('#guide')) await page.click('[data-guide-skip]');
+  await page.waitForSelector('#guide'); await page.click('[data-guide-skip]');
   const TH = ytTakeoutHtml(TK, 'vrai'), thFile = join(work, 'html-' + TH.name); writeFileSync(thFile, TH.buf);
   const TF = ytTakeoutHtml(TK, 'faux'), tfFile = join(work, 'faux-' + TF.name); writeFileSync(tfFile, TF.buf);
   const h1 = await importAny([thFile]);
@@ -2873,7 +2872,7 @@ if (part('k')) {
   // Mode avion, appli installée (script hors ligne actif) : elle s'ouvre, le QR code s'affiche, le partage marche
   const ctxO = await chromium.launchPersistentContext(mkdtempSync(join(tmpdir(), 'miroir-avion-')), { locale: 'fr-FR', viewport: { width: 390, height: 844 } });
   await skipSas(ctxO); const po = ctxO.pages()[0] || await ctxO.newPage(); po.on('pageerror', e => errors.push(String(e)));
-  await po.goto(URL0); await po.waitForSelector('#guide'); await po.click('[data-guide-skip]'); await po.evaluate(() => navigator.serviceWorker.ready); await po.reload(); await po.waitForFunction(() => !!navigator.serviceWorker.controller);
+  await po.goto(URL0); await po.waitForSelector('#guide'); await po.click('[data-guide-skip]'); await guideVu(po); await po.evaluate(() => navigator.serviceWorker.ready); await po.reload(); await po.waitForFunction(() => !!navigator.serviceWorker.controller);
   await ctxO.setOffline(true); await po.reload(); await po.waitForSelector('#btn-settings'); if (await po.$('#guide')) await po.click('[data-guide-skip]');
   await po.click('#btn-settings'); await po.waitForSelector('#share-card .qr');
   const svgO = await po.$eval('#share-card .qr', e => e.outerHTML), shell = await po.evaluate(async () => (await (await caches.open((await caches.keys())[0])).keys()).map(r => new URL(r.url).pathname));

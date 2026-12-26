@@ -9,6 +9,7 @@
 //  e. Ordre du jour et du mois                  f. Exports partiels, dans tous les ordres et tous les formats
 //  g. Fuseaux horaires et changements d'heure   h. Sauvegardes piégées
 //  i. ZIP lourds et ZIP piégés                  j. Textes démesurés, lignes faites pour bloquer la lecture
+import { chrono } from './chrono.mjs';
 import { thread, E, STORES } from './fil.mjs';
 import * as F from './fixtures-wa.mjs';
 import { makeZip } from './zip.mjs';
@@ -215,7 +216,7 @@ if (part('j')) {
   for (const [k, [make, ok]] of Object.entries(CASES)) { const at = Date.now(), [t, a] = await imp({ name: 'Discussion WhatsApp avec Léa.txt', buf: Buffer.from(make()) }), ms = Date.now() - at, w = t.db.dump('wam'); out.push(`${k} ${(ms / 1000).toFixed(1)} s`); if (!mod(a) || !ok(w)) bad.push(`${k} : ${w.length} messages, ${said(a)}`); if (ms > 25000) bad.push(`${k} : ${ms} ms`); bad.push(...clean(a).map(m => `${k} : ${m}`)); if (w.length < 5e4) bad.push(...sane(t).map(m => `${k} : ${m}`)); }
   // Motifs qui font exploser une expression régulière mal écrite : chacun doit se lire dans l'instant
   const slow = ['12/03/2024, 14:05 - ' + 'a: '.repeat(3e4), '12/03/2024, 14:05 - ' + ' '.repeat(1e5), '12/03/2024, 14:05 - Léa: ' + '<'.repeat(1e5), '12/03/2024, 14:05 - Léa: ' + '<attached: '.repeat(1e4), '12/03/2024, 14:05 - Léa: ' + 'IMG-'.repeat(3e4) + '(fichier joint)', '12/03/2024, 14:05 - Léa: SONDAGE :\n' + 'OPTION : a (1 votes) '.repeat(1e4), '12/03/2024, 14:05 - Léa: https://' + 'a.'.repeat(5e4), '12/03/2024, 14:05 - Léa: ' + 'https://a '.repeat(2e4), '[12/03/2024 14:05:33] ' + '\u200e'.repeat(1e5) + 'Léa: a', '1/'.repeat(1e5), '12/03/2024'.repeat(2e4), '['.repeat(1e5), '12/03/2024, 14:05 - Léa: ' + 'Ce message a été '.repeat(1e4), '12/03/2024, 14:05 - ' + '"a: "'.repeat(2e4), '12/03/2024, 14:05 - Léa: ' + '\u200e<pièce jointe : '.repeat(1e4), ' '.repeat(2e5) + '12/03/2024, 14:05 - Léa: a', '12/03/2024, 14:05 - Léa: a' + ' '.repeat(2e5) + '<'];
-  for (const s of slow) { const at = performance.now(), r = Wa.reader(); r.push(s); try { Wa.digest(r.end()); Wa.headOf(s); Wa.titleOf('Discussion WhatsApp avec ' + s + '.txt'); for (const x of s.split('\n')) for (const ios of [false, true]) Wa.readBody(x, ios, true); } catch (e) { bad.push('ligne hostile : ' + e.message); } const ms = performance.now() - at; if (ms > 1000) bad.push(`${JSON.stringify(s.slice(0, 50))} : ${Math.round(ms)} ms`); }
+  for (const s of slow) { const at = chrono(), r = Wa.reader(); r.push(s); try { Wa.digest(r.end()); Wa.headOf(s); Wa.titleOf('Discussion WhatsApp avec ' + s + '.txt'); for (const x of s.split('\n')) for (const ios of [false, true]) Wa.readBody(x, ios, true); } catch (e) { bad.push('ligne hostile : ' + e.message); } const ms = chrono() - at; if (ms > 1000) bad.push(`${JSON.stringify(s.slice(0, 50))} : ${Math.round(ms)} ms`); }
   check(`textes démesurés : ${Object.keys(CASES).length} cas (${out.join(', ')}) ; ${slow.length} lignes hostiles lues en moins d'une seconde chacune`, bad);
 }
 

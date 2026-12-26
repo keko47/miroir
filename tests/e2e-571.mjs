@@ -1,11 +1,13 @@
 // Tests Chromium de la 5.7.1. Lancement : node tests/e2e-571.mjs [captures] ; MIROIR_PARTIES=12 pour certaines parties.
 // 1. partage d'Android accompagné d'un texte (« shared.txt ») ou de médias en vrac, par le vrai script hors ligne ; 2. initiales, accords des
-// conversations à relier, marge basse du guide d'export.
+// conversations à relier, marge basse du guide d'export ; 3. registre : lecture et recherche au format commun dans la vraie page, comparées à l'écran ;
+// 4. une neuvième plateforme inventée, ajoutée comme le dit TECHNIQUE.md (tests/fixtures-neuf.mjs), présente partout sans toucher au reste.
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import * as F from './fixtures-wa.mjs';
 import { exportA, exportB } from './fixtures.mjs';
 import { bench } from './page.mjs';
+import { appNeuf, archive as neuf, MESSAGES } from './fixtures-neuf.mjs';
 
 const B = await bench('e2e-571'), { URL0, save, check, open, toastIs, noToast, idle, closeSheets, go, plat, settings, raw, shot, end } = B, part = k => !process.env.MIROIR_PARTIES || process.env.MIROIR_PARTIES.includes(k);
 const W = F.world(), eq = (a, b, m) => assert.deepEqual(a, b, m), sp = t => t.replace(/[\u00a0\u202f]/g, ' '), db = async page => JSON.parse(await raw(page));
@@ -44,5 +46,35 @@ if (part('2')) {
     gaps.push(await o.page.evaluate(() => { const g = document.querySelector('#guide'); g.scrollTop = 1e6; return [g.querySelector('.g-body').dataset.step, Math.round(g.querySelector('.g-nav').getBoundingClientRect().top - g.querySelector('.g-body').lastElementChild.getBoundingClientRect().bottom)]; })); await o.page.waitForTimeout(600); await shot(o.page, 'guide-4-' + lang); await o.ctx.close();
   }
   check('guide WhatsApp, étape 4 sur 4 à 360 × 640 : la dernière note s\'arrête à 48 px au moins de la barre du bas, dans les deux langues', () => { for (const [s, g] of gaps) { eq(s, '4'); assert.ok(g >= 48, String(g)); } });
+}
+/* ---------- 3. Registre : la même chose que l'écran ---------- */
+if (part('3')) {
+  const { ctx, page } = await open({ w: 412 }); await B.importFiles(page, B.eight()); await noToast(page);
+  // Le vrai moteur, la vraie base du navigateur : ce que lira la vue croisée
+  const R = await page.evaluate(async () => { const E = engineMain(self.MIROIR_MODULES), d = await E.openDB(), o = {}; for (const id of miroirPlateformes.ORDER) o[id] = await miroirPlateformes.read(E, d, id); d.close(); return o; }), big = {}, res = {};
+  const num = t => +sp(t).replace(/\D/g, ''); for (const p of ['youtube', 'snapchat', 'messenger', 'whatsapp']) { await plat(page, p); big[p] = num(await page.textContent('#main .hero .big')); }
+  check('registre dans la page : chaque plateforme lue au même format ; le total est le grand chiffre de son accueil', () => { eq(Object.keys(R), B.PLATS); for (const [p, k] of Object.entries(big)) eq([p, R[p].n], [p, k]); for (const r of Object.values(R)) assert.ok(r.clock.hours.length === 24 && r.n > 0 && r.unit.length === 2); });
+  const find = (id, q) => page.evaluate(async ([id, q]) => { const E = engineMain(self.MIROIR_MODULES), d = await E.openDB(), r = await miroirPlateformes.find(E, d, id, q); d.close(); return r.total; }, [id, q]);
+  for (const [p, q, i] of [['whatsapp', 'demain', '#wasq'], ['youtube', 'luidji', '#ysq'], ['messenger', 'salut', '#mssq']]) { await plat(page, p); await page.click('#btn-search'); await page.waitForSelector(i); await page.fill(i, q); await page.waitForSelector('.sheet.on .search-count'); res[p] = [num((await page.textContent('.sheet.on .search-count')).split('·')[0]), await find(p, q)]; await closeSheets(page); }
+  check('recherche du registre : autant de résultats que la recherche de la plateforme', () => { for (const [p, [a, b]] of Object.entries(res)) { eq([p, b], [p, a]); assert.ok(a > 0, p); } });
+  await ctx.close();
+}
+
+/* ---------- 4. Une neuvième plateforme ---------- */
+if (part('4')) {
+  const N9 = await bench('e2e-571', appNeuf()), { ctx, page } = await N9.open({ w: 360, h: 640, guide: true, touch: true }), cards = await page.$$eval('#guide [data-guide-plat]', L => L.map(b => [b.dataset.guidePlat, b.querySelector('b').textContent, b.querySelector('.faint').textContent])), hello = sp(await page.innerText('#guide .g-list + .g-q, #guide .g-body > p')); await page.click('[data-guide-skip]');
+  const res = sp(await N9.importFiles(page, [...N9.eight(), save(neuf())])); await noToast(page); const how = await page.$$eval('#import-card .lns .ln', L => L.map(d => d.querySelector('.t, .main').textContent.trim())), line = await page.isVisible('#nv-card'), d = JSON.parse(await N9.raw(page));
+  check('neuvième plateforme : dans le guide, les Réglages et « Quel fichier » ; son archive reconnue parmi les autres, la base agrandie sans toucher au reste', () => {
+    eq(cards.length, 9); eq(cards[8], ['neuvieme', 'Neuvième', 'un ZIP d\'essai']); assert.match(hello, /WhatsApp, Netflix et Neuvième/); assert.match(res, /Neuvième · 90 messages/); assert.ok(line); assert.ok(how.some(t => t.startsWith('Neuvième')), how.join()); eq([d.nvm.length, d.wac.length], [MESSAGES.length, 3]);
+  });
+  await N9.plat(page, 'neuvieme'); const home = await page.evaluate(() => [document.body.dataset.plat, document.querySelector('#main .hero .big').textContent, getComputedStyle(document.querySelector('#main .hero .badge')).color, [...document.querySelectorAll('#nav .lab')].map(e => e.textContent).join()]); await N9.shot(page, 'neuvieme');
+  const cdp = await ctx.newCDPSession(page), T = (type, ...pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y], id) => ({ x, y, id })) }), at = await page.locator('#btn-plat').evaluate(e => { const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; });
+  await T('touchStart', at); await page.waitForSelector('.qm-r'); await page.waitForTimeout(250); const grid = await page.$$eval('.qm-r', L => L.map(e => { const r = e.getBoundingClientRect(); return [e.dataset.q, r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight]; })); await N9.shot(page, 'neuvieme-geste'); await T('touchCancel'); await page.waitForTimeout(200);
+  check('neuvième plateforme : son accueil, sa teinte, ses onglets, et neuf cases entières à l\'écran dans le changement rapide (360 × 640)', () => { eq(home, ['neuvieme', '90', 'rgb(127, 224, 192)', 'Accueil,Personnes,Activité,Anecdotes']); eq(grid.map(g => g[0]), [...N9.PLATS, 'neuvieme']); assert.ok(grid.every(g => g[1])); });
+  await page.click('#main [data-act="resume-img"]'); await page.waitForSelector('.sheet.on .yearimg'); const alt = sp(await page.getAttribute('.sheet.on .yearimg', 'alt')); await N9.closeSheets(page); await page.click('#main [data-act="bilan-img"]'); await page.waitForSelector('.sheet.on .yearimg'); if (await page.$('[data-cyear="2026"]')) { await page.click('[data-cyear="2026"]'); await page.waitForTimeout(600); } const chips = await page.$$eval('.sheet.on [data-cplat]', L => L.map(b => b.textContent)); await N9.closeSheets(page);
+  await page.click('#btn-search'); await page.waitForSelector('#nvsq'); await page.fill('#nvsq', 'demain'); await page.waitForSelector('.neuf'); const hits = +(await page.textContent('.neuf')); await N9.closeSheets(page);
+  const R = await page.evaluate(async () => { const E = engineMain(self.MIROIR_MODULES), d = await E.openDB(), r = await miroirPlateformes.read(E, d, 'neuvieme'), f = await miroirPlateformes.find(E, d, 'neuvieme', 'demain'); d.close(); return [r.n, r.clock.n, r.people.length, f.total]; });
+  check('neuvième plateforme : résumé et bilan en image, recherche, et lecture au format commun de la vue croisée', () => { assert.match(alt, /^Mon résumé Neuvième\. 90 messages/); assert.ok(chips.includes('Neuvième'), chips.join()); const k = MESSAGES.filter(m => /demain/i.test(m.x)).length; eq([hits, R], [k, [90, 90, 3, k]]); });
+  check('neuvième plateforme : aucune erreur JavaScript', () => eq(N9.errors, [])); await ctx.close(); N9.srv.close();
 }
 await end('5.7.1');

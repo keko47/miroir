@@ -16,6 +16,8 @@
   const MODS = (typeof self !== 'undefined' && self.MIROIR_MODULES) || [];
   const E = engineMain(MODS);
   const THEME = self.miroirTheme || null; // thème : sans ce fichier, l'appli reste sombre
+  // 5.7.1 : registre des plateformes (plateformes.js). Absent ou d'une autre version : la page démarre quand même, pour se réparer (versionMismatch)
+  const PL = self.miroirPlateformes || { VERSION: '', LIST: [], ORDER: [], FORMATS: [], UI: [], of: () => null, map: () => ({}), title: () => '', names: () => '' };
   // 5.6 : français ou anglais (i18n.js, en.js). $t traduit un texte écrit ici, $x un texte arrivé tout fait du moteur ou de la base
   const LG = self.miroirLangue, { $t, $x, $k, word } = LG;
   const LX = self.miroirMots; // lexique hors ligne (lexique.js) : centres d'intérêt et codes que les archives donnent en anglais
@@ -112,12 +114,12 @@
   let K = null; // pièces communes (kit.js), créées avec les interfaces des modules
   let CARDS = null; // images à partager (cards.js)
   let SEC = null; // les 42 secrets (secrets.js, eggs.js) : l'appli marche pareil sans eux
-  // Interfaces des modules de plateforme (yt-app.js…), créées au lancement avec la boîte à outils commune
+  // Interfaces des plateformes : Instagram, puis les modules (yt-app.js…), créées au lancement avec la boîte à outils commune. Toutes savent faire PL.UI
   const UIS = {};
-  const PLAT_ORDER = ['instagram', 'youtube', 'snapchat', 'tiktok', 'facebook', 'messenger', 'whatsapp', 'netflix'];
   // Plateformes qui ont des données sur ce téléphone, dans l'ordre d'affichage
-  const platsWithData = () => PLAT_ORDER.filter(p => (p === 'instagram' ? S.accounts.length > 0 : !!(UIS[p] && UIS[p].hasData())));
-  const curUI = () => (S.plat && S.plat !== 'instagram' ? UIS[S.plat] || null : null);
+  const platsWithData = () => PL.ORDER.filter(p => UIS[p] && UIS[p].hasData());
+  // L'interface du module affiché ; Instagram a la sienne ici même (UIS.instagram, buildUIs) : pour lui, null
+  const curUI = () => { const ui = UIS[S.plat]; return ui && !ui.native ? ui : null; };
   const main = $('#main');
   const byDate = (a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : b.at - a.at);
 
@@ -335,17 +337,7 @@
     sw.innerHTML = opts.map(([v, l]) => `<button role="tab" data-acc="${esc(v)}" class="${S.sel === v ? 'on' : ''}" aria-selected="${S.sel === v}">${esc(l)}</button>`).join('');
   }
   /* ---------- Plateformes : sélecteur en haut, onglets du bas au vocabulaire de la plateforme ---------- */
-  const PLAT_ICON = {
-    instagram: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="17" height="17" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.2" cy="6.8" r=".6" fill="currentColor"/></svg>',
-    youtube: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="2.5" y="5.5" width="19" height="13" rx="4"/><path d="M10 9.2v5.6l4.8-2.8z" fill="currentColor"/></svg>',
-    snapchat: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3.5c3 0 4.8 2.2 4.8 5v2.2l2.2-.6-.6 1.6-1.9.8c.5 1.6 1.9 2.8 3.5 3.3-.6.8-1.9 1-2.9 1.1l-.4 1.3c-1.2-.2-2.4.1-3.4.8-.6.4-1.1.6-1.3.6s-.7-.2-1.3-.6c-1-.7-2.2-1-3.4-.8l-.4-1.3c-1-.1-2.3-.3-2.9-1.1 1.6-.5 3-1.7 3.5-3.3l-1.9-.8-.6-1.6 2.2.6V8.5c0-2.8 1.8-5 4.8-5z"/></svg>',
-    tiktok: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3v11.5a3.5 3.5 0 1 1-3.5-3.5"/><path d="M14 3c.4 2.7 2.3 4.6 5 5"/></svg>',
-    facebook: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M12.2 20.4v-9.2c0-1.9 1-2.9 3-2.9M9.5 13h5"/></svg>',
-    messenger: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5c5 0 8.7 3.5 8.7 8s-3.7 8-8.7 8c-.9 0-1.8-.1-2.6-.4L6 20.8v-3.3c-1.7-1.5-2.7-3.6-2.7-6 0-4.5 3.7-8 8.7-8z"/><path d="m7.8 13.2 2.7-2.8 3 2 2.7-2.7"/></svg>',
-    whatsapp: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 4.2h11a3.2 3.2 0 0 1 3.2 3.2v5.7a3.2 3.2 0 0 1-3.2 3.2h-6L6.6 20v-3.7h-.1a3.2 3.2 0 0 1-3.2-3.2V7.4a3.2 3.2 0 0 1 3.2-3.2z"/><path d="m7.3 10.6 2.1 2.1 4-4.6M12.6 12.7l4-4.6"/></svg>',
-    netflix: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M7.5 20V4l9 16V4"/></svg>',
-  };
-  const PLAT_NAME = { instagram: 'Instagram', youtube: 'YouTube', snapchat: 'Snapchat', tiktok: 'TikTok', facebook: 'Facebook', messenger: 'Messenger', whatsapp: 'WhatsApp', netflix: 'Netflix' };
+  const PLAT_ICON = PL.map(p => p.icon), PLAT_NAME = PL.map(p => p.name);
   const NAV_IG = LG.keep(() => ({ accueil: $t('Accueil'), relations: $t('Relations'), activite: $t('Activité'), anecdotes: $t('Anecdotes') }));
   const NAV_IG_IC = {};
   // Icône, nom et teinte de la pastille : la plateforme affichée ou, pendant le geste, celle que tu vises
@@ -376,11 +368,11 @@
   function platSheet() {
     const sh = sheet($t('Plateformes'));
     const avail = platsWithData(), list = E.platforms();
-    sh.body.innerHTML = `${avail.length > 1 ? `<p class="faint" id="tip-geste">${$t`<b>Plus rapide</b> : reste appuyé sur ce sélecteur ou sur l'onglet Accueil, glisse jusqu'à une plateforme, relâche.`}</p>` : `<p class="faint">${$t`Chaque plateforme a ses propres onglets. Tes données restent séparées et sur ce téléphone.`}</p>`}<div class="plist">${PLAT_ORDER.map(id => {
+    sh.body.innerHTML = `${avail.length > 1 ? `<p class="faint" id="tip-geste">${$t`<b>Plus rapide</b> : reste appuyé sur ce sélecteur ou sur l'onglet Accueil, glisse jusqu'à une plateforme, relâche.`}</p>` : `<p class="faint">${$t`Chaque plateforme a ses propres onglets. Tes données restent séparées et sur ce téléphone.`}</p>`}<div class="plist">${PL.ORDER.map(id => {
       const p = list.find(q => q.id === id);
       if (!p) return '';
       const has = avail.includes(id), on = S.plat === id;
-      const sub = id === 'instagram' ? (has ? pl(S.accounts.length, 'compte', 'comptes') : $t('Pas encore importé')) : !p.ready ? $t`Arrive avec Miroir ${esc(p.soon || '')}` : UIS[id] ? UIS[id].summary() : $t('Module absent');
+      const sub = !p.ready ? $t`Arrive avec Miroir ${esc(p.soon || '')}` : UIS[id] ? UIS[id].summary() : $t('Module absent');
       return `<button class="prow plat-row${on ? ' on' : ''}" data-plat="${id}"${!p.ready ? ' disabled' : ''}><span class="pav">${PLAT_ICON[id] || ''}</span><div class="main"><div class="t">${esc(p.label)}</div><div class="s">${sub}</div></div><span class="end">${on ? `<span class="badge acc">${$t`Affichée`}</span>` : has ? $t('Ouvrir ›') : p.ready ? $t('Importer ›') : ''}</span></button>`;
     }).join('')}</div><div class="actions"><button class="btn sm pri" data-act="pick">${ICON.upload}${$t`Ajouter une plateforme`}</button></div>`;
     sh.body.addEventListener('click', e => {
@@ -394,7 +386,7 @@
   /* Changer de plateforme sans se perdre : les quatre places du bas ne portent pas la même chose partout (Activité est la 2e sur TikTok,
    * la 3e sur Instagram). On arrive sur l'onglet de même sens s'il existe, sinon sur l'accueil. */
   const SENS_IG = { gens: 'relations', activite: 'activite', anecdotes: 'anecdotes' };
-  const sensOf = id => (id === 'instagram' ? SENS_IG : (UIS[id] && UIS[id].sens) || {});
+  const sensOf = id => (UIS[id] && UIS[id].sens) || {};
   function sameTab(to) {
     const f = sensOf(S.plat), k = Object.keys(f).find(q => f[q] === S.view);
     return (k && sensOf(to)[k]) || 'accueil';
@@ -405,7 +397,7 @@
     miroirGeste({
       origins: [[pill, 1, 'pastille'], [home, -1, 'accueil']], vibrate,
       ready: () => !S.locked && !S.booting && !document.body.classList.contains('roll') && !$('.sheet.on, .modal-wrap, #sas, #guide'),
-      items: () => { const av = platsWithData(); return PLAT_ORDER.filter(id => av.includes(id)).map(id => ({ id, name: esc(PLAT_NAME[id]), icon: PLAT_ICON[id], on: id === S.plat })); },
+      items: () => { const av = platsWithData(); return PL.LIST.filter(p => av.includes(p.id)).map(p => ({ id: p.id, name: esc(p.name), icon: p.icon, on: p.id === S.plat })); },
       show: id => { renderPlat(); if (id) pillFace(id); pill.classList.toggle('aim', !!id); },
       out: (path, k) => { if (SEC) SEC.ride(path, k); },
       choose: (id, from) => { if (from === 'accueil') setPlat(id, 'accueil'); else if (id !== S.plat) setPlat(id, sameTab(id)); },
@@ -511,7 +503,7 @@
           <p>${$t`Importe l'archive officielle d'une plateforme, telle que tu l'as reçue. Tout est analysé ici, rien ne sort de l'appareil.`}</p>
           <button class="btn pri full" data-act="pick">${ICON.upload}${$t`Importer mes archives`}</button></section>
         <h2 class="wel-t">${$t`Comment obtenir mon archive ?`}</h2>
-        <div class="wel-p">${PLAT_ORDER.filter(id => id === 'instagram' || UIS[id]).map(id => `<button class="tile p-${id}" data-how="${id}"><span class="pav">${PLAT_ICON[id]}</span><span class="l">${PLAT_NAME[id]}</span></button>`).join('')}</div>
+        <div class="wel-p">${PL.ORDER.filter(id => UIS[id]).map(id => `<button class="tile p-${id}" data-how="${id}"><span class="pav">${PLAT_ICON[id]}</span><span class="l">${PLAT_NAME[id]}</span></button>`).join('')}</div>
         <section class="wel-c"><h2>${$t`Ensuite, trois gestes`}</h2><ol class="steps">
           <li>${$t`Télécharge le fichier reçu sans l'ouvrir : un ZIP en JSON, ou tel quel pour YouTube (Google Takeout) et Netflix.`}</li>
           <li>${$t`Appuie sur « Importer » et sélectionne toutes les parties d'un coup : la plateforme est reconnue toute seule.`}</li>
@@ -2731,18 +2723,17 @@
   // Réglages : tout ce qui sert à entretenir l'appli, rangé à part des quatre onglets
   // Plateformes : celles qui ont des données, celles qu'on peut ajouter, celles qui arrivent
   // Une ligne par plateforme : ce qu'elle contient ; dépliée, ses imports, et de quoi recalculer ou effacer
-  const PLAT_CARD = { instagram: 'ig-card', youtube: 'yt-card', snapchat: 'sc-card', tiktok: 'tt-card', facebook: 'fb-card', messenger: 'ms-card', whatsapp: 'wa-card', netflix: 'nf-card' };
   function platCard() {
     const list = E.platforms(), avail = platsWithData();
-    return `<div class="card" id="plat-card"><h2>${$t`Plateformes`}</h2><p class="faint">${$t`Appuie sur une ligne pour voir ses imports, recalculer ou effacer.`}</p><div class="lns">${PLAT_ORDER.map(id => {
+    return `<div class="card" id="plat-card"><h2>${$t`Plateformes`}</h2><p class="faint">${$t`Appuie sur une ligne pour voir ses imports, recalculer ou effacer.`}</p><div class="lns">${PL.ORDER.map(id => {
       const p = list.find(q => q.id === id);
       if (!p) return '';
-      const has = avail.includes(id), sub = id === 'instagram' ? (has ? pl(S.accounts.length, 'compte importé', 'comptes importés') : $t('Pas encore importé')) : !p.ready ? $t`Arrive avec Miroir ${esc(p.soon || '')}` : UIS[id] ? UIS[id].summary() : $t('Module absent');
+      const has = avail.includes(id), sub = !p.ready ? $t`Arrive avec Miroir ${esc(p.soon || '')}` : UIS[id] ? UIS[id].summary(true) : $t('Module absent');
       const row = `<span class="pav">${PLAT_ICON[id] || ''}</span><span class="main"><span class="t">${esc(p.label)}</span><span class="s">${sub}</span></span>`;
       if (!has) return `<div class="ln pl p-${id}"><div class="lnh">${row}${p.ready ? `<button class="btn sm" data-act="pick">${$t`Importer`}</button>` : `<span class="badge">${$t`Bientôt`}</span>`}</div></div>`;
       let inner = '';
-      if (id === 'instagram') inner = S.accounts.map(igAccount).join(''); else try { inner = UIS[id].settingsHTML(); } catch (_) { /* module sans réglages */ }
-      return `<details class="ln pl p-${id}" id="${PLAT_CARD[id]}"><summary class="lnh">${row}</summary><div class="lnb">${inner}${S.plat === id ? '' : `<div class="actions"><button class="btn sm" data-plat-go="${id}">${$t`Afficher ${esc(p.label)}`}</button></div>`}</div></details>`;
+      try { inner = UIS[id].settingsHTML(); } catch (_) { /* module sans réglages */ }
+      return `<details class="ln pl p-${id}" id="${PL.of(id).card}"><summary class="lnh">${row}</summary><div class="lnb">${inner}${S.plat === id ? '' : `<div class="actions"><button class="btn sm" data-plat-go="${id}">${$t`Afficher ${esc(p.label)}`}</button></div>`}</div></details>`;
     }).join('')}</div></div>`;
   }
   function igAccount(a) {
@@ -2760,17 +2751,6 @@
         }).join('')}
       <div class="actions"><button class="btn sm danger" data-act="clearact" data-acc="${esc(a.u)}">${$t`Effacer l'activité`}</button><button class="btn sm danger" data-act="delacc" data-acc="${esc(a.u)}">${$t`Supprimer ce compte`}</button></div></div>`;
   }
-  // Le fichier attendu, plateforme par plateforme : en une ligne, puis le détail
-  const HOW = LG.keep(() => [
-    ['instagram', 'Instagram', $t('ZIP de l\'export, format JSON'), $t('Toutes ses parties, avec la période « Depuis toujours ». Les pages web (HTML) ne se lisent pas.')],
-    ['youtube', $t('YouTube et YouTube Music'), $t('ZIP de Google Takeout, tel quel'), $t('Même 2 Go, photos et vidéos comprises : seuls les fichiers de données sont lus. Historique en JSON ou en HTML, les deux passent.')],
-    ['snapchat', 'Snapchat', $t('ZIP « mydata », format JSON'), $t('Toutes ses parties. Coche l\'historique des discussions en le demandant.')],
-    ['tiktok', 'TikTok', $t('ZIP « TikTok_Data », format JSON'), $t('JSON, pas TXT ; ou le fichier user_data_tiktok.json seul. Le lien de TikTok expire au bout de 4 jours.')],
-    ['facebook', 'Facebook', $t('ZIP de Meta, format JSON'), $t('JSON, pas HTML. Le même fichier contient Messenger. Photos, vidéos et dossiers sensibles ne sont jamais ouverts.')],
-    ['messenger', 'Messenger', $t('Le même ZIP que Facebook'), $t('Un seul fichier à importer pour les deux : Miroir les sépare tout seul.')],
-    ['whatsapp', 'WhatsApp', $t('Une discussion, .txt ou .zip'), $t('Une discussion à la fois, groupe ou privée, et autant que tu veux. « Sans médias » suffit : Miroir compte les photos et les vidéos d\'un ZIP sans jamais les ouvrir.')],
-    ['netflix', 'Netflix', $t('ZIP demandé à Netflix, ou liste rapide'), $t('Le ZIP donne tout : heures, durées, profils, recherches, notes et Ma liste. NetflixViewingHistory.csv, prêt tout de suite, n\'a qu\'un titre et une date par ligne. Le ZIP peut le compléter plus tard, sans doublon.')],
-  ]);
   async function viewSettings() {
     const busy = S.busy, lb = S.lastBackup;
     const grp = (id, t) => `<h2 class="set-group" id="g-${id}">${t}</h2>`;
@@ -2780,7 +2760,7 @@
       <div class="drop-zone"><button class="btn pri" data-act="pick"${busy ? ' disabled' : ''}>${ICON.upload}${$t`Choisir les fichiers`}</button>
       <p>${$t`Plusieurs parties ? Sélectionne-les toutes d'un coup, ou plus tard : elles se complètent.`}</p><p class="pc">${$t`Sur ordinateur, tu peux aussi les déposer n'importe où dans la page.`}</p></div>
       <div id="progress">${busy ? progressHTML(busy) : ''}</div>${!busy && S.lastImport ? resultsHTML(S.lastImport) : ''}
-      <h3 class="sec">${$t`Quel fichier, pour quelle plateforme ?`}</h3><div class="lns">${HOW.map(([id, l, s, d]) => `<details class="ln pl p-${id}"><summary class="lnh"><span class="pav">${PLAT_ICON[id]}</span><span class="main"><span class="t">${l}</span><span class="s">${s}</span></span></summary><div class="lnb"><p class="faint">${nbspFr(d)}</p><div class="actions"><button class="btn sm" data-how="${id}">${$t`Comment l'obtenir`}</button></div></div></details>`).join('')}</div></div>`;
+      <h3 class="sec">${$t`Quel fichier, pour quelle plateforme ?`}</h3><div class="lns">${PL.LIST.map(p => [p.id, PL.title($t, p), $t(p.file), $t(p.how)]).map(([id, l, s, d]) => `<details class="ln pl p-${id}"><summary class="lnh"><span class="pav">${PLAT_ICON[id]}</span><span class="main"><span class="t">${l}</span><span class="s">${s}</span></span></summary><div class="lnb"><p class="faint">${nbspFr(d)}</p><div class="actions"><button class="btn sm" data-how="${id}">${$t`Comment l'obtenir`}</button></div></div></details>`).join('')}</div></div>`;
     h += platCard();
     h += grp('protection', $t('Sauvegarde et protection'));
     h += `<div class="card" id="backup-card"><h2>${$t`Sauvegarde`}</h2><p class="faint">${$t`${lb ? $t`Dernière sauvegarde : ${fdt(lb.at / 1000)} (${size(lb.size)}${lb.enc ? $t(', protégée par mot de passe') : ''}).` : $t('Aucune sauvegarde pour l\'instant.')} Un fichier enregistré dans tes téléchargements : toute ta base (historique fusionné, étiquettes, liens), compressée et, si tu veux, chiffrée. C'est elle qui te la rend si ton navigateur vide ses données.`}</p>
@@ -2883,7 +2863,7 @@
   /* ---------- Partager Miroir (5.2.2) ----------
    * Seulement l'adresse du site de présentation : rien des données. Le QR code est calculé dans la page (qr.js) ;
    * le partage passe par le téléphone, sans que Miroir ne contacte quoi que ce soit. */
-  const shareTxt = () => $t("Miroir lit tes archives Instagram, YouTube, Snapchat, TikTok, Facebook, Messenger, WhatsApp et Netflix directement sur ton téléphone. Rien n'est envoyé nulle part.");
+  const shareTxt = () => $t`Miroir lit tes archives ${PL.names($t, $k(' et '))} directement sur ton téléphone. Rien n'est envoyé nulle part.`;
   const canShareLink = () => { try { return typeof navigator.share === 'function' && (typeof navigator.canShare !== 'function' || navigator.canShare({ title: 'Miroir', text: shareTxt(), url: SITE_URL })); } catch (_) { return false; } };
   function shareCard() {
     let qr = '';
@@ -3077,7 +3057,7 @@
           const now = Date.now();
           if (now - progT > 150) { progT = now; const box = $('#progress') || $('#mig'); if (box) { box.innerHTML = progressHTML(S.busy); applyWidths(box); } }
         } else if (d.type === 'ask') {
-          worker.postMessage({ type: 'answer', id: d.id, value: await (d.q.kind === 'plan' ? askPlan(d.q.groups) : d.q.kind === 'parts' ? askParts(d.q.gaps) : d.q.kind === 'format' ? formatAlert(d.q) : d.q.kind === 'restore' ? askRestore(d.q) : d.q.kind === 'profils' ? askProfiles(d.q) : d.q.kind === 'moi' ? UIS.whatsapp.askWho(d.q) : askAccount(d.q)) });
+          worker.postMessage({ type: 'answer', id: d.id, value: await (d.q.kind === 'plan' ? askPlan(d.q.groups) : d.q.kind === 'parts' ? askParts(d.q.gaps) : d.q.kind === 'format' ? formatAlert(d.q) : d.q.kind === 'restore' ? askRestore(d.q) : d.q.kind === 'profils' ? askProfiles(d.q) : askOf(d.q.kind) ? askOf(d.q.kind)(d.q) : askAccount(d.q)) });
         } else if (d.type === 'done') { await end(); resolve({ res: d.res }); }
         else if (d.type === 'error') { await end(); resolve({ error: d.message, guard: d.guard }); }
       };
@@ -3085,21 +3065,14 @@
       worker.postMessage(Object.assign({ type }, payload));
     });
   }
-  const META_DYI = 'https://accountscenter.instagram.com/info_and_permissions/dyi/', FB_DYI = 'https://accountscenter.facebook.com/info_and_permissions/dyi/';
+  // Une question propre à une plateforme (« Qui es-tu ? » de WhatsApp) : c'est son interface qui la pose (asks, plateformes.js)
+  const askOf = kind => { const p = PL.LIST.find(x => x.asks && x.asks[kind] && UIS[x.id]); return p && UIS[p.id][p.asks[kind]]; };
   /* ---------- Archive au mauvais format (5.2.2) ----------
    * Une alerte plein écran, avant toute écriture : ce qui bloque, pourquoi, et comment redemander l'archive en JSON. */
-  const FMT_GUIDE = LG.keep(() => ({
-    instagram: { label: 'Instagram', url: META_DYI, link: $t("Ouvrir la page d'export de Meta"), steps: [`${$t`Instagram › <b>Paramètres</b> › <b>Espace Comptes</b> › <b>Vos informations et autorisations</b> › <b>Exporter vos informations</b>.`}`, `${$t`Crée une exportation <b>sur ton appareil</b>.`}`, `${$t`Format : <b>JSON</b>, à la place de HTML. Plage de dates : <b>Depuis toujours</b>.`}`, $t('Importe ici le nouveau ZIP, sans l\'ouvrir.')] },
-    tiktok: { label: 'TikTok', steps: [`${$t`TikTok › <b>Profil</b> › menu <b>☰</b> › <b>Paramètres et confidentialité</b> › <b>Compte</b> › <b>Télécharger tes données</b>.`}`, `${$t`Choisis <b>Toutes les données</b>.`}`, `${$t`Format du fichier : <b>JSON</b>, à la place de TXT.`}`, $t('Télécharge-la dans les 4 jours (ensuite le lien expire), puis importe ici le ZIP, sans l\'ouvrir.')] },
-    snapchat: { label: 'Snapchat', url: 'https://accounts.snapchat.com/', link: $t('Ouvrir le site de Snapchat'), steps: [`${$t`Snapchat › <b>Paramètres</b> › <b>Mes données</b>.`}`, `${$t`Active <b>« Exporter des fichiers JSON »</b> : sans ça, Snapchat n'envoie que des pages web.`}`, $t('Laisse la plage de dates désactivée, puis envoie la demande.'), `${$t`Importe ici le fichier <b>mydata~….zip</b>, sans l'ouvrir.`}`] },
-    facebook: { label: 'Facebook', url: FB_DYI, link: $t("Ouvrir la page d'export de Meta"), steps: [`${$t`Facebook › <b>Paramètres</b> › <b>Espace Comptes</b> › <b>Vos informations et autorisations</b> › <b>Exporter vos informations</b>.`}`, `${$t`Crée une exportation, choisis ton profil <b>Facebook</b>, puis <b>Exporter vers l'appareil</b>.`}`, `${$t`Format : <b>JSON</b>, à la place de HTML. Plage de dates : <b>Depuis toujours</b>.`}`, $t('Importe ici le nouveau ZIP, sans l\'ouvrir : Messenger est dedans.')] },
-    messenger: { label: 'Messenger', url: FB_DYI, link: $t("Ouvrir la page d'export de Meta"), steps: [`${$t`Messenger est dans l'export de Facebook : <b>Espace Comptes</b> › <b>Vos informations et autorisations</b> › <b>Exporter vos informations</b>.`}`, `${$t`Crée une exportation, choisis ton profil <b>Facebook</b>, puis <b>Exporter vers l'appareil</b>. Garde au moins <b>Messages</b> dans les informations à inclure.`}`, `${$t`Format : <b>JSON</b>, à la place de HTML. Plage de dates : <b>Depuis toujours</b>.`}`, $t('Importe ici le nouveau ZIP, sans l\'ouvrir.')] },
-    youtube: { label: 'YouTube', url: 'https://takeout.google.com/', link: $t('Ouvrir Google Takeout'), steps: [`${$t`Google Takeout › <b>Tout désélectionner</b>, puis coche <b>YouTube et YouTube Music</b>.`}`, `${$t`<b>Formats multiples</b> › ligne « historique » : choisis <b>JSON</b>.`}`, $t('Importe ici le ZIP reçu, sans l\'ouvrir.')], note: $t("L'historique YouTube est la seule exception : dans le ZIP de Takeout, Miroir sait aussi le lire en HTML.") },
-  }));
   function formatAlert(q) {
     return new Promise(resolve => {
-      const files = q.files || [], rest = q.rest || [], ids = Object.keys(FMT_GUIDE);
-      const known = [...new Set(files.map(f => f.plat).filter(p => FMT_GUIDE[p]))], tabs = files.some(f => !FMT_GUIDE[f.plat]) ? ids : known;
+      const files = q.files || [], rest = q.rest || [], ids = PL.FORMATS;
+      const known = [...new Set(files.map(f => f.plat).filter(p => ids.includes(p)))], tabs = files.some(f => !ids.includes(f.plat)) ? ids : known;
       const fmts = [...new Set(files.map(f => (f.fmt === 'txt' ? 'TXT' : 'HTML')))], fmt = fmts.join($t(' et ')), many = files.length > 1;
       let cur = known[0] || tabs[0], go = false;
       const sh = sheet($t('Import arrêté'));
@@ -3107,17 +3080,17 @@
       sh.onClose = () => resolve(go);
       const why = [fmts.includes('HTML') ? $t('Le HTML est une page web : fait pour être affiché dans un navigateur, pas pour être analysé de façon fiable.') : '', fmts.includes('TXT') ? $t('Le TXT est un texte brut : fait pour être lu à l\'écran, pas pour être analysé de façon fiable.') : '', $t('Le JSON contient les mêmes informations, rangées pour qu\'une appli les lise sans se tromper.')].filter(Boolean).join(' ');
       const draw = () => {
-        const g = FMT_GUIDE[cur];
+        const g = PL.of(cur).format;
         sh.body.innerHTML = `<div class="g-mascot">${mascot('surpris')}</div>
           <h1 class="fmt-h" tabindex="-1">${$t`${many ? $t('Ces fichiers sont') : $t('Cette archive est')} au format ${fmt}. Il faut du JSON.`}</h1>
           <p class="fmt-files pii">${files.slice(0, 3).map(f => esc(f.name)).join('<br>')}${files.length > 3 ? `<br>${$t`et ${pl(files.length - 3, 'autre', 'autres')}`}` : ''}</p>
           <p class="fmt-ok">${$t`<b>Rien n'a été importé, rien n'est abîmé.</b> C'est une erreur très courante : ce format est souvent coché d'avance.`}</p>
           <h2>${$t`Pourquoi ça bloque`}</h2><p>${why}</p>
-          <h2>${tabs.length > 1 ? $t('Redemander l\'archive en JSON') : $t`Redemander l'archive en JSON à ${g.label}`}</h2>
-          ${tabs.length > 1 ? `<div class="chips fmt-tabs">${tabs.map(t => `<button class="chip${t === cur ? ' on' : ''}" data-fmt="${t}" aria-pressed="${t === cur}">${FMT_GUIDE[t].label}</button>`).join('')}</div>` : ''}
-          <ol class="g-steps">${g.steps.map(s => `<li>${s}</li>`).join('')}</ol>
-          ${g.note ? `<p class="faint">${g.note}</p>` : ''}
-          ${g.url ? `<a class="btn full" href="${g.url}" target="_blank" rel="noopener noreferrer">${g.link}</a>` : ''}
+          <h2>${tabs.length > 1 ? $t('Redemander l\'archive en JSON') : $t`Redemander l'archive en JSON à ${PLAT_NAME[cur]}`}</h2>
+          ${tabs.length > 1 ? `<div class="chips fmt-tabs">${tabs.map(t => `<button class="chip${t === cur ? ' on' : ''}" data-fmt="${t}" aria-pressed="${t === cur}">${PLAT_NAME[t]}</button>`).join('')}</div>` : ''}
+          <ol class="g-steps">${g.steps.map(s => `<li>${$t(s)}</li>`).join('')}</ol>
+          ${g.note ? `<p class="faint">${$t(g.note)}</p>` : ''}
+          ${g.url ? `<a class="btn full" href="${g.url}" target="_blank" rel="noopener noreferrer">${$t(g.link)}</a>` : ''}
           <div class="actions sticky-act">${rest.length ? `<button class="btn pri" data-fmt-go>${rest.length > 1 ? $t`Importer les ${n(rest.length)} autres fichiers` : $t("Importer l'autre fichier")}</button><button class="btn" data-fmt-stop>${$t`Tout annuler`}</button>` : `<button class="btn pri full" data-fmt-stop>${$t`J'ai compris`}</button>`}</div>
           <p class="faint fmt-more">${$t`C'est bien du JSON ?`} <button class="lnk" data-fmt-struct>${$t`Générer un rapport de structure (anonyme)`}</button></p>`;
       };
@@ -3584,12 +3557,12 @@
    * Affiché tout seul au premier lancement, base vide seulement ; « Passer » toujours visible ;
    * à revoir depuis Réglages › Guide de démarrage. */
   const GUIDE = LG.keep(() => [
-    { mood: 'content', h: $t('Bienvenue dans Miroir'), body: () => `<p>${$t`Miroir analyse tes archives Instagram, YouTube et YouTube Music, Snapchat, TikTok, Facebook, Messenger, WhatsApp et Netflix <b>directement sur ce téléphone</b>.`}</p>
+    { mood: 'content', h: $t('Bienvenue dans Miroir'), body: () => `<p>${$t`Miroir analyse tes archives ${PL.names($t, $k(' et '), { long: true })} <b>directement sur ce téléphone</b>.`}</p>
       <ul class="g-list"><li>${$t`Pas de serveur, pas de compte, pas de mot de passe.`}</li><li>${$t`Aucune connexion réseau : rien ne quitte l'appareil.`}</li><li>${$t`Tes données restent dans le navigateur, effaçables à tout moment depuis les Réglages.`}</li></ul>
-      <p class="g-q">${$t`Quelle archive veux-tu importer ?`}</p><div class="g-plats" role="radiogroup" aria-label="${$t`Plateforme`}">${[['instagram', 'Instagram', $t('export JSON depuis l\'Espace Comptes de Meta')], ['youtube', $t('YouTube et YouTube Music'), $t('export Google Takeout, le .zip tel quel')], ['snapchat', 'Snapchat', $t('archive « Mes données » en JSON, le .zip tel quel')], ['tiktok', 'TikTok', $t('« Télécharger tes données » en JSON (pas TXT), le .zip tel quel')], ['facebook', 'Facebook', $t('export JSON depuis l\'Espace Comptes de Meta')], ['messenger', 'Messenger', $t('dans le même fichier que Facebook')], ['whatsapp', 'WhatsApp', $t('une discussion exportée, .txt ou .zip')], ['netflix', 'Netflix', $t('le ZIP demandé à Netflix, ou la liste rapide de l\'historique')]].filter(([id]) => id === 'instagram' || UIS[id]).map(([id, l, d]) => `<button role="radio" aria-checked="${guidePlat === id}" class="p-${id}${guidePlat === id ? ' on' : ''}" data-guide-plat="${id}"><span class="pav">${PLAT_ICON[id]}</span><span><b>${l}</b><span class="faint">${d}</span></span></button>`).join('')}${E.platforms().filter(p => !p.ready && !UIS[p.id]).map(p => `<button role="radio" aria-checked="false" disabled><span class="pav">${PLAT_ICON[p.id] || ''}</span><span><b>${esc(p.label)}</b><span class="faint">${$t`arrive avec Miroir ${esc(p.soon || '')}`}</span></span></button>`).join('')}</div>` },
+      <p class="g-q">${$t`Quelle archive veux-tu importer ?`}</p><div class="g-plats" role="radiogroup" aria-label="${$t`Plateforme`}">${PL.LIST.filter(p => UIS[p.id]).map(p => [p.id, PL.title($t, p), $t(p.start)]).map(([id, l, d]) => `<button role="radio" aria-checked="${guidePlat === id}" class="p-${id}${guidePlat === id ? ' on' : ''}" data-guide-plat="${id}"><span class="pav">${PLAT_ICON[id]}</span><span><b>${l}</b><span class="faint">${d}</span></span></button>`).join('')}${E.platforms().filter(p => !p.ready && !UIS[p.id]).map(p => `<button role="radio" aria-checked="false" disabled><span class="pav">${PLAT_ICON[p.id] || ''}</span><span><b>${esc(p.label)}</b><span class="faint">${$t`arrive avec Miroir ${esc(p.soon || '')}`}</span></span></button>`).join('')}</div>` },
     { mood: 'pensif', h: $t('Demande ton archive à Instagram'), body: () => `<ol class="g-steps"><li>${$t`Ouvre l'<b>Espace Comptes</b> de Meta : bouton ci-dessous, ou Instagram › Paramètres › Espace Comptes.`}</li>
       <li>${$t`<b>Vos informations et autorisations</b> › <b>Exporter vos informations</b> › <b>Créer une exportation</b>.`}</li><li>${$t`Choisis ton profil Instagram, puis <b>Exporter sur mon appareil</b>.`}</li></ol>
-      <a class="btn full" data-guide-meta href="${META_DYI}" target="_blank" rel="noopener noreferrer">${$t`Ouvrir la page d'export de Meta`}</a><p class="faint">${$t`Elle s'ouvre dans ton navigateur, sur le site de Meta. Miroir n'y a pas accès.`}</p>` },
+      <a class="btn full" data-guide-meta href="${PL.of('instagram').format.url}" target="_blank" rel="noopener noreferrer">${$t`Ouvrir la page d'export de Meta`}</a><p class="faint">${$t`Elle s'ouvre dans ton navigateur, sur le site de Meta. Miroir n'y a pas accès.`}</p>` },
     { mood: 'surpris', h: $t('Les deux bons réglages'), body: () => `<div class="g-choice"><div><span class="g-ok" aria-hidden="true">✓</span><b>${$t`Format : JSON`}</b><span class="faint">${$t`des données structurées, que Miroir sait lire`}</span></div>
       <div class="g-no"><span aria-hidden="true">✗</span><b>${$t`Pas HTML`}</b><span class="faint">${$t`des pages web, illisibles pour Miroir`}</span></div></div>
       <div class="g-choice"><div><span class="g-ok" aria-hidden="true">✓</span><b>${$t`Plage de dates : Depuis toujours`}</b><span class="faint">${$t`sinon tes abonnés et ton historique sont incomplets`}</span></div></div>
@@ -3602,7 +3575,7 @@
   const metaGuide = (label, pick, note) => [
     { mood: 'pensif', h: $t`Demande ton archive ${label}`, body: () => `<ol class="g-steps"><li>${$t`Ouvre l'<b>Espace Comptes</b> de Meta : bouton ci-dessous, ou Facebook › Paramètres › Espace Comptes.`}</li>
       <li>${$t`<b>Vos informations et autorisations</b> › <b>Exporter vos informations</b> › <b>Créer une exportation</b>.`}</li><li>${$t`Choisis ton profil <b>Facebook</b> (pas Instagram), puis <b>Exporter vers l'appareil</b>.`}</li>${pick}</ol>
-      <a class="btn full" data-guide-meta href="${FB_DYI}" target="_blank" rel="noopener noreferrer">${$t`Ouvrir la page d'export de Meta`}</a><p class="faint">${$t`Elle s'ouvre dans ton navigateur, sur le site de Meta. Miroir n'y a pas accès.`}</p>` },
+      <a class="btn full" data-guide-meta href="${PL.of('facebook').format.url}" target="_blank" rel="noopener noreferrer">${$t`Ouvrir la page d'export de Meta`}</a><p class="faint">${$t`Elle s'ouvre dans ton navigateur, sur le site de Meta. Miroir n'y a pas accès.`}</p>` },
     { mood: 'surpris', h: $t('Les deux bons réglages'), body: () => `<div class="g-choice"><div><span class="g-ok" aria-hidden="true">✓</span><b>${$t`Format : JSON`}</b><span class="faint">${$t`des données structurées, que Miroir sait lire`}</span></div>
       <div class="g-no"><span aria-hidden="true">✗</span><b>${$t`Pas HTML`}</b><span class="faint">${$t`des pages web : Miroir les refuse, sans rien importer, et te dit comment redemander l'archive`}</span></div></div>
       <div class="g-choice"><div><span class="g-ok" aria-hidden="true">✓</span><b>${$t`Plage de dates : Depuis toujours`}</b><span class="faint">${$t`sinon ton historique est incomplet`}</span></div></div>
@@ -3613,7 +3586,7 @@
   ];
   let guideAt = -1, guidePlat = 'instagram';
   // Écrans du guide : l'accueil (choix de la plateforme), puis ceux de la plateforme choisie
-  const guideSteps = () => [GUIDE[0], ...(guidePlat !== 'instagram' && UIS[guidePlat] && UIS[guidePlat].guide ? UIS[guidePlat].guide : GUIDE.slice(1))];
+  const guideSteps = () => [GUIDE[0], ...(UIS[guidePlat] && UIS[guidePlat].guide ? UIS[guidePlat].guide : GUIDE.slice(1))];
   // plat : ouvre directement la marche à suivre de cette plateforme (Réglages › Importer)
   function openGuide(plat) {
     let el = $('#guide');
@@ -3625,7 +3598,7 @@
     }
     guideAt = plat ? 1 : 0;
     if (plat) guidePlat = plat;
-    else if (S.plat && S.plat !== 'instagram' && UIS[S.plat]) guidePlat = S.plat;
+    else if (curUI()) guidePlat = S.plat;
     drawGuide();
     el.focus({ preventScroll: true });
   }
@@ -3664,7 +3637,7 @@
     const mirror = '<svg viewBox="0 0 32 32" aria-hidden="true"><ellipse cx="16" cy="16" rx="10.5" ry="13.5" fill="#6200ee"/><ellipse cx="16" cy="16" rx="7.5" ry="10.5" fill="var(--bg)"/><path d="M11.5 17.5c.4-4.2 2.4-7.3 5.4-8.6" stroke="var(--acc2)" stroke-width="2" stroke-linecap="round" fill="none"/></svg>';
     el.innerHTML = nbspFr(`<div class="g-body sas-body"><header class="sas-hero"><div class="sas-brand">${mirror}<span>Miroir</span></div>
       <h1 id="sas-h">${$t`Avant d'entrer`}</h1>
-      <p>${$t`Miroir lit tes archives Instagram, YouTube, Snapchat, TikTok, Facebook, Messenger, WhatsApp et Netflix sur ce téléphone. Trois choses à savoir.`}</p></header>
+      <p>${$t`Miroir lit tes archives ${PL.names($t, $k(' et '))} sur ce téléphone. Trois choses à savoir.`}</p></header>
       <section class="sas-sec" data-sas="local"><h2><span class="sas-n">1</span>${$t`Tout reste ici`}</h2><ul class="g-list">
         <li>${$t`Aucun serveur, aucun compte, aucune publicité ni mesure d'audience.`}</li>
         <li>${$t`La page s'interdit toute connexion réseau : même par erreur, rien ne peut partir.`}</li>
@@ -3802,12 +3775,12 @@
 
   /* ================= Ce qu'Instagram donne aux images à partager (cards.js) =================
    * Celles du ou des comptes choisis en haut de l'écran. Des nombres et des dates seulement. */
-  async function cardRowsOf(id, year) {
-    if (id !== 'instagram') return UIS[id] && UIS[id].cardRows ? UIS[id].cardRows(year) : [];
+  async function igRows() {
     const sc = scope(), acts = [];
     for (const x of sc) for (const r of await actsOf(x.a.u)) acts.push(r);
     return E.igCardRows(acts, sc.flatMap(x => x.convs));
   }
+  const cardRowsOf = async (id, year) => (UIS[id] ? UIS[id].cardRows(year) : []), resumeOf = id => (UIS[id] && UIS[id].hasData() ? UIS[id].resume() : null);
   function igResume() {
     const sc = scope(), t = sumTotals(sc), months = {}, hours = new Array(24).fill(0), snap = sc.map(x => x.relSnap && x.relSnap.date).filter(Boolean).sort().pop();
     const F = new Set(sc.flatMap(x => [...x.F.keys()])).size, G = new Set(sc.flatMap(x => [...x.G.keys()])).size, act = [[t.like, $k('like donné'), $k('likes donnés')], [t.msgs, $k('message'), $k('messages')], [t.comment, $k('commentaire'), $k('commentaires')], [t.story, $k('réaction aux stories'), $k('réactions aux stories')], [t.threads, $k('conversation'), $k('conversations')], [t.saved, $k('enregistrement'), $k('enregistrements')]];
@@ -4362,12 +4335,12 @@
   // le script hors ligne recharge ses fichiers puis la page se relance, une seule fois.
   function versionMismatch() {
     // Modules compris : chaque module moteur et son interface doivent porter la même version que l'appli
-    const modsOk = () => typeof miroirKit === 'function' && miroirKit.VERSION === APP_VERSION && typeof miroirGeste === 'function' && miroirGeste.VERSION === APP_VERSION && typeof miroirCards === 'function' && miroirCards.VERSION === APP_VERSION && (typeof miroirSecrets !== 'function' || miroirSecrets.VERSION === APP_VERSION) && typeof E.platforms === 'function' && E.platforms().every(p => !p.ready || p.VERSION === APP_VERSION)
+    const modsOk = () => PL.VERSION === APP_VERSION && typeof miroirKit === 'function' && miroirKit.VERSION === APP_VERSION && typeof miroirGeste === 'function' && miroirGeste.VERSION === APP_VERSION && typeof miroirCards === 'function' && miroirCards.VERSION === APP_VERSION && (typeof miroirSecrets !== 'function' || miroirSecrets.VERSION === APP_VERSION) && typeof E.platforms === 'function' && E.platforms().every(p => !p.ready || p.VERSION === APP_VERSION)
       && Object.values(self.MIROIR_UI || {}).every(f => f.VERSION === APP_VERSION) && MODS.length === Object.keys(self.MIROIR_UI || {}).length;
     if (E.VERSION === APP_VERSION && modsOk()) return false;
     let tried = false;
     try { tried = sessionStorage.getItem('miroir-fix') === APP_VERSION; sessionStorage.setItem('miroir-fix', APP_VERSION); } catch (_) { /* ignoré */ }
-    const what = E.VERSION !== APP_VERSION ? $t`L'interface (${esc(APP_VERSION)}) et le moteur (${esc(E.VERSION || 'ancien')}) ne viennent pas de la même version.` : $t('Un module de plateforme (YouTube, Snapchat, TikTok, Facebook, Messenger, WhatsApp ou Netflix) ne vient pas de la même version que l\'appli, ou manque.');
+    const what = E.VERSION !== APP_VERSION ? $t`L'interface (${esc(APP_VERSION)}) et le moteur (${esc(E.VERSION || 'ancien')}) ne viennent pas de la même version.` : $t`Un module de plateforme (${PL.names($t, $k(' ou '), { but: 'instagram' })}) ne vient pas de la même version que l'appli, ou manque.`;
     main.innerHTML = `<div class="view"><div class="card"><h2>${$t`Mise à jour incomplète`}</h2><p class="faint">${what} ${tried ? $t("Ferme complètement l'appli puis rouvre-la ; si ça persiste, attends quelques minutes (le site met parfois du temps à se mettre à jour partout).") : $t('Réparation en cours…')}</p></div></div>`;
     if (!tried && navigator.serviceWorker && navigator.serviceWorker.controller) {
       navigator.serviceWorker.addEventListener('message', ev => { if (ev.data === 'refreshed') location.reload(); });
@@ -4382,15 +4355,20 @@
     const U = {
       S, E, APP_VERSION, $, $$, esc, n, pl, fd, fdt, fday, size, DF, DTF, DAYF, MF, MSF, DAYS, ICON, main,
       avatar, hue, bigNum, sheet, dialog, toast, copyText, applyWidths, drawBars, heatHTML, placeHourLabels, bindTip, yearTicks,
-      LG, LX, $t, $x, $k, word, mascot, markHide, nbspFr, PLAT_ICON, PLAT_NAME, backupReminder, homeQuip, quipP, moreList, runTask, loadAll, render, refreshBehind, go, pickFile, fmtDur, pct,
+      LG, LX, $t, $x, $k, word, mascot, markHide, nbspFr, PL, PLAT_ICON, PLAT_NAME, backupReminder, homeQuip, quipP, moreList, runTask, loadAll, render, refreshBehind, go, pickFile, fmtDur, pct,
       monthLabel, dayLabel, emoShow, sheets: () => sheets,
       vibrate, badLines, me: ownSelf, metaGuide, uiOf: id => UIS[id] || null, // 5.3 : guide commun à Facebook et Messenger, et passage d'une fiche à l'autre
     };
     U.K = K = miroirKit(U);
-    Object.assign(U, { CARD_SITE, saveImage, platsWithData, cardRowsOf, resumeOf: id => (id === 'instagram' ? igResume() : UIS[id] && UIS[id].hasData() ? UIS[id].resume() : null), accLabel });
+    Object.assign(U, { CARD_SITE, saveImage, platsWithData, cardRowsOf, resumeOf, accLabel });
     CARDS = miroirCards(U);
     U.shareTiles = CARDS.tiles; U.shareFact = CARDS.shareFact;
     if (typeof miroirSecrets === 'function' && typeof miroirEggs === 'function') { SEC = miroirSecrets(U); U.tour = SEC.tour; }
+    // Instagram vit dans ce fichier, mais répond aux mêmes questions que les modules (PL.UI)
+    UIS.instagram = {
+      id: 'instagram', native: true, sens: SENS_IG, load: async () => {}, click: () => false, hasData: () => S.accounts.length > 0, openSearch, resume: igResume, cardRows: igRows,
+      summary: set => (!S.accounts.length ? $t('Pas encore importé') : set ? pl(S.accounts.length, 'compte importé', 'comptes importés') : pl(S.accounts.length, 'compte', 'comptes')), settingsHTML: () => S.accounts.map(igAccount).join(''),
+    };
     for (const [id, make] of Object.entries(self.MIROIR_UI || {})) {
       if (!E.MODULES[id]) continue;
       try { UIS[id] = make(U, E.MODULES[id].api); } catch (e) { console.warn('Interface du module ignorée :', id, e); }

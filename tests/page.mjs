@@ -14,6 +14,8 @@ import * as WA from './fixtures-wa.mjs';
 import { chromium } from './navigateur.mjs';
 import { serve } from './serveur.mjs';
 
+// « Passer » est écrit dans la base : une page rechargée avant remontrerait le guide, à juste titre
+export const guideVu = page => page.waitForFunction(() => new Promise(res => { const q = indexedDB.open('miroir'); q.onsuccess = () => { const db = q.result, g = db.transaction('kv').objectStore('kv').get('guideSeen'); g.onsuccess = () => { db.close(); res(!!g.result); }; }; }));
 export async function bench(tag, dir, so) {
   const CUR = resolve(new URL('..', import.meta.url).pathname), HERE = resolve(new URL('.', import.meta.url).pathname), ROOT = dir ? resolve(dir) : CUR, SEUL = new RegExp(tag).test(process.argv[1] || '');
   const SHOTS = (SEUL ? process.argv[2] : process.argv[14]) || join(tmpdir(), 'miroir-shots');
@@ -38,7 +40,7 @@ export async function bench(tag, dir, so) {
     if (o.at !== 0) await page.clock.setFixedTime(o.at || NOON); // 0 : la vraie horloge, pour les mesures
     if (o.init) await ctx.addInitScript(o.init);
     await page.goto(URL0); if (o.first) return { ctx, page };
-    await page.waitForSelector('#guide'); if (!o.guide) await page.click('[data-guide-skip]');
+    await page.waitForSelector('#guide'); if (!o.guide) { await page.click('[data-guide-skip]'); await guideVu(page); }
     return { ctx, page };
   }
   const toastIs = (page, re, ms = LONG) => page.waitForFunction(r => new RegExp(r).test((document.querySelector('#toast') || {}).textContent || ''), re.source, { timeout: ms });

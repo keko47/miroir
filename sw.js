@@ -3,7 +3,7 @@
  * Depuis la 5.7, il reçoit aussi les fichiers que tu partages avec Miroir (Android) : ils passent de l'appli qui les partage à celle-ci, sur le téléphone. */
 const VERSION = 'miroir-5.7.0', NUM = VERSION.match(/\d+\.\d+\.\d+/)[0];
 // './' est la page elle-même (index.html) : la demander sous ses deux noms la téléchargeait deux fois
-const SHELL = ['./', './style.css', './theme.js', './en.js', './i18n.js', './lexique.js', './kit.js', './geste.js', './cards.js', './engine.js', './yt-engine.js', './yt-app.js', './snap-engine.js', './snap-app.js', './tt-engine.js', './tt-app.js', './fb-engine.js', './fb-app.js', './ms-engine.js', './ms-app.js', './wa-engine.js', './wa-app.js', './nf-engine.js', './nf-app.js', './qr.js', './eggs.js', './secrets.js', './app.js', './manifest.webmanifest', './manifest-en.webmanifest', './icon-192.png', './icon-512.png', './icon-maskable-512.png'];
+const SHELL = ['./', './style.css', './theme.js', './en.js', './i18n.js', './lexique.js', './plateformes.js', './kit.js', './geste.js', './cards.js', './engine.js', './yt-engine.js', './yt-app.js', './snap-engine.js', './snap-app.js', './tt-engine.js', './tt-app.js', './fb-engine.js', './fb-app.js', './ms-engine.js', './ms-app.js', './wa-engine.js', './wa-app.js', './nf-engine.js', './nf-app.js', './qr.js', './eggs.js', './secrets.js', './app.js', './manifest.webmanifest', './manifest-en.webmanifest', './icon-192.png', './icon-512.png', './icon-maskable-512.png'];
 
 /* Remplir le cache d'une version, d'un bloc ou pas du tout.
  *   Première visite : la page vient de charger ces fichiers. Le navigateur les a encore, il les rend sans les retélécharger ('default').
