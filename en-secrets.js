@@ -1,5 +1,5 @@
-/* Miroir 5.7.0 — textes anglais des secrets et des clins d'œil. Mode d'emploi : en.js. */
-// VERSION = '5.7.0'
+/* Miroir 5.7.1 — textes anglais des secrets et des clins d'œil. Mode d'emploi : en.js. */
+// VERSION = '5.7.1'
 Object.assign(self.MIROIR_EN, {
   'eggs.js': {
     'Vendredi 13. Évite juste de me casser.': 'Friday the 13th. Just try not to break me.',

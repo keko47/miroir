@@ -1,5 +1,5 @@
-/* Miroir 5.7.0 — textes anglais de Messenger. Mode d'emploi : en.js. */
-// VERSION = '5.7.0'
+/* Miroir 5.7.1 — textes anglais de Messenger. Mode d'emploi : en.js. */
+// VERSION = '5.7.1'
 Object.assign(self.MIROIR_EN, {
   'ms-engine.js': {
     'Boîte de réception': 'Inbox',

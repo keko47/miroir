@@ -1,6 +1,19 @@
 # Miroir : versions précédentes
 
-Ce que chaque version a changé, de la 5.6.0 à la 4.0. La dernière version est décrite dans [README.md](README.md), le fonctionnement dans [TECHNIQUE.md](TECHNIQUE.md).
+Ce que chaque version a changé, de la 5.7.0 à la 4.0. La dernière version est décrite dans [README.md](README.md), le fonctionnement dans [TECHNIQUE.md](TECHNIQUE.md).
+
+## Nouveautés de la 5.7.0 (WhatsApp)
+
+- **WhatsApp, huitième plateforme** (`wa-engine.js`, `wa-app.js`) : une discussion exportée à la fois, groupe ou privée, `.txt` ou `.zip`, d'Android ou d'iPhone, en français ou en anglais, sur 24 heures ou AM/PM. Les exports s'additionnent sans rien compter deux fois. Plus bavards en %, mots par message, délai de réponse médian, relances après huit heures de silence, horloge, photos, vidéos, vocaux, documents, médias omis, messages supprimés ou modifiés, anecdotes, recherche, lecteur, fiches de discussion et de participant.
+- **« Qui es-tu ? »** : un export WhatsApp ne dit pas toujours qui l'a fait. Avant d'écrire quoi que ce soit, Miroir propose le nom de la discussion et le tien, avec la raison ; tu confirmes ou tu corriges. À revoir dans les Réglages, où chaque discussion s'efface seule.
+- **ZIP lourds** : seul le texte est décompressé. Les médias sont comptés et pesés d'après le sommaire du ZIP, sans en lire un octet.
+- **Partage direct sur Android** (`share_target`) : Miroir installé apparaît dans « Partager » de WhatsApp et ouvre l'import. Le fichier est reçu par l'appli elle-même, sur le téléphone ; `connect-src 'none'` ne bouge pas.
+- **Changement rapide en grille** (`geste.js`) : deux colonnes à partir de quatre plateformes. Huit tiennent en quatre rangées sur 360 × 640, et une neuvième aussi.
+- **Images à partager** : résumé WhatsApp, bilan annuel jusqu'à huit plateformes.
+- **Traduction automatique du navigateur bloquée**, dans l'appli et sur le site : Chrome ne réécrit plus « Messenger » en « Messager ».
+- **Sans réimport** : base v9, où seuls s'ajoutent les magasins de WhatsApp ; schéma 5 et format de sauvegarde inchangés.
+
+Limites connues : le partage direct a été vérifié avec le vrai script hors ligne dans Chromium, pas sur un téléphone ; si les données du navigateur ont été effacées alors que Miroir reste installé, il faut l'ouvrir une fois avant de partager, sinon le fichier part vers le site qui héberge l'appli. WhatsApp refuse l'export d'une discussion où la confidentialité avancée est activée, et coupe les très longues. Sans un jour au-dessus de 12, l'ordre du jour et du mois se devine ; le doute est affiché. Les archives des tests sont fabriquées d'après les formats connus ; les autres langues d'export ne sont pas garanties.
 
 ## Nouveautés de la 5.6.0 (français et anglais)
 

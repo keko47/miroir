@@ -286,5 +286,5 @@ function messengerUI(U, T) {
 
   return { id: 'messenger', label: 'Messenger', nav, sens, resume, me: () => st.agg.me || [], get switchLabel() { return $t('Filtre'); }, load, hasData, summary, switchOpts, setFilter, view, click, openSearch, settingsHTML, resultHTML, guide, personSheet, convSheet, cardRows: () => (hasData() ? T.cardRows(st.agg) : []) };
 }
-messengerUI.VERSION = '5.7.0';
+messengerUI.VERSION = '5.7.1';
 if (typeof self !== 'undefined') (self.MIROIR_UI = self.MIROIR_UI || {}).messenger = messengerUI;

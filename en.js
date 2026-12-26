@@ -1,11 +1,11 @@
-/* Miroir 5.7.0 — textes anglais du socle. Chaque phrase a pour clé sa version française, telle qu'elle est écrite dans le code (voir i18n.js).
+/* Miroir 5.7.1 — textes anglais du socle. Chaque phrase a pour clé sa version française, telle qu'elle est écrite dans le code (voir i18n.js).
  * Rangés par fichier d'origine ; une phrase n'est écrite qu'une fois, dans un seul fichier (5.7.1) :
  *   en.js          les écrans communs, et toute phrase dont plusieurs plateformes se servent ;
  *   en-moteur.js   le moteur commun (engine.js, lecture.js), qui est aussi celui d'Instagram ;
  *   en-secrets.js  la chasse aux secrets et les clins d'œil ;
  *   en-ig.js, en-yt.js…  ce qu'une plateforme est seule à dire.
  * Tous sont chargés avant i18n.js. Les tests comparent ces clés à celles du code, et refusent une phrase rangée au mauvais endroit. */
-// VERSION = '5.7.0'
+// VERSION = '5.7.1'
 self.MIROIR_EN = {
   'index.html': {
     'Miroir : tes données, en face': 'Miroir: your data, staring back',

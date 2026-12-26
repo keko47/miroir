@@ -8,9 +8,9 @@ Rien, dans ce dossier, ne modifie ni ne lit l'appli ou ses données.
 | `index.html`, `style.css` | La page |
 | `site.js` | Langue, démo, installation, copie de l'adresse, événements GoatCounter |
 | `en.js` | Textes anglais de la page, de la démo et du profil inventé |
-| `demo.js` | Démo interactive : profil inventé, écrans de l'appli 5.7.0, dans les deux langues |
+| `demo.js` | Démo interactive : profil inventé, écrans de l'appli 5.7.1, dans les deux langues |
 | `kit.js`, `geste.js`, `i18n.js`, `kit-en.js`, `demo.css` | Repris de l'appli par `maj-demo.mjs` : à ne pas modifier ici |
-| `maj-demo.mjs` | Remet ces fichiers à jour : `node site/maj-demo.mjs`, à relancer quand `kit.js`, `geste.js`, `i18n.js`, `en.js` ou `style.css` changent dans l'appli (les tests le vérifient) |
+| `maj-demo.mjs` | Remet ces fichiers à jour : `node site/maj-demo.mjs`, à relancer quand `kit.js`, `geste.js`, `i18n.js`, `style.css` ou un `en*.js` changent dans l'appli (les tests le vérifient) |
 | `count.js` | Copie figée du script officiel de GoatCounter, sans aucune modification |
 | `sw.js` | Script hors ligne vide : réserve le dossier au site |
 | `app.js` | Rattrapage quand l'appli, déjà installée, s'affiche à la place du site (voir plus bas) |

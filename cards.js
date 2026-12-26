@@ -1,4 +1,4 @@
-/* Miroir 5.7.0 — les images à partager : une anecdote, le bilan d'une année, le résumé d'une plateforme.
+/* Miroir 5.7.1 — les images à partager : une anecdote, le bilan d'une année, le résumé d'une plateforme.
  * Dessinées dans la page (zone de dessin du navigateur), sans serveur ni image extérieure. Toujours sur fond noir, quel que soit le thème.
  * Deux formats, chacun avec sa mise en page : Story (9:16) et Carré (1:1).
  * L'image est faite pour être publiée. Bilan et résumé ne reçoivent que des libellés fixes, des nombres et des dates : aucun nom, pseudo (pas
@@ -429,4 +429,4 @@ function miroirCards(U) {
 
   return { shareFact, openResume, openYear, tiles, draw: { fact: drawFact, year: drawYear, resume: drawResume }, FORMATS, TONE };
 }
-miroirCards.VERSION = '5.7.0';
+miroirCards.VERSION = '5.7.1';

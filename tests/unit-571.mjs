@@ -100,7 +100,7 @@ export async function run({ ok }) {
   /* ---------- Découpage des gros fichiers ---------- */
   const page = src('index.html'), scripts = scriptsOf(page), tongues = scripts.filter(f => EN_FILE.test(f)), code = scripts.filter(f => !EN_FILE.test(f));
   ok('textes anglais : un fichier par plateforme, tous avant i18n.js ; une phrase dite par une seule plateforme est dans le sien, une phrase partagée est au socle', () => {
-    const part = f => (f.match(/^(ig|yt|snap|tt|fb|ms|wa|nf)-/) || [])[1] || (/^(eggs|secrets)\.js$/.test(f) ? 'secrets' : 'socle'), who = new Map(), home = new Map(), bad = [];
+    const PRE = PL.LIST.map(p => p.files.find(f => EN_FILE.test(f)).slice(3, -3)), part = f => PRE.find(x => f.startsWith(x + '-')) || (/^(eggs|secrets)\.js$/.test(f) ? 'secrets' : 'socle'), who = new Map(), home = new Map(), bad = [];
     for (const f of ['index.html', ...code]) for (const k of f === 'index.html' ? pageKeys(page) : keysOf(src(f)).keys()) who.set(k, (who.get(k) || new Set()).add(f));
     for (const f of tongues) { const b = vm.createContext({}); vm.runInContext('var self = this; self.MIROIR_EN = {};' + src(f), b); for (const [sec, o] of Object.entries(b.MIROIR_EN)) for (const k of Object.keys(o)) { if (home.has(k)) bad.push('deux fois : ' + k); home.set(k, [f, sec]); } }
     for (const [k, w] of who) {
@@ -108,7 +108,7 @@ export async function run({ ok }) {
       const want = ps.length === 1 && ps[0] !== 'socle' ? `en-${ps[0]}.js` : engine ? 'en-moteur.js' : 'en.js';
       if (f !== want || !(w.has(sec) || (/^plusieurs plateformes/.test(sec) && ![...w].some(x => part(x) === 'socle')))) bad.push(`${f} › ${sec} : ${k} (${[...w].join()})`);
     }
-    eq(bad, []); eq(tongues.length, 11); assert.ok(scripts.indexOf('i18n.js') > scripts.indexOf(tongues[tongues.length - 1])); eq(readdirSync(new URL('..', import.meta.url)).filter(f => EN_FILE.test(f)).sort(), [...tongues].sort());
+    eq(bad, []); eq(tongues.length, PL.LIST.length + 3); assert.ok(scripts.indexOf('i18n.js') > scripts.indexOf(tongues[tongues.length - 1])); eq(readdirSync(new URL('..', import.meta.url)).filter(f => EN_FILE.test(f)).sort(), [...tongues].sort());
   });
   ok('découpage : aucun script de plus de 260 Ko ; chacun porte son numéro de version, que le script hors ligne compare', () => {
     const V = src('sw.js').match(/miroir-(\d+\.\d+\.\d+)/)[1], SANS = ['theme.js', 'i18n.js', 'lexique.js', 'qr.js', 'eggs.js'];

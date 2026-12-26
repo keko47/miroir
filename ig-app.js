@@ -1,4 +1,4 @@
-/* Miroir 5.7.0 — Instagram (interface). Sorti d'app.js en 5.7.1, sans rien changer à ce qu'il fait.
+/* Miroir 5.7.1 — Instagram (interface). Sorti d'app.js en 5.7.1, sans rien changer à ce qu'il fait.
  * Créé au lancement par app.js avec la boîte à outils commune (U). 4 onglets : Accueil (dessiné par app.js), Relations, Activité, Anecdotes.
  * Relations et historique entre exports, comparaison des deux comptes, fiche d'une personne, messages et leur analyse, ce qu'Instagram sait,
  * liaison des conversations, bilan annuel, étiquettes, recherche d'une personne.
@@ -2068,4 +2068,4 @@ function instagramUI(U) {
     swiped, techHTML, threadsSheet, toggleLabel, toolsCard, triageSheet, userListSheet, viewActivity, viewRelations, yearsOf
   };
 }
-instagramUI.VERSION = '5.7.0';
+instagramUI.VERSION = '5.7.1';

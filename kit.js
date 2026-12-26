@@ -1,4 +1,4 @@
-/* Miroir 5.7.0 — pièces communes aux huit plateformes : carte d'ouverture, tuiles, barres, horloge, « Ce jour-là », anecdotes, recherche.
+/* Miroir 5.7.1 — pièces communes aux huit plateformes : carte d'ouverture, tuiles, barres, horloge, « Ce jour-là », anecdotes, recherche.
  * Avant, chaque module en avait sa copie. Une nouvelle plateforme les reçoit toutes par la boîte à outils (U.K).
  * Rien ici ne lit ni n'écrit la base. Tout texte venu d'une archive arrive déjà échappé, ou passe par P() ou esc().
  * Largeurs et hauteurs : des attributs data-w et data-hh, posés en JavaScript (la politique de sécurité interdit les attributs style). */
@@ -215,4 +215,4 @@ miroirKit.initials = s => {
   const two = L.length > 1 ? [L[0][0], L[L.length - 1][0]] : (L[0] || W.flat()).slice(0, 2);
   return two.map(c => (c.toUpperCase().match(/[\p{L}\p{N}]\p{M}*/u) || [c])[0]).join('') || '?';
 };
-miroirKit.VERSION = '5.7.0';
+miroirKit.VERSION = '5.7.1';

@@ -1,4 +1,4 @@
-/* Miroir 5.7.0 — les secrets à l'écran : leurs gestes, leurs effets, le bandeau « Secret découvert » et la carte des Réglages.
+/* Miroir 5.7.1 — les secrets à l'écran : leurs gestes, leurs effets, le bandeau « Secret découvert » et la carte des Réglages.
  * Les phrases, les règles et l'état de la chasse sont dans eggs.js ; ici, seulement ce qui touche à la page. L'appli marche sans ce fichier.
  * Aucun effet sur les données importées. Rien pendant une sauvegarde ou une restauration, ni sur l'écran de verrouillage. */
 function miroirSecrets(U) {
@@ -318,4 +318,4 @@ function miroirSecrets(U) {
     hello: v => EGG.hello(v),
   };
 }
-miroirSecrets.VERSION = '5.7.0';
+miroirSecrets.VERSION = '5.7.1';

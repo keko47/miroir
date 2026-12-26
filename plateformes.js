@@ -1,4 +1,4 @@
-/* Miroir 5.7.0 — registre des plateformes : tout ce que l'appli doit savoir d'une plateforme pour l'afficher, une seule fois (5.7.1).
+/* Miroir 5.7.1 — registre des plateformes : tout ce que l'appli doit savoir d'une plateforme pour l'afficher, une seule fois (5.7.1).
  * Le sélecteur, le changement rapide, les Réglages, les guides, les images à partager et la recherche lisent ce fichier. En ajouter une : une
  * entrée ici, son moteur et son interface (TECHNIQUE.md, « Ajouter une plateforme »). L'ordre de la liste est celui de l'écran.
  *   id, name                      identifiant et nom ; long : nom complet là où la place le permet
@@ -14,7 +14,7 @@
  * Rien ici n'écrit dans la base. $k signale une phrase à traduire, que l'appli passe à $t au moment de l'afficher. */
 self.miroirPlateformes = (function () {
   'use strict';
-  const VERSION = '5.7.0', $k = s => s, META_DYI = 'https://accountscenter.instagram.com/info_and_permissions/dyi/', FB_DYI = 'https://accountscenter.facebook.com/info_and_permissions/dyi/';
+  const VERSION = '5.7.1', $k = s => s, META_DYI = 'https://accountscenter.instagram.com/info_and_permissions/dyi/', FB_DYI = 'https://accountscenter.facebook.com/info_and_permissions/dyi/';
   // Une horloge de 24 heures, tirée de tableaux de 24 heures ou de 168 (sept jours de 24 heures)
   const fold = L => { const H = new Array(24).fill(0); for (const a of L) (a || []).forEach((v, i) => { H[i % 24] += +v || 0; }); return H; };
   const LIST = [

@@ -1,4 +1,4 @@
-/* Miroir 5.7.0 — lexique hors ligne : les centres d'intérêt, catégories et codes techniques que les plateformes écrivent en anglais.
+/* Miroir 5.7.1 — lexique hors ligne : les centres d'intérêt, catégories et codes techniques que les plateformes écrivent en anglais.
  * Traduits à l'affichage seulement : la base et les sauvegardes gardent le texte de l'archive, lettre pour lettre.
  * Une phrase entière ou rien : ce qui n'est pas ici (marque, personne, ville, film, catégorie rare) reste tel que la plateforme l'a écrit.
  * Jamais de mot à mot. Un chemin (« Shopping > Apparel ») est traduit morceau par morceau, chaque morceau connu en entier.

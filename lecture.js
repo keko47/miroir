@@ -1,4 +1,4 @@
-/* Miroir 5.7.0 — lecteurs communs, sortis d'engine.js en 5.7.1 sans rien changer à ce qu'ils font.
+/* Miroir 5.7.1 — lecteurs communs, sortis d'engine.js en 5.7.1 sans rien changer à ce qu'ils font.
  * Ce qui touche aux octets d'une archive, quelle que soit la plateforme : garde-fous contre les fichiers piégés, erreurs dites en clair,
  * ZIP lu sans le décompresser en entier, JSON et CSV lus en flux. Rien ici ne connaît la base, ni une plateforme.
  * Appelée par engineMain, dans la page comme dans le fil d'arrière-plan : elle voyage en tête de MIROIR_MODULES, sous forme de texte, et ne doit donc
@@ -21,7 +21,7 @@ function miroirLecture(LG, recordsOf) {
   /* À l'import (5.4.1), une date plus loin que demain est impossible : aucune archive ne raconte l'avenir. Elle étirerait les courbes sur
      des dizaines d'années vides. Deux jours de marge pour les fuseaux ; la date de cette version sert de plancher, pour qu'un téléphone à
      l'horloge en retard ne fasse perdre aucune vraie date. En secondes. */
-  const RELEASED = Date.UTC(2026, 11, 24) / 1000, lastTs = () => Math.min(MAX_TS, Math.max(Date.now() / 1000, RELEASED) + 2 * 86400);
+  const RELEASED = Date.UTC(2026, 11, 26) / 1000, lastTs = () => Math.min(MAX_TS, Math.max(Date.now() / 1000, RELEASED) + 2 * 86400);
   const LIMITS = {
     text: 4e8,        // fichier lu d'un bloc
     entry: 2e9,       // fichier lu en flux
@@ -658,5 +658,5 @@ function miroirLecture(LG, recordsOf) {
     checked, chunk, csvDecoder, unsafePath, readErr
   };
 }
-miroirLecture.VERSION = '5.7.0';
+miroirLecture.VERSION = '5.7.1';
 if (typeof self !== 'undefined') (self.MIROIR_MODULES = self.MIROIR_MODULES || []).unshift(miroirLecture);

@@ -1,5 +1,5 @@
-/* Miroir 5.7.0 — textes anglais du moteur commun et d'Instagram (engine.js, lecture.js). Mode d'emploi : en.js. */
-// VERSION = '5.7.0'
+/* Miroir 5.7.1 — textes anglais du moteur commun et d'Instagram (engine.js, lecture.js). Mode d'emploi : en.js. */
+// VERSION = '5.7.1'
 Object.assign(self.MIROIR_EN, {
   'lecture.js': {
     'fichier trop gros pour être lu (plus de {0})': 'file too big to be read (over {0})',

@@ -1,4 +1,4 @@
-/* Démo de Miroir — les écrans de l'appli 5.7.0, remplis avec un profil entièrement inventé, en français ou en anglais.
+/* Démo de Miroir — les écrans de l'appli 5.7.1, remplis avec un profil entièrement inventé, en français ou en anglais.
  * Cartes, tuiles, barres et horloge viennent de kit.js, le geste du sélecteur de geste.js, les langues de i18n.js : les mêmes fichiers que
  * l'appli (maj-demo.mjs). Les textes anglais sont dans en.js ; ceux du profil inventé aussi, pour qu'une visite en anglais montre une personne
  * qui écrit, regarde et cherche en anglais. Les nombres sont les mêmes dans les deux langues.
