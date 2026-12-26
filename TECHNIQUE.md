@@ -137,6 +137,7 @@ Deux modules de la même `family` se partagent une archive quand leurs deux `det
 - `--travailleurs=2`, `--ecrans=6` : calculs et navigateurs menés de front. `--captures=<dossier>`, `--journal=<dossier>` : images, sortie et durée de chaque tâche.
 - `FLOOR` garde le nombre de vérifications de chaque famille : en dessous, la batterie échoue. Le relever quand on en ajoute.
 - Une nouvelle suite s'inscrit dans sa liste de tâches ; longue, elle se découpe en parties (`MIROIR_PARTIES`). Elle prend son serveur dans `tests/serveur.mjs`, son navigateur dans `tests/navigateur.mjs`, et mesure un calcul en temps de processeur (`tests/chrono.mjs`) : les autres tâches le ralentissent.
+- Deux pièges sous charge. `page.click`, gêné par un message encore affiché, fait défiler la page lui-même : pour mesurer une position, `page.mouse.click` là où est le bouton. Après une mise à jour, l'appli se relance seule : une lecture juste après un appui peut tomber sur la page suivante, il faut pouvoir la refaire.
 
 Chaque suite se lance aussi seule, comme suit. Playwright se trouve par la variable `PLAYWRIGHT_MODULE` (chemin de son `index.mjs`). `tests/e2e.mjs` attend l'heure de Paris (`TZ=Europe/Paris`). `LC_ALL=C.UTF-8` est nécessaire là où la langue du système n'est pas réglée : sans lui, Chromium écarte sans rien dire un fichier dont le nom porte un émoji. `MIROIR_ATTENTE=30000` raccourcit l'attente maximale des suites 5.4.0 et suivantes, en millisecondes, pour échouer vite.
 
