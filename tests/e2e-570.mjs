@@ -11,7 +11,7 @@ import { marques, releve, reste, fouille } from './fuites.mjs';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 
-const B = await bench('e2e-570'), { CUR, URL0, save, check, errors, open, toastIs, noToast, toastOf, idle, closeSheets, settings, go, plat, raw, shot, end } = B, part = k => !process.env.MIROIR_PARTIES || process.env.MIROIR_PARTIES.includes(k);
+const B = await bench('e2e-570', null, { seul: !process.env.MIROIR_PARTIES || process.env.MIROIR_PARTIES.includes('2') }), { CUR, URL0, save, check, errors, open, toastIs, noToast, toastOf, idle, closeSheets, settings, go, plat, raw, shot, end } = B, part = k => !process.env.MIROIR_PARTIES || process.env.MIROIR_PARTIES.includes(k);
 const sp = t => t.replace(/[\u00a0\u202f]/g, ' '), text = async (page, sel) => sp(await page.innerText(sel)), importFiles = async (...a) => sp(await B.importFiles(...a)); // espaces insécables : comparées comme des espaces
 const W = F.world(), eq = (a, b, m) => assert.deepEqual(a, b, m), db = async page => JSON.parse(await raw(page)), wa = async page => { const d = await db(page); return { m: d.wam, c: d.wac, a: d.waacc, v: d.version }; };
 const ask = async (page, files) => { await settings(page); await page.setInputFiles('#file', files.map(save)); await page.waitForSelector('.sheet.on .who-card'); await page.waitForTimeout(350); };

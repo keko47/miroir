@@ -72,7 +72,7 @@ if (REF) {
   await screens(page, at); await sheetsTour(page, at); await settings(page); await page.click('[data-act="advanced-on"]'); await toastIs(page, /Mode avancé/); await page.waitForTimeout(400); await at('reglages', '#main');
   mkdirSync(join(HERE, 'references'), { recursive: true }); writeFileSync(REF_FILE, JSON.stringify(out).replace(/\},"/g, '},\n"') + '\n');
   if (process.env.MIROIR_TXT) writeFileSync(process.env.MIROIR_TXT, JSON.stringify(txt, null, 1));
-  console.log(Object.keys(out).length, 'écrans relevés', B.errors); await ctx.close(); B.server.close(); process.exit(0);
+  console.log(Object.keys(out).length, 'écrans relevés', B.errors); await ctx.close(); B.srv.close(); process.exit(0);
 }
 
 /* ---------- 1. Rien de perdu : chaque chiffre et chaque bouton de la 5.3.1 est encore là, au même écran ---------- */

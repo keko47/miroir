@@ -15,6 +15,8 @@ export const file = f => new File([f.buf], f.name);
 // answers : { plan, account, parts, format, restore, profils, moi } → valeur ou fonction(question)
 // « Qui es-tu ? » : ce que Miroir a deviné, sinon le premier nom de la liste
 export const moi = q => q.list.map(x => ({ id: x.id, title: x.title, group: x.group, me: x.guess || x.names[0][0], join: !!(x.twin && x.twin.on) }));
+// resume(t) : un fil neuf devant une copie de la base de t, comme l'appli, qui ouvre un nouveau fil à chaque import
+export const resume = t => thread(memIDB(STORES, t.db.version, t.db));
 export function thread(idb = memIDB(STORES)) {
   const wait = [], asked = [];
   class WorkerGlobalScope {}
@@ -22,7 +24,7 @@ export function thread(idb = memIDB(STORES)) {
   let answers = {};
   const DEF = { plan: q => ({ modes: Object.fromEntries(q.groups.map(g => [g.key, 'full'])) }), account: () => 'test_public', parts: () => true, format: () => true, restore: () => true, profils: q => q.list.map(p => p.u), moi };
   self.postMessage = m => {
-    if (m.type === 'ask') { asked.push(m.q); const a = m.q.kind in answers ? answers[m.q.kind] : DEF[m.q.kind]; setTimeout(() => self.onmessage({ data: { type: 'answer', id: m.id, value: typeof a === 'function' ? a(m.q) : a } }), 0); }
+    if (m.type === 'ask') { asked.push(m.q); const a = m.q.kind in answers ? answers[m.q.kind] : DEF[m.q.kind]; setImmediate(() => self.onmessage({ data: { type: 'answer', id: m.id, value: typeof a === 'function' ? a(m.q) : a } })); }
     else if (m.type === 'done') wait.shift()({ res: m.res });
     else if (m.type === 'error') wait.shift()({ error: m.message, guard: m.guard });
   };

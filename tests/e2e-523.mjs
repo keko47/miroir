@@ -1,9 +1,10 @@
 // Test de bout en bout de la 5.2.3 dans Chromium : fichiers piégés, sauvegardes, parties manquantes, rapport anonyme, clins d'œil.
-// Lancement : node tests/e2e-523.mjs [dossier de la 5.2.2] [dossier des captures]   (lancé aussi à la fin de tests/e2e.mjs)
+// Lancement : node tests/e2e-523.mjs [dossier de la 5.2.2] [dossier des captures]   (ou variable MIROIR_522 ; tests/tout.mjs s'en charge)
 // Avec le dossier de la 5.2.2, chaque attaque est d'abord rejouée sur l'ancienne version : elle doit y réussir, sinon le test ne prouve rien.
-import http from 'node:http';
+import { chromium } from './navigateur.mjs';
+import { serve, cfHeaders } from './serveur.mjs';
 import { readFileSync, writeFileSync, mkdtempSync, mkdirSync, existsSync, readdirSync } from 'node:fs';
-import { join, extname, resolve, basename } from 'node:path';
+import { join, resolve, basename } from 'node:path';
 import { tmpdir } from 'node:os';
 import { gunzipSync } from 'node:zlib';
 import assert from 'node:assert/strict';
@@ -17,19 +18,11 @@ import { waXss } from './fixtures-wa.mjs';
 import { makeZip } from './zip.mjs';
 import { XSS, igXss, ytXss, snXss, ttXss, isPwned, protoZip, bombs, traversal, backupFile, backupBomb, evilBackup, SECRETS, secretFiles } from './fixtures-523.mjs';
 
-const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || '/opt/npm-tools/node_modules/playwright/index.mjs');
 const CUR = resolve(new URL('..', import.meta.url).pathname), HERE = resolve(new URL('.', import.meta.url).pathname), CURV = readFileSync(join(CUR, 'app.js'), 'utf8').match(/APP_VERSION = '([^']+)'/)[1];
 const V522 = process.env.MIROIR_522 || (/e2e-523/.test(process.argv[1] || '') ? process.argv[2] : '') || '';
 const SHOTS = (/e2e-523/.test(process.argv[1] || '') ? process.argv[3] : process.argv[14]) || join(tmpdir(), 'miroir-shots');
 mkdirSync(SHOTS, { recursive: true });
-let ROOT = CUR, CF = false;
-// Les règles de _headers, appliquées comme Cloudflare Pages : dans l'ordre, « ! Nom » retire, deux règles pour un même nom s'ajoutent
-const cfRules = readFileSync(join(CUR, '_headers'), 'utf8').split('\n').reduce((L, l) => { if (/^\//.test(l)) L.push([l.trim(), []]); else if (/^\s+\S/.test(l) && !/^\s*#/.test(l)) L[L.length - 1][1].push(l.trim()); return L; }, []);
-const cfHeaders = p => { const h = {}; for (const [g, L] of cfRules) if (g.endsWith('*') ? p.startsWith(g.slice(0, -1)) : p === g) for (const l of L) { if (l[0] === '!') { delete h[l.slice(1).trim().toLowerCase()]; continue; } const i = l.indexOf(':'), k = l.slice(0, i).trim().toLowerCase(), v = l.slice(i + 1).trim(); h[k] = h[k] ? h[k] + ', ' + v : v; } return h; };
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
-const server = http.createServer((req, res) => { let p = decodeURIComponent(new URL(req.url, 'http://x').pathname); const cf = CF ? cfHeaders(p) : {}; if (p.endsWith('/')) p += 'index.html'; const f = join(ROOT, p); if (!f.startsWith(ROOT) || !existsSync(f)) { res.writeHead(404); return res.end(); } res.writeHead(200, { 'Content-Type': TYPES[extname(f)] || 'application/octet-stream', 'Cache-Control': 'no-store', ...cf }); res.end(readFileSync(f)); });
-await new Promise(r => server.listen(0, '127.0.0.1', r));
-const URL0 = `http://127.0.0.1:${server.address().port}/`;
+const srv = await serve({ root: CUR }), URL0 = srv.url;
 const work = mkdtempSync(join(tmpdir(), 'miroir-523-'));
 const save = f => { const d = mkdtempSync(join(work, 'f-')), p = join(d, f.name); writeFileSync(p, f.buf); return p; };
 const check = (name, fn) => { fn(); console.log('ok', name); };
@@ -140,7 +133,7 @@ const evilP = save({ name: 'piege.miroir', buf: evilBackup() }), xssFiles = [igX
 
 /* ---------- 0. L'ancienne version tombe dans le panneau (sinon le test ne prouverait rien) ---------- */
 if (part('0') && V522 && existsSync(join(V522, 'engine.js'))) {
-  ROOT = resolve(V522);
+  await srv.sert({ root: resolve(V522) });
   const { ctx, page } = await open({ old: true });
   await page.click('#btn-settings'); await page.setInputFiles('#restore-file', evilP); await page.waitForSelector('.modal'); await page.click('.modal [data-i="0"]');
   await page.waitForFunction(() => /terminée|impossible|abîm/i.test(document.querySelector('#toast').textContent) || document.querySelector('.pin'), null, { timeout: 30000 }).catch(() => {});
@@ -150,17 +143,17 @@ if (part('0') && V522 && existsSync(join(V522, 'engine.js'))) {
   const n0 = (await page.evaluate(`(${isPwned})()`)).el, r0 = await crawl(page, 12).catch(() => ({ bad: [] }));
   check(`5.2.2, pour comparaison : la même sauvegarde piégée enferme dehors (code glissé dans le fichier) et fait entrer du HTML dans la page (${r0.bad.length} écrans touchés)`, () => { assert.ok(lock, 'code'); assert.ok(n0 + r0.bad.length > 0 || blank, 'injection'); });
   await ctx.close();
-  ROOT = CUR;
+  await srv.sert({ root: CUR });
 }
 
 /* ---------- 0 bis. Base remplie par la 5.2.2, ouverte avec la 5.2.3 : sans réimport ni recalcul ---------- */
 if (part('b') && V522 && existsSync(join(V522, 'engine.js'))) {
-  ROOT = resolve(V522);
+  await srv.sert({ root: resolve(V522) });
   const o = { old: true }, { ctx, page } = await open(o);
   await page.click('#btn-settings'); await page.setInputFiles('#file', [exportA(), exportB(), ...ytTakeout().parts, snapExports().exp1, tiktokExport1()].map(save));
   await page.waitForSelector('[data-go]', { timeout: 60000 }); await page.click('[data-go]'); await toast(page, /Import terminé/); await idle(page); await page.waitForTimeout(400);
   const v0 = await page.evaluate(() => document.body.innerText.match(/5\.2\.\d/)?.[0]), d0 = await raw(page);
-  ROOT = CUR; o.old = false; await page.goto(URL0); await page.waitForSelector('#switch button, #main .hero'); await page.waitForTimeout(900);
+  await srv.sert({ root: CUR }); o.old = false; await page.goto(URL0); await page.waitForSelector('#switch button, #main .hero'); await page.waitForTimeout(900);
   const t0 = (await page.textContent('#toast')) || '', busy = await page.$eval('#iprog', e => !e.classList.contains('hidden')), homes = {}, d1 = await raw(page);
   for (const p of ['instagram', 'youtube', 'snapchat', 'tiktok']) { await page.click('#nav [data-v="accueil"]'); await page.click('#btn-plat'); await page.click(`.sheet.on [data-plat="${p}"]`); await page.waitForTimeout(450); homes[p] = (await page.innerText('#main')).length; }
   await page.click('#btn-settings'); const v1 = await page.textContent('[data-egg="version"]');
@@ -356,8 +349,8 @@ if (part('5')) {
 
 /* ---------- 6. Les en-têtes prévus pour Cloudflare Pages : l'appli s'installe et marche hors ligne, le site aussi ---------- */
 if (part('6')) {
-  CF = true;
-  const h = cfHeaders('/'), hs = cfHeaders('/site/'), hw = cfHeaders('/sw.js'), { ctx, page } = await open();
+  await srv.sert({ cf: true });
+  const h = cfHeaders(CUR, '/'), hs = cfHeaders(CUR, '/site/'), hw = cfHeaders(CUR, '/sw.js'), { ctx, page } = await open();
   const cached = await page.evaluate(async () => (await (await caches.open((await caches.keys())[0])).keys()).length);
   await page.reload(); await page.waitForSelector('#main'); // sans réseau : tout vient du cache
   const card = await importFiles(page, [save(exportA())]);
@@ -370,7 +363,7 @@ if (part('6')) {
     for (const x of [h, hs, hw]) { assert.ok(!/, default-src/.test(x['content-security-policy'])); assert.match(x['content-security-policy'], /frame-ancestors 'none'|connect-src 'self'/); }
     assert.ok(cached >= 17, String(cached)); assert.match(card, /Instantané d'abonnés/); assert.ok(h1.length > 3); assert.deepEqual(refus, []);
   });
-  await ctx.close(); CF = false;
+  await ctx.close(); await srv.sert({ cf: false });
 }
-server.close();
+srv.close();
 check('5.2.3 : aucune requête hors du site, tout le parcours en mode avion ; aucune erreur JavaScript', () => { assert.deepEqual(outside, []); assert.deepEqual(errors.filter(e => !/favicon|Failed to load resource/.test(e)), []); });

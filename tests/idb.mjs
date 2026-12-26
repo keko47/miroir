@@ -1,5 +1,7 @@
 // Petite base IndexedDB en mémoire, pour passer par la vraie chaîne d'import sans navigateur : seulement ce que le moteur utilise,
 // avec l'ordre des clés de la norme (nombre < texte < tableau). Les tests Chromium, eux, se servent de la vraie base.
+// Une transaction se termine deux tours de boucle après sa dernière demande : setImmediate, et non setTimeout, qui attend au moins une milliseconde
+// à chaque fois (les deux tiers du temps des tests de résistance, jusqu'à la 5.7.0).
 const rank = x => (typeof x === 'number' && x === x ? 1 : typeof x === 'string' ? 3 : Array.isArray(x) ? 5 : 0);
 export function cmp(a, b) {
   const p = rank(a), q = rank(b);
@@ -11,9 +13,10 @@ export function cmp(a, b) {
 }
 export const IDBKeyRange = { bound: (lo, hi) => ({ lo, hi }), only: k => ({ lo: k, hi: k }) };
 const copy = v => (v === undefined ? v : structuredClone(v));
-// stores : la table STORES du moteur (keyPath de chaque magasin)
-export function memDB(stores) {
-  const T = Object.fromEntries(Object.entries(stores).map(([n, d]) => [n, { kp: d.keyPath, ix: Object.fromEntries(d.idx || []), m: new Map() }]));
+// stores : la table STORES du moteur (keyPath de chaque magasin) ; from : une base dont reprendre le contenu. Une ligne rangée n'est jamais modifiée
+// (chaque lecture et chaque écriture en fait une copie) : deux bases peuvent donc se partager les mêmes, et repartir d'une base remplie ne coûte rien
+export function memDB(stores, from) {
+  const T = Object.fromEntries(Object.entries(stores).map(([n, d]) => [n, { kp: d.keyPath, ix: Object.fromEntries(d.idx || []), m: new Map(from ? from.lines(n) : []) }]));
   const keyOf = (s, v) => { const k = Array.isArray(s.kp) ? s.kp.map(p => v[p]) : v[s.kp]; cmp(k, k); return k; };
   const inR = (k, q) => q == null || (q && q.lo !== undefined ? cmp(k, q.lo) >= 0 && cmp(k, q.hi) <= 0 : cmp(k, q) === 0);
   const rows = (s, q) => [...s.m.values()].filter(r => inR(r.k, q)).sort((x, y) => cmp(x.k, y.k));
@@ -22,8 +25,8 @@ export function memDB(stores) {
     transaction(names, mode) {
       // Annulation : chaque magasin touché revient à son état d'avant, comme une vraie transaction
       const db = this, old = mode === 'readwrite' ? new Map((Array.isArray(names) ? names : [names]).filter(n => T[n]).map(n => [n, new Map(T[n].m)])) : null;
-      const t = { oncomplete: null, onerror: null, onabort: null, error: null, abort() { if (t.off) return; t.off = true; if (old) for (const [n, m] of old) T[n].m = m; setTimeout(() => t.onabort && t.onabort(), 0); } }, req = fn => { const r = { result: fn() }; idle = 0; queueMicrotask(() => r.onsuccess && r.onsuccess({ target: r })); return r; };
-      let idle = 0; const settle = () => { if (t.off) return; if (idle++ < 2) return setTimeout(settle, 0); t.off = true; if (t.oncomplete) t.oncomplete(); }; setTimeout(settle, 0);
+      const t = { oncomplete: null, onerror: null, onabort: null, error: null, abort() { if (t.off) return; t.off = true; if (old) for (const [n, m] of old) T[n].m = m; setImmediate(() => t.onabort && t.onabort()); } }, req = fn => { const r = { result: fn() }; idle = 0; queueMicrotask(() => r.onsuccess && r.onsuccess({ target: r })); return r; };
+      let idle = 0; const settle = () => { if (t.off) return; if (idle++ < 2) return setImmediate(settle); t.off = true; if (t.oncomplete) t.oncomplete(); }; setImmediate(settle);
       t.objectStore = n => {
         const s = T[n];
         if (!s || !(Array.isArray(names) ? names : [names]).includes(n)) throw new Error('magasin inconnu : ' + n);
@@ -37,12 +40,12 @@ export function memDB(stores) {
       };
       return t;
     },
-    dump: n => rows(T[n]).map(r => copy(r.v)),
+    dump: n => rows(T[n]).map(r => copy(r.v)), lines: n => T[n].m,
     all() { return Object.fromEntries(Object.keys(T).map(n => [n, this.dump(n)])); },
   };
 }
 // « indexedDB » de la page, réduit à l'ouverture : la base garde son contenu d'une ouverture à l'autre
-export function memIDB(stores, version = 9) {
-  const db = memDB(stores); db.version = version;
+export function memIDB(stores, version = 9, from) {
+  const db = memDB(stores, from); db.version = version;
   return { db, open: () => { const r = {}; queueMicrotask(() => { r.result = db; if (r.onsuccess) r.onsuccess({ target: r }); }); return r; } };
 }

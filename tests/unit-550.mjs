@@ -356,3 +356,9 @@ export async function run({ E, Nf, ok, eq, assert, chunked, readFileSync, here }
     assert.ok(P.rebuiltKv.test('nfagg|x') && P.rebuiltKv.test('nfcorpus|*') && P.aggvKv.test('nfaggv|nf') && !P.rebuiltKv.test('nfaggv|nf')); assert.ok(!/fetch\(|XMLHttpRequest|https?:\/\//.test(src('nf-engine.js')));
   });
 }
+// Seul, comme tests/tout.mjs le lance
+if (process.argv[1] && process.argv[1].endsWith('unit-550.mjs')) {
+  const { default: assert } = await import('node:assert/strict'), { readFileSync } = await import('node:fs'); let n = 0;
+  const chunked = (text, seed, max) => { const enc = new TextEncoder().encode(text); let pos = 0, x = seed; return new ReadableStream({ pull(c) { if (pos >= enc.length) return c.close(); x = (x * 9301 + 49297) % 233280; const k = 1 + (x % (max || 997)); c.enqueue(enc.slice(pos, pos + k)); pos += k; } }); };
+  await run({ E: FE, Nf: FE.MODULES.netflix.api, ok: (name, fn) => { fn(); n++; console.log('ok', name); }, eq: (a, b) => assert.equal(JSON.stringify(a), JSON.stringify(b)), assert, chunked, readFileSync, here: new URL('..', import.meta.url) }); console.log(`\n${n} groupes de tests réussis`);
+}

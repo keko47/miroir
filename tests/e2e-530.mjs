@@ -1,9 +1,10 @@
 // Test de bout en bout de la 5.3.0 dans Chromium : Facebook et Messenger, et tout ce qui existait avant.
-// Lancement : node tests/e2e-530.mjs [dossier de la 5.2.3] [dossier des captures]   (lancé aussi à la fin de tests/e2e.mjs, variable MIROIR_523)
+// Lancement : node tests/e2e-530.mjs [dossier de la 5.2.3] [dossier des captures]   (ou variable MIROIR_523 ; tests/tout.mjs s'en charge)
 // Les archives piégées de Facebook et Messenger (HTML injecté, noms piégés) sont parcourues bouton par bouton dans tests/e2e-523.mjs.
-import http from 'node:http';
+import { chromium } from './navigateur.mjs';
+import { serve } from './serveur.mjs';
 import { readFileSync, writeFileSync, mkdtempSync, mkdirSync, existsSync, readdirSync } from 'node:fs';
-import { join, extname, resolve, basename } from 'node:path';
+import { join, resolve, basename } from 'node:path';
 import { tmpdir } from 'node:os';
 import assert from 'node:assert/strict';
 import * as F from './fixtures-meta.mjs';
@@ -12,16 +13,11 @@ import { ytTakeout } from './fixtures-yt.mjs';
 import { snapExports } from './fixtures-snap.mjs';
 import { tiktokExport1 } from './fixtures-tt.mjs';
 
-const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || '/opt/npm-tools/node_modules/playwright/index.mjs');
 const CUR = resolve(new URL('..', import.meta.url).pathname), HERE = resolve(new URL('.', import.meta.url).pathname), SEUL = /e2e-530/.test(process.argv[1] || '');
 const V523 = process.env.MIROIR_523 || (SEUL ? process.argv[2] : '') || '', SHOTS = (SEUL ? process.argv[3] : process.argv[14]) || join(tmpdir(), 'miroir-shots');
 mkdirSync(SHOTS, { recursive: true });
 const CURV = readFileSync(join(CUR, 'app.js'), 'utf8').match(/APP_VERSION = '([^']+)'/)[1];
-let ROOT = CUR;
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
-const server = http.createServer((req, res) => { let p = decodeURIComponent(new URL(req.url, 'http://x').pathname); if (p.endsWith('/')) p += 'index.html'; const f = join(ROOT, p); if (!f.startsWith(ROOT) || !existsSync(f)) { res.writeHead(404); return res.end(); } res.writeHead(200, { 'Content-Type': TYPES[extname(f)] || 'application/octet-stream', 'Cache-Control': 'no-store' }); res.end(readFileSync(f)); });
-await new Promise(r => server.listen(0, '127.0.0.1', r));
-const URL0 = `http://127.0.0.1:${server.address().port}/`, work = mkdtempSync(join(tmpdir(), 'miroir-530-'));
+const srv = await serve({ root: CUR }), URL0 = srv.url, work = mkdtempSync(join(tmpdir(), 'miroir-530-'));
 const save = f => { const p = join(mkdtempSync(join(work, 'f-')), f.name); writeFileSync(p, f.buf); return p; };
 const check = (name, fn) => { fn(); console.log('ok', name); };
 const errors = [], outside = [];
@@ -67,10 +63,10 @@ const { LEA, THEO, ZOE } = F.NAMES;
 /* ---------- 1. Une 5.2.3 installée, remplie, mise à jour en 5.3.0 ---------- */
 const four = () => [exportA(), exportB(), ...ytTakeout().parts, snapExports().exp1, tiktokExport1()].map(save);
 if (V523 && existsSync(join(V523, 'engine.js'))) {
-  ROOT = resolve(V523);
+  await srv.sert({ root: resolve(V523) });
   const { ctx, page } = await open({ online: true });
   await importFiles(page, four()); const d0 = await raw(page), v0 = await page.textContent('[data-egg="version"]');
-  ROOT = CUR; let v1 = '', loads = 0;
+  await srv.sert({ root: CUR }); let v1 = '', loads = 0;
   for (; loads < 6 && !v1.includes(CURV); loads++) { await page.goto(URL0); await page.waitForSelector('#switch button, #main .hero'); await page.waitForTimeout(1500); await page.click('#btn-settings'); v1 = await page.textContent('[data-egg="version"]'); }
   await ctx.setOffline(true); await page.reload(); await page.waitForSelector('#switch button, #main .hero'); await page.waitForTimeout(700); // la nouvelle version est entièrement en cache
   const t0 = await page.textContent('#toast'), d1 = await raw(page), homes = {};
@@ -181,13 +177,13 @@ if (V523 && existsSync(join(V523, 'engine.js'))) {
 if (V523 && existsSync(join(V523, 'engine.js'))) {
   const files = readdirSync(join(HERE, 'sauvegardes')).filter(x => /\.miroir$/.test(x) && !/-5\.[3-9]\./.test(x)).sort(), diff = [];
   const by = async (root, f) => {
-    ROOT = root; const ctx = await chromium.launchPersistentContext(mkdtempSync(join(work, 's-')), { locale: 'fr-FR', serviceWorkers: 'block' }), page = ctx.pages()[0]; await page.goto(URL0); await page.waitForTimeout(200);
+    await srv.sert({ root: root }); const ctx = await chromium.launchPersistentContext(mkdtempSync(join(work, 's-')), { locale: 'fr-FR', serviceWorkers: 'block' }), page = ctx.pages()[0]; await page.goto(URL0); await page.waitForTimeout(200);
     const err = await page.evaluate(b => new Promise(res => { const w = new Worker(URL.createObjectURL(new Blob(['(' + engineMain + ')([' + self.MIROIR_MODULES.join(',') + '])'], { type: 'text/javascript' }))); w.onmessage = e => { if (e.data.type === 'ask') w.postMessage({ type: 'answer', id: e.data.id, value: true }); if (e.data.type === 'done' || e.data.type === 'error') { w.terminate(); res(e.data.type === 'error' ? e.data.message : ''); } }; w.postMessage({ type: 'restore', file: new File([Uint8Array.from(atob(b), c => c.charCodeAt(0))], 'a.miroir'), password: '' }); }), readFileSync(join(HERE, 'sauvegardes', f)).toString('base64'));
     const d = await raw(page); await ctx.close(); return { err, d };
   };
   for (const f of files) { const a = await by(resolve(V523), f), b = await by(CUR, f); if (a.err || b.err || others(a.d) !== others(b.d) || [...NEW, ...NF].some(s => b.d[s].length)) diff.push([f, a.err, b.err]); }
-  ROOT = CUR;
+  await srv.sert({ root: CUR });
   check(`${files.length} sauvegardes figées (${files[0].match(/\d+\.\d+\.\d+/)[0]} à ${files[files.length - 1].match(/\d+\.\d+\.\d+/)[0]}) : chacune donne la même base, à l'octet près, qu'avec la 5.2.3`, () => { assert.deepEqual(diff, []); assert.ok(files.length >= 15); });
 }
-server.close();
+srv.close();
 check('5.3.0 : aucune requête hors du site, aucune erreur JavaScript', () => { assert.deepEqual(outside, []); assert.deepEqual(errors.filter(e => !/favicon|Failed to load resource|ERR_INTERNET_DISCONNECTED/.test(e)), []); });

@@ -10,8 +10,8 @@ import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { keysOf } from '../../tests/cles.mjs';
 import { blocs, net } from './blocs.mjs';
+import { chromium } from '../../tests/navigateur.mjs';
 
-const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || '/opt/npm-tools/node_modules/playwright/index.mjs');
 const ROOT = resolve(new URL('../..', import.meta.url).pathname);
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
 // Même adresse que GitHub Pages : le dépôt sous /miroir/
