@@ -1,8 +1,9 @@
 // Test de bout en bout de la 5.3.1 dans Chromium : thème clair, dépôt de fichiers, code de Miroir refusé, clins d'œil, et tout ce qui existait.
-// Lancement : node tests/e2e-531.mjs [dossier de la 5.3.0] [dossier des captures]   (lancé aussi à la fin de tests/e2e.mjs, variable MIROIR_530)
-import http from 'node:http';
+// Lancement : node tests/e2e-531.mjs [dossier de la 5.3.0] [dossier des captures]   (ou variable MIROIR_530 ; tests/tout.mjs s'en charge)
+import { chromium } from './navigateur.mjs';
+import { serve } from './serveur.mjs';
 import { readFileSync, writeFileSync, mkdtempSync, mkdirSync, existsSync, readdirSync } from 'node:fs';
-import { join, extname, resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { gunzipSync } from 'node:zlib';
 import assert from 'node:assert/strict';
@@ -15,16 +16,11 @@ import { tiktokExport1 } from './fixtures-tt.mjs';
 import * as N from './fixtures-nf.mjs';
 import { phone as waPhone, world as waWorld } from './fixtures-wa.mjs';
 
-const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || '/opt/npm-tools/node_modules/playwright/index.mjs');
 const CUR = resolve(new URL('..', import.meta.url).pathname), HERE = resolve(new URL('.', import.meta.url).pathname), SEUL = /e2e-531/.test(process.argv[1] || '');
 const V530 = resolve(process.env.MIROIR_530 || (SEUL ? process.argv[2] : '') || '/absent'), OLD = existsSync(join(V530, 'theme.js')) ? false : existsSync(join(V530, 'fb-app.js'));
 const SHOTS = (SEUL ? process.argv[3] : process.argv[14]) || join(tmpdir(), 'miroir-shots');
 mkdirSync(SHOTS, { recursive: true });
-let ROOT = CUR;
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
-const server = http.createServer((req, res) => { let p = decodeURIComponent(new URL(req.url, 'http://x').pathname); if (p.endsWith('/')) p += 'index.html'; const f = join(ROOT, p); if (!f.startsWith(ROOT) || !existsSync(f)) { res.writeHead(404); return res.end(); } res.writeHead(200, { 'Content-Type': TYPES[extname(f)] || 'application/octet-stream', 'Cache-Control': 'no-store' }); res.end(readFileSync(f)); });
-await new Promise(r => server.listen(0, '127.0.0.1', r));
-const URL0 = `http://127.0.0.1:${server.address().port}/`, work = mkdtempSync(join(tmpdir(), 'miroir-531-'));
+const srv = await serve({ root: CUR }), URL0 = srv.url, work = mkdtempSync(join(tmpdir(), 'miroir-531-'));
 const save = f => { const p = join(mkdtempSync(join(work, 'f-')), f.name); writeFileSync(p, f.buf); return p; };
 const check = (name, fn) => { fn(); console.log('ok', name); };
 const errors = [], outside = [], NOON = new Date(2026, 11, 22, 12), LONG = 90000;
@@ -106,12 +102,12 @@ async function tour(page, at) {
 
 /* ---------- 1. Une 5.3.0 remplie (six plateformes) ouverte avec la 5.3.1 : même base, tous les écrans s'affichent
    (le rendu était comparé au pixel près jusqu'à la 5.3.1 ; la 5.4.0 redessine tout : chiffres et boutons sont comparés dans e2e-540) ---------- */
-const { ctx, page } = await (async () => { if (OLD) ROOT = V530; return open(); })();
+const { ctx, page } = await (async () => { if (OLD) await srv.sert({ root: V530 }); return open(); })();
 {
   await importFiles(page, six());
   if (OLD) {
     const d0 = await raw(page), vides = []; let k = 0;
-    ROOT = CUR; await page.reload(); await page.waitForSelector('#main .hero, #main .card'); await page.waitForTimeout(500); const t0 = await toastOf(page), d1 = await raw(page);
+    await srv.sert({ root: CUR }); await page.reload(); await page.waitForSelector('#main .hero, #main .card'); await page.waitForTimeout(500); const t0 = await toastOf(page), d1 = await raw(page);
     await tour(page, async e => { k++; const t = await page.innerText('#main'); if (t.length < 60 || /undefined|NaN|\[object/.test(t)) vides.push(e); });
     check(`base de la 5.3.0 ouverte telle quelle : identique à l'octet près, aucun recalcul ; ${k} écrans affichés, aucun vide ni cassé`, () => { assert.equal(avant(d1), avant(d0)); assert.deepEqual([d0, d1].map(d => JSON.parse(d).version), [7, 9]); assert.ok(!/Calcul|incompl/.test(t0), t0); assert.deepEqual(vides, []); assert.ok(k >= 40, String(k)); });
   }
@@ -276,13 +272,13 @@ await ctx.close();
 if (OLD) {
   const files = readdirSync(join(HERE, 'sauvegardes')).filter(x => /\.miroir$/.test(x) && !/-5\.[5-9]\./.test(x)).sort(), diff = []; // à partir de la 5.5.0, une sauvegarde contient Netflix : comparée à la 5.5.0 par tests/figees.mjs
   const by = async (root, f) => {
-    ROOT = root; const c = await chromium.launchPersistentContext(mkdtempSync(join(work, 's-')), { locale: 'fr-FR', serviceWorkers: 'block' }), p = c.pages()[0]; await p.goto(URL0); await p.waitForTimeout(200);
+    await srv.sert({ root: root }); const c = await chromium.launchPersistentContext(mkdtempSync(join(work, 's-')), { locale: 'fr-FR', serviceWorkers: 'block' }), p = c.pages()[0]; await p.goto(URL0); await p.waitForTimeout(200);
     const err = await p.evaluate(b => new Promise(res => { const w = new Worker(URL.createObjectURL(new Blob(['(' + engineMain + ')([' + self.MIROIR_MODULES.join(',') + '])'], { type: 'text/javascript' }))); w.onmessage = e => { if (e.data.type === 'ask') w.postMessage({ type: 'answer', id: e.data.id, value: true }); if (e.data.type === 'done' || e.data.type === 'error') { w.terminate(); res(e.data.type === 'error' ? e.data.message : ''); } }; w.postMessage({ type: 'restore', file: new File([Uint8Array.from(atob(b), x => x.charCodeAt(0))], 'a.miroir'), password: '' }); }), readFileSync(join(HERE, 'sauvegardes', f)).toString('base64'));
     const d = await raw(p); await c.close(); return { err, d };
   };
   for (const f of files) { const a = await by(V530, f), b = await by(CUR, f); if (a.err || b.err || avant(a.d) !== avant(b.d)) diff.push([f, a.err, b.err]); }
-  ROOT = CUR;
+  await srv.sert({ root: CUR });
   check(`${files.length} sauvegardes figées (${files[0].match(/\d+\.\d+\.\d+/)[0]} à ${files[files.length - 1].match(/\d+\.\d+\.\d+/)[0]}) : chacune donne la même base, à l'octet près, qu'avec la 5.3.0`, () => { assert.deepEqual(diff, []); assert.ok(files.length >= 16); });
 }
-server.close();
+srv.close();
 check('5.3.1 : aucune requête hors du site, aucune erreur JavaScript', () => { assert.deepEqual(outside, []); assert.deepEqual(errors.filter(e => !/favicon|Failed to load resource|ERR_INTERNET_DISCONNECTED/.test(e)), []); });

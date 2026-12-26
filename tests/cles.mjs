@@ -30,3 +30,7 @@ export function keysOf(src) {
 }
 // Textes de index.html : data-t (contenu) et data-ta (aria-label)
 export const pageKeys = html => [...[...html.matchAll(/<title>([^<]+)<\/title>/g)].map(m => m[1]), ...[...html.matchAll(/<(\w+)[^>]*\sdata-t(?:=""|(?=[\s>]))[^>]*>([^<]+)</g)].map(m => m[2]), ...[...html.matchAll(/<[^>]*\sdata-ta\s[^>]*?aria-label="([^"]+)"/g)].map(m => m[1])];
+// Les textes anglais de l'appli : tous les en*.js de la page, dans l'ordre où elle les charge (découpés par plateforme depuis la 5.7.1)
+export const EN_FILE = /^en(?:-\w+)?\.js$/;
+export const scriptsOf = html => [...html.matchAll(/<script src="([^"]+)"/g)].map(m => m[1].replace(/^\.\//, ''));
+export const enSource = read => scriptsOf(read('index.html')).filter(f => EN_FILE.test(f)).map(read).join('\n');

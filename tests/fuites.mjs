@@ -1,13 +1,14 @@
 // Chasse aux fuites de langue dans la vraie appli (depuis la 5.6.0), pour tests/e2e-560.mjs.
-//   marques : posé avant le chargement, entoure chaque phrase de en.js de ⟦ ⟧. Ce qui s'affiche hors des marques n'est donc pas passé par
+//   marques : posé avant le chargement, entoure chaque phrase de en.js et des en-….js qui s'y ajoutent de ⟦ ⟧. Ce qui s'affiche hors des marques n'est donc pas passé par
 //             le dictionnaire : un nom, une date, un nombre… ou un texte oublié.
 //   releve  : tout le texte d'un écran hors des marques et hors des noms (.pii), info-bulles et libellés d'accessibilité compris
 //   reste   : ce qu'il en reste une fois retirés dates, unités, noms de plateformes et tout ce qui vient mot pour mot de l'archive.
 //             faits : textes de Miroir rangés en base en français ($k), à traduire à l'affichage ; en base ou non, ils n'ont pas à paraître
 export const marques = () => {
+  const mark = o => Object.fromEntries(Object.entries(o).map(([k, s]) => [k, s.split(/(\{\d+(?::h)?\})/).map((p, i) => (i % 2 || !/[A-Za-z]/.test(p) ? p : p.replace(/^(\s*)([\s\S]*?)(\s*)$/, '$1⟦$2⟧$3'))).join('')]));
   let D;
   Object.defineProperty(window, 'MIROIR_EN', { configurable: true, get: () => D, set(v) {
-    D = {}; for (const [f, o] of Object.entries(v)) { D[f] = {}; for (const [k, s] of Object.entries(o)) D[f][k] = s.split(/(\{\d+(?::h)?\})/).map((p, i) => (i % 2 || !/[A-Za-z]/.test(p) ? p : p.replace(/^(\s*)([\s\S]*?)(\s*)$/, '$1⟦$2⟧$3'))).join(''); }
+    D = new Proxy({}, { set: (o, f, part) => { o[f] = mark(part); return true; } }); Object.assign(D, v);
   } });
 };
 export const releve = (page, sel = 'body') => page.evaluate(sel => {
@@ -22,7 +23,7 @@ export const releve = (page, sel = 'body') => page.evaluate(sel => {
   return [...out];
 }, sel);
 const DATE = /\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec|January|February|March|April|June|July|August|September|October|November|December|Sun|Mon|Tues|Wednes|Thurs|Fri|Satur)(?:day)?\b/g;
-const NOM = /\b(?:YouTube Music|YouTube|Instagram|Snapchat|TikTok|Facebook|Messenger|Netflix|Miroir|Meta|Marketplace|Spotlight|Android|iPhone|iPad|iOS|Chrome|Windows|Français|English|Langue|Language|AM|PM|min|km|KB|MB|GB|kB)\b/g;
+const NOM = /\b(?:YouTube Music|YouTube|Instagram|Snapchat|TikTok|Facebook|Messenger|WhatsApp|Netflix|Miroir|Meta|Marketplace|Spotlight|Android|iPhone|iPad|iOS|Chrome|Windows|Français|English|Langue|Language|AM|PM|min|km|KB|MB|GB|kB)\b/g;
 export const reste = (L, db, faits = new Set()) => {
   const base = db.replace(/\\u([0-9a-f]{4})/gi, (m, h) => String.fromCharCode(parseInt(h, 16))).replace(/\\"/g, '"').replace(/\s+/g, ' ').toLowerCase(), out = [];
   for (const t of L) for (const p of t.split(/ · |, | → |[“”]|\(|\)/)) {

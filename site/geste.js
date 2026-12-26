@@ -1,4 +1,4 @@
-/* Miroir 5.7.0 — le geste du sélecteur : rester appuyé (ou glisser franchement), viser une plateforme, relâcher.
+/* Miroir 5.7.1 — le geste du sélecteur : rester appuyé (ou glisser franchement), viser une plateforme, relâcher.
  * Un appui court ne passe jamais par ici : le clic ordinaire du bouton reste seul, sans attente. Rien n'est retenu ni envoyé.
  * o : ready() le geste est-il permis maintenant ; items() [{ id, name, icon, on }], dans un ordre qui ne change pas ;
  *     show(id ou null) la plateforme visée ; choose(id, from) au relâché ; out(cases visées, nombre) si l'on relâche dehors ; vibrate(ms) ; origins [[élément, sens, nom]], sens 1 : le
@@ -110,4 +110,4 @@ miroirGeste.aim = (b, x, y, cur) => {
   const row = Math.max(0, Math.min(b.rows - 1, Math.floor((y - t) / b.row)));
   return Math.min(b.n - 1, row * b.cols + (b.cols > 1 && x >= mid ? 1 : 0));
 };
-miroirGeste.VERSION = '5.7.0';
+miroirGeste.VERSION = '5.7.1';

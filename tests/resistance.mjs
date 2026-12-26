@@ -10,7 +10,7 @@
 // base, rien de perdu de ce qui était déjà importé, aucun faux départ dans les listes d'abonnés ou d'amis, et une base toujours sauvegardable.
 import assert from 'node:assert/strict';
 import { gzipSync } from 'node:zlib';
-import { thread, E, STORES } from './fil.mjs';
+import { thread, resume, E, STORES } from './fil.mjs';
 import { makeZip, readZip } from './zip.mjs';
 import { exportA } from './fixtures.mjs';
 import { ytTakeout } from './fixtures-yt.mjs';
@@ -76,7 +76,8 @@ const saves = async (t, name) => { // une base, quelle qu'elle soit, doit pouvoi
   const x = t.db.all(), y = u.db.all(); for (const s of Object.keys(x)) if (s !== 'kv' && x[s].length !== y[s].length) return `${name} : ${s} ${x[s].length} → ${y[s].length}`; return null;
 };
 const good = {}; for (const p of PLATS) { const t = thread(), a = await t.import(SRC[p]); assert.ok(!a.error && !said(a).length, p + JSON.stringify(a.error || said(a))); assert.deepEqual(sane(t.db.all()), [], p); good[p] = t; }
-const start = async p => { const t = thread(); await t.import(SRC[p]); return t; };
+// Chaque cas part de la même base saine : une copie de celle qu'on vient de vérifier, et non plus un import refait à chaque fois (5.7.1)
+const start = async p => resume(good[p]);
 // Même archive, datée plus tard : ce qui manque dedans pourrait passer pour des départs
 const later = n => n.replace('2026-12-01', '2026-12-08').replace('20261220T', '20261223T').replace(/mydata~\d+/, 'mydata~1798000000000').replace(/TikTok_Data_\d+/, 'TikTok_Data_1798000000').replace('2026-12-20', '2026-12-23');
 

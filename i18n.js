@@ -1,4 +1,4 @@
-/* Miroir 5.7.0 — langues : français ou anglais, au choix ou d'après le navigateur.
+/* Miroir 5.7.1 — langues : français ou anglais, au choix ou d'après le navigateur.
  * Le français reste écrit dans le code, là où il s'affiche : $t`Il reste ${n(k)} fichiers` ou $t('Fermer'). En français, $t rend ce texte tel quel.
  * En anglais, il cherche sa traduction dans en.js, où chaque phrase a pour clé sa version française : « Il reste {0} fichiers ».
  * Une clé sans traduction reste en français plutôt que de casser l'écran ; les tests (tests/unit-560.mjs) refusent qu'il en existe une.
@@ -62,7 +62,7 @@ function miroirI18n(env) {
   function patterns() {
     if (models) return models;
     models = [];
-    for (const [file, part] of Object.entries(env.en() || {})) if (/engine/.test(file)) for (const [k, v] of Object.entries(part)) {
+    for (const [file, part] of Object.entries(env.en() || {})) if (/engine|lecture/.test(file)) for (const [k, v] of Object.entries(part)) {
       if (!/\{\d+\}/.test(k)) continue;
       const bits = k.split(/\{\d+\}/), fixed = bits.join('').replace(/[^A-Za-zÀ-ÿ]/g, '').length;
       if (fixed >= 3) models.push({ re: new RegExp('^' + bits.map(lit).join('([\\s\\S]*?)') + '$'), v, fixed });

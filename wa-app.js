@@ -1,4 +1,4 @@
-/* Miroir 5.7.0 — module WhatsApp (interface).
+/* Miroir 5.7.1 — module WhatsApp (interface).
  * Créé au lancement par app.js avec la boîte à outils commune (U) et les fonctions du moteur WhatsApp (T).
  * 4 onglets : Accueil, Discussions (groupes, privées, personnes), Rythmes (horloge, délais, relances), Anecdotes ; en haut, la discussion affichée, ou toutes.
  * Règle d'honnêteté : tout vient des discussions que tu as exportées, une par une, et WhatsApp coupe les plus longues. L'accueil le dit.
@@ -470,5 +470,5 @@ function whatsappUI(U, T) {
 
   return { id: 'whatsapp', label: 'WhatsApp', nav, sens, resume, me: () => (st.acc && st.acc.me) || [], get switchLabel() { return $t('Discussion affichée'); }, load, hasData, summary, switchOpts, setFilter, view, click, openSearch, askWho, chatSheet, personSheet, settingsHTML, resultHTML, guide, cardRows: () => (hasData() ? T.cardRows(st.agg) : []) };
 }
-whatsappUI.VERSION = '5.7.0';
+whatsappUI.VERSION = '5.7.1';
 if (typeof self !== 'undefined') (self.MIROIR_UI = self.MIROIR_UI || {}).whatsapp = whatsappUI;

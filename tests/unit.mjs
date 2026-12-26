@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 const here = new URL('..', import.meta.url);
 const ctx = vm.createContext({ TextDecoder, TextEncoder, TextDecoderStream, ReadableStream, TransformStream, DecompressionStream, Response, Blob, console, crypto: globalThis.crypto, btoa, atob });
 // Moteur commun + modules YouTube, Snapchat, TikTok, Facebook, Messenger, Netflix et WhatsApp, comme dans l'appli (engineMain(modules))
-vm.runInContext(readFileSync(new URL('engine.js', here), 'utf8') + '\n' + readFileSync(new URL('yt-engine.js', here), 'utf8') + '\n' + readFileSync(new URL('snap-engine.js', here), 'utf8') + '\n' + readFileSync(new URL('tt-engine.js', here), 'utf8') + '\n' + readFileSync(new URL('fb-engine.js', here), 'utf8') + '\n' + readFileSync(new URL('ms-engine.js', here), 'utf8') + '\n' + readFileSync(new URL('nf-engine.js', here), 'utf8') + '\n' + readFileSync(new URL('wa-engine.js', here), 'utf8') + '\nthis.E = engineMain([youtubeEngine, snapchatEngine, tiktokEngine, facebookEngine, messengerEngine, netflixEngine, whatsappEngine]);', ctx);
+vm.runInContext(readFileSync(new URL('lecture.js', here), 'utf8') + '\n' + readFileSync(new URL('engine.js', here), 'utf8') + '\n' + readFileSync(new URL('yt-engine.js', here), 'utf8') + '\n' + readFileSync(new URL('snap-engine.js', here), 'utf8') + '\n' + readFileSync(new URL('tt-engine.js', here), 'utf8') + '\n' + readFileSync(new URL('fb-engine.js', here), 'utf8') + '\n' + readFileSync(new URL('ms-engine.js', here), 'utf8') + '\n' + readFileSync(new URL('nf-engine.js', here), 'utf8') + '\n' + readFileSync(new URL('wa-engine.js', here), 'utf8') + '\nthis.E = engineMain([youtubeEngine, snapchatEngine, tiktokEngine, facebookEngine, messengerEngine, netflixEngine, whatsappEngine]);', ctx);
 const E = ctx.E, Y = E.MODULES.youtube.api, Sc = E.MODULES.snapchat.api, Tt = E.MODULES.tiktok.api, Fb = E.MODULES.facebook.api, Ms = E.MODULES.messenger.api, Nf = E.MODULES.netflix.api;
 let n = 0;
 const ok = (name, fn) => { fn(); n++; console.log('ok', name); };
@@ -1175,17 +1175,20 @@ ok('bilan en image, YouTube et Snapchat : totaux de l\'année justes, jamais un 
   assert.ok(!/zoe|salut|moi/.test(JSON.stringify(C))); eq(E.yearCard('snapchat', 'Snapchat', Sc.cardRows(null), 2026), null); eq(Y.cardRows(null, 2026), []);
 });
 
-await import(new URL('tests/unit-tt.mjs', here)).then(m => m.run({ E, Tt, Y, Sc, ctx, vm, ok, eq, assert, chunked, readFileSync, here }));
-await import(new URL('tests/unit-522.mjs', here)).then(m => m.run({ E, Tt, Y, Sc, ctx, vm, ok, eq, assert, readFileSync, here }));
-await import(new URL('tests/unit-523.mjs', here)).then(m => m.run({ E, Tt, Y, Sc, ctx, vm, ok, eq, assert, readFileSync, here }));
-await import(new URL('tests/unit-530.mjs', here)).then(m => m.run({ E, Fb, Ms, ctx, vm, ok, eq, assert, chunked, readFileSync, here }));
+// Une suite par version. MIROIR_SANS=550,570 : pas celles-là, que tests/tout.mjs lance de leur côté, en même temps
+const avec = k => !(process.env.MIROIR_SANS || '').split(',').includes(k);
+if (avec('tt')) await import(new URL('tests/unit-tt.mjs', here)).then(m => m.run({ E, Tt, Y, Sc, ctx, vm, ok, eq, assert, chunked, readFileSync, here }));
+if (avec('522')) await import(new URL('tests/unit-522.mjs', here)).then(m => m.run({ E, Tt, Y, Sc, ctx, vm, ok, eq, assert, readFileSync, here }));
+if (avec('523')) await import(new URL('tests/unit-523.mjs', here)).then(m => m.run({ E, Tt, Y, Sc, ctx, vm, ok, eq, assert, readFileSync, here }));
+if (avec('530')) await import(new URL('tests/unit-530.mjs', here)).then(m => m.run({ E, Fb, Ms, ctx, vm, ok, eq, assert, chunked, readFileSync, here }));
 
-await import(new URL('tests/unit-531.mjs', here)).then(m => m.run({ E, vm, ok, eq, assert, readFileSync, here }));
-await import(new URL('tests/unit-540.mjs', here)).then(m => m.run({ E, vm, ok, eq, assert, readFileSync, here }));
-await import(new URL('tests/unit-541.mjs', here)).then(m => m.run({ E, vm, ok, eq, assert, readFileSync, here }));
-await import(new URL('tests/unit-550.mjs', here)).then(m => m.run({ E, Nf, ok, eq, assert, chunked, readFileSync, here }));
-await import(new URL('tests/unit-560.mjs', here)).then(m => m.run({ ok, E }));
-await import(new URL('tests/unit-en.mjs', here)).then(m => m.run({ ok }));
-await import(new URL('tests/unit-570.mjs', here)).then(m => m.run({ ok }));
+if (avec('531')) await import(new URL('tests/unit-531.mjs', here)).then(m => m.run({ E, vm, ok, eq, assert, readFileSync, here }));
+if (avec('540')) await import(new URL('tests/unit-540.mjs', here)).then(m => m.run({ E, vm, ok, eq, assert, readFileSync, here }));
+if (avec('541')) await import(new URL('tests/unit-541.mjs', here)).then(m => m.run({ E, vm, ok, eq, assert, readFileSync, here }));
+if (avec('550')) await import(new URL('tests/unit-550.mjs', here)).then(m => m.run({ E, Nf, ok, eq, assert, chunked, readFileSync, here }));
+if (avec('560')) await import(new URL('tests/unit-560.mjs', here)).then(m => m.run({ ok, E }));
+if (avec('en')) await import(new URL('tests/unit-en.mjs', here)).then(m => m.run({ ok }));
+if (avec('570')) await import(new URL('tests/unit-570.mjs', here)).then(m => m.run({ ok }));
+if (avec('571')) await import(new URL('tests/unit-571.mjs', here)).then(m => m.run({ ok }));
 
 console.log(`\n${n} groupes de tests réussis`);

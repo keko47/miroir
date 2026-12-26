@@ -8,6 +8,7 @@
 //  c. Guillemets, virgules et octets abîmés  d, e. Valeurs absurdes, case par case puis colonne entière (visionnages ; autres tableaux)
 //  f. Liste rapide et archives dans tous les ordres   g. Dates de la liste rapide   h. Films ou séries, statistiques recomptées autrement
 //  i. Profils : noms, choix, volumes ; chemins dans le ZIP   j. Sauvegardes piégées   k. Fichiers démesurés
+import { chrono } from './chrono.mjs';
 import assert from 'node:assert/strict';
 import { thread, E } from './fil.mjs';
 import * as F from './fixtures-nf.mjs';
@@ -254,9 +255,9 @@ if (part('h')) {
   // Titres fabriqués : noms et étiquettes collés n'importe comment, dans les deux langues, avec des espaces de toutes sortes
   const bits = ['Saison', 'Season', 'Partie', 'Part', 'Épisode', 'Episode', 'Chapitre', 'Chapter', 'Volume', 'Collection', 'Mini-série', 'Limited Series', 'Livre', 'Book', '1', '2', '10', 'IV', 'XII', '999999999999', 'Le retour', 'Mission', 'Impossible', 'Star Wars', '', ' ', 'Partie 1', '(Épisode 3)', '(Episode 0)', '2e partie', 'Dernière saison', '日本', '👻', '__proto__', '\u00a0', "L'été"], gl = [' : ', ': ', ':', ' :', '\u00a0: ', ' ', ' - ', ' (', ') '];
   for (let i = 0; i < 900; i++) {
-    const L = [...new Set(Array.from({ length: 40 }, () => { let t = ''; for (let k = 1 + Math.floor(R() * 7); k > 0; k--) t += pick(bits) + pick(gl); return t.trim(); }))].filter(Boolean), at = performance.now(); let c; n++;
+    const L = [...new Set(Array.from({ length: 40 }, () => { let t = ''; for (let k = 1 + Math.floor(R() * 7); k > 0; k--) t += pick(bits) + pick(gl); return t.trim(); }))].filter(Boolean), at = chrono(); let c; n++;
     try { c = Nf.classifyTitles(L); } catch (e) { bad.push(`titres fabriqués #${i} : ${e.message}`); continue; }
-    if (performance.now() - at > 400) bad.push(`titres fabriqués #${i} : ${Math.round(performance.now() - at)} ms pour 40 titres`);
+    if (chrono() - at > 400) bad.push(`titres fabriqués #${i} : ${Math.round(chrono() - at)} ms pour 40 titres`);
     const no = L.find(t => !c.get(t) || (c.get(t).s && (!c.get(t).name || !c.get(t).id))); if (no) bad.push(`titres fabriqués #${i} : « ${no} » ${JSON.stringify(c.get(no))}`);
     const again = Nf.classifyTitles(mix(L)), diff = L.find(t => again.get(t).s !== c.get(t).s || again.get(t).key !== c.get(t).key); if (diff) bad.push(`titres fabriqués #${i} : « ${diff} » dépend de l'ordre des titres`);
   }

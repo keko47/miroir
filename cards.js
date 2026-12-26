@@ -1,4 +1,4 @@
-/* Miroir 5.7.0 — les images à partager : une anecdote, le bilan d'une année, le résumé d'une plateforme.
+/* Miroir 5.7.1 — les images à partager : une anecdote, le bilan d'une année, le résumé d'une plateforme.
  * Dessinées dans la page (zone de dessin du navigateur), sans serveur ni image extérieure. Toujours sur fond noir, quel que soit le thème.
  * Deux formats, chacun avec sa mise en page : Story (9:16) et Carré (1:1).
  * L'image est faite pour être publiée. Bilan et résumé ne reçoivent que des libellés fixes, des nombres et des dates : aucun nom, pseudo (pas
@@ -13,7 +13,7 @@ function miroirCards(U) {
   }));
   // Les couleurs du thème sombre de style.css (un test vérifie qu'elles n'en divergent pas)
   const INK = '#f4f2f7', INK2 = '#b3adc0', INK3 = '#9b95a8', S1 = '#121017', S2 = '#1c1924', S3 = '#28242f', LINE = '#26222e', VIO = '#a77bff', ACC = '#6200ee';
-  const TONE = { instagram: ['#ee6fa0', '#331e2c'], youtube: ['#ff8f73', '#332224'], snapchat: ['#f4df66', '#2b2720'], tiktok: ['#45eddf', '#182b2f'], facebook: ['#8ab8ff', '#24293a'], messenger: ['#c47fe6', '#2e2238'], whatsapp: ['#4bb84f', '#1a2c1d'], netflix: ['#ff3b47', '#2e1116'], miroir: [VIO, '#251745'] };
+  const PL = self.miroirPlateformes, TONE = { ...PL.map(p => p.tone), miroir: [VIO, '#251745'] };
   const tone = p => TONE[p] || TONE.miroir;
   const FAMILY = 'system-ui, "Google Sans Text", Roboto, -apple-system, "Segoe UI", sans-serif';
 
@@ -242,7 +242,7 @@ function miroirCards(U) {
     const hh = story ? (full ? 220 : many ? 244 : 300) : full ? 106 : many ? 126 : 152, p0 = story ? 48 : 34, ms = story ? (full ? 170 : many ? 186 : 226) : full ? 88 : many ? 104 : 122, mx = F.w - M - p0 - ms * 0.83;
     D.panel(M, F.top, W, hh, 'miroir');
     // Netflix n'est pas un réseau : avec lui, le titre change d'un mot
-    D.put(C.some(c => c.id === 'netflix') ? $t('Mon année en ligne') : $t('Mon année sur les réseaux'), M + p0, F.top + (story ? (full ? 58 : many ? 64 : 74) : full ? 34 : many ? 42 : 50), story ? 38 : full ? 25 : 29, 500, INK2);
+    D.put(C.some(c => (PL.of(c.id) || {}).social === false) ? $t('Mon année en ligne') : $t('Mon année sur les réseaux'), M + p0, F.top + (story ? (full ? 58 : many ? 64 : 74) : full ? 34 : many ? 42 : 50), story ? 38 : full ? 25 : 29, 500, INK2);
     D.put(String(year), M + p0 - 6, F.top + hh - (story ? (full ? 64 : many ? 70 : 78) : full ? 19 : many ? 20 : 26), story ? (full ? 116 : many ? 128 : 170) : full ? 56 : many ? 68 : 92, 600, INK);
     const legend = [$t('Une barre par mois,'), $t('chaque plateforme à son échelle.')];
     if (story) D.put(legend.join(' '), M + p0, F.top + hh - (full ? 24 : many ? 28 : 34), 27, 400, INK3); else legend.forEach((t, i) => D.put(t, mx - 26, F.top + hh / 2 - 4 + i * 32, 24, 400, INK3, 'right'));
@@ -421,7 +421,7 @@ function miroirCards(U) {
           top: `<div class="chips small" role="group" aria-label="${$t`Année`}">${years.map(y => `<button class="chip${y === year ? ' on' : ''}" data-cyear="${y}" aria-pressed="${y === year}">${y}</button>`).join('')}</div>
             ${all.length > 1 ? `<div class="chips small" role="group" aria-label="${$t`Plateformes sur l'image`}">${all.map(c => { const k = C.includes(c); return `<button class="chip${k ? ' on' : ''}" data-cplat="${esc(c.id)}" aria-pressed="${k}">${esc(c.label)}</button>`; }).join('')}</div>` : ''}`,
           notes: `<p class="faint">${$t`Seulement des totaux et des dates : aucun nom, pseudo, mot, titre ni recherche n'est écrit sur l'image.`}${all.length > 1 ? $t(' Touche une plateforme pour la retirer.') : ''}${seen.some((c, i) => c.rows.length < C[i].rows.length) ? $t(' Faute de place, certaines n\'y gardent que leurs premiers nombres : avec quatre plateformes ou moins, ils y sont tous.') : ''}${ig ? ` ${$t`Instagram : ${S.sel === 'all' ? $t('tes comptes réunis') : `${$t`compte`} <span class="pii">${esc(U.accLabel(S.sel))}</span> ${$t`seulement`}`}, comme en haut de l'écran.`}` : ''}</p>
-            <p class="faint">${$t`Les dates sont celles de tes archives : une plateforme qui n'a gardé que quelques mois l'affiche.`}${C.some(c => c.id === 'snapchat') ? $t(' Snapchat n\'exporte presque aucun snap envoyé : seuls les reçus sont comptés.') : ''}${C.some(c => c.id === 'tiktok') ? $t(' TikTok compte une vidéo dès qu\'elle s\'affiche, même une seconde.') : ''}</p>` };
+            <p class="faint">${$t`Les dates sont celles de tes archives : une plateforme qui n'a gardé que quelques mois l'affiche.`}${PL.LIST.filter(p => p.yearNote && C.some(c => c.id === p.id)).map(p => $t(p.yearNote)).join('')}</p>` };
       } });
   }
   // Les deux tuiles « à partager » d'un accueil
@@ -429,4 +429,4 @@ function miroirCards(U) {
 
   return { shareFact, openResume, openYear, tiles, draw: { fact: drawFact, year: drawYear, resume: drawResume }, FORMATS, TONE };
 }
-miroirCards.VERSION = '5.7.0';
+miroirCards.VERSION = '5.7.1';

@@ -33,25 +33,27 @@ L'appli explique pas à pas comment demander chaque archive. Comptes réglés en
 
 Miroir est une application web : ouvre-la dans Chrome (Android, ordinateur) ou Safari (iPhone), puis « Ajouter à l'écran d'accueil ». Elle marche ensuite sans réseau. Installée sur Android, elle apparaît aussi dans le menu « Partager » de WhatsApp. Les données restent dans le navigateur : pense à la sauvegarde (Réglages › Tes données), chiffrée si tu veux.
 
-## Nouveautés de la 5.7.0 (WhatsApp)
+## Nouveautés de la 5.7.1 (passe technique)
 
-- **WhatsApp, huitième plateforme** (`wa-engine.js`, `wa-app.js`) : une discussion exportée à la fois, groupe ou privée, `.txt` ou `.zip`, d'Android ou d'iPhone, en français ou en anglais, sur 24 heures ou AM/PM. Les exports s'additionnent sans rien compter deux fois. Plus bavards en %, mots par message, délai de réponse médian, relances après huit heures de silence, horloge, photos, vidéos, vocaux, documents, médias omis, messages supprimés ou modifiés, anecdotes, recherche, lecteur, fiches de discussion et de participant.
-- **« Qui es-tu ? »** : un export WhatsApp ne dit pas toujours qui l'a fait. Avant d'écrire quoi que ce soit, Miroir propose le nom de la discussion et le tien, avec la raison ; tu confirmes ou tu corriges. À revoir dans les Réglages, où chaque discussion s'efface seule.
-- **ZIP lourds** : seul le texte est décompressé. Les médias sont comptés et pesés d'après le sommaire du ZIP, sans en lire un octet.
-- **Partage direct sur Android** (`share_target`) : Miroir installé apparaît dans « Partager » de WhatsApp et ouvre l'import. Le fichier est reçu par l'appli elle-même, sur le téléphone ; `connect-src 'none'` ne bouge pas.
-- **Changement rapide en grille** (`geste.js`) : deux colonnes à partir de quatre plateformes. Huit tiennent en quatre rangées sur 360 × 640, et une neuvième aussi.
-- **Images à partager** : résumé WhatsApp, bilan annuel jusqu'à huit plateformes.
-- **Traduction automatique du navigateur bloquée**, dans l'appli et sur le site : Chrome ne réécrit plus « Messenger » en « Messager ».
-- **Sans réimport** : base v9, où seuls s'ajoutent les magasins de WhatsApp ; schéma 5 et format de sauvegarde inchangés.
+Rien ne change à l'écran, sauf quatre défauts corrigés. Le reste prépare les prochaines plateformes.
 
-Limites connues : le partage direct a été vérifié avec le vrai script hors ligne dans Chromium, pas sur un téléphone ; si les données du navigateur ont été effacées alors que Miroir reste installé, il faut l'ouvrir une fois avant de partager, sinon le fichier part vers le site qui héberge l'appli. WhatsApp refuse l'export d'une discussion où la confidentialité avancée est activée, et coupe les très longues. Sans un jour au-dessus de 12, l'ordre du jour et du mois se devine ; le doute est affiché. Les archives des tests sont fabriquées d'après les formats connus ; les autres langues d'export ne sont pas garanties.
+- **Partage direct d'Android** : le texte que WhatsApp joint à une discussion (« shared.txt ») et les photos, vidéos, vocaux ou documents envoyés en vrac à côté d'elle sont écartés sans message d'erreur.
+- **Initiales** : celles du premier et du dernier mot, accents et autres alphabets compris. « Léa Martin » donne « LM ».
+- **Accords** : « 1 lien probable », et les libellés voisins des conversations à relier.
+- **Guide d'export** : la dernière étape ne touche plus la barre du bas à 360 × 640.
+- **Registre des plateformes** (`plateformes.js`) : nom, icône, teinte, fichier attendu, guide, unité, statistiques et recherche de chaque plateforme sont décrits à un seul endroit, lu par toute l'appli. Il rend aussi les huit au même format (frise, horloge, personnes, recherche), pour les croiser un jour.
+- **Gros fichiers découpés** : les textes anglais ont un fichier par plateforme (`en-yt.js`…), Instagram a le sien (`ig-app.js`), la lecture des ZIP, JSON et CSV aussi (`lecture.js`).
+- **Tests en parallèle** (`node tests/tout.mjs`) : la batterie complète passe d'une heure vingt-cinq à moins de vingt minutes, sans une vérification en moins.
+- **Sans réimport** : base v9, schéma 5 et format de sauvegarde inchangés.
+
+Limites connues : la première visite demande 47 fichiers au lieu de 34, pour 3 % d'octets en plus ; aucun n'est téléchargé deux fois, et l'appli s'ouvre ensuite sans réseau. Le partage direct a été vérifié avec le vrai script hors ligne dans Chromium, pas sur un téléphone ; si les données du navigateur ont été effacées alors que Miroir reste installé, il faut l'ouvrir une fois avant de partager. Les limites de la lecture de WhatsApp sont dans [HISTORIQUE.md](HISTORIQUE.md).
 
 ## Pour le code
 
 HTML, CSS et JavaScript purs, sans dépendance ni étape de construction. Pour l'essayer : un serveur de fichiers quelconque à la racine du dépôt.
 
 - [TECHNIQUE.md](TECHNIQUE.md) : fonctionnement, rôle de chaque fichier, mise à jour, ajout d'une plateforme, tests
-- [HISTORIQUE.md](HISTORIQUE.md) : versions précédentes, de la 5.6.0 à la 4.0
+- [HISTORIQUE.md](HISTORIQUE.md) : versions précédentes, de la 5.7.0 à la 4.0
 - [CLAUDE.md](CLAUDE.md) : règles permanentes du projet
 - [site/README.md](site/README.md) : site de présentation et démo
 
@@ -94,18 +96,20 @@ The app walks you through requesting each archive. Works with accounts set to En
 
 Miroir is a web app: open it in Chrome (Android, computer) or Safari (iPhone), then “Add to Home Screen”. It then works offline. Once installed on Android, it also shows up in WhatsApp's share menu. Your data stays in the browser, so do make a backup (Settings › Your data), encrypted if you like.
 
-## What's new in 5.7.0 (WhatsApp)
+## What's new in 5.7.1 (under the hood)
 
-- **WhatsApp, the eighth platform** (`wa-engine.js`, `wa-app.js`): one exported chat at a time, group or one-on-one, `.txt` or `.zip`, from Android or iPhone, in English or French, 24-hour or AM/PM. Exports add up without counting anything twice. Biggest talkers in %, words per message, median reply time, who breaks an eight-hour silence, clock, photos, videos, voice notes, documents, omitted media, deleted and edited messages, trivia, search, reader, a page per chat and per member.
-- **“Which one is you?”**: a WhatsApp export doesn't always say who made it. Before writing anything, Miroir suggests the chat's name and yours, and says why; you confirm or correct. It can be changed later in Settings, where each chat can be deleted on its own.
-- **Heavy ZIPs**: only the text is unpacked. Media are counted and weighed from the ZIP's table of contents, without reading a single byte of them.
-- **Direct sharing on Android** (`share_target`): once installed, Miroir shows up in WhatsApp's share menu and opens the import. The app itself receives the file, on the phone; `connect-src 'none'` hasn't moved.
-- **Quick switch as a grid** (`geste.js`): two columns from four platforms up. Eight fit in four rows on 360 × 640, and so does a ninth.
-- **Images to share**: WhatsApp recap, year in review with up to eight platforms.
-- **Browser auto-translation blocked** in the app and on the site: Chrome no longer rewrites a page that already speaks both languages.
-- **No reimport**: database v9, which only adds WhatsApp's stores; schema 5 and backup format unchanged.
+Nothing changes on screen, apart from four fixes. The rest paves the way for the next platforms.
 
-Known limits: direct sharing was checked with the real offline script in Chromium, not on a phone; if the browser's data was cleared while Miroir stayed installed, open it once before sharing, otherwise the file goes to the site that hosts the app. WhatsApp refuses to export a chat with advanced chat privacy on, and trims very long ones. Without a day above 12, day and month order is a guess, and the doubt is shown. Test archives are built from the known formats; exports in other languages aren't guaranteed.
+- **Direct sharing on Android**: the text WhatsApp attaches to a chat (“shared.txt”), and any loose photos, videos, voice notes or documents sent along with it, are set aside without an error message.
+- **Initials**: taken from the first and last word, accents and other alphabets included. “Léa Martin” gives “LM”.
+- **Plurals**: “1 likely link”, and the labels around it in the list of chats to link.
+- **Export guide**: the last step no longer touches the bottom bar at 360 × 640.
+- **Platform registry** (`plateformes.js`): each platform's name, icon, color, expected file, guide, unit, statistics and search are described in one place that the whole app reads. It also returns all eight in the same format (timeline, clock, people, search), so they can be compared one day.
+- **Large files split up**: the English texts have one file per platform (`en-yt.js`…), Instagram has its own (`ig-app.js`), and so does reading ZIP, JSON and CSV (`lecture.js`).
+- **Tests in parallel** (`node tests/tout.mjs`): the full run drops from an hour and twenty-five minutes to under twenty, without losing a single check.
+- **No reimport**: database v9, schema 5 and backup format unchanged.
+
+Known limits: a first visit requests 47 files instead of 34, for 3% more bytes; none is downloaded twice, and the app then opens offline. Direct sharing was checked with the real offline script in Chromium, not on a phone; if the browser's data was cleared while Miroir stayed installed, open it once before sharing. The limits of reading WhatsApp chats are unchanged since 5.7.0: chats with advanced chat privacy on can't be exported, very long ones are trimmed, and without a day above 12, day and month order is a guess, shown as such.
 
 ## For developers
 

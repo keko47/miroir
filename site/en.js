@@ -1,4 +1,4 @@
-/* Site vitrine et démo de Miroir 5.7.0 — textes anglais. Chaque phrase a pour clé sa version française, telle qu'elle est écrite dans la page ou
+/* Site vitrine et démo de Miroir 5.7.1 — textes anglais. Chaque phrase a pour clé sa version française, telle qu'elle est écrite dans la page ou
  * dans le code (voir i18n.js). « profil » : ce que contient le profil inventé de la démo. Les textes de kit.js et geste.js sont dans kit-en.js,
  * repris de l'appli par maj-demo.mjs. Les tests (tests/site.mjs) comparent ces clés à celles de la page et du code. */
 self.MIROIR_EN = {

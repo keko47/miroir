@@ -1,5 +1,6 @@
 // Tests unitaires de la 5.3.1 : thème clair (choix, jetons, contrastes calculés), clins d'œil sans faux positif, code de Miroir
 // refusé comme archive (lancés par unit.mjs)
+import { chrono } from './chrono.mjs';
 import { makeZip } from './zip.mjs';
 import * as F from './fixtures-meta.mjs';
 import { exportA } from './fixtures.mjs';
@@ -38,7 +39,7 @@ export async function run({ E, vm, ok, eq, assert, readFileSync, here }) {
   ok('jetons : chaque couleur du thème sombre a sa version claire et sa version terminal ; chaque jeton utilisé existe', () => {
     const cols = Object.keys(D).filter(k => isCol(D[k])); assert.ok(cols.length >= 40, String(cols.length));
     eq(cols.filter(k => !Li[k]), []); eq(cols.filter(k => !Re[k]), []); eq(Object.keys({ ...Li, ...Re }).filter(k => !D[k]), []);
-    const all = css + src('app.js') + src('kit.js') + src('index.html') + ['yt', 'snap', 'tt', 'fb', 'ms', 'wa', 'nf'].map(p => src(p + '-app.js')).join('');
+    const all = css + src('app.js') + src('ig-app.js') + src('kit.js') + src('index.html') + ['yt', 'snap', 'tt', 'fb', 'ms', 'wa', 'nf'].map(p => src(p + '-app.js')).join('');
     const dyn = new Set(['--app-h']), def = new Set([...css.slice(0, css.indexOf('@media (prefers-reduced-motion')).matchAll(/(--[\w-]+):/g)].map(m => m[1])); eq([...new Set([...all.matchAll(/var\((--[\w-]+)/g)].map(m => m[1]))].filter(k => !def.has(k) && !dyn.has(k)), []);
   });
   ok('aucune couleur en dur ne reste hors des jetons, sauf l\'image partagée, le QR code, les avatars et les étiquettes (qui ont leur version claire)', () => {
@@ -79,7 +80,7 @@ export async function run({ E, vm, ok, eq, assert, readFileSync, here }) {
   });
   ok('thème posé avant la feuille de style, gardé hors ligne, absent des sauvegardes (jamais dans la base)', () => {
     const html = src('index.html'); assert.ok(html.indexOf('<script src="theme.js">') > html.indexOf('name="color-scheme"') && html.indexOf('<script src="theme.js">') < html.indexOf('rel="stylesheet"'));
-    assert.ok(src('sw.js').includes("'./theme.js'")); assert.ok(!/miroir-theme/.test(src('app.js') + src('engine.js'))); assert.ok(!/S\.ui\.theme/.test(src('app.js')));
+    assert.ok(src('sw.js').includes("'./theme.js'")); assert.ok(!/miroir-theme/.test(src('app.js') + src('ig-app.js') + src('engine.js'))); assert.ok(!/S\.ui\.theme/.test(src('app.js') + src('ig-app.js')));
     assert.ok(!/\bfetch\s*\(|XMLHttpRequest|WebSocket|sendBeacon|importScripts|\bimport\(/.test(src('theme.js')));
   });
 
@@ -102,7 +103,7 @@ export async function run({ E, vm, ok, eq, assert, readFileSync, here }) {
   });
   ok('recherche : aucune réplique pour une recherche ordinaire qui contient un de ces mots', () => {
     for (const q of ['administration', 'admin_club', 'le root', 'groot', 'rootard', 'sudoku', 'sudo', 'pseudo', 'espionnage', 'film d\'espion', 'zuckerberg audition', '1942', '42 km', 'route 42', '1970s', 'né en 1970', 'erreur 404', 'ping pong', 'camping', 'barrel', 'rock and roll', 'konami football', 'miroir', '']) eq([q, R(q)], [q, null]);
-    const t0 = performance.now(); for (const c of ['sudo ', 'admin ', 'do a barrel ', ' ', '1er janvier ', 'é']) G.reply(c.repeat(20000)); assert.ok(performance.now() - t0 < 100);
+    const t0 = chrono(); for (const c of ['sudo ', 'admin ', 'do a barrel ', ' ', '1er janvier ', 'é']) G.reply(c.repeat(20000)); assert.ok(chrono() - t0 < 100);
   });
   ok('impatience et interrupteur : cinq gestes rapprochés, jamais cinq gestes espacés', () => {
     const b = G.burst(5, 1200); eq([0, 200, 200, 200, 200, 200].map(d => { clock += d; return b(); }), [false, false, false, false, true, false]);
@@ -136,7 +137,7 @@ export async function run({ E, vm, ok, eq, assert, readFileSync, here }) {
   /* ---------- Le code de Miroir pris pour une archive ---------- */
   const single = (name, head) => ({ single: true, name, head: head.slice(0, 65536), entries: [{ name }], prefix: '' });
   const zip = async (name, files) => { const z = { name, file: new File([makeZip(files)], name) }; z.entries = await E.readZipIndex(z.file); const f = z.entries[0].name.split('/')[0]; z.prefix = z.entries.every(e => e.name.startsWith(f + '/')) ? f + '/' : ''; return z; };
-  const ALL = ['index.html', 'style.css', 'theme.js', 'kit.js', 'geste.js', 'cards.js', 'engine.js', 'app.js', 'eggs.js', 'secrets.js', 'qr.js', 'sw.js', 'yt-engine.js', 'yt-app.js', 'snap-engine.js', 'snap-app.js', 'tt-engine.js', 'tt-app.js', 'fb-engine.js', 'fb-app.js', 'ms-engine.js', 'ms-app.js', 'wa-engine.js', 'wa-app.js', 'nf-engine.js', 'nf-app.js', 'site/index.html', 'site/demo.js'];
+  const ALL = ['index.html', 'style.css', 'sw.js', ...[...src('index.html').matchAll(/<script src="([^"]+)"/g)].map(m => m[1]), 'site/index.html', 'site/demo.js'];
   const repo = p => ['engine.js', 'app.js', 'sw.js', 'manifest.webmanifest', 'index.html', 'tests/unit.mjs'].map(f => [p + f, src(f)]);
   const Z1 = await zip('miroir-main.zip', repo('miroir-main/')), Z2 = await zip('miroir.zip', repo(''));
   const TK = ytTakeout().parts[0], Z3 = await zip('takeout.zip', [['Takeout/YouTube et YouTube Music/historique/watch-history.json', '[]'], ...repo('Takeout/Drive/miroir/')]), Z4 = await zip('ig.zip', [['connections/followers_and_following/followers_1.json', '[]'], ['a.js', 'x']]);

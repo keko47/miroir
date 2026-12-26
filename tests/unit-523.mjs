@@ -1,5 +1,6 @@
 // Tests unitaires de la 5.2.3 : garde-fous (ZIP, JSON, dates, textes piégés), parties manquantes, sauvegardes, rapport anonyme,
 // clins d'œil, en-têtes de sécurité (lancés par unit.mjs)
+import { chrono } from './chrono.mjs';
 import { makeZip } from './zip.mjs';
 import { SECRETS, secretFiles, bombs, protoZip, traversal, rawZip, XSS } from './fixtures-523.mjs';
 export async function run({ E, Y, Sc, Tt, vm, ok, eq, assert, readFileSync, here }) {
@@ -51,7 +52,7 @@ export async function run({ E, Y, Sc, Tt, vm, ok, eq, assert, readFileSync, here
   /* ---------- Textes et dates piégés ---------- */
   ok('textes piégés (60 000 caractères) : chaque lecture reste sous 150 ms, là où la 5.2.2 figeait plus de 3 s', () => {
     const N = 60000, r = (c, t = '') => c.repeat(N / c.length) + t, slow = [];
-    const run = (nm, f) => { const t0 = performance.now(); f(); const dt = performance.now() - t0; if (dt > 150) slow.push(nm + ' ' + Math.round(dt)); };
+    const run = (nm, f) => { const t0 = chrono(); f(); const dt = chrono() - t0; if (dt > 150) slow.push(nm + ' ' + Math.round(dt)); };
     for (const c of [' ', 'a', '\n', '- ', "a'", '·']) run('message ' + JSON.stringify(c), () => { E.cleanMsgText(r(c, 'x')); E.eachWord(r(c, 'x'), () => {}); E.normText(r(c, 'x')); });
     for (const c of ['a', 'a.', 'a@', '@']) run('libellé ' + c, () => E.scrubText(r(c), null, 'label'));
     for (const c of [' ', 'a', '-', ' - ', '_ ']) run('titre ' + c, () => { Y.cleanArtist(r(c, 'x')); Y.keyOf(r(c, 'x')); Y.playlistName(r(c, 'x')); });
@@ -138,7 +139,7 @@ export async function run({ E, Y, Sc, Tt, vm, ok, eq, assert, readFileSync, here
   ok('recherche : aucune réplique sur une recherche banale', () => {
     for (const q of ['', 'salut', 'script', 'le script du film', 'JavaScript', 'JavaScript: The Good Parts', 'javascript débutant', 'drop', 'table basse', 'drop the beat', 'union', 'sélection', "l'or 1", "aujourd'hui or not", '1=1', "c'est 50/50", '../', '...', 'a../b', 'proto', 'prototype', 'constructor', 'constructeur', 'on = off', 'on arrive', 'onglet', 'one', 'error', '<3', '< 3 >', 'mode', 'avion', 'mode avion Tokyo', 'miroir', 'rm', 'etc', 'image', 'select', "d'accord", "l'an 2000", 'and', 'a@b.fr', 'load', 'onload', 'focus']) eq([q, eggs.reply(q)], [q, null]);
     eq([eggs.reply('Mode avion').id, eggs.reply('miroir, mon beau miroir').id, eggs.reply('mode avion').kind], ['avion', 'miroir', 'mot']);
-    const t0 = performance.now(); for (const c of ['<', "' ", 'on', 'a', '../', '$ {']) eggs.reply(c.repeat(50000)); assert.ok(performance.now() - t0 < 100);
+    const t0 = chrono(); for (const c of ['<', "' ", 'on', 'a', '../', '$ {']) eggs.reply(c.repeat(50000)); assert.ok(chrono() - t0 < 100);
   });
   ok('sept touches rapprochées au même endroit, pas six ; remarques de fichier piégé', () => {
     const t = eggs.taps(7, 1200); eq(Array.from({ length: 8 }, () => t('v')), [false, false, false, false, false, false, true, false]);
@@ -159,7 +160,7 @@ export async function run({ E, Y, Sc, Tt, vm, ok, eq, assert, readFileSync, here
   });
   ok('liens vers l\'extérieur : chacun ouvre un onglet sans accès à Miroir (noopener noreferrer)', () => {
     let k = 0;
-    for (const f of ['app.js', 'kit.js', 'geste.js', 'yt-app.js', 'snap-app.js', 'tt-app.js', 'fb-app.js', 'ms-app.js', 'wa-app.js', 'nf-app.js', 'index.html', 'site/index.html']) for (const m of src(f).matchAll(/<a\b[^>]*target="_blank"[^>]*>/g)) { k++; assert.match(m[0], f.startsWith('site/') ? /rel="noopener/ : /rel="noopener noreferrer"/, f + ' ' + m[0].slice(0, 80)); }
+    for (const f of ['app.js', 'ig-app.js', 'kit.js', 'geste.js', 'yt-app.js', 'snap-app.js', 'tt-app.js', 'fb-app.js', 'ms-app.js', 'wa-app.js', 'nf-app.js', 'index.html', 'site/index.html']) for (const m of src(f).matchAll(/<a\b[^>]*target="_blank"[^>]*>/g)) { k++; assert.match(m[0], f.startsWith('site/') ? /rel="noopener/ : /rel="noopener noreferrer"/, f + ' ' + m[0].slice(0, 80)); }
     assert.ok(k >= 6);
   });
 }

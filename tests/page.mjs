@@ -1,8 +1,8 @@
 // Outillage commun des tests dans Chromium (depuis la 5.4.1) : serveur local, navigateur neuf à chaque ouverture, imports, navigation,
-// contrastes. bench(nom) rend tout ce qu'il faut à une suite ; bench(nom, dossier) teste une autre version de l'appli.
-import http from 'node:http';
-import { readFileSync, writeFileSync, mkdtempSync, mkdirSync, existsSync } from 'node:fs';
-import { join, extname, resolve } from 'node:path';
+// contrastes. bench(nom) rend tout ce qu'il faut à une suite ; bench(nom, dossier) teste une autre version de l'appli. Troisième argument : { seul: true },
+// un serveur à elle, pour écouter chaque demande (B.server).
+import { writeFileSync, mkdtempSync, mkdirSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import * as F from './fixtures-meta.mjs';
 import { exportA, exportB } from './fixtures.mjs';
@@ -11,16 +11,16 @@ import { snapExports } from './fixtures-snap.mjs';
 import { tiktokExport1 } from './fixtures-tt.mjs';
 import * as N from './fixtures-nf.mjs';
 import * as WA from './fixtures-wa.mjs';
+import { chromium } from './navigateur.mjs';
+import { serve } from './serveur.mjs';
 
-const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || '/opt/npm-tools/node_modules/playwright/index.mjs');
-export async function bench(tag, dir) {
+// « Passer » est écrit dans la base : une page rechargée avant remontrerait le guide, à juste titre
+export const guideVu = page => page.waitForFunction(() => new Promise(res => { const q = indexedDB.open('miroir'); q.onsuccess = () => { const db = q.result, g = db.transaction('kv').objectStore('kv').get('guideSeen'); g.onsuccess = () => { db.close(); res(!!g.result); }; }; }));
+export async function bench(tag, dir, so) {
   const CUR = resolve(new URL('..', import.meta.url).pathname), HERE = resolve(new URL('.', import.meta.url).pathname), ROOT = dir ? resolve(dir) : CUR, SEUL = new RegExp(tag).test(process.argv[1] || '');
   const SHOTS = (SEUL ? process.argv[2] : process.argv[14]) || join(tmpdir(), 'miroir-shots');
   mkdirSync(SHOTS, { recursive: true });
-  const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
-  const server = http.createServer((req, res) => { let p = decodeURIComponent(new URL(req.url, 'http://x').pathname); if (p.endsWith('/')) p += 'index.html'; const f = join(ROOT, p); if (!f.startsWith(ROOT) || !existsSync(f)) { res.writeHead(404); return res.end(); } res.writeHead(200, { 'Content-Type': TYPES[extname(f)] || 'application/octet-stream', 'Cache-Control': 'no-store' }); res.end(readFileSync(f)); });
-  await new Promise(r => server.listen(0, '127.0.0.1', r));
-  const URL0 = `http://127.0.0.1:${server.address().port}/`, work = mkdtempSync(join(tmpdir(), `miroir-${tag}-`));
+  const srv = await serve({ root: ROOT }, so), URL0 = srv.url, work = mkdtempSync(join(tmpdir(), `miroir-${tag}-`));
   const save = f => { const p = join(mkdtempSync(join(work, 'f-')), f.name); writeFileSync(p, f.buf); return p; };
   const check = (name, fn) => { fn(); console.log('ok', name); };
   const errors = [], outside = [], NOON = new Date(2026, 11, 22, 12), LONG = +process.env.MIROIR_ATTENTE || 90000; // MIROIR_ATTENTE : attente maximale en ms, pour échouer vite en mettant un test au point
@@ -40,7 +40,7 @@ export async function bench(tag, dir) {
     if (o.at !== 0) await page.clock.setFixedTime(o.at || NOON); // 0 : la vraie horloge, pour les mesures
     if (o.init) await ctx.addInitScript(o.init);
     await page.goto(URL0); if (o.first) return { ctx, page };
-    await page.waitForSelector('#guide'); if (!o.guide) await page.click('[data-guide-skip]');
+    await page.waitForSelector('#guide'); if (!o.guide) { await page.click('[data-guide-skip]'); await guideVu(page); }
     return { ctx, page };
   }
   const toastIs = (page, re, ms = LONG) => page.waitForFunction(r => new RegExp(r).test((document.querySelector('#toast') || {}).textContent || ''), re.source, { timeout: ms });
@@ -49,7 +49,7 @@ export async function bench(tag, dir) {
   // Tâche finie et écran redessiné : en mode avancé, les Réglages se réaffichent un court instant après le message
   const idle = page => page.waitForFunction(() => document.querySelector('#iprog').classList.contains('hidden') && !document.querySelector('#import-card .prog'));
   const closeSheets = async page => { for (let i = 0; i < 10; i++) { const more = await page.evaluate(() => { const L = document.querySelectorAll('.sheet.on [data-close]'); if (L.length) L[L.length - 1].click(); return L.length; }); if (!more) break; await page.waitForTimeout(380); } };
-  async function settings(page) { await closeSheets(page); await page.click('#btn-settings'); await page.waitForSelector('#theme-card, #import-card'); await noToast(page); }
+  async function settings(page) { await closeSheets(page); await page.click('#btn-settings'); await page.waitForSelector('#theme-card, #import-card'); await page.waitForFunction(() => { const b = document.querySelector('#store'); return !b || !/…$/.test(b.textContent); }); await noToast(page); } // la place occupée arrive après le reste, et pousse ce qui la suit
   async function importFiles(page, files, o = {}) {
     const done = async () => !(await page.$('.sheet.on [data-go]'));
     await settings(page); await page.setInputFiles('#file', files);
@@ -113,6 +113,6 @@ export async function bench(tag, dir) {
   }, [where, sel]);
   const shot = (page, name, o = {}) => page.screenshot({ path: join(SHOTS, `${tag}-${name}.png`), animations: 'disabled', ...o });
   // Dernière vérification d'une suite : rien n'est sorti du site, rien n'a échoué en silence
-  const end = async ver => { server.close(); const { default: assert } = await import('node:assert/strict'); check(`${ver} : aucune requête hors du site, aucune erreur JavaScript`, () => { assert.deepEqual(outside, []); assert.deepEqual(errors.filter(e => !/favicon|Failed to load resource|ERR_INTERNET_DISCONNECTED/.test(e)), []); }); };
-  return { CUR, HERE, SHOTS, SEUL, URL0, work, save, check, errors, outside, NOON, LONG, open, toastIs, noToast, toastOf, idle, closeSheets, settings, importFiles, PLATS, VIEWS, plat, go, raw, six, seven, eight, setTheme, seen, lowText, wide, loose, shot, end, server };
+  const end = async ver => { srv.close(); const { default: assert } = await import('node:assert/strict'); check(`${ver} : aucune requête hors du site, aucune erreur JavaScript`, () => { assert.deepEqual(outside, []); assert.deepEqual(errors.filter(e => !/favicon|Failed to load resource|ERR_INTERNET_DISCONNECTED/.test(e)), []); }); };
+  return { CUR, HERE, SHOTS, SEUL, URL0, work, save, check, errors, outside, NOON, LONG, open, toastIs, noToast, toastOf, idle, closeSheets, settings, importFiles, PLATS, VIEWS, plat, go, raw, six, seven, eight, setTheme, seen, lowText, wide, loose, shot, end, server: srv.server, srv };
 }

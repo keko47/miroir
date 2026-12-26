@@ -266,5 +266,5 @@ if (part('6')) {
   await ctx.close();
 }
 
-B.server.close();
+B.srv.close();
 check('5.5.0 : aucune requête hors du site, aucune erreur JavaScript', () => { assert.deepEqual(B.outside, []); assert.deepEqual(B.errors.filter(e => !/favicon|Failed to load resource/.test(e)), []); });

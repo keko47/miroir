@@ -1,4 +1,4 @@
-/* Démo de Miroir — les écrans de l'appli 5.7.0, remplis avec un profil entièrement inventé, en français ou en anglais.
+/* Démo de Miroir — les écrans de l'appli 5.7.1, remplis avec un profil entièrement inventé, en français ou en anglais.
  * Cartes, tuiles, barres et horloge viennent de kit.js, le geste du sélecteur de geste.js, les langues de i18n.js : les mêmes fichiers que
  * l'appli (maj-demo.mjs). Les textes anglais sont dans en.js ; ceux du profil inventé aussi, pour qu'une visite en anglais montre une personne
  * qui écrit, regarde et cherche en anglais. Les nombres sont les mêmes dans les deux langues.
@@ -355,7 +355,7 @@ window.miroirDemo = LG => {
   const mascot = m => `<svg class="mascot pop" viewBox="0 0 160 192" aria-hidden="true"><ellipse cx="80" cy="185" rx="28" ry="4" class="msh"/><rect x="72" y="140" width="16" height="38" rx="8" class="mhd"/><ellipse cx="80" cy="139" rx="11" ry="5" class="mhd"/><g class="marm">${FACE[m][1]}</g><ellipse cx="80" cy="80" rx="48" ry="56" class="mfr"/><path d="M46 64Q48 40 66 30" class="mgl"/><path d="M44 76v5" class="mgl"/><g class="mfc">${FACE[m][0]}</g></svg>`;
 
   const hue = s => { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return Math.abs(h) % 12; };
-  const avatar = (u, lg) => `<span class="av h${hue(u)}${lg ? ' lg' : ''}" aria-hidden="true">${esc((norm(u).replace(/[^a-z0-9]/g, '').slice(0, 2) || '?').toUpperCase())}</span>`;
+  const avatar = (u, lg) => `<span class="av h${hue(u)}${lg ? ' lg' : ''}" aria-hidden="true">${esc(miroirKit.initials(u))}</span>`;
   const applyWidths = r => $$('[data-w]', r).forEach(e => { e.style.width = Math.max(0, Math.min(100, +e.dataset.w)) + '%'; });
   // Les constats de l'appli, avec les chiffres du profil inventé
   const quip = L => (L && L[0] ? `<p class="quip home">${esc(L.join(' ').replace(/« /g, '«\u00a0').replace(/ »/g, '\u00a0»'))}</p>` : '');

@@ -1,5 +1,6 @@
 // Tests unitaires de la 5.3.0 : Facebook et Messenger (lancés par unit.mjs). Les imports passent par les vrais modules, sur une base
 // en mémoire (idb.mjs) ; chaque octet demandé à l'archive est noté, pour prouver ce qui n'a jamais été ouvert.
+import { chrono } from './chrono.mjs';
 import { memDB, IDBKeyRange } from './idb.mjs';
 import { makeZip } from './zip.mjs';
 import * as F from './fixtures-meta.mjs';
@@ -230,7 +231,7 @@ export async function run({ E, Fb, Ms, ctx, ok, eq, assert, chunked, readFileSyn
   const pr = []; for (const f of F.metaProto()) { try { await imp(newDB(), f); pr.push('passé'); } catch (e) { pr.push(e.guard); } }
   ok('clé __proto__ dans un fichier Facebook ou Messenger : archive refusée avant toute écriture', () => { eq(pr, ['proto', 'proto']); });
   ok('expressions régulières : textes et chemins faits exprès pour les figer, tous traités aussitôt', () => {
-    const slow = [], T = (n, fn) => { const t = performance.now(); fn(); const d = performance.now() - t; if (d > 60) slow.push(n + ' ' + Math.round(d) + ' ms'); };
+    const slow = [], T = (n, fn) => { const t = chrono(); fn(); const d = chrono() - t; if (d > 60) slow.push(n + ' ' + Math.round(d) + ' ms'); };
     for (const c of ['a ', 'la publication de ', ' a commenté la photo de ', "'s ", ' likes ', 'X a ', ' dans ', 'vous avez ajouté ', 'a ajouté ', '\u00a0', ' a modifié ', 'www.', 'https://', 'maps.', 'l.php?u=', 'http://a@', '&u=']) {
       const s = c.repeat(Math.ceil(60000 / c.length)), l4 = s.slice(0, 400);
       T('target ' + c, () => { Fb.target(s); Fb.wallOf(s); }); T('texte ' + c, () => { Ms.textClass(s); Ms.textClass(l4); Ms.scrubMaps(s); Ms.hostOf(s); Ms.isMap(s); });

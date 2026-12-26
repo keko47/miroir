@@ -1,4 +1,4 @@
-/* Miroir 5.7.0 — module WhatsApp (moteur).
+/* Miroir 5.7.1 — module WhatsApp (moteur).
  * Branché sur le cœur par engineMain([…, whatsappEngine]) : la page comme le fil d'arrière-plan le reçoivent.
  * Lit les discussions exportées une par une depuis WhatsApp : le .txt seul, ou le ZIP qui l'accompagne de ses médias.
  *
@@ -16,7 +16,7 @@
  * modifié ou supprimé depuis ne comptent pas deux fois. WhatsApp coupe les longues discussions : ce qu'un nouvel export n'a plus reste en base. */
 function whatsappEngine(core) {
   'use strict';
-  const VERSION = '5.7.0';
+  const VERSION = '5.7.1';
   const ACC = 'wa', ALL = '*'; // un seul WhatsApp par appareil (le champ « a » garde la porte ouverte à plusieurs) ; « * » : toutes les discussions
   const AGG_V = 1; // version des statistiques WhatsApp : plus ancienne → recalcul local au lancement
   const okName = v => typeof v === 'string' && v.length <= 400;

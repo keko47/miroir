@@ -279,9 +279,9 @@ export async function run({ E, Nf, ok, eq, assert, chunked, readFileSync, here }
     const p = b1.q.plats.find(x => x.id === 'netflix'); eq([p.accs, p.words, p.inFile, p.inApp, p.more], [3, ['profil', 'profils'], true, false, 0]); eq(p.vol.map(v => [v.n, v.words[1]]), [[REF.nfw.length, 'visionnages et aperçus'], [REF.nfs.length, 'recherches'], [REF.nfr.length, 'notes'], [REF.nfl.length, 'titres dans Ma liste']]); assert.ok(b1.q.plats.filter(x => x.id !== 'netflix').every(x => !x.words));
     eq([b3.r.res.cancelled, b3.q.plats.map(x => [x.id, x.inFile, x.inApp])], [true, [['tiktok', false, true], ['netflix', true, true]]]); const m = b3.q.plats.find(x => x.id === 'netflix'); assert.ok(m.more > 0); same(kept, REF, 'restauration annulée'); assert.ok(!b4.r.error); same(state(full), state(late), 'restauration confirmée'); eq(full.db.dump('ttacc').length, 0);
   });
-  ok(`les ${olds.length} sauvegardes figées, de la 2.0.0 à la 5.6.0 : toutes acceptées sans erreur ni élément écarté ; Netflix y est annoncé absent avant la 5.5.0, et complet ensuite`, () => {
-    eq([olds.length, olds[0], olds[olds.length - 1]], [21, 'miroir-2.0.0.miroir', 'miroir-5.6.0.miroir']);
-    for (const [f, { r, q }, left, kv] of OB) { assert.ok(!r.error, f + ' : ' + r.error); assert.ok(r.res.records > 50, f); const nf = { '5.5.0': 183, '5.6.0': 739 }[f.slice(7, -7)] || 0, n = q.plats.find(p => p.id === 'netflix'); eq([f, r.res.fixed || 0, r.res.dropped || 0, q.odd, left, kv], [f, 0, 0, 0, nf, nf ? kv : 0]); eq([f, n.inFile, n.inApp], [f, !!nf, true]); if (nf) { assert.ok(kv > 0); eq(q.plats.filter(p => p.inFile).length, 7); } assert.ok(q.plats.some(p => p.inFile), f); }
+  ok(`les ${olds.length} sauvegardes figées, de la 2.0.0 à la 5.7.0 : toutes acceptées sans erreur ni élément écarté ; Netflix y est annoncé absent avant la 5.5.0, et complet ensuite`, () => {
+    eq([olds.length, olds[0], olds[olds.length - 1]], [22, 'miroir-2.0.0.miroir', 'miroir-5.7.0.miroir']);
+    for (const [f, { r, q }, left, kv] of OB) { assert.ok(!r.error, f + ' : ' + r.error); assert.ok(r.res.records > 50, f); const nf = { '5.5.0': 183, '5.6.0': 739, '5.7.0': 965 }[f.slice(7, -7)] || 0, n = q.plats.find(p => p.id === 'netflix'); eq([f, r.res.fixed || 0, r.res.dropped || 0, q.odd, left, kv], [f, 0, 0, 0, nf, nf ? kv : 0]); eq([f, n.inFile, n.inApp], [f, !!nf, true]); if (nf) { assert.ok(kv > 0); eq(q.plats.filter(p => p.inFile).length, f.includes('5.7.0') ? 8 : 7); } assert.ok(q.plats.some(p => p.inFile), f); }
   });
 
   /* ---------- Reconnaissance dans l'import commun ---------- */
@@ -355,4 +355,10 @@ export async function run({ E, Nf, ok, eq, assert, chunked, readFileSync, here }
     const P = E.MODULES.netflix; eq([P.id, P.label, P.short, P.accStore], ['netflix', 'Netflix', 'Netflix', 'nfacc']); eq(Object.keys(P.stores), ['nfw', 'nfs', 'nfr', 'nfl', 'nfacc']); for (const s of Object.keys(P.stores)) assert.ok(E.STORES[s], s); eq([P.VERSION, P.api.VERSION], [E.VERSION, E.VERSION]);
     assert.ok(P.rebuiltKv.test('nfagg|x') && P.rebuiltKv.test('nfcorpus|*') && P.aggvKv.test('nfaggv|nf') && !P.rebuiltKv.test('nfaggv|nf')); assert.ok(!/fetch\(|XMLHttpRequest|https?:\/\//.test(src('nf-engine.js')));
   });
+}
+// Seul, comme tests/tout.mjs le lance
+if (process.argv[1] && process.argv[1].endsWith('unit-550.mjs')) {
+  const { default: assert } = await import('node:assert/strict'), { readFileSync } = await import('node:fs'); let n = 0;
+  const chunked = (text, seed, max) => { const enc = new TextEncoder().encode(text); let pos = 0, x = seed; return new ReadableStream({ pull(c) { if (pos >= enc.length) return c.close(); x = (x * 9301 + 49297) % 233280; const k = 1 + (x % (max || 997)); c.enqueue(enc.slice(pos, pos + k)); pos += k; } }); };
+  await run({ E: FE, Nf: FE.MODULES.netflix.api, ok: (name, fn) => { fn(); n++; console.log('ok', name); }, eq: (a, b) => assert.equal(JSON.stringify(a), JSON.stringify(b)), assert, chunked, readFileSync, here: new URL('..', import.meta.url) }); console.log(`\n${n} groupes de tests réussis`);
 }

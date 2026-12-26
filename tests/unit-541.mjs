@@ -1,4 +1,5 @@
 // Tests unitaires de la 5.4.1 : registre des 42 secrets, chacun de ses déclencheurs, et la chasse (lancés par unit.mjs)
+import { chrono } from './chrono.mjs';
 export async function run({ E, vm, ok, eq, assert, readFileSync, here }) {
   const src = f => readFileSync(new URL(f, here), 'utf8');
   let clock = 1e12;
@@ -24,7 +25,7 @@ export async function run({ E, vm, ok, eq, assert, readFileSync, here }) {
     eq([id('robin ete'), id('1 337'), id(':q!'), id('delorean'), id('88mph')], ['narcisse', 'rond', 'vim', 'delorean', 'delorean']);
     for (const q of ['tarsier', 'guitars', 'vim', 'q', ':)', ':p', 'exit', 'quit', 'wizard', 'wizz air', 'vendredi', 'vendredi 12', 'le vendredi 13 mars', 'poisson', 'avril', 'poisson avril', '88', '88 minutes', '1025', '10241', '2024', 'robin', 'robin_test2', 'moi', 'a', '1.024']) eq([q, id(q)], [q, null]);
     eq([G.reply('Robin Été', []), G.reply('robin', undefined), G.reply('', ME)], [null, null, null]); // sans tes noms, rien ; un champ vide non plus
-    const t0 = performance.now(); for (const c of ['88 miles ', 'poisson ', 'wizz', ':q', '1 ', 'vendredi ', ' ']) G.reply(c.repeat(30000), ME); assert.ok(performance.now() - t0 < 150);
+    const t0 = chrono(); for (const c of ['88 miles ', 'poisson ', 'wizz', ':q', '1 ', 'vendredi ', ' ']) G.reply(c.repeat(30000), ME); assert.ok(chrono() - t0 < 150);
   });
   ok('manège : le tour complet puis relâché dehors, par les deux colonnes s\'il y en a deux ; une hésitation, même longue, ne suffit pas', () => {
     const r = (s, k) => G.ride([...s].map(Number), k);
@@ -61,8 +62,8 @@ export async function run({ E, vm, ok, eq, assert, readFileSync, here }) {
     const no = () => { throw new Error('refusé'); }; for (const bad of [null, { getItem: no, setItem: no, removeItem: no }]) { const K = G.hunt(bad); eq([K.found('42').length, K.found('42').length, K.state().n], [1, 0, 1]); K.reset(); eq(K.state().n, 0); }
   });
   ok('images à partager : mêmes couleurs que le thème sombre de style.css ; aucune police, image ni adresse extérieure', () => {
-    const css = src('style.css').split(':root[data-theme="light"]')[0], js = src('cards.js'), v = k => css.match(new RegExp('--' + k + ': (#[0-9a-f]{3,6})'))[1];
-    for (const p of ['instagram', 'youtube', 'snapchat', 'tiktok', 'facebook', 'messenger', 'whatsapp', 'netflix']) assert.ok(js.includes(`${p}: ['${v('p-' + p)}', '${v('t-' + p)}']`), p);
+    const css = src('style.css').split(':root[data-theme="light"]')[0], js = src('cards.js'), reg = src('plateformes.js'), v = k => css.match(new RegExp('--' + k + ': (#[0-9a-f]{3,6})'))[1];
+    for (const p of ['instagram', 'youtube', 'snapchat', 'tiktok', 'facebook', 'messenger', 'whatsapp', 'netflix']) assert.ok(reg.includes(`id: '${p}'`) && reg.split(`id: '${p}'`)[1].split('icon:')[0].includes(`tone: ['${v('p-' + p)}', '${v('t-' + p)}']`), p);
     for (const [k, c] of [['INK', 'ink'], ['INK2', 'ink2'], ['INK3', 'ink3'], ['S1', 's1'], ['S3', 's3'], ['LINE', 'line']]) assert.ok(js.includes(`${k} = '${v(c)}'`), k + ' ' + v(c));
     assert.ok(!/@font-face|https?:|new Image|\.src = '/.test(js));
   });

@@ -53,10 +53,12 @@
 // 23 (5.3.1). Thème clair, dépôt de fichiers, code de Miroir refusé, clins d'œil : tests/e2e-531.mjs (variable MIROIR_530 : dossier de la 5.3.0).
 // 24 (5.4.0). Refonte : chiffres et boutons comparés à la 5.3.1, contrastes dans les deux thèmes, geste du sélecteur : tests/e2e-540.mjs.
 // 25 (5.4.1). Les 42 secrets, images à partager, premier lancement, aperçu de restauration, archives abîmées : tests/e2e-541.mjs.
+// Depuis la 5.2.3, chaque version a sa propre suite (21 à 25, puis 5.5.0 à 5.7.1) : tests/tout.mjs les lance toutes, avec celle-ci.
+// Douze parties indépendantes depuis la 5.7.1 (MIROIR_PARTIES=ab : seulement celles-là) : a, 1 à 7 ; b, 8 ; c, 9 ;
+// d, 10, 12 et 13, sur la même base ; e, 14 ; f, 15 ; g, 16 ; h, 17 ; i, 18 ; j, 19 ; k, 20 ; l, 11. tests/tout.mjs les lance en même temps.
 // Lancement : node tests/e2e.mjs <dossier V2> <dossier 3.0> <dossier 3.0.1> <dossier 3.1> <dossier 3.2> <dossier 4.0> <dossier 4.1> <dossier 5.0> <dossier 5.1.1> <dossier 5.1.2> <dossier 5.2.0> <dossier 5.2.1> [dossier des captures]
-import http from 'node:http';
 import { readFileSync, writeFileSync, mkdtempSync, mkdirSync, existsSync } from 'node:fs';
-import { join, extname, resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import assert from 'node:assert/strict';
 import { exportA, exportB, exportA0, exportA3, exportE, exportQuips, igHtmlOnly, ANNUAIRE, EXPECT } from './fixtures.mjs';
@@ -65,9 +67,10 @@ import { ytTakeout, ytWatchOnly, ytTakeoutHtml, ytTakeoutEN, ytHtmlEN } from './
 import { makeZip } from './zip.mjs';
 import { snapExports, snapOldChat, snapHtmlOnly, snapOtherAccount, tiktokArchives } from './fixtures-snap.mjs';
 import { tiktokExport1, tiktokExport2, tiktokTxtOnly, TT_EXPECT, SENSITIVE } from './fixtures-tt.mjs';
+import { chromium } from './navigateur.mjs';
+import { serve } from './serveur.mjs';
+import { guideVu } from './page.mjs';
 
-const PW = process.env.PLAYWRIGHT_MODULE || '/opt/npm-tools/node_modules/playwright/index.mjs';
-const { chromium } = await import(PW);
 const CUR = resolve(new URL('..', import.meta.url).pathname);
 const V2 = resolve(process.argv[2] || ''), V30 = resolve(process.argv[3] || ''), V301 = resolve(process.argv[4] || ''), V31 = resolve(process.argv[5] || ''), V32 = resolve(process.argv[6] || ''), V40 = resolve(process.argv[7] || ''), V41 = resolve(process.argv[8] || ''), V50 = resolve(process.argv[9] || ''), V511 = resolve(process.argv[10] || ''), V512 = resolve(process.argv[11] || ''), V520 = resolve(process.argv[12] || ''), V521 = resolve(process.argv[13] || '');
 const SHOTS = process.argv[14] || join(tmpdir(), 'miroir-shots');
@@ -82,21 +85,7 @@ const E1 = exportE(), zipE = join(work, E1.name);
 writeFileSync(zipE, E1.buf);
 writeFileSync(zipA, A.buf); writeFileSync(zipB, B.buf); writeFileSync(dirFile, JSON.stringify(ANNUAIRE, null, 1));
 
-let ROOT = V2, MIX = false, SWTAG = '';
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
-const server = http.createServer((req, res) => {
-  let p = decodeURIComponent(new URL(req.url, 'http://x').pathname);
-  if (p === '/') p = '/index.html';
-  const root = MIX && p === '/engine.js' ? V30 : ROOT;
-  const f = join(root, p);
-  if (!f.startsWith(root) || !existsSync(f)) { res.writeHead(404); return res.end(); }
-  res.writeHead(200, { 'Content-Type': TYPES[extname(f)] || 'application/octet-stream', 'Cache-Control': 'no-store' });
-  // Simulation d'une nouvelle version publiée : seul le numéro du script hors ligne change
-  if (SWTAG && p === '/sw.js') return res.end(readFileSync(f, 'utf8').replace(/const VERSION = '([^']+)'/, `const VERSION = '$1${SWTAG}'`));
-  res.end(readFileSync(f));
-});
-await new Promise(r => server.listen(0, '127.0.0.1', r));
-const URL0 = `http://127.0.0.1:${server.address().port}/`;
+const srv = await serve({ root: V2 }), URL0 = srv.url;
 
 const errors = [];
 // 5.1.2 : le sas d'entrée (vie privée) est déjà « vu » dans les contextes de test, sauf où il est lui-même vérifié (sas: true)
@@ -155,6 +144,7 @@ const toastWait = (page, re, ms = 60000) => page.waitForFunction(r => new RegExp
 async function importZips(page, files) {
   // Versions d'avant la 4.0 : onglet Imports ; depuis : bouton Réglages
   await page.click((await page.$('#btn-settings')) ? '#btn-settings' : '#nav button[data-v="imports"]');
+  await page.evaluate(() => { const t = document.querySelector('#toast'); if (t) t.innerHTML = ''; }); // le message de l'import précédent ne compte pas : le suivant tournerait encore
   await page.setInputFiles('#file', files);
   await page.waitForSelector('[data-go]', { timeout: 30000 });
   await page.click('[data-go]');
@@ -178,9 +168,62 @@ const setKV = (page, k, v) => page.evaluate(async ([k, v]) => {
   db.close();
 }, [k, v]);
 
+let ctx, page;
+const part = k => !process.env.MIROIR_PARTIES || process.env.MIROIR_PARTIES.includes(k);
+
+/* ---------- Pièces communes à plusieurs parties ---------- */
+const A0 = exportA0(), A3 = exportA3();
+const zipA0 = join(work, A0.name), zipA3 = join(work, A3.name);
+writeFileSync(zipA0, A0.buf); writeFileSync(zipA3, A3.buf);
+const sheetText = () => page.evaluate(() => { const s = [...document.querySelectorAll('.sheet')].pop(); return s ? s.innerText : ''; });
+const closeSheet = async () => { await page.goBack().catch(() => {}); await page.waitForTimeout(400); };
+const pngOf = async (sel = '[data-act="anec-share"]') => {
+  await page.click(sel); await page.waitForSelector('.sheet.on .yearimg'); await page.click('.sheet.on [data-cfmt="carre"]'); await page.waitForSelector('.sheet.on .yearimg.carre'); await page.waitForTimeout(350);
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.click('.sheet.on [data-csave]')]);
+  await page.evaluate(() => document.querySelector('.sheet.on [data-close]').click()); await page.waitForTimeout(400);
+  return { name: dl.suggestedFilename(), buf: readFileSync(await dl.path()) };
+};
+const pxStats = buf => page.evaluate(async b64 => {
+  const u8 = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+  const bmp = await createImageBitmap(new Blob([u8], { type: 'image/png' }));
+  const cv = new OffscreenCanvas(bmp.width, bmp.height), c = cv.getContext('2d');
+  c.drawImage(bmp, 0, 0);
+  const d = c.getImageData(0, 0, bmp.width, bmp.height).data;
+  let white = 0, violet = 0;
+  for (let i = 0; i < d.length; i += 4) { if (d[i] > 225 && d[i + 1] > 225 && d[i + 2] > 225) white++; if (d[i] > 140 && d[i + 2] > 220 && d[i + 1] < 150) violet++; }
+  return { w: bmp.width, h: bmp.height, corner: [d[0], d[1], d[2]], white, violet };
+}, buf.toString('base64'));
+const TK = ytTakeout(new Date(2026, 11, 20, 12));
+const ytFiles = TK.parts.map(p => { const f = join(work, p.name); writeFileSync(f, p.buf); return f; });
+const importAny = async (files, re = /Import terminé/) => {
+  await page.click('#btn-settings');
+  await page.evaluate(() => { document.querySelector('#toast').innerHTML = ''; }); // le message de l'import précédent ne compte pas
+  await page.setInputFiles('#file', files);
+  await page.waitForFunction(() => /Import terminé|Import interrompu|Rien n'a été importé|Import annulé/.test(document.querySelector('#toast').textContent) || document.querySelector('.sheet.fmt-alert.on'), null, { timeout: 120000 });
+  await page.waitForFunction(() => document.querySelector('#iprog').classList.contains('hidden'));
+  // 5.2.2 : archive au mauvais format, dite par une alerte plein écran (à la place du message en bas de l'écran)
+  if (await page.$('.sheet.fmt-alert.on')) {
+    const al = await page.innerText('.sheet.fmt-alert');
+    await page.click('.sheet.fmt-alert [data-fmt-stop]'); await page.waitForFunction(() => !document.querySelector('.sheet.fmt-alert'));
+    assert.ok(re.test(al), 'alerte : ' + al);
+    return al + '\n' + (await page.innerText('#import-card'));
+  }
+  const t = await page.textContent('#toast');
+  assert.ok(re.test(t), 'import : ' + t);
+  return page.innerText('#import-card');
+};
+const labs = () => page.$$eval('#nav .lab', e => e.map(x => x.textContent));
+const sws = () => page.$$eval('#switch button', e => e.map(x => x.textContent));
+const nf = x => new Intl.NumberFormat('fr-FR').format(x).replace(/\u202f/g, '\u00a0'); // comme l'appli : une espace qui se voit même en grand
+const SX = snapExports(new Date(2026, 11, 20, 12)), SXE = SX.EXPECT;
+const scDir = join(work, 'snap'); mkdirSync(join(scDir, 'ancien'), { recursive: true });
+const sc1 = join(scDir, SX.exp1.name); writeFileSync(sc1, SX.exp1.buf);
+const big = t => +String(t).replace(/\D/g, '');
+
 /* ---------- 1. V2 d'origine ---------- */
+if (part('a')) {
 const profile = mkdtempSync(join(tmpdir(), 'miroir-profile-'));
-let { ctx, page } = await open(profile);
+({ ctx, page } = await open(profile));
 await page.goto(URL0);
 await page.waitForSelector('[data-act="pick"]');
 await importZips(page, [zipA, zipB]);
@@ -202,7 +245,7 @@ const v2ids = new Set(d2.act.map(r => r.a + '|' + r.id));
 await ctx.close();
 
 /* ---------- 2. La 3.0 (telle que fusionnée dans main) ---------- */
-ROOT = V30;
+await srv.sert({ root: V30 });
 ({ ctx, page } = await open(profile));
 await page.goto(URL0);
 await toastWait(page, /mises à jour pour la V3|Mise à jour impossible/, 90000);
@@ -220,7 +263,7 @@ const v30ids = new Set(d30.act.filter(r => r.ts || !/\|0\|#n\d+$/.test(r.id)).ma
 await ctx.close();
 
 /* ---------- 3. Version de travail : migration 3.0 → version courante (nettoyage de la 3.0.1) ---------- */
-ROOT = CUR;
+await srv.sert({ root: CUR });
 ({ ctx, page } = await open(profile));
 await page.goto(URL0);
 await toastWait(page, /Données mises à jour \(\d+\.\d+\.\d+\)|Mise à jour impossible/, 90000);
@@ -408,21 +451,20 @@ check('installation neuve : mêmes éléments que la chaîne V2 → 3.0 → 3.0.
 await ctx.close();
 
 /* ---------- 7. Interface et moteur de versions différentes ---------- */
-MIX = true;
+await srv.sert({ swap: { '/engine.js': V30 } });
 ({ ctx, page } = await open(mkdtempSync(join(tmpdir(), 'miroir-mix-'))));
 await page.goto(URL0);
 await page.waitForTimeout(800);
 const mixText = await page.evaluate(() => document.querySelector('#main').innerText);
 check('versions mélangées : détectées, aucune migration lancée', () => assert.match(mixText, /Mise à jour incomplète/));
 await ctx.close();
+}
 
 /* ---------- 8. 3.0.1 → version de travail, sans réimport ---------- */
-MIX = false;
-const A0 = exportA0(), A3 = exportA3();
-const zipA0 = join(work, A0.name), zipA3 = join(work, A3.name);
-writeFileSync(zipA0, A0.buf); writeFileSync(zipA3, A3.buf);
+if (part('b')) {
+await srv.sert({ swap: null });
 const prof8 = mkdtempSync(join(tmpdir(), 'miroir-31-'));
-ROOT = V301;
+await srv.sert({ root: V301 });
 ({ ctx, page } = await open(prof8));
 await page.goto(URL0);
 await page.waitForSelector('[data-act="pick"]');
@@ -440,7 +482,7 @@ check('3.0.1 : le rapport enregistré contient bien les fuites signalées (point
 });
 await ctx.close();
 
-ROOT = CUR;
+await srv.sert({ root: CUR });
 ({ ctx, page } = await open(prof8));
 await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: URL0.replace(/\/$/, '') });
 await page.goto(URL0);
@@ -454,8 +496,6 @@ check('3.0.1 → 3.1 : aucune migration, aucun réimport demandé, données inta
   assert.equal(a8.act.length, b8.act.length); assert.equal(a8.rels.length, b8.rels.length);
   assert.equal(a8.msg, b8.msg); assert.equal(a8.imports.length, b8.imports.length); assert.equal(a8.ev.length, b8.ev.length);
 });
-const sheetText = () => page.evaluate(() => { const s = [...document.querySelectorAll('.sheet')].pop(); return s ? s.innerText : ''; });
-const closeSheet = async () => { await page.goBack().catch(() => {}); await page.waitForTimeout(400); };
 await page.click('#switch button[data-acc="test_public"]');
 await page.waitForSelector('#growth svg');
 await page.waitForTimeout(300);
@@ -614,10 +654,12 @@ check('fiche personne : deux périodes pour un aller-retour', () => {
   assert.match(bob, /Te suit : depuis le 10 déc\. 2026 → toujours le cas le 15 déc\. 2026/);
 });
 await ctx.close();
+}
 
 /* ---------- 9. 3.1 → version de travail, sans réimport ---------- */
+if (part('c')) {
 const prof9 = mkdtempSync(join(tmpdir(), 'miroir-32-'));
-ROOT = V31;
+await srv.sert({ root: V31 });
 ({ ctx, page } = await open(prof9));
 await page.goto(URL0);
 await page.waitForSelector('[data-act="pick"]');
@@ -633,7 +675,7 @@ await page.evaluate(async () => {
 const b9 = await dump(page);
 await ctx.close();
 
-ROOT = CUR;
+await srv.sert({ root: CUR });
 ({ ctx, page } = await open(prof9));
 await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: URL0.replace(/\/$/, '') });
 await page.goto(URL0);
@@ -859,10 +901,12 @@ await page.waitForSelector('.welcome', { timeout: 30000 });
 const wiped = await dump(page);
 check('code oublié : tout effacé, l\'appli repart de zéro', () => { assert.equal(wiped.accounts.length, 0); assert.ok(!wiped.kv.lock); });
 await ctx.close();
+}
 
 /* ---------- 10. 3.2 → version de travail : analyse des messages recalculée sur place ---------- */
+if (part('d')) {
 const prof10 = mkdtempSync(join(tmpdir(), 'miroir-40-'));
-ROOT = V32;
+await srv.sert({ root: V32 });
 ({ ctx, page } = await open(prof10));
 await page.goto(URL0);
 await page.waitForSelector('[data-act="pick"]');
@@ -870,7 +914,7 @@ await importZips(page, [zipA0, zipA, zipB, zipE]);
 const b10 = await dump(page);
 await ctx.close();
 // 4.0 d'abord (le chemin réel 3.2 → 4.0 → 4.1), qui comptait encore « edited » parmi les mots
-ROOT = V40;
+await srv.sert({ root: V40 });
 ({ ctx, page } = await open(prof10));
 await page.goto(URL0);
 await toastWait(page, /Statistiques de messages calculées|Calcul impossible/, 120000);
@@ -882,7 +926,7 @@ const words40 = await page.evaluate(async () => {
 });
 await ctx.close();
 // Puis la 4.1 (le chemin réel 4.0 → 4.1 → 5.0), qui recalcule encore ses statistiques de messages (mots système écartés)
-ROOT = V41;
+await srv.sert({ root: V41 });
 ({ ctx, page } = await open(prof10));
 await page.goto(URL0);
 await toastWait(page, /Statistiques de messages calculées|Calcul impossible/, 120000);
@@ -891,7 +935,7 @@ await page.waitForSelector('#switch button');
 const b41 = await dump(page);
 await ctx.close();
 // Enfin la version de travail (5.0) : passage au multi-plateformes, sans réimport ni recalcul
-ROOT = CUR;
+await srv.sert({ root: CUR });
 ({ ctx, page } = await open(prof10));
 await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: URL0.replace(/\/$/, '') });
 await page.goto(URL0);
@@ -1202,28 +1246,12 @@ await page.click('#nav button[data-v="anecdotes"]');
 await page.waitForSelector('#anec .bubble');
 await toFact('fan');
 // Depuis la 5.4.1, « Partager » ouvre un aperçu : format au choix, puis enregistrement
-const pngOf = async (sel = '[data-act="anec-share"]') => {
-  await page.click(sel); await page.waitForSelector('.sheet.on .yearimg'); await page.click('.sheet.on [data-cfmt="carre"]'); await page.waitForSelector('.sheet.on .yearimg.carre'); await page.waitForTimeout(350);
-  const [dl] = await Promise.all([page.waitForEvent('download'), page.click('.sheet.on [data-csave]')]);
-  await page.evaluate(() => document.querySelector('.sheet.on [data-close]').click()); await page.waitForTimeout(400);
-  return { name: dl.suggestedFilename(), buf: readFileSync(await dl.path()) };
-};
 const img1 = await pngOf();
 await page.click('#btn-discreet');
 const img2 = await pngOf();
 await page.click('#btn-discreet');
 writeFileSync(join(SHOTS, '48-partage-anecdote.png'), img1.buf);
 writeFileSync(join(SHOTS, '49-partage-anecdote-discret.png'), img2.buf);
-const pxStats = buf => page.evaluate(async b64 => {
-  const u8 = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
-  const bmp = await createImageBitmap(new Blob([u8], { type: 'image/png' }));
-  const cv = new OffscreenCanvas(bmp.width, bmp.height), c = cv.getContext('2d');
-  c.drawImage(bmp, 0, 0);
-  const d = c.getImageData(0, 0, bmp.width, bmp.height).data;
-  let white = 0, violet = 0;
-  for (let i = 0; i < d.length; i += 4) { if (d[i] > 225 && d[i + 1] > 225 && d[i + 2] > 225) white++; if (d[i] > 140 && d[i + 2] > 220 && d[i + 1] < 150) violet++; }
-  return { w: bmp.width, h: bmp.height, corner: [d[0], d[1], d[2]], white, violet };
-}, buf.toString('base64'));
 const st1 = await pxStats(img1.buf), st2 = await pxStats(img2.buf);
 check('partager une anecdote : image PNG carrée sur fond noir, petit miroir, noms floutés en mode discret', () => {
   assert.equal(img1.name, 'miroir-anecdote-fan-carre.png');
@@ -1241,8 +1269,6 @@ await page.screenshot({ path: join(SHOTS, '44-anecdotes.png') });
 await ctx.close();
 
 /* ---------- 12. YouTube et YouTube Music (5.0), sur la base Instagram migrée de la 4.1 ---------- */
-const TK = ytTakeout(new Date(2026, 11, 20, 12));
-const ytFiles = TK.parts.map(p => { const f = join(work, p.name); writeFileSync(f, p.buf); return f; });
 const WO = ytWatchOnly(TK.W), woFile = join(work, WO.name);
 writeFileSync(woFile, WO.buf);
 const TT = tiktokArchives(), ttJson = join(work, TT.json.name), ttTxt = join(work, TT.txt.name);
@@ -1253,23 +1279,6 @@ await page.goto(URL0);
 await page.waitForSelector('#switch button[data-acc]');
 const pill0 = await page.evaluate(() => !document.querySelector('#btn-plat').classList.contains('hidden'));
 const ig12 = await dump(page);
-const importAny = async (files, re = /Import terminé/) => {
-  await page.click('#btn-settings');
-  await page.evaluate(() => { document.querySelector('#toast').innerHTML = ''; }); // le message de l'import précédent ne compte pas
-  await page.setInputFiles('#file', files);
-  await page.waitForFunction(() => /Import terminé|Import interrompu|Rien n'a été importé|Import annulé/.test(document.querySelector('#toast').textContent) || document.querySelector('.sheet.fmt-alert.on'), null, { timeout: 120000 });
-  await page.waitForFunction(() => document.querySelector('#iprog').classList.contains('hidden'));
-  // 5.2.2 : archive au mauvais format, dite par une alerte plein écran (à la place du message en bas de l'écran)
-  if (await page.$('.sheet.fmt-alert.on')) {
-    const al = await page.innerText('.sheet.fmt-alert');
-    await page.click('.sheet.fmt-alert [data-fmt-stop]'); await page.waitForFunction(() => !document.querySelector('.sheet.fmt-alert'));
-    assert.ok(re.test(al), 'alerte : ' + al);
-    return al + '\n' + (await page.innerText('#import-card'));
-  }
-  const t = await page.textContent('#toast');
-  assert.ok(re.test(t), 'import : ' + t);
-  return page.innerText('#import-card');
-};
 const res1 = await importAny(ytFiles);
 await page.screenshot({ path: join(SHOTS, '60-yt-import.png') });
 const y1 = await dump(page);
@@ -1306,8 +1315,6 @@ const nAll = y2.ytw.filter(r => !r.ad).length, nMus = y2.ytw.filter(r => !r.ad &
 // Bascule entre plateformes
 await page.click('[data-back]');
 await page.waitForSelector('#btn-plat:not(.hidden)');
-const labs = () => page.$$eval('#nav .lab', e => e.map(x => x.textContent));
-const sws = () => page.$$eval('#switch button', e => e.map(x => x.textContent));
 const navYT = await labs(), swYT = await sws();
 await page.click('#btn-plat');
 await page.waitForSelector('.sheet [data-plat="instagram"]');
@@ -1335,7 +1342,6 @@ const homeOf = async pf => {
   await page.waitForTimeout(150);
   return page.evaluate(() => ({ big: document.querySelector('.hero .big').textContent, sub: document.querySelector('.hero .sub').textContent, tiles: [...document.querySelectorAll('.row2 .tile')].map(t => t.innerText.replace(/\s+/g, ' ')) }));
 };
-const nf = x => new Intl.NumberFormat('fr-FR').format(x).replace(/\u202f/g, '\u00a0'); // comme l'appli : une espace qui se voit même en grand
 const hVid = await homeOf('video'), hMus = await homeOf('music'), hAll = await homeOf('all');
 await page.evaluate(() => { document.querySelector('#main').scrollTop = 0; });
 await page.screenshot({ path: join(SHOTS, '62-yt-accueil.png') });
@@ -1604,10 +1610,8 @@ check('guide : choix Instagram, YouTube, Snapchat ou TikTok dès le premier écr
   assert.match(gy[1].text, /Historique : JSON[\s\S]*HTML marche aussi[\s\S]*inutile de refaire l'export/);
   assert.match(gy[2].text, /sans le décompresser[\s\S]*watch-history\.json/); assert.ok(gy[2].last);
 });
+
 /* ---------- 13. Snapchat (5.1), sur la même base (Instagram et YouTube déjà là) ---------- */
-const SX = snapExports(new Date(2026, 11, 20, 12)), SXE = SX.EXPECT;
-const scDir = join(work, 'snap'); mkdirSync(join(scDir, 'ancien'), { recursive: true });
-const sc1 = join(scDir, SX.exp1.name); writeFileSync(sc1, SX.exp1.buf);
 const sc2 = SX.exp2.map(p => { const f = join(scDir, p.name); writeFileSync(f, p.buf); return f; });
 const OC = snapOldChat(), ocFile = join(scDir, 'ancien', OC.name); writeFileSync(ocFile, OC.buf);
 const HO = snapHtmlOnly(), hoFile = join(scDir, HO.name); writeFileSync(hoFile, HO.buf);
@@ -1673,7 +1677,6 @@ const scHomeS = await page.textContent('#main .hero .big');
 await page.click('#switch [data-pf="msgs"]'); await page.waitForTimeout(200);
 const scHomeM = await page.textContent('#main .hero .big');
 await page.click('#switch [data-pf="all"]'); await page.waitForTimeout(200);
-const big = t => +String(t).replace(/\D/g, '');
 check('accueil Snapchat : sélecteur à trois plateformes, onglets et filtre au vocabulaire de Snapchat, chiffres clés', () => {
   assert.match(platTxt3, /Instagram[\s\S]*YouTube & YouTube Music[\s\S]*Snapchat[\s\S]*snaps et messages[\s\S]*TikTok[\s\S]*Pas encore importé/);
   assert.deepEqual(scNav, ['Accueil', 'Amis', 'Activité', 'Anecdotes']); assert.deepEqual(scSw, ['Tout', 'Snaps', 'Messages']);
@@ -1971,16 +1974,16 @@ check('Snapchat : effacé seul (Instagram intact), puis rendu par la sauvegarde 
   assert.equal(restoredYT.kv['scaggv|sc'], 3); assert.deepEqual(restoredYT.kv['scalias|sc'], { tom_old: 'tom_v' }); // pseudo associé gardé par la sauvegarde
 });
 await ctx.close();
+}
 
 /* ---------- 14. Base remplie par la 5.0 (Instagram et YouTube) ouverte avec la 5.1 : ni réimport ni recalcul ---------- */
-{
+if (part('e')) {
   const prof14 = mkdtempSync(join(tmpdir(), 'miroir-50-'));
-  ROOT = V50;
+  await srv.sert({ root: V50 });
   ({ ctx, page } = await open(prof14));
   await page.goto(URL0);
   await page.waitForSelector('[data-act="pick"]');
-  await page.waitForTimeout(400);
-  if (await page.$('#guide')) await page.click('[data-guide-skip]');
+  await page.waitForSelector('#guide'); await page.click('[data-guide-skip]');
   await importZips(page, [zipA, zipB]);
   await importAny(ytFiles);
   const b50 = await dump(page);
@@ -1993,7 +1996,7 @@ await ctx.close();
   });
   const st50 = await stamps();
   await ctx.close();
-  ROOT = CUR;
+  await srv.sert({ root: CUR });
   ({ ctx, page } = await open(prof14));
   await page.goto(URL0);
   await page.waitForSelector('#switch button');
@@ -2029,14 +2032,13 @@ await ctx.close();
 }
 
 /* ---------- 15. YouTube : historique en HTML (format par défaut de Google), le cas de l'amie ---------- */
-{
+if (part('f')) {
   const prof15 = mkdtempSync(join(tmpdir(), 'miroir-ythtml-'));
-  ROOT = CUR;
+  await srv.sert({ root: CUR });
   ({ ctx, page } = await open(prof15));
   await page.goto(URL0);
   await page.waitForSelector('[data-act="pick"]');
-  await page.waitForTimeout(400);
-  if (await page.$('#guide')) await page.click('[data-guide-skip]');
+  await page.waitForSelector('#guide'); await page.click('[data-guide-skip]');
   const TH = ytTakeoutHtml(TK, 'vrai'), thFile = join(work, 'html-' + TH.name); writeFileSync(thFile, TH.buf);
   const TF = ytTakeoutHtml(TK, 'faux'), tfFile = join(work, 'faux-' + TF.name); writeFileSync(tfFile, TF.buf);
   const h1 = await importAny([thFile]);
@@ -2076,13 +2078,12 @@ await ctx.close();
   await ctx.close();
 }
 
-
 /* ---------- 16 (5.1.2). Base remplie par la 5.1.1, ouverte avec la 5.1.2 ---------- */
-{
+if (part('g')) {
   const SX16 = snapExports(new Date(2026, 11, 20, 12));
   const sFiles16 = SX16.exp2.map(p0 => { const f = join(work, '16-' + p0.name); writeFileSync(f, p0.buf); return f; }); // export complet (avec ranking.json), en deux parties
   const igA16 = join(work, '16-' + A.name); writeFileSync(igA16, A.buf);
-  ROOT = V511;
+  await srv.sert({ root: V511 });
   const prof16 = mkdtempSync(join(tmpdir(), 'miroir-511-'));
   ({ ctx, page } = await open(prof16, { sas: true })); // la 5.1.1 n'a pas de sas ; rien ne doit le marquer « vu » d'avance
   await page.clock.setFixedTime(new Date('2026-12-20T10:00:00'));
@@ -2098,7 +2099,7 @@ await ctx.close();
   const prof511 = await kv16('scprof|sc'), d511 = await dump(page);
   await ctx.close();
   // La 5.1.2 sur la même base : profil de test neuf pour le sas (jamais vu sur ce téléphone)
-  ROOT = CUR;
+  await srv.sert({ root: CUR });
   ({ ctx, page } = await open(prof16, { sas: true }));
   await page.clock.setFixedTime(new Date('2026-12-20T10:00:00'));
   await page.goto(URL0);
@@ -2192,8 +2193,8 @@ await ctx.close();
 }
 
 /* ---------- 17 (5.1.2). Exports de comptes réglés en anglais ---------- */
-{
-  ROOT = CUR;
+if (part('h')) {
+  await srv.sert({ root: CUR });
   const AE = exportA('en'), BE = exportB('en');
   const fAE = join(work, AE.name), fBE = join(work, BE.name);
   writeFileSync(fAE, AE.buf); writeFileSync(fBE, BE.buf);
@@ -2276,7 +2277,7 @@ await ctx.close();
 }
 
 /* ---------- 18 (5.2). Base remplie par la 5.1.2 ouverte avec la 5.2.0, puis TikTok ---------- */
-{
+if (part('i')) {
   const TX1 = tiktokExport1(), TX2 = tiktokExport2(), TXT = tiktokTxtOnly(), TOTH = tiktokExport1('autre.compte'), XU = TT_EXPECT.union;
   const d18 = join(work, 'tt18'); mkdirSync(join(d18, 'json'), { recursive: true }); mkdirSync(join(d18, 'autre'), { recursive: true });
   const fT1 = join(d18, TX1.name), fT2 = join(d18, 'json', 'user_data_tiktok.json'), fTxt = join(d18, TXT.name), fOther = join(d18, 'autre', TOTH.name);
@@ -2293,7 +2294,7 @@ await ctx.close();
     return JSON.stringify(out);
   });
   // Base remplie par la 5.1.2 : Instagram, YouTube (Takeout en deux parties), Snapchat (export complet en deux parties)
-  ROOT = V512;
+  await srv.sert({ root: V512 });
   const prof18 = mkdtempSync(join(tmpdir(), 'miroir-512-'));
   ({ ctx, page } = await open(prof18));
   await page.clock.setFixedTime(new Date('2026-12-21T10:00:00'));
@@ -2305,7 +2306,7 @@ await ctx.close();
   const b512 = await dump(page), kv512 = await kvAll();
   await ctx.close();
   // La même base ouverte avec la 5.2.0
-  ROOT = CUR;
+  await srv.sert({ root: CUR });
   ({ ctx, page } = await open(prof18));
   await page.clock.setFixedTime(new Date('2026-12-21T10:00:00'));
   await page.goto(URL0);
@@ -2539,7 +2540,7 @@ await ctx.close();
 }
 
 /* ---------- 19 (5.2.1). Rappel de sauvegarde partout, bilan en image, libellés TikTok ---------- */
-{
+if (part('j')) {
   const d19 = join(work, 'img19'); mkdirSync(join(d19, 'un'), { recursive: true });
   const put19 = (dir, p0) => { const f = join(d19, dir, p0.name); writeFileSync(f, p0.buf); return f; };
   // Export réel réduit à une session d'une vidéo, avec les trois valeurs brutes vues dans une vraie archive
@@ -2559,7 +2560,7 @@ await ctx.close();
   const redraw = async act => { await page.evaluate(() => { window.__drawn = []; const i = document.querySelector('.yearimg'); if (i) i.dataset.old = '1'; }); await act(); await page.waitForFunction(() => { const i = document.querySelector('.sheet.on .yearimg'); return i && !i.dataset.old && i.complete && i.naturalWidth > 0; }, null, { timeout: 30000 }); return page.evaluate(() => window.__drawn); };
 
   // 5.2.0, TikTok seul : aucun rappel, alors que rien n'est sauvegardé
-  ROOT = V520;
+  await srv.sert({ root: V520 });
   const prof19 = mkdtempSync(join(tmpdir(), 'miroir-520-'));
   ({ ctx, page } = await open(prof19));
   await page.clock.setFixedTime(new Date('2026-12-21T10:00:00'));
@@ -2570,7 +2571,7 @@ await ctx.close();
   const rem520 = await page.$(REM), b520 = await dump(page);
   await ctx.close();
 
-  ROOT = CUR;
+  await srv.sert({ root: CUR });
   ({ ctx, page } = await open(prof19));
   await spy(ctx);
   await page.clock.setFixedTime(new Date('2026-12-21T10:00:00'));
@@ -2684,7 +2685,7 @@ await ctx.close();
 }
 
 /* ---------- 20 (5.2.2). Alerte de format, constats, partage et QR code, stockage durable ---------- */
-{
+if (part('k')) {
   const d20 = join(work, 'v522'); mkdirSync(d20, { recursive: true });
   const put20 = p0 => { const f = join(d20, p0.name); writeFileSync(f, p0.buf); return f; };
   const IH = igHtmlOnly(), fA = put20(A), fIH = put20(IH), fPage = put20(IH.page), fOther = put20(IH.other), fSc = put20(snapHtmlOnly()), fTx = put20(tiktokTxtOnly()), fQ = put20(exportQuips());
@@ -2713,14 +2714,14 @@ await ctx.close();
   }, mode);
 
   // Base remplie par la 5.2.1, puis ouverte avec la 5.2.2
-  ROOT = V521;
+  await srv.sert({ root: V521 });
   const prof20 = mkdtempSync(join(tmpdir(), 'miroir-521-'));
   ({ ctx, page } = await open(prof20));
   await page.goto(URL0); await page.waitForSelector('#guide'); await page.click('[data-guide-skip]');
   await importZips(page, [fA]);
   const b521 = await raw20();
   await ctx.close();
-  ROOT = CUR;
+  await srv.sert({ root: CUR });
   ({ ctx, page } = await open(prof20));
   await persistStub(ctx, 'refusé');
   const outside = []; page.on('request', q => { if (!q.url().startsWith(URL0) && !/^(blob|data):/.test(q.url())) outside.push(q.url()); });
@@ -2871,7 +2872,7 @@ await ctx.close();
   // Mode avion, appli installée (script hors ligne actif) : elle s'ouvre, le QR code s'affiche, le partage marche
   const ctxO = await chromium.launchPersistentContext(mkdtempSync(join(tmpdir(), 'miroir-avion-')), { locale: 'fr-FR', viewport: { width: 390, height: 844 } });
   await skipSas(ctxO); const po = ctxO.pages()[0] || await ctxO.newPage(); po.on('pageerror', e => errors.push(String(e)));
-  await po.goto(URL0); await po.waitForSelector('#guide'); await po.click('[data-guide-skip]'); await po.evaluate(() => navigator.serviceWorker.ready); await po.reload(); await po.waitForFunction(() => !!navigator.serviceWorker.controller);
+  await po.goto(URL0); await po.waitForSelector('#guide'); await po.click('[data-guide-skip]'); await guideVu(po); await po.evaluate(() => navigator.serviceWorker.ready); await po.reload(); await po.waitForFunction(() => !!navigator.serviceWorker.controller);
   await ctxO.setOffline(true); await po.reload(); await po.waitForSelector('#btn-settings'); if (await po.$('#guide')) await po.click('[data-guide-skip]');
   await po.click('#btn-settings'); await po.waitForSelector('#share-card .qr');
   const svgO = await po.$eval('#share-card .qr', e => e.outerHTML), shell = await po.evaluate(async () => (await (await caches.open((await caches.keys())[0])).keys()).map(r => new URL(r.url).pathname));
@@ -2880,8 +2881,8 @@ await ctx.close();
 }
 
 /* ---------- 11. Bouton « Rechercher des mises à jour » (script hors ligne actif) ---------- */
-{
-  ROOT = CUR; SWTAG = '';
+if (part('l')) {
+  await srv.sert({ root: CUR, tag: '' });
   const ctxU = await chromium.launchPersistentContext(mkdtempSync(join(tmpdir(), 'miroir-upd-')), { locale: 'fr-FR', viewport: { width: 390, height: 844 } });
   await skipSas(ctxU);
   const pu = ctxU.pages()[0] || await ctxU.newPage();
@@ -2899,7 +2900,7 @@ await ctx.close();
   await pu.click('[data-act="upd-check"]');
   await pu.waitForFunction(() => /Déjà à jour|Nouvelle version|Hors ligne|indisponible/.test(document.querySelector('#upd-res').textContent), null, { timeout: 30000 });
   const u1 = await pu.textContent('#upd-res');
-  SWTAG = '-suivante';
+  await srv.sert({ tag: '-suivante' });
   await pu.click('[data-act="upd-check"]');
   await pu.waitForFunction(() => /Nouvelle version prête|Déjà à jour|Hors ligne/.test(document.querySelector('#upd-res').textContent) && !/Recherche/.test(document.querySelector('#upd-res').textContent), null, { timeout: 30000 });
   const u2 = await pu.textContent('#upd-res');
@@ -2914,21 +2915,13 @@ await ctx.close();
     assert.match(u2, /Nouvelle version prête/);
     assert.ok(caches1.includes('miroir-' + CURV + '-suivante'), caches1);
   });
-  SWTAG = '';
+  await srv.sert({ tag: '' });
   await ctxU.close();
 }
 
-server.close();
+srv.close();
 
 const real = errors.filter(e => !/favicon|Failed to load resource/.test(e));
 check('aucune erreur JavaScript dans la page', () => assert.deepEqual(real, []));
 
-/* ---------- 21 (5.2.3) ---------- */
-await import('./e2e-523.mjs');
-await import('./e2e-530.mjs');
-await import('./e2e-531.mjs');
-await import('./e2e-540.mjs');
-process.env.MIROIR_ANCIENNES ??= process.argv.slice(2, 14).join(':'); // chacune doit relire une sauvegarde de la 5.4.1
-await import('./e2e-541.mjs');
-await import('./e2e-550.mjs');
 console.log('\nCaptures :', SHOTS);
