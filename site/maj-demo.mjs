@@ -5,7 +5,7 @@
 // « node site/maj-demo.mjs --verifie » ne modifie rien et échoue si la démo n'est plus à jour (lancé par les tests).
 import { readFileSync, writeFileSync } from 'node:fs';
 import vm from 'node:vm';
-import { keysOf } from '../tests/cles.mjs';
+import { enSource, keysOf } from '../tests/cles.mjs';
 const here = f => new URL(f, import.meta.url), src = f => readFileSync(here(f), 'utf8');
 
 // La page de l'appli et le téléphone de la démo ne portent pas les mêmes noms
@@ -60,7 +60,7 @@ css = css.replace(/^@keyframes mi-([\w-]+) .*\n/gm, (m, k) => (kept.has(k) ? m :
 css = '/* Produit par maj-demo.mjs à partir de ../style.css : ne pas modifier ici. Les ajouts propres à la démo sont dans style.css (site). */\n' + css;
 
 // Phrases communes : celles que kit.js et geste.js demandent, avec leur anglais de l'appli
-const box = vm.createContext({}); vm.runInContext('var self = this;' + src('../en.js'), box);
+const box = vm.createContext({}); vm.runInContext('var self = this;' + enSource(f => src('../' + f)), box);
 const EN = new Map(Object.values(box.MIROIR_EN).flatMap(o => Object.entries(o))), keys = [...new Set(['kit.js', 'geste.js'].flatMap(f => [...keysOf(src('../' + f)).keys()]))].filter(k => EN.has(k));
 const kitEN = "/* Produit par maj-demo.mjs à partir de ../en.js : ne pas modifier ici. Textes anglais de kit.js et geste.js. */\nObject.assign(self.MIROIR_EN, { 'kit.js': {\n" + keys.map(k => `  ${JSON.stringify(k)}: ${JSON.stringify(EN.get(k))},\n`).join('') + '} });\n';
 

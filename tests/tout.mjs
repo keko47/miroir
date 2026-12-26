@@ -17,6 +17,8 @@ import { local } from './serveur.mjs';
 
 const HERE = resolve(new URL('.', import.meta.url).pathname), CUR = resolve(HERE, '..'), CPU = availableParallelism();
 const opt = (k, d) => { const a = process.argv.find(x => x.startsWith(`--${k}=`)); return a ? a.slice(k.length + 3) : d; }, FAM = process.argv.slice(2).filter(a => !a.startsWith('--')), NOM = opt('nom', '');
+const FAMS = ['unitaires', 'figees', 'resistance', 'site', 'chromium'], odd = process.argv.slice(2).filter(a => !(FAMS.includes(a) || a === '--liste' || /^--(?:nom|travailleurs|ecrans|captures|journal)=/.test(a)));
+if (odd.length) { console.error(`Inconnu : ${odd.join(' ')}\nUsage : node tests/tout.mjs [${FAMS.join('] [')}] [--nom=…] [--travailleurs=…] [--ecrans=…] [--captures=…] [--journal=…] [--liste]`); process.exit(2); }
 const WORK = mkdtempSync(join(tmpdir(), 'miroir-tout-')), LOG = resolve(opt('journal', join(WORK, 'journal'))), SHOTS = resolve(opt('captures', join(WORK, 'captures')));
 
 /* ---------- Les versions d'avant ---------- */
@@ -31,7 +33,7 @@ function extract(v) {
 }
 
 // Nombre de vérifications en dessous duquel une famille entière a perdu quelque chose en route : à relever quand on en ajoute
-const FLOOR = { unitaires: 343, figees: 1, resistance: 140, site: 11, chromium: 395 };
+const FLOOR = { unitaires: 347, figees: 1, resistance: 140, site: 11, chromium: 396 };
 /* ---------- Les tâches ----------
  * [famille, nom, fichier, arguments, variables, durée habituelle en secondes, versions voulues]. Les plus longues partent d'abord */
 const PLATS = ['instagram', 'youtube', 'snapchat', 'tiktok', 'facebook', 'messenger', 'netflix', 'whatsapp'], CHAIN = ['v2', '3.0', '3.0.1', '3.1', '3.2', '4.0', '4.1', '5.0', '5.1.1', '5.1.2', '5.2.0', '5.2.1'], P = k => ({ MIROIR_PARTIES: k });
@@ -65,8 +67,10 @@ async function served(child, m) {
 }
 const hhmm = ms => { const s = Math.round(ms / 1000); return s < 60 ? s + ' s' : `${Math.floor(s / 60)} min ${String(s % 60).padStart(2, '0')}`; }, T0 = Date.now(), done = [], LIMIT = 20 * 60000;
 const wide = t => t.fam === 'chromium' || t.fam === 'site'; // une suite qui ouvre un navigateur
+// Batterie interrompue : aucune suite, aucun navigateur ne reste derrière
+const alive = new Set(); for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => { for (const c of alive) c.kill('SIGTERM'); setTimeout(() => process.exit(130), 1500); });
 const run = t => new Promise(end => {
-  const t0 = Date.now(), c = fork(join(HERE, t.file), t.args, { silent: true, env: { ...process.env, TZ: 'Europe/Paris', LC_ALL: 'C.UTF-8', ...t.env, MIROIR_SERVEUR: '1' } }); let out = '';
+  const t0 = Date.now(), c = fork(join(HERE, t.file), t.args, { silent: true, env: { ...process.env, TZ: 'Europe/Paris', LC_ALL: 'C.UTF-8', ...t.env, MIROIR_SERVEUR: '1' } }); let out = ''; alive.add(c); c.on('exit', () => alive.delete(c));
   if (!wide(t)) try { setPriority(c.pid, 19); } catch (_) { /* système qui ne sait pas faire */ }
   const stuck = setTimeout(() => { out += `\nBloquée : arrêtée après ${LIMIT / 60000} minutes`; c.kill('SIGKILL'); }, LIMIT);
   c.on('message', m => served(c, m)); for (const s of [c.stdout, c.stderr]) s.setEncoding('utf8').on('data', d => { out += d; });

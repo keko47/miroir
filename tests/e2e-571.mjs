@@ -57,7 +57,9 @@ if (part('3')) {
   const find = (id, q) => page.evaluate(async ([id, q]) => { const E = engineMain(self.MIROIR_MODULES), d = await E.openDB(), r = await miroirPlateformes.find(E, d, id, q); d.close(); return r.total; }, [id, q]);
   for (const [p, q, i] of [['whatsapp', 'demain', '#wasq'], ['youtube', 'luidji', '#ysq'], ['messenger', 'salut', '#mssq']]) { await plat(page, p); await page.click('#btn-search'); await page.waitForSelector(i); await page.fill(i, q); await page.waitForSelector('.sheet.on .search-count'); res[p] = [num((await page.textContent('.sheet.on .search-count')).split('·')[0]), await find(p, q)]; await closeSheets(page); }
   check('recherche du registre : autant de résultats que la recherche de la plateforme', () => { for (const [p, [a, b]] of Object.entries(res)) { eq([p, b], [p, a]); assert.ok(a > 0, p); } });
-  await ctx.close();
+  // Le dossier des tests n'a aucun de ces fichiers : introuvables, comme pendant une mise en ligne à moitié faite
+  const say = [], HERE = new URL('.', import.meta.url).pathname; for (const f of ['/lecture.js', '/ig-app.js', '/plateformes.js']) { await B.srv.sert({ swap: { [f]: HERE } }); await page.reload(); await page.waitForTimeout(400); say.push(/Mise à jour incomplète/.test(await page.innerText('#main'))); } await B.srv.sert({ swap: null });
+  check('fichier commun absent (lecteurs, Instagram, registre) : la page le dit et se répare, au lieu de rester blanche', () => eq(say, [true, true, true])); await ctx.close();
 }
 
 /* ---------- 4. Une neuvième plateforme ---------- */
@@ -75,6 +77,8 @@ if (part('4')) {
   await page.click('#btn-search'); await page.waitForSelector('#nvsq'); await page.fill('#nvsq', 'demain'); await page.waitForSelector('.neuf'); const hits = +(await page.textContent('.neuf')); await N9.closeSheets(page);
   const R = await page.evaluate(async () => { const E = engineMain(self.MIROIR_MODULES), d = await E.openDB(), r = await miroirPlateformes.read(E, d, 'neuvieme'), f = await miroirPlateformes.find(E, d, 'neuvieme', 'demain'); d.close(); return [r.n, r.clock.n, r.people.length, f.total]; });
   check('neuvième plateforme : résumé et bilan en image, recherche, et lecture au format commun de la vue croisée', () => { assert.match(alt, /^Mon résumé Neuvième\. 90 messages/); assert.ok(chips.includes('Neuvième'), chips.join()); const k = MESSAGES.filter(m => /demain/i.test(m.x)).length; eq([hits, R], [k, [90, 90, 3, k]]); });
+  await N9.settings(page); await page.click('[data-lang-set="en"]'); await page.waitForFunction(() => document.documentElement.lang === 'en'); await page.waitForTimeout(400); const file = sp(await page.$$eval('#import-card .lns .ln', L => L.map(d => d.textContent).find(t => t.includes('Neuvième')) || '')); await N9.plat(page, 'neuvieme'); const tabs = await page.$$eval('#nav .lab', L => L.map(e => e.textContent).join());
+  check('neuvième plateforme : ses textes anglais, dans son propre fichier, s\'ajoutent à ceux du socle', () => { assert.match(file, /A “neuvieme” ZIP/); assert.ok(!/fichier/.test(file), file); eq(tabs, 'Home,People,Activity,Trivia'); });
   check('neuvième plateforme : aucune erreur JavaScript', () => eq(N9.errors, [])); await ctx.close(); N9.srv.close();
 }
 await end('5.7.1');

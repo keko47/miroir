@@ -13,6 +13,7 @@ import { join } from 'node:path';
 import vm from 'node:vm';
 import { bench } from './page.mjs';
 import { marques, releve, reste, fouille } from './fuites.mjs';
+import { enSource } from './cles.mjs';
 import * as X from './fixtures-523.mjs';
 import * as Mf from './fixtures-meta.mjs';
 import * as Sf from './fixtures-snap.mjs';
@@ -25,7 +26,7 @@ import { emptied } from './abime.mjs';
 
 const B = await bench('560'), { CUR, check, open, eight, save, importFiles, settings, plat, go, closeSheets, raw, shot, lowText, wide, PLATS, VIEWS } = B;
 const part = k => !process.env.MIROIR_PARTIES || process.env.MIROIR_PARTIES.includes(k), wait = (page, ms) => page.waitForTimeout(ms), sp = t => t.replace(/[\u00a0\u202f]/g, ' ');
-const ctxEN = vm.createContext({}); vm.runInContext('var self = this;' + readFileSync(join(CUR, 'en.js'), 'utf8'), ctxEN);
+const ctxEN = vm.createContext({}); vm.runInContext('var self = this;' + enSource(f => readFileSync(join(CUR, f), 'utf8')), ctxEN);
 const EN = new Map(Object.values(ctxEN.MIROIR_EN).flatMap(o => Object.entries(o)));
 // La base, sans ce que la navigation y range d'elle-même
 const base = async page => { const o = JSON.parse(await raw(page)); o.kv = o.kv.filter(r => !/^(platform|sasSeen|plat|rawdate)/.test(r.k)); return JSON.stringify(o); };

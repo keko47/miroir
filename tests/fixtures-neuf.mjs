@@ -1,5 +1,5 @@
 // Une neuvième plateforme, inventée, ajoutée comme le décrit TECHNIQUE.md (« Ajouter une plateforme ») : une entrée au registre, un moteur, une
-// interface, une teinte, deux balises. Rien d'autre de Miroir n'est touché. Si cette copie marche, le chemin est ouvert pour la prochaine (5.7.1).
+// interface, ses textes anglais, une teinte, trois balises. Rien d'autre de Miroir n'est touché. Si cette copie marche, le chemin est ouvert pour la prochaine (5.7.1).
 import { cpSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -9,7 +9,7 @@ const CUR = resolve(new URL('..', import.meta.url).pathname), src = f => readFil
 const put = (s, a, b) => { if (s.split(a).length !== 2) throw new Error('repère introuvable : ' + a); return s.replace(a, () => b); };
 
 const ENTRY = `    {
-      id: 'neuvieme', name: 'Neuvième', card: 'nv-card', tone: ['#7fe0c0', '#16302a'], files: ['nv-engine.js', 'nv-app.js'],
+      id: 'neuvieme', name: 'Neuvième', card: 'nv-card', tone: ['#7fe0c0', '#16302a'], files: ['nv-engine.js', 'nv-app.js', 'en-nv.js'],
       icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="9" r="5"/><path d="M17 9c0 6-3 10-8 11"/></svg>',
       file: $k('Un ZIP « neuvieme »'), start: $k('un ZIP d\\'essai'), how: $k('Le fichier messages.json, au format JSON.'),
       stat: 'nvagg|nv', text: 'nvcorpus|nv', unit: [$k('message'), $k('messages')], who: 'tous', kinds: [$k('Messages'), $k('Personnes')],
@@ -52,15 +52,22 @@ function neuviemeUI(U, T) {
 neuviemeUI.VERSION = '${VER}';
 if (typeof self !== 'undefined') (self.MIROIR_UI = self.MIROIR_UI || {}).neuvieme = neuviemeUI;
 `;
+const TEXTS = `/* Miroir — module d'essai (textes anglais). VERSION = '${VER}' */
+Object.assign(self.MIROIR_EN, { 'nv-app.js': {
+  'Un ZIP « neuvieme »': 'A “neuvieme” ZIP',
+  'un ZIP d\\'essai': 'a test ZIP',
+  'Le fichier messages.json, au format JSON.': 'The messages.json file, in JSON format.',
+} });
+`;
 // Une copie de l'appli, dans un dossier temporaire, avec la neuvième plateforme en plus. Rend ce dossier
 export function appNeuf() {
   const d = mkdtempSync(join(tmpdir(), 'miroir-neuf-'));
   cpSync(CUR, d, { recursive: true, filter: f => !/\/(?:\.git|tests|site)(?:\/|$)/.test(f.slice(CUR.length)) });
   const edit = (f, a, b) => writeFileSync(join(d, f), put(src(f), a, b));
   edit('plateformes.js', '  ];\n  const ORDER = ', ENTRY + '  ];\n  const ORDER = ');
-  edit('index.html', '<script src="qr.js"></script>', '<script src="nv-engine.js"></script>\n<script src="nv-app.js"></script>\n<script src="qr.js"></script>');
+  writeFileSync(join(d, 'index.html'), put(put(src('index.html'), '<script src="qr.js"></script>', '<script src="nv-engine.js"></script>\n<script src="nv-app.js"></script>\n<script src="qr.js"></script>'), '<script src="i18n.js"></script>', '<script src="en-nv.js"></script>\n<script src="i18n.js"></script>'));
   writeFileSync(join(d, 'style.css'), src('style.css') + '\n:root { --p-neuvieme: #7fe0c0; --r-neuvieme: 127, 224, 192; --t-neuvieme: #16302a; }\n[data-plat="neuvieme"], .p-neuvieme { --pa: var(--p-neuvieme); --pr: var(--r-neuvieme); --pt: var(--t-neuvieme); }\n');
-  writeFileSync(join(d, 'nv-engine.js'), ENGINE); writeFileSync(join(d, 'nv-app.js'), UI);
+  writeFileSync(join(d, 'nv-engine.js'), ENGINE); writeFileSync(join(d, 'nv-app.js'), UI); writeFileSync(join(d, 'en-nv.js'), TEXTS);
   return d;
 }
 const SAY = ['Salut', 'On joue ce soir ?', 'Pas ce soir', 'Demain alors', 'Ok pour demain'], WHO = ['Léa Martin', 'Théo', 'Robin Essai'];

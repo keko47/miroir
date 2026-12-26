@@ -2,13 +2,13 @@
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import assert from 'node:assert/strict';
-import { keysOf, pageKeys } from './cles.mjs';
+import { EN_FILE, enSource, keysOf, pageKeys, scriptsOf } from './cles.mjs';
 
 // Mots qui s'écrivent de la même façon dans les deux langues
 const IDEM = new Set(['{0} min', '{0} min {1} s', 'structure ›', 'Volume {0}', 'Collection {0}', 'Cycle {0}', ...'Sections message messages like likes Usage Messages Interactions interactions Likes Stories Story photos photo Photos Formats Records date import imports Import Public Protection Structure Flashbang Superstition Obsessions Playlist playlist Playlists playlists Snaps snaps snap action actions session sessions interaction participant participants Marathons marathon marathons Collections Mention Haha Console document documents Documents Contacts'.split(' ')]);
 const root = new URL('..', import.meta.url), read = f => readFileSync(new URL(f, root), 'utf8'), eq = (a, b, m) => assert.deepEqual(JSON.parse(JSON.stringify(a)), JSON.parse(JSON.stringify(b)), m);
 export async function run({ ok }) {
-  const ctx = vm.createContext({ Intl }); vm.runInContext('var self = this;' + read('i18n.js') + '\n' + read('en.js') + '\nthis.make = miroirI18n;', ctx);
+  const ctx = vm.createContext({ Intl }); vm.runInContext('var self = this;' + read('i18n.js') + '\n' + enSource(read) + '\nthis.make = miroirI18n;', ctx);
   const EN = ctx.MIROIR_EN;
   // Une page de poche : un choix rangé (ou un stockage refusé), un navigateur, un dictionnaire
   const lang = (o = {}) => { const box = new Map(o.stored ? [['miroir-langue', o.stored]] : []), html = {}; const L = ctx.make({ root: html, nav: 'nav' in o ? o.nav : { language: o.nl || 'fr-FR' }, en: () => o.en || EN, store: () => { if (o.refuse) throw new Error('refusé'); return { getItem: k => (box.has(k) ? box.get(k) : null), setItem: (k, v) => box.set(k, v) }; } }); return { L, html, box }; };
@@ -46,9 +46,9 @@ export async function run({ ok }) {
   });
 
   /* ---------- Le dictionnaire, face au code ---------- */
-  const PH = /\{(\d+)(?::h|\|[^{}|]*\|[^{}|]*)?\}/g, vars = s => [...new Set([...s.matchAll(PH)].map(m => m[1]))].sort().join(), CODE = [...read('index.html').matchAll(/<script src="([^"]+)"/g)].map(m => m[1].replace(/^\.\//, '')).filter(f => f !== 'en.js');
+  const PH = /\{(\d+)(?::h|\|[^{}|]*\|[^{}|]*)?\}/g, vars = s => [...new Set([...s.matchAll(PH)].map(m => m[1]))].sort().join(), CODE = scriptsOf(read('index.html')).filter(f => !EN_FILE.test(f));
   const asked = new Map(); for (const f of ['index.html', ...CODE]) for (const k of f === 'index.html' ? pageKeys(read(f)) : keysOf(read(f)).keys()) if (!asked.has(k)) asked.set(k, f);
-  const known = new Map(), twice = []; for (const [f, part] of Object.entries(EN)) for (const [k, v] of Object.entries(part)) { if (known.has(k)) twice.push(k); known.set(k, v); assert.ok(f === 'index.html' || CODE.includes(f), f); }
+  const known = new Map(), twice = []; for (const [f, part] of Object.entries(EN)) for (const [k, v] of Object.entries(part)) { if (known.has(k)) twice.push(k); known.set(k, v); assert.ok(f === 'index.html' || CODE.includes(f) || /^plusieurs plateformes/.test(f), f); }
   ok(`parité : les ${known.size} phrases du code ont toutes leur version anglaise, et en.js n'en contient aucune de trop`, () => {
     eq([...asked].filter(([k]) => !known.has(k)).map(([k, f]) => f + ' : ' + k), []); eq([...known.keys()].filter(k => !asked.has(k)), []); eq(twice, []); assert.ok(known.size > 1500);
     eq([...known].filter(([, v]) => typeof v !== 'string' || !v.trim()).map(([k]) => k), []);
@@ -98,7 +98,7 @@ export async function run({ ok }) {
     eq(F.fusion([['ADD_TO_CART', 3], ['AddToCart', 2], ['PURCHASE', 4], ['Boutique', 1]]), [['Ajout au panier', 5], ['Achat', 4], ['Boutique', 1]]);
   });
   ok('lexique à l\'affichage seulement : aucun moteur ne l\'appelle, ce qui entre en base reste le texte de l\'archive ; un libellé piégé est échappé', () => {
-    for (const f of ['engine.js', 'yt-engine.js', 'snap-engine.js', 'tt-engine.js', 'fb-engine.js', 'ms-engine.js', 'wa-engine.js', 'nf-engine.js']) assert.ok(!/miroirMots|miroirLexique|\bLX\b/.test(read(f)), f);
+    for (const f of ['lecture.js', 'engine.js', 'yt-engine.js', 'snap-engine.js', 'tt-engine.js', 'fb-engine.js', 'ms-engine.js', 'wa-engine.js', 'nf-engine.js']) assert.ok(!/miroirMots|miroirLexique|\bLX\b/.test(read(f)), f);
     eq(F.puce('<img src=x onerror=alert(1)> & "Cie"'), '<span class="word pub">&lt;img src=x onerror=alert(1)&gt; &amp; &quot;Cie&quot;</span>'); for (const t of ['__proto__', 'constructor', 'toString', null, undefined, 0]) eq([F.sujet(t), F.evenement(t)], [t == null ? '' : String(t), t == null ? '' : String(t)]);
   });
 

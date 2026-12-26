@@ -8,6 +8,7 @@ import * as F from './fixtures-wa.mjs';
 import { tiktokExport1 } from './fixtures-tt.mjs';
 import { bench } from './page.mjs';
 import { marques, releve, reste, fouille } from './fuites.mjs';
+import { enSource } from './cles.mjs';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 
@@ -112,7 +113,7 @@ if (part('4')) for (const th of ['dark', 'light', 'retro']) {
 
 /* ---------- 5. Fuites : pas un mot d'une langue dans l'autre ---------- */
 if (part('5')) {
-  const box = vm.createContext({}); vm.runInContext('var self = this;' + readFileSync(join(CUR, 'en.js'), 'utf8'), box); const EN = new Map(Object.values(box.MIROIR_EN).flatMap(o => Object.entries(o))), solo = { ...B, PLATS: ['whatsapp'], plat: async p => { await closeSheets(p); } };
+  const box = vm.createContext({}); vm.runInContext('var self = this;' + enSource(f => readFileSync(join(CUR, f), 'utf8')), box); const EN = new Map(Object.values(box.MIROIR_EN).flatMap(o => Object.entries(o))), solo = { ...B, PLATS: ['whatsapp'], plat: async p => { await closeSheets(p); } };
   const ALL = all => async nom => { const s = await page0.evaluate(() => (document.querySelector('.modal-wrap') ? '.modal-wrap' : document.querySelector('.sheet.on') ? '.sheet.on' : 'body')); for (const t of await releve(page0, s === 'body' ? s : s + ', #toast')) if (!all.has(t)) all.set(t, nom); }; let page0;
   { const { ctx, page } = await open({ w: 412, init: marques }), all = new Map(); page0 = page; await importFiles(page, F.phone(W).map(save)); await page.evaluate(() => localStorage.setItem('miroir-langue', 'en')); await page.reload(); await page.waitForSelector('#main .hero'); const k = await fouille(page, solo, ALL(all)), bad = reste([...all.keys()], await raw(page)).filter(t => !/^(?:https:\/\/keko47\.github\.io\/miroir\/site\/|connect-src 'none'|WhatsApp)$/.test(t)).map(t => `${all.get(t)} : ${t}`); if (bad.length) console.log(bad.join('\n')); check(`anglais : ${k} boutons ouverts sur WhatsApp et les Réglages, aucun texte affiché hors du dictionnaire`, () => { assert.ok(k > 60, k); eq(bad, []); }); await ctx.close(); }
   { const { ctx, page } = await open({ w: 412 }), all = new Map(); page0 = page; await importFiles(page, F.phone(W).map(save)); await fouille(page, solo, ALL(all)); const db1 = (await raw(page)).toLowerCase(), values = new Set([...EN].filter(([k, v]) => k !== v && !EN.has(v) && /[a-z]{4}/i.test(v)).map(([, v]) => v.replace(/\s+/g, ' ').trim())), ANG = /\b(?:the|your|you|with|from|of|not|is|are|this|that|and|for|days?|years?|chats?|sent|received|other)\b/i, bad = [...all].filter(([t]) => values.has(t) || (ANG.test(t) && !db1.includes(t.toLowerCase().slice(0, 60)))).map(([t, m]) => `${m} : ${t}`).filter(t => !/connect-src|English|Language/.test(t)); if (bad.length) console.log(bad.join('\n')); check('français : les mêmes écrans, sans une phrase d\'anglais', () => eq(bad, [])); await ctx.close(); }

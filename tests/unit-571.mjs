@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import vm from 'node:vm';
+import { EN_FILE, enSource, keysOf, pageKeys, scriptsOf } from './cles.mjs';
 import * as F from './fixtures-wa.mjs';
 import { thread, E as FE } from './fil.mjs';
 import { exportA, exportB } from './fixtures.mjs';
@@ -53,11 +54,11 @@ export async function run({ ok }) {
   ok('initiales : une seule fabrique, dans kit.js, pour l\'appli et la démo du site', () => { for (const f of ['app.js', 'site/demo.js']) { assert.ok(src(f).includes('miroirKit.initials('), f); assert.ok(!/replace\(\/\[\^a-z0-9\]\/gi?, ''\)\.slice\(0, 2\)/.test(src(f)), f); } });
 
   /* ---------- Pluriels ---------- */
-  const box = vm.createContext({}); vm.runInContext('var self = this;' + src('en.js') + src('i18n.js'), box); const mk = l => { box.l = l; return vm.runInContext("miroirI18n({ root: null, store: () => ({ getItem: () => l, setItem() {} }), nav: {}, en: () => self.MIROIR_EN })", box); }, FR = mk('fr'), EN = mk('en');
+  const box = vm.createContext({}); vm.runInContext('var self = this;' + enSource(src) + src('i18n.js'), box); const mk = l => { box.l = l; return vm.runInContext("miroirI18n({ root: null, store: () => ({ getItem: () => l, setItem() {} }), nav: {}, en: () => self.MIROIR_EN })", box); }, FR = mk('fr'), EN = mk('en');
   ok('pluriels des conversations à relier : « 1 lien probable », « 2 liens probables », dans les deux langues ; plus aucun nombre devant un pluriel figé', () => {
     const w = (L, k) => [L.word(k, 'lien probable', 'liens probables'), L.word(k, 'reliée', 'reliées'), L.word(k, 'compte supprimé', 'comptes supprimés'), L.word(k, 'petit échange', 'petits échanges'), L.word(k, 'groupe', 'groupes')].join(', ');
     eq([w(FR, 0), w(FR, 1)], Array(2).fill('lien probable, reliée, compte supprimé, petit échange, groupe')); eq(w(FR, 2), 'liens probables, reliées, comptes supprimés, petits échanges, groupes'); eq(w(EN, 1), 'likely link, linked, deleted account, small exchange, group'); eq(w(EN, 2), 'likely links, linked, deleted accounts, small exchanges, groups');
-    const app = src('app.js'); assert.ok(!/\$t`liens probables`|\)\} liens probables/.test(app)); eq((app.match(/'lien probable', 'liens probables'/g) || []).length, 2);
+    const app = src('app.js') + src('ig-app.js'); assert.ok(!/\$t`liens probables`|\)\} liens probables/.test(app)); eq((app.match(/'lien probable', 'liens probables'/g) || []).length, 2);
   });
 
   /* ---------- Registre des plateformes ---------- */
@@ -66,7 +67,7 @@ export async function run({ ok }) {
     eq(IDS, ['instagram', 'youtube', 'snapchat', 'tiktok', 'facebook', 'messenger', 'whatsapp', 'netflix']); eq([...IDS].sort(), FE.platforms().map(p => p.id).sort()); eq(PL.ORDER, IDS); eq(new Set(PL.LIST.map(p => p.card)).size, 8);
     for (const p of PL.LIST) {
       for (const k of ['name', 'icon', 'file', 'how', 'start', 'stat', 'text']) assert.ok(typeof p[k] === 'string' && p[k], p.id + ' ' + k); assert.ok(p.unit.length === 2 && p.kinds.length && ['toi', 'tous'].includes(p.who) && ['toi', 'tous'].includes(p.hoursWho) && typeof p.hours === 'function', p.id);
-      assert.match(p.icon, /^<svg viewBox="0 0 24 24"[^<]*>(?:<(?:rect|circle|path)[^<>]*\/>)+<\/svg>$/, p.id); assert.ok(p.native || p.files.every(f => html.includes(`<script src="${f}"></script>`) && SW.includes(`'./${f}'`)), p.id); assert.ok(p.native || html.indexOf(p.files[0]) < html.indexOf(p.files[1]), p.id);
+      assert.match(p.icon, /^<svg viewBox="0 0 24 24"[^<]*>(?:<(?:rect|circle|path)[^<>]*\/>)+<\/svg>$/, p.id); assert.ok(p.files.length && p.files.every(f => html.includes(`<script src="${f}"></script>`) && SW.includes(`'./${f}'`)), p.id); assert.ok(p.native || html.indexOf(p.files[0]) < html.indexOf(p.files[1]), p.id); assert.ok(EN_FILE.test(p.files[p.files.length - 1]) && html.indexOf(p.files[p.files.length - 1]) < html.indexOf('i18n.js'), p.id);
       if (p.format) assert.ok(p.format.steps.length >= 3 && (!p.format.url || (p.format.link && /^https:\/\//.test(p.format.url))), p.id);
     }
     eq(PL.FORMATS, ['instagram', 'tiktok', 'snapchat', 'facebook', 'messenger', 'youtube']); const id = x => x; eq([PL.of('discord'), PL.names(id, ' et '), PL.names(id, ' ou ', { but: 'instagram', long: true })], [null, 'Instagram, YouTube, Snapchat, TikTok, Facebook, Messenger, WhatsApp et Netflix', 'YouTube et YouTube Music, Snapchat, TikTok, Facebook, Messenger, WhatsApp ou Netflix']);
@@ -76,7 +77,7 @@ export async function run({ ok }) {
     for (const p of PL.LIST) { assert.ok(ratio(p.tone[0], p.tone[1]) >= 4.5 && ratio(p.tone[0], '#000000') >= 4.5, `${p.id} ${ratio(p.tone[0], p.tone[1])}`); for (const v of ['p', 'r', 't']) eq([p.id, v, (css.match(new RegExp(`--${v}-${p.id}:`, 'g')) || []).length], [p.id, v, 3]); assert.ok(css.includes(`[data-plat="${p.id}"], .p-${p.id} {`), p.id); }
   });
   ok('registre : plus aucune liste de plateformes dans l\'appli, le geste, les images et les pièces communes', () => {
-    for (const f of ['app.js', 'geste.js', 'cards.js', 'kit.js', 'secrets.js', 'eggs.js']) src(f).split('\n').forEach((l, i) => { const k = IDS.filter(x => new RegExp(`['"\`]${x}['"\`]|\\b${x}: ?['"\`{[]`).test(l)); assert.ok(k.length < 2, `${f}:${i + 1} ${k.join()}`); });
+    for (const f of ['app.js', 'ig-app.js', 'geste.js', 'cards.js', 'kit.js', 'secrets.js', 'eggs.js']) src(f).split('\n').forEach((l, i) => { const k = IDS.filter(x => new RegExp(`['"\`]${x}['"\`]|\\b${x}: ?['"\`{[]`).test(l)); assert.ok(k.length < 2, `${f}:${i + 1} ${k.join()}`); });
     for (const f of ['yt', 'snap', 'tt', 'fb', 'ms', 'wa', 'nf']) { const r = src(f + '-app.js').match(/\n  return \{ id: '[\s\S]*?\n\}/)[0]; for (const k of PL.UI) assert.ok(new RegExp(`[{ ]${k}\\b`).test(r), `${f}-app.js : ${k}`); }
   });
   // Lecture au format commun, face à un second comptage fait ici sur les lignes de la base
@@ -94,6 +95,35 @@ export async function run({ ok }) {
   const mot = 'glacière', found = {}; for (const id of IDS) found[id] = await PL.find(EN2, all.db, id, mot); const part = await PL.find(EN2, all.db, 'whatsapp', 'glaci', { mode: 'contains' }), no = await PL.find(EN2, none.db, 'whatsapp', mot);
   ok('recherche au format commun : le total de WhatsApp et de Messenger est celui des messages qui contiennent le mot, du plus récent au plus ancien ; sans accent, en partie, sur une plateforme vide', () => {
     const L = all.db.dump('wam').filter(r => /glacière/i.test(r.x || '')); assert.ok(L.length > 5); eq([found.whatsapp.total, part.total, no.total], [L.length, L.length, 0]); const h = found.whatsapp.hits; assert.ok(h.every((x, i) => x.kind === 'Messages' && /glaciere/.test(x.text) && (!i || h[i - 1].tm >= x.tm))); eq(h[0].tm, Math.floor(Math.max(...L.map(r => r.tm)) / 1000) * 1000); eq(found.netflix, { total: 0, hits: [] }); const m = all.db.dump('msm').filter(r => /glacière/i.test(r.x || '')).length; assert.ok(m > 0); eq(found.messenger.total, m);
+  });
+
+  /* ---------- Découpage des gros fichiers ---------- */
+  const page = src('index.html'), scripts = scriptsOf(page), tongues = scripts.filter(f => EN_FILE.test(f)), code = scripts.filter(f => !EN_FILE.test(f));
+  ok('textes anglais : un fichier par plateforme, tous avant i18n.js ; une phrase dite par une seule plateforme est dans le sien, une phrase partagée est au socle', () => {
+    const part = f => (f.match(/^(ig|yt|snap|tt|fb|ms|wa|nf)-/) || [])[1] || (/^(eggs|secrets)\.js$/.test(f) ? 'secrets' : 'socle'), who = new Map(), home = new Map(), bad = [];
+    for (const f of ['index.html', ...code]) for (const k of f === 'index.html' ? pageKeys(page) : keysOf(src(f)).keys()) who.set(k, (who.get(k) || new Set()).add(f));
+    for (const f of tongues) { const b = vm.createContext({}); vm.runInContext('var self = this; self.MIROIR_EN = {};' + src(f), b); for (const [sec, o] of Object.entries(b.MIROIR_EN)) for (const k of Object.keys(o)) { if (home.has(k)) bad.push('deux fois : ' + k); home.set(k, [f, sec]); } }
+    for (const [k, w] of who) {
+      const ps = [...new Set([...w].map(part))], [f, sec] = home.get(k) || [], engine = /^(?:engine|lecture)\.js$/.test(sec);
+      const want = ps.length === 1 && ps[0] !== 'socle' ? `en-${ps[0]}.js` : engine ? 'en-moteur.js' : 'en.js';
+      if (f !== want || !(w.has(sec) || (/^plusieurs plateformes/.test(sec) && ![...w].some(x => part(x) === 'socle')))) bad.push(`${f} › ${sec} : ${k} (${[...w].join()})`);
+    }
+    eq(bad, []); eq(tongues.length, 11); assert.ok(scripts.indexOf('i18n.js') > scripts.indexOf(tongues[tongues.length - 1])); eq(readdirSync(new URL('..', import.meta.url)).filter(f => EN_FILE.test(f)).sort(), [...tongues].sort());
+  });
+  ok('découpage : aucun script de plus de 260 Ko ; chacun porte son numéro de version, que le script hors ligne compare', () => {
+    const V = src('sw.js').match(/miroir-(\d+\.\d+\.\d+)/)[1], SANS = ['theme.js', 'i18n.js', 'lexique.js', 'qr.js', 'eggs.js'];
+    for (const f of scripts) assert.ok(Buffer.byteLength(src(f)) < 260e3, `${f} ${Buffer.byteLength(src(f))}`);
+    eq(scripts.filter(f => (src(f).match(/VERSION = '(\d+\.\d+\.\d+)'/) || [])[1] !== V).sort(), SANS.sort());
+  });
+  ok('lecteurs communs : lecture.js ne prend rien hors de ses deux arguments ; le fil d\'arrière-plan le reçoit en texte, avec les modules ; sans lui, le moteur donne son numéro et rien d\'autre', () => {
+    const text = vm.runInNewContext(src('lecture.js') + ';miroirLecture.toString()'), L = vm.runInNewContext('(' + text + ')', { TextDecoder, TextDecoderStream, TransformStream, DecompressionStream, Response, Blob })({ $t: FR.$t, $k: FR.$k }, j => j);
+    const all = src('engine.js').match(/ {2}const \{([^{}]*)\} = LIRE\(LG, recordsOf\);/)[1].split(',').map(x => x.trim()); eq(Object.keys(L), all); assert.ok(all.every(k => L[k] !== undefined), all.join());
+    const box = vm.createContext({}); vm.runInContext('var self = this;' + src('yt-engine.js') + src('lecture.js'), box); eq(vm.runInContext('MIROIR_MODULES.map(f => f.name)', box), ['miroirLecture', 'youtubeEngine']);
+    const lone = vm.createContext({}); vm.runInContext(src('engine.js'), lone); eq(vm.runInContext('engineMain([])', lone), { VERSION: src('sw.js').match(/miroir-(\d+\.\d+\.\d+)/)[1] }); // fichiers de deux versions mélangés : il se présente, et l'appli se répare
+  });
+  ok('Instagram : tout ce que l\'appli demande à ig-app.js, il le rend, et rien de plus', () => {
+    const out = src('ig-app.js').match(/\n {2}return \{\n([^{}]*)\n {2}\};\n\}\ninstagramUI/)[1].split(',').map(x => x.trim()).filter(Boolean), used = [...new Set([...src('app.js').matchAll(/\bIG\.(\w+)/g)].map(m => m[1]))];
+    eq(used.sort(), out.sort());
   });
 
   /* ---------- Guide et sauvegarde figée ---------- */

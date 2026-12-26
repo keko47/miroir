@@ -1,13 +1,14 @@
 // Chasse aux fuites de langue dans la vraie appli (depuis la 5.6.0), pour tests/e2e-560.mjs.
-//   marques : posé avant le chargement, entoure chaque phrase de en.js de ⟦ ⟧. Ce qui s'affiche hors des marques n'est donc pas passé par
+//   marques : posé avant le chargement, entoure chaque phrase de en.js et des en-….js qui s'y ajoutent de ⟦ ⟧. Ce qui s'affiche hors des marques n'est donc pas passé par
 //             le dictionnaire : un nom, une date, un nombre… ou un texte oublié.
 //   releve  : tout le texte d'un écran hors des marques et hors des noms (.pii), info-bulles et libellés d'accessibilité compris
 //   reste   : ce qu'il en reste une fois retirés dates, unités, noms de plateformes et tout ce qui vient mot pour mot de l'archive.
 //             faits : textes de Miroir rangés en base en français ($k), à traduire à l'affichage ; en base ou non, ils n'ont pas à paraître
 export const marques = () => {
+  const mark = o => Object.fromEntries(Object.entries(o).map(([k, s]) => [k, s.split(/(\{\d+(?::h)?\})/).map((p, i) => (i % 2 || !/[A-Za-z]/.test(p) ? p : p.replace(/^(\s*)([\s\S]*?)(\s*)$/, '$1⟦$2⟧$3'))).join('')]));
   let D;
   Object.defineProperty(window, 'MIROIR_EN', { configurable: true, get: () => D, set(v) {
-    D = {}; for (const [f, o] of Object.entries(v)) { D[f] = {}; for (const [k, s] of Object.entries(o)) D[f][k] = s.split(/(\{\d+(?::h)?\})/).map((p, i) => (i % 2 || !/[A-Za-z]/.test(p) ? p : p.replace(/^(\s*)([\s\S]*?)(\s*)$/, '$1⟦$2⟧$3'))).join(''); }
+    D = new Proxy({}, { set: (o, f, part) => { o[f] = mark(part); return true; } }); Object.assign(D, v);
   } });
 };
 export const releve = (page, sel = 'body') => page.evaluate(sel => {

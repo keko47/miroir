@@ -39,7 +39,7 @@ export async function run({ E, vm, ok, eq, assert, readFileSync, here }) {
   ok('jetons : chaque couleur du thème sombre a sa version claire et sa version terminal ; chaque jeton utilisé existe', () => {
     const cols = Object.keys(D).filter(k => isCol(D[k])); assert.ok(cols.length >= 40, String(cols.length));
     eq(cols.filter(k => !Li[k]), []); eq(cols.filter(k => !Re[k]), []); eq(Object.keys({ ...Li, ...Re }).filter(k => !D[k]), []);
-    const all = css + src('app.js') + src('kit.js') + src('index.html') + ['yt', 'snap', 'tt', 'fb', 'ms', 'wa', 'nf'].map(p => src(p + '-app.js')).join('');
+    const all = css + src('app.js') + src('ig-app.js') + src('kit.js') + src('index.html') + ['yt', 'snap', 'tt', 'fb', 'ms', 'wa', 'nf'].map(p => src(p + '-app.js')).join('');
     const dyn = new Set(['--app-h']), def = new Set([...css.slice(0, css.indexOf('@media (prefers-reduced-motion')).matchAll(/(--[\w-]+):/g)].map(m => m[1])); eq([...new Set([...all.matchAll(/var\((--[\w-]+)/g)].map(m => m[1]))].filter(k => !def.has(k) && !dyn.has(k)), []);
   });
   ok('aucune couleur en dur ne reste hors des jetons, sauf l\'image partagée, le QR code, les avatars et les étiquettes (qui ont leur version claire)', () => {
@@ -80,7 +80,7 @@ export async function run({ E, vm, ok, eq, assert, readFileSync, here }) {
   });
   ok('thème posé avant la feuille de style, gardé hors ligne, absent des sauvegardes (jamais dans la base)', () => {
     const html = src('index.html'); assert.ok(html.indexOf('<script src="theme.js">') > html.indexOf('name="color-scheme"') && html.indexOf('<script src="theme.js">') < html.indexOf('rel="stylesheet"'));
-    assert.ok(src('sw.js').includes("'./theme.js'")); assert.ok(!/miroir-theme/.test(src('app.js') + src('engine.js'))); assert.ok(!/S\.ui\.theme/.test(src('app.js')));
+    assert.ok(src('sw.js').includes("'./theme.js'")); assert.ok(!/miroir-theme/.test(src('app.js') + src('ig-app.js') + src('engine.js'))); assert.ok(!/S\.ui\.theme/.test(src('app.js') + src('ig-app.js')));
     assert.ok(!/\bfetch\s*\(|XMLHttpRequest|WebSocket|sendBeacon|importScripts|\bimport\(/.test(src('theme.js')));
   });
 

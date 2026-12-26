@@ -62,7 +62,7 @@ function miroirI18n(env) {
   function patterns() {
     if (models) return models;
     models = [];
-    for (const [file, part] of Object.entries(env.en() || {})) if (/engine/.test(file)) for (const [k, v] of Object.entries(part)) {
+    for (const [file, part] of Object.entries(env.en() || {})) if (/engine|lecture/.test(file)) for (const [k, v] of Object.entries(part)) {
       if (!/\{\d+\}/.test(k)) continue;
       const bits = k.split(/\{\d+\}/), fixed = bits.join('').replace(/[^A-Za-zÀ-ÿ]/g, '').length;
       if (fixed >= 3) models.push({ re: new RegExp('^' + bits.map(lit).join('([\\s\\S]*?)') + '$'), v, fixed });
