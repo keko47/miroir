@@ -33,7 +33,7 @@ function extract(v) {
 }
 
 // Nombre de vérifications en dessous duquel une famille entière a perdu quelque chose en route : à relever quand on en ajoute
-const FLOOR = { unitaires: 347, figees: 1, resistance: 140, site: 11, chromium: 396 };
+const FLOOR = { unitaires: 347, figees: 1, resistance: 140, site: 11, chromium: 398 };
 /* ---------- Les tâches ----------
  * [famille, nom, fichier, arguments, variables, durée habituelle en secondes, versions voulues]. Les plus longues partent d'abord */
 const PLATS = ['instagram', 'youtube', 'snapchat', 'tiktok', 'facebook', 'messenger', 'netflix', 'whatsapp'], CHAIN = ['v2', '3.0', '3.0.1', '3.1', '3.2', '4.0', '4.1', '5.0', '5.1.1', '5.1.2', '5.2.0', '5.2.1'], P = k => ({ MIROIR_PARTIES: k });
@@ -44,12 +44,12 @@ for (const [l, a] of [['fr', []], ['en', ['--anglais']]]) { add('resistance', `r
 for (const k of 'abcdefghijk') add('resistance', 'resistance-nf-' + k, 'resistance-nf.mjs', [], P(k), 40);
 for (const k of 'abcdefghij') add('resistance', 'resistance-wa-' + k, 'resistance-wa.mjs', [], P(k), 40);
 // Durées relevées sur deux processeurs, tout étant lancé de front : elles ne servent qu'à l'ordre de départ
-const LONG = { 5401: 85, 5402: 100, 5403: 125, 5404: 90, 5405: 170, 5411: 120, 5412: 60, 5413: 80, 5414: 140, 5415: 340, 5416: 125, 5417: 180, 5418: 130, 5501: 40, 5502: 45, 5503: 25, 5504: 55, 5505: 30, 5506: 65, 5601: 170, 5602: 235, 5603: 105, 5604: 130, 5605: 230, 5606: 110, 5607: 250, 5701: 15, 5702: 25, 5703: 50, 5704: 95, 5705: 40, 5711: 15, 5712: 20, 5713: 40, 5714: 40 };
+const LONG = { 5401: 85, 5402: 100, 5403: 125, 5404: 90, 5405: 170, 5411: 120, 5412: 60, 5413: 80, 5414: 140, 5415: 340, 5416: 125, 5417: 180, 5418: 130, 5501: 40, 5502: 45, 5503: 25, 5504: 55, 5505: 30, 5506: 65, 5601: 170, 5602: 235, 5603: 105, 5604: 130, 5605: 230, 5606: 110, 5607: 250, 5701: 15, 5702: 25, 5703: 50, 5704: 95, 5705: 40, 5711: 15, 5712: 20, 5713: 40, 5714: 40, 5715: 20 };
 add('site', 'site', '../site/tests/site.mjs', [], {}, 100);
 for (const k of 'abcdefghijkl') add('chromium', 'e2e-' + k, 'e2e.mjs', [...CHAIN.map(V), SHOTS], P(k), k === 'd' ? 115 : 25, CHAIN);
 for (const [k, s] of [['0', 15], ['b', 15], ['1', 170], ['2', 85], ['3', 110], ['4', 10], ['5', 10], ['6', 10]]) add('chromium', 'e2e-523-' + k, 'e2e-523.mjs', [V('5.2.2'), SHOTS], P(k), s, ['5.2.2']);
 add('chromium', 'e2e-530', 'e2e-530.mjs', [V('5.2.3'), SHOTS], {}, 140, ['5.2.3']); add('chromium', 'e2e-531', 'e2e-531.mjs', [V('5.3.0'), SHOTS], {}, 300, ['5.3.0']);
-for (const [f, ks] of [['540', '12345'], ['541', '12345678'], ['550', '123456'], ['560', '1234567'], ['570', '12345'], ['571', '1234']]) for (const k of ks) add('chromium', `e2e-${f}-${k}`, `e2e-${f}.mjs`, [SHOTS], f === '541' && k === '2' ? { ...P(k), MIROIR_ANCIENNES: CHAIN.map(V).join(':') } : P(k), LONG[f + k] || 90, f === '541' && k === '2' ? CHAIN : []);
+for (const [f, ks] of [['540', '12345'], ['541', '12345678'], ['550', '123456'], ['560', '1234567'], ['570', '12345'], ['571', '12345']]) for (const k of ks) add('chromium', `e2e-${f}-${k}`, `e2e-${f}.mjs`, [SHOTS], f === '541' && k === '2' ? { ...P(k), MIROIR_ANCIENNES: CHAIN.map(V).join(':') } : P(k), LONG[f + k] || 90, f === '541' && k === '2' ? CHAIN : []);
 
 const todo = T.filter(t => (!FAM.length || FAM.includes(t.fam)) && t.nom.includes(NOM)).sort((a, b) => b.s - a.s);
 if (process.argv.includes('--liste')) { for (const t of todo) console.log(t.fam.padEnd(11), t.nom.padEnd(26), t.s + ' s'); process.exit(0); }

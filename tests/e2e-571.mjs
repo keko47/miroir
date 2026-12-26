@@ -2,8 +2,14 @@
 // 1. partage d'Android accompagné d'un texte (« shared.txt ») ou de médias en vrac, par le vrai script hors ligne ; 2. initiales, accords des
 // conversations à relier, marge basse du guide d'export ; 3. registre : lecture et recherche au format commun dans la vraie page, comparées à l'écran ;
 // 4. une neuvième plateforme inventée, ajoutée comme le dit TECHNIQUE.md (tests/fixtures-neuf.mjs), présente partout sans toucher au reste.
+// 5. première visite : chaque fichier demandé une seule fois au site, mode avion ensuite, dans les deux langues.
 import assert from 'node:assert/strict';
 import http from 'node:http';
+import { existsSync, readFileSync } from 'node:fs';
+import { extname, join } from 'node:path';
+import { gzipSync } from 'node:zlib';
+import { chromium } from './navigateur.mjs';
+import { scriptsOf } from './cles.mjs';
 import * as F from './fixtures-wa.mjs';
 import { exportA, exportB } from './fixtures.mjs';
 import { bench } from './page.mjs';
@@ -80,5 +86,28 @@ if (part('4')) {
   await N9.settings(page); await page.click('[data-lang-set="en"]'); await page.waitForFunction(() => document.documentElement.lang === 'en'); await page.waitForTimeout(400); const file = sp(await page.$$eval('#import-card .lns .ln', L => L.map(d => d.textContent).find(t => t.includes('Neuvième')) || '')); await N9.plat(page, 'neuvieme'); const tabs = await page.$$eval('#nav .lab', L => L.map(e => e.textContent).join());
   check('neuvième plateforme : ses textes anglais, dans son propre fichier, s\'ajoutent à ceux du socle', () => { assert.match(file, /A “neuvieme” ZIP/); assert.ok(!/fichier/.test(file), file); eq(tabs, 'Home,People,Activity,Trivia'); });
   check('neuvième plateforme : aucune erreur JavaScript', () => eq(N9.errors, [])); await ctx.close(); N9.srv.close();
+}
+
+/* ---------- 5. Première visite ---------- */
+if (part('5')) {
+  // Un site qui répond comme GitHub Pages : fichiers compressés, gardés dix minutes par le navigateur. Chaque demande est notée
+  const ROOT = new URL('..', import.meta.url).pathname, TYPE = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.webmanifest': 'application/manifest+json' }, asked = []; let off = false;
+  const site = http.createServer((q, r) => {
+    if (off) return q.socket.destroy(); const u = new URL(q.url, 'http://x').pathname, f = join(ROOT, u.endsWith('/') ? u + 'index.html' : u), e = extname(f); if (!existsSync(f)) { asked.push([u, 404]); r.writeHead(404); return r.end(); }
+    const b = readFileSync(f), z = e === '.png' ? b : gzipSync(b); asked.push([u, 200, b.length, z.length]); r.writeHead(200, { 'Content-Type': TYPE[e] + (e === '.png' ? '' : '; charset=utf-8'), 'Cache-Control': 'max-age=600', ...(e === '.png' ? {} : { 'Content-Encoding': 'gzip' }) }); r.end(z);
+  });
+  await new Promise(r => site.listen(0, '127.0.0.1', r)); const br = await chromium.launch(), url = `http://127.0.0.1:${site.address().port}/`, seen = {};
+  for (const locale of ['fr-FR', 'en-US']) {
+    off = false; asked.length = 0; const ctx = await br.newContext({ locale, viewport: { width: 360, height: 640 } }), page = await ctx.newPage(), bad = []; page.on('pageerror', e => bad.push(e.message));
+    await page.goto(url); await page.waitForFunction(() => navigator.serviceWorker.ready.then(() => !!navigator.serviceWorker.controller)); await page.waitForTimeout(800); const first = asked.slice();
+    off = true; site.closeAllConnections(); await page.reload(); await page.waitForSelector('#main .btn'); const say = sp(await page.innerText('#main')), missing = await page.evaluate(() => (typeof miroirLecture === 'function' && typeof instagramUI === 'function' && self.miroirPlateformes ? 0 : 1));
+    seen[locale] = { first, say, missing, bad, more: asked.length - first.length }; await ctx.close();
+  }
+  await br.close(); site.close(); const list = scriptsOf(readFileSync(join(ROOT, 'index.html'), 'utf8'));
+  check('première visite dans Chromium : chaque fichier demandé une seule fois au site, aucun introuvable, tous les scripts gardés', () => {
+    for (const { first } of Object.values(seen)) { const U = first.map(a => a[0]); eq(U.filter((u, i) => U.indexOf(u) !== i), []); eq(first.filter(a => a[1] !== 200), []); for (const f of list) assert.ok(U.includes('/' + f), f); }
+    const L = seen['fr-FR'].first; console.log(`   ${L.length} demandes, ${Math.round(L.reduce((n, a) => n + a[2], 0) / 1e3)} Ko, ${Math.round(L.reduce((n, a) => n + a[3], 0) / 1e3)} Ko compressés`);
+  });
+  check('site coupé ensuite : l\'appli s\'ouvre entière depuis le téléphone, en français comme en anglais', () => { for (const [l, x] of Object.entries(seen)) { eq([x.missing, x.bad, x.more], [0, [], 0], l); assert.match(x.say, l === 'fr-FR' ? /Importer mes archives/ : /Import my archives/); assert.ok(!/Mise à jour incomplète|Incomplete update/.test(x.say)); } });
 }
 await end('5.7.1');

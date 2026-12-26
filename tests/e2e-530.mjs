@@ -67,7 +67,7 @@ if (V523 && existsSync(join(V523, 'engine.js'))) {
   const { ctx, page } = await open({ online: true });
   await importFiles(page, four()); const d0 = await raw(page), v0 = await page.textContent('[data-egg="version"]');
   await srv.sert({ root: CUR }); let v1 = '', loads = 0;
-  for (; loads < 6 && !v1.includes(CURV); loads++) { await page.goto(URL0); await page.waitForSelector('#switch button, #main .hero'); await page.waitForTimeout(1500); await page.click('#btn-settings'); v1 = await page.textContent('[data-egg="version"]'); }
+  for (; loads < 6 && !v1.includes(CURV); loads++) { await page.goto(URL0); await page.waitForSelector('#switch button, #main .hero'); await page.waitForTimeout(1500); await page.click('#btn-settings'); v1 = await page.textContent('[data-egg="version"]', { timeout: 6000 }).catch(() => ''); } // à jour, l'appli se relance d'elle-même : si c'est juste après l'appui, elle revient à l'accueil, et on recommence
   await ctx.setOffline(true); await page.reload(); await page.waitForSelector('#switch button, #main .hero'); await page.waitForTimeout(700); // la nouvelle version est entièrement en cache
   const t0 = await page.textContent('#toast'), d1 = await raw(page), homes = {};
   for (const p of ['instagram', 'youtube', 'snapchat', 'tiktok']) { await plat(page, p); homes[p] = (await page.innerText('#main')).length; }
