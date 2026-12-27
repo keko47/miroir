@@ -23,8 +23,8 @@ const WORK = mkdtempSync(join(tmpdir(), 'miroir-tout-')), LOG = resolve(opt('jou
 
 /* ---------- Les versions d'avant ---------- */
 // La version de référence des sauvegardes figées : la dernière fusionnée dans main
-const VERSIONS = { v2: '19e35d9', '3.0': 'f73227a', '3.0.1': 'a6b3d31', 3.1: 'f0f6536', 3.2: '6552ede', '4.0': '0fc5dab', 4.1: '20f6d86', '5.0': 'ac4d4e9', '5.1.1': 'd5a6cca', '5.1.2': '098e04f', '5.2.0': '604f841', '5.2.1': 'b91d99c', '5.2.2': '1afd779', '5.2.3': 'c15d474', '5.3.0': 'a267f9b', '5.7.0': '98c7452' };
-const REFERENCE = '5.7.0', V = v => join(tmpdir(), 'miroir-versions', VERSIONS[v]);
+const VERSIONS = { v2: '19e35d9', '3.0': 'f73227a', '3.0.1': 'a6b3d31', 3.1: 'f0f6536', 3.2: '6552ede', '4.0': '0fc5dab', 4.1: '20f6d86', '5.0': 'ac4d4e9', '5.1.1': 'd5a6cca', '5.1.2': '098e04f', '5.2.0': '604f841', '5.2.1': 'b91d99c', '5.2.2': '1afd779', '5.2.3': 'c15d474', '5.3.0': 'a267f9b', '5.7.0': '98c7452', '5.7.1': '24d57be' };
+const REFERENCE = '5.7.1', V = v => join(tmpdir(), 'miroir-versions', VERSIONS[v]);
 function extract(v) {
   const d = V(v); if (existsSync(join(d, 'engine.js'))) return;
   const part = d + '.' + process.pid; mkdirSync(part, { recursive: true });
@@ -33,12 +33,12 @@ function extract(v) {
 }
 
 // Nombre de vérifications en dessous duquel une famille entière a perdu quelque chose en route : à relever quand on en ajoute
-const FLOOR = { unitaires: 347, figees: 1, resistance: 140, site: 11, chromium: 398 };
+const FLOOR = { unitaires: 374, figees: 1, resistance: 140, site: 11, chromium: 398 };
 /* ---------- Les tâches ----------
  * [famille, nom, fichier, arguments, variables, durée habituelle en secondes, versions voulues]. Les plus longues partent d'abord */
 const PLATS = ['instagram', 'youtube', 'snapchat', 'tiktok', 'facebook', 'messenger', 'netflix', 'whatsapp'], CHAIN = ['v2', '3.0', '3.0.1', '3.1', '3.2', '4.0', '4.1', '5.0', '5.1.1', '5.1.2', '5.2.0', '5.2.1'], P = k => ({ MIROIR_PARTIES: k });
 const T = [], add = (fam, nom, file, args = [], env = {}, s = 10, need = []) => T.push({ fam, nom, file, args, env, s, need, suite: nom.replace(/^(resistance-\w\w|e2e-5\d\d|e2e|unit).*/, '$1') });
-add('unitaires', 'unit', 'unit.mjs', [], { MIROIR_SANS: '550,560,570,571,en' }, 12); for (const [k, s] of [['550', 14], ['560', 2], ['570', 9], ['571', 2], ['en', 8]]) add('unitaires', 'unit-' + k, `unit-${k}.mjs`, [], {}, s);
+add('unitaires', 'unit', 'unit.mjs', [], { MIROIR_SANS: '550,560,570,571,580,en' }, 12); for (const [k, s] of [['550', 14], ['560', 2], ['570', 9], ['571', 2], ['580', 9], ['en', 8]]) add('unitaires', 'unit-' + k, `unit-${k}.mjs`, [], {}, s);
 add('figees', 'figees', 'figees.mjs', [V(REFERENCE)], {}, 6, [REFERENCE]);
 for (const [l, a] of [['fr', []], ['en', ['--anglais']]]) { add('resistance', `resistance-${l}-archives`, 'resistance.mjs', a, P('1'), 60); for (const p of PLATS) add('resistance', `resistance-${l}-${p}`, 'resistance.mjs', [p, ...a], P('2345'), /insta|you/.test(p) ? 90 : 40); }
 for (const k of 'abcdefghijk') add('resistance', 'resistance-nf-' + k, 'resistance-nf.mjs', [], P(k), 40);
