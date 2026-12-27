@@ -6,7 +6,7 @@
 //  4. Premier lancement, guide, code, aperçu avant restauration, libellés jamais coupés en deux
 //  5. Archives abîmées, dans la vraie appli : ce qui est dit, et tous les écrans parcourus sans « NaN », « undefined » ni date impossible
 //  6. La chasse de la partie 1, tout entière sur Netflix
-//  8. La même chasse sur WhatsApp, huit plateformes dans le changement rapide
+//  8. La même chasse sur WhatsApp, puis (9) sur Discord, neuf plateformes dans le changement rapide
 //  7. Les images à partager : chaque anecdote de chaque plateforme, noms floutés ou non, et le fichier enregistré
 //     (MIROIR_PARTIES=34 : seulement ces parties)
 import assert from 'node:assert/strict';
@@ -21,6 +21,7 @@ import { snapExports } from './fixtures-snap.mjs';
 import { tiktokExport1 } from './fixtures-tt.mjs';
 import { metaUnified } from './fixtures-meta.mjs';
 import { phone } from './fixtures-wa.mjs';
+import { archive as dcArchive, world as dcWorld } from './fixtures-dc.mjs';
 import { U as T0, archive, household, onlyProfile } from './fixtures-nf.mjs';
 
 const B = await bench('541'), { CUR, check, open, six, seven, save, importFiles, settings, plat, go, noToast, toastOf, closeSheets, raw, shot } = B;
@@ -105,8 +106,9 @@ async function chasse({ files, q: [chez, champ], moi, nuit, jour, otd, titre }) 
 if (part('1')) await chasse({ titre: 'les 42 secrets', files: six(), q: ['messenger', '#mssq'], moi: 'robin essai', nuit: 'youtube', jour: 'snapchat', otd: '[data-scotd="-1"]' });
 // La même chasse, tout entière sur les écrans de Netflix ; les six autres ne servent qu'au changement rapide
 if (part('6')) await chasse({ titre: 'les 42 secrets, tous trouvés sur Netflix', files: [...six(), save(archive(onlyProfile(household({ from: T0(2024, 9, 1) }), 'Camille')))], q: ['netflix', '#nfsq'], moi: 'camille', nuit: 'netflix', jour: 'netflix', otd: '[data-nfotd="-1"]' });
-// Et tout entière sur WhatsApp (5.7), dans la grille à huit
+// Et tout entière sur WhatsApp (5.7), puis sur Discord (5.8), dans la grille à neuf
 if (part('8')) await chasse({ titre: 'les 42 secrets, tous trouvés sur WhatsApp', files: B.nine(), q: ['whatsapp', '#wasq'], moi: 'robin essai', nuit: 'whatsapp', jour: 'whatsapp', otd: '[data-waotd="-1"]' });
+if (part('9')) await chasse({ titre: 'les 42 secrets, tous trouvés sur Discord', files: B.nine(), q: ['discord', '#dcsq'], moi: 'robin essai', nuit: 'discord', jour: 'discord', otd: '[data-dcotd="-1"]' });
 /* ================= 2. Le bandeau et la carte des Réglages ================= */
 if (part('2')) {
   const { ctx, page } = await open({ w: 412 }), low = [], out = [], IDS = await page.evaluate(() => miroirEggs().LIST.map(x => x.id));
@@ -263,7 +265,7 @@ if (part('4')) {
   if (low.length || out.length) console.log([...new Set(low)].join('\n'), '\n' + [...new Set(out)].join('\n'));
   check('premier lancement : le bouton d\'import visible sans défiler, même sur un petit écran ; chaque plateforme mène à sa marche à suivre', () => { for (const [k, v] of Object.entries(fits)) assert.ok(v, k); for (const [id, re] of Object.entries({ instagram: /Instagram/, youtube: /Google/, snapchat: /Snapchat/, tiktok: /TikTok/, facebook: /Facebook/, messenger: /Messenger/, whatsapp: /WhatsApp/, netflix: /Netflix/ })) assert.match(tiles[id], re, id); });
   check('verrouillage : tout tient sans défiler, debout ou couché ; touches d\'au moins 44 points ; rien n\'est affiché derrière', () => { for (const [k, v] of Object.entries(pins)) { assert.ok(v.in && v.scroll <= 1, k + JSON.stringify(v)); assert.ok(v.small >= 44, k + JSON.stringify(v)); if (k !== 'couché') assert.ok(v.hidden, k); } });
-  check('entrée, guide des huit plateformes, accueil vide et code : 4,5 de contraste en sombre, clair et terminal ; aucun mot coupé, rien ne dépasse', () => { assert.deepEqual([...new Set(low)], []); assert.deepEqual([...new Set(out)], []); });
+  check('entrée, guide des neuf plateformes, accueil vide et code : 4,5 de contraste en sombre, clair et terminal ; aucun mot coupé, rien ne dépasse', () => { assert.deepEqual([...new Set(low)], []); assert.deepEqual([...new Set(out)], []); });
 }
 if (part('4')) {
   const { ctx, page } = await open(), bk = async (name, pw) => { await settings(page); const [dl] = await Promise.all([page.waitForEvent('download'), (async () => { await page.click('[data-act="backup"]'); await page.waitForSelector('.modal'); if (pw) { await page.fill('#dlg-in', pw); await page.click('.modal .btn.pri'); await page.waitForFunction(() => /Confirme/.test((document.querySelector('.modal h2') || {}).textContent)); await page.fill('#dlg-in', pw); } await page.click('.modal .btn.pri'); })()]), p = join(B.work, name + '.miroir'); await dl.saveAs(p); await B.idle(page); return p; };
@@ -293,12 +295,12 @@ if (part('4')) {
   check('sauvegarde chiffrée : contenu montré seulement avec le bon mot de passe ; faux ou vide, il se retape sans toucher à la base', () => { assert.match(p0, /Sauvegarde protégée/); assert.ok(!/Instagram|YouTube/.test(p0)); assert.match(p1, /Saisis le mot de passe/); assert.match(p2, /Mot de passe incorrect \(ou fichier abîmé\)\. Rien n'a changé/); assert.equal(wrong, full); assert.match(p3, /protégée par mot de passe/); sameBase(back, before); });
   check('sauvegarde sans date ni version : dite telle quelle, jamais « 1970 »', () => { assert.match(m3, /Sauvegarde sans date\./); assert.ok(!/1970|Invalid|NaN|undefined/.test(m3)); });
   check('aperçu : contraste, et boutons toujours visibles sur un petit écran (la liste défile seule, et ça se voit)', () => { assert.deepEqual(low, []); assert.ok(small.in && small.scroll, JSON.stringify(small)); assert.ok(big.left === true || big.left < 60, 'la liste prend toute la place disponible ' + JSON.stringify(big)); assert.deepEqual([cue0, cue1], [true, false]); assert.match(m1, /5 plateformes/); });
-  // Libellés sous les chiffres : aucun mot coupé, sur les huit plateformes, tous les onglets, quatre largeurs
-  await importFiles(page, [...L.filter(f => /tiktok/i.test(f)), save(archive(household({ from: T0(2024, 9, 1) }))), ...phone().map(save)]); const cutW = [], act = {};
+  // Libellés sous les chiffres : aucun mot coupé, sur les neuf plateformes, tous les onglets, quatre largeurs
+  await importFiles(page, [...L.filter(f => /tiktok/i.test(f)), save(archive(household({ from: T0(2024, 9, 1) }))), ...phone().map(save), save(dcArchive(dcWorld()))]); const cutW = [], act = {};
   for (const w of [320, 360, 390, 430]) { await page.setViewportSize({ width: w, height: 844 }); for (const id of B.PLATS) { await plat(page, id); if (id === 'instagram') { const both = page.locator('#switch [data-acc="all"]'); if (await both.count()) await both.click(); await wait(page, 200); act[w] = await page.evaluate(() => { const t = [...document.querySelectorAll('.tile')].find(e => /tous exports fusionnés/.test(e.textContent)); t.scrollIntoView({ block: 'center' }); return t.innerText; }); await shot(page, 'activite-' + w); }
     for (const v of B.VIEWS) { await go(page, v); cutW.push(...(await page.evaluate(() => { const bad = []; for (const e of document.querySelectorAll('#main .kv span, #main .kv b, #main .tile .l, #main .tile .d')) { if (!e.getClientRects().length) continue; const w = document.createTreeWalker(e, NodeFilter.SHOW_TEXT), r = document.createRange(); while (w.nextNode()) for (const m of w.currentNode.nodeValue.matchAll(/[\p{L}\d]{4,}/gu)) { r.setStart(w.currentNode, m.index); r.setEnd(w.currentNode, m.index + m[0].length); const q = [...r.getClientRects()].filter(z => z.width > 1); if (new Set(q.map(z => Math.round(z.top))).size > 1) bad.push(m[0]); const box = e.closest('.kv > *, .tile').getBoundingClientRect(); if (q.some(z => z.right > box.right - 2)) bad.push(m[0] + ' (déborde)'); } } return bad; })).map(x => `${id} ${v} ${w} : ${x}`)); } } }
   if (cutW.length) console.log([...new Set(cutW)].join('\n'));
-  check('libellés sous les chiffres : aucun mot coupé ni débordant, huit plateformes, de 320 à 430 points de large ; « commentaires » et « enregistrements » entiers', () => { assert.deepEqual([...new Set(cutW)], []); for (const t of Object.values(act)) { assert.match(t, /commentaires/); assert.match(t, /enregistrements/); assert.ok(!t.includes('\u00ad')); } });
+  check('libellés sous les chiffres : aucun mot coupé ni débordant, neuf plateformes, de 320 à 430 points de large ; « commentaires » et « enregistrements » entiers', () => { assert.deepEqual([...new Set(cutW)], []); for (const t of Object.values(act)) { assert.match(t, /commentaires/); assert.match(t, /enregistrements/); assert.ok(!t.includes('\u00ad')); } });
   await ctx.close();
 }
 /* ================= 5. Archives abîmées dans l'appli ================= */

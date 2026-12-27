@@ -1037,6 +1037,23 @@ body.flip #main { transform: scaleX(-1); }
 .meta .card[id^="fb-"], .meta .card[id^="ms-"] { scroll-margin-top: 64px; }
 .nf .card[id^="nf-"] { scroll-margin-top: 64px; }
 .nf > .chips + .card { margin-top: 10px; }
+
+/* ---------- Discord (5.8) ---------- */
+.dc .card[id^="dc-"] { scroll-margin-top: 14px; }
+.dc .gap { margin-top: 14px; }
+.dc .gap + .faint, .dc .chips.small + .faint { margin-top: 10px; }
+.dc .kv.two > :nth-child(3):last-child { grid-column: 1 / -1; }
+.dc-lire .msg .pii { white-space: pre-wrap; } /* un message Discord a souvent plusieurs lignes */
+.sub4 { font-size: 14px; font-weight: 600; color: var(--ink2); margin: 16px 0 0; }
+.sub4 + .words, .sub4 + .hbars, .sub4 + .plist { margin-top: 8px; }
+/* Un mois en calendrier : sept colonnes, le jour au-dessus, sa couleur en dessous. Le chiffre n'est jamais écrit sur la couleur : il reste lisible à tous les degrés */
+.cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.cal .cd { font-size: 12px; color: var(--ink3); text-align: center; padding: 4px 0 2px; }
+.cal > button, .cal > .no { display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: 5px; height: 44px; padding: 6px 6px 7px; border-radius: 10px; font-size: 13px; line-height: 1.2; font-weight: 600; color: var(--ink); background: var(--s2); font-variant-numeric: tabular-nums; }
+.cal > .no { background: none; color: var(--ink3); font-weight: 400; }
+.cal > button:active { opacity: .7; }
+.cal i { display: block; width: 100%; height: 9px; border-radius: 4px; }
+.cal .no i { visibility: hidden; }
 .meta .chips + .search, .meta .chips + #fblist { margin-top: 14px; }
 .meta .hbars + .chart, .meta .chart + .sec, .meta .kv + .hbars { margin-top: 18px; }
 .meta .frow.cmt .t { overflow-wrap: anywhere; }

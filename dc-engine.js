@@ -466,8 +466,8 @@ function discordEngine(core) {
    * Discord écrit « <@123> » pour une personne, « <:pog:456> » pour un émoji de serveur, « <#789> » pour un salon. who et chan : ce que l'on sait en nommer. */
   const TAG = /<(@[!&]?|#|a?:([\w~]{1,64}):|t:|\/[^:<>\n]{1,100}:)(-?\d{1,24})(?::[a-zA-Z])?>/g, URL_RE = /\bhttps?:\/\/[^\s<>]+/gi;
   const show = (x, who, chan) => String(x || '').replace(TAG, (m, k, emo, id) => (emo ? `:${emo}:` : k === '@' || k === '@!' ? '@' + ((who && who[id]) || $t('quelqu\'un')) : k === '@&' ? '@' + $t('un rôle') : k === '#' ? '#' + ((chan && chan[id]) || $t('un salon')) : k === 't:' ? core.fdl(+id) : k.slice(0, -1)));
-  const bare = x => x.replace(TAG, ' ').replace(URL_RE, ' '), hostOf = u => { const m = /^https?:\/\/(?:[^@/?#]*@)?(?:www\.|m\.)?([a-z0-9.-]{1,120})/i.exec(u); return m ? m[1].toLowerCase() : ''; };
-  // Mots : ce que des espaces séparent et qui porte une lettre ou un chiffre ; ni mention, ni émoji, ni lien
+  const bare = x => x.replace(TAG, ' ').replace(URL_RE, ' ').replace(/(?<!\S)@(?:everyone|here)(?!\S)/g, ' '), hostOf = u => { const m = /^https?:\/\/(?:[^@/?#]*@)?(?:www\.|m\.)?([a-z0-9.-]{1,120})/i.exec(u); return m ? m[1].toLowerCase() : ''; };
+  // Mots : ce que des espaces séparent et qui porte une lettre ou un chiffre ; ni mention (« @everyone » compris), ni émoji, ni lien
   const countWords = x => { let k = 0; for (const w of bare(x).split(/\s+/)) if (/[\p{L}\p{N}]/u.test(w)) k++; return k; };
 
   /* ---------- Statistiques ----------
@@ -655,7 +655,7 @@ function discordEngine(core) {
     const L = [], T = g.tel;
     if (g.n) L.push({ k: 'sent', one: $k('message envoyé'), many: $k('messages envoyés'), months: Object.assign({}, g.months), first: g.first, last: g.last });
     if (T && T.sec) L.push({ k: 'voc', one: $k('heure en vocal'), many: $k('heures en vocal'), div: 3600, months: Object.assign({}, T.vocMonths), first: T.first, last: T.last });
-    if (T && T.n) L.push({ k: 'tel', one: $k('évènement noté par Discord'), many: $k('évènements notés par Discord'), months: Object.assign({}, T.months), first: T.first, last: T.last });
+    if (T && T.n) L.push({ k: 'tel', one: $k('évènement noté'), many: $k('évènements notés'), months: Object.assign({}, T.months), first: T.first, last: T.last });
     return L;
   }
 

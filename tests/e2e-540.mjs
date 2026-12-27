@@ -58,6 +58,7 @@ async function screens(page, at) {
 }
 const FICHES = [['instagram', 'accueil', '[data-u="alice_a"]'], ['instagram', 'accueil', '[data-act="compare"]'], ['instagram', 'accueil', '[data-act="hist"]'], ['instagram', 'accueil', '[data-act="bilan"]'], ['youtube', 'accueil', '[data-yent]'], ['youtube', 'accueil', '[data-yyear]'], ['snapchat', 'accueil', '[data-scp]'], ['snapchat', 'relations', '[data-scconv]'], ['tiktok', 'activite', '[data-ttc]'], ['facebook', 'accueil', '[data-fbp]'], ['messenger', 'accueil', '[data-msp]']];
 const FICHES_NF = [['netflix', 'relations', '[data-nfent]'], ['netflix', 'accueil', '[data-nfyear]'], ['netflix', 'activite', '[data-nfday]']];
+const FICHES_DC = [['discord', 'accueil', '[data-dcchan]'], ['discord', 'activite', '.cal [data-dcday]'], ['discord', 'activite', '[data-dcguild]']];
 async function sheetsTour(page, at, L = FICHES) {
   for (const [p, v, sel] of L) {
     await plat(page, p); await go(page, v); let b = page.locator('#main ' + sel).first();
@@ -98,7 +99,7 @@ if (part('1')) {
 for (const th of ['dark', 'light']) if (part(th === 'dark' ? '2' : '3')) {
   const { ctx, page } = await open({ w: 412 }); await importFiles(page, nine()); await setTheme(page, th); const low = [], out = []; let k = 0;
   const at = async (w, sel) => { k++; await page.evaluate(() => document.querySelectorAll('#main details, .sheet.on details').forEach(d => { d.open = true; })); low.push(...await lowText(page, w, sel === '#main' ? 'body' : '.sheet.on')); out.push(...await wide(page, w)); await page.evaluate(() => document.querySelectorAll('#main details, .sheet.on details').forEach(d => { d.open = false; })); await page.screenshot({ path: join(SHOTS, `540-${th === 'dark' ? 'sombre' : 'clair'}-${w}.png`), animations: 'disabled' }); };
-  await tour(page, w => at(w, '#main')); await sheetsTour(page, at, [...FICHES, ...FICHES_NF]); await settings(page); await at('reglages', '#main');
+  await tour(page, w => at(w, '#main')); await sheetsTour(page, at, [...FICHES, ...FICHES_NF, ...FICHES_DC]); await settings(page); await at('reglages', '#main');
   if (low.length || out.length) console.log(low.length, low.slice(0, 40).join('\n'), out.join('\n'));
   check(`thème ${th === 'dark' ? 'sombre' : 'clair'}, ${k} écrans et fiches : chaque texte à 4,5 de contraste au moins (3 en grand), dégradés compris ; rien ne dépasse en largeur`, () => { assert.deepEqual(low, []); assert.deepEqual(out, []); });
   await ctx.close();
@@ -132,8 +133,8 @@ if (part('4')) {
   let p = await mid(PILL); await page.evaluate(() => { window.__vib.length = 0; }); await T('touchStart', p); await wait(200); const early = await st(); await wait(300); const held = await st();
   const rows = await page.$$eval('.qm-r', L => L.map(e => [e.dataset.q, Math.round(e.getBoundingClientRect().height), e.classList.contains('on')])), cells = await page.$$eval('.qm-r', L => L.map(e => { const r = e.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top)]; })), below = await page.evaluate(() => document.querySelector('.qm').getBoundingClientRect().top - document.querySelector('#btn-plat').getBoundingClientRect().bottom);
   let q = await row('tiktok'); await slideTo(p, q); const over = await st(); await shotG('pastille'); await T('touchEnd'); await wait(250); const done = await st(), vib = await page.evaluate(() => window.__vib);
-  check('pastille : la liste s\'ouvre après un appui prolongé, sous elle, avec les huit plateformes dans l\'ordre, sur deux colonnes ; la visée s\'écrit dans la pastille ; relâcher y va', () => {
-    assert.equal(early.qm, 0); assert.equal(held.qm, 1); assert.equal(held.aim, null); assert.deepEqual(rows, ['instagram', 'youtube', 'snapchat', 'tiktok', 'facebook', 'messenger', 'whatsapp', 'netflix'].map(id => [id, 52, id === 'instagram'])); assert.ok(below >= 4); assert.deepEqual([new Set(cells.map(c => c[0])).size, new Set(cells.map(c => c[1])).size], [2, 4]);
+  check('pastille : la liste s\'ouvre après un appui prolongé, sous elle, avec les neuf plateformes dans l\'ordre, sur deux colonnes ; la visée s\'écrit dans la pastille ; relâcher y va', () => {
+    assert.equal(early.qm, 0); assert.equal(held.qm, 1); assert.equal(held.aim, null); assert.deepEqual(rows, ['instagram', 'youtube', 'snapchat', 'tiktok', 'facebook', 'messenger', 'whatsapp', 'netflix', 'discord'].map(id => [id, 52, id === 'instagram'])); assert.ok(below >= 4); assert.deepEqual([new Set(cells.map(c => c[0])).size, new Set(cells.map(c => c[1])).size], [2, 5]);
     assert.equal(over.aim, 'tiktok'); assert.equal(over.pill, 'TikTok'); assert.deepEqual([done.plat, done.view, done.qm, done.veil, done.sheet], ['tiktok', 'accueil', 0, 0, 0]); assert.equal(vib[0], 10); assert.ok(vib.length >= 2 && vib.length <= 5 && vib.slice(1).every(v => v === 6), String(vib)); // l'ouverture, puis chaque case visée en chemin
   });
   // Glissement franc : sans attendre
@@ -179,15 +180,15 @@ if (part('4')) {
   await page.evaluate(() => document.body.classList.add('roll')); const m4 = await hold(PILL); await page.evaluate(() => document.body.classList.remove('roll')); await closeSheets(page);
   check('souris : un appui prolongé relâché sur place n\'ouvre ni la liste complète ni l\'onglet ; le clic suivant marche ; rien pendant le tonneau', () => { assert.deepEqual([m1[0], m1[1].sheet], [1, 0]); assert.deepEqual([m2[0], m2[1].view], [1, 'relations']); assert.equal(m3.view, 'accueil'); assert.equal(m4[0], 0); });
 
-  // Petit téléphone de 360 × 640 : quatre rangées de deux cases de 52 px, en haut comme en bas ; le doigt atteint les quatre coins
+  // Petit téléphone de 360 × 640 : cinq rangées de 52 px, la neuvième case sur toute la largeur ; le doigt atteint les quatre coins et la dernière
   await page.setViewportSize({ width: 360, height: 640 }); await wait(200); const small = [];
-  for (const sel of [PILL, HOME]) for (const id of ['instagram', 'youtube', 'whatsapp', 'netflix']) {
+  for (const sel of [PILL, HOME]) for (const id of ['instagram', 'youtube', 'whatsapp', 'netflix', 'discord']) {
     await plat(page, 'snapchat'); await noToast(page); const a = await held2(sel), g = await page.evaluate(() => { const r = document.querySelector('.qm').getBoundingClientRect(); return [r.top >= 0 && r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight, [...new Set([...document.querySelectorAll('.qm-r')].map(e => e.offsetHeight))].join(), document.querySelectorAll('.qm-r').length, [...document.querySelectorAll('.qm-r b')].every(e => e.scrollWidth <= e.clientWidth)]; });
-    q = await row(id); await slideTo(a, q, 8); const s = await st(); if (id === 'netflix') await shotG(`360-${sel === PILL ? 'pastille' : 'accueil'}`); await T('touchEnd'); await wait(250); small.push([...g, s.aim, s.pill, (await st()).plat]);
+    q = await row(id); await slideTo(a, q, 8); const s = await st(); if (id === 'discord') await shotG(`360-${sel === PILL ? 'pastille' : 'accueil'}`); await T('touchEnd'); await wait(250); small.push([...g, s.aim, s.pill, (await st()).plat]);
   }
   await page.setViewportSize({ width: 412, height: 844 }); await wait(200);
-  check('écran de 360 × 640 : les huit cases gardent 52 px et tiennent en entier, noms compris, depuis la pastille comme depuis Accueil ; les quatre coins se visent', () => { const C = [['instagram', 'Instagram'], ['youtube', 'YouTube'], ['whatsapp', 'WhatsApp'], ['netflix', 'Netflix']]; assert.deepEqual(small, [...C, ...C].map(([id, nom]) => [true, '52', 8, true, id, nom, id])); });
-  // La neuvième, le jour venu : même menu, la dernière case sur toute la largeur
+  check('écran de 360 × 640 : les neuf cases gardent 52 px et tiennent en entier, noms compris, depuis la pastille comme depuis Accueil ; les quatre coins et la dernière case se visent', () => { const C = [['instagram', 'Instagram'], ['youtube', 'YouTube'], ['whatsapp', 'WhatsApp'], ['netflix', 'Netflix'], ['discord', 'Discord']]; assert.deepEqual(small, [...C, ...C].map(([id, nom]) => [true, '52', 9, true, id, nom, id])); });
+  // La même grille, composée à la main avec des noms longs : la dernière case sur toute la largeur
   { await page.setViewportSize({ width: 360, height: 640 }); const nine = []; for (const [sel, dir] of [[PILL, 1], [HOME, -1]]) nine.push(await page.evaluate(([sel, dir]) => { const r = document.querySelector(sel).getBoundingClientRect(), b = miroirGeste.place(r, dir, 9, innerWidth, innerHeight), d = document.createElement('div'); d.className = 'qm g2' + (dir < 0 ? ' up' : ''); d.innerHTML = Array.from({ length: 9 }, (_, i) => `<div class="qm-r p-whatsapp"><span class="pav"></span><b>${i === 8 ? 'Neuvième' : 'Messenger'}</b></div>`).join(''); Object.assign(d.style, { top: b.top + 'px', left: b.left + 'px', width: b.width + 'px', height: b.height + 'px', animation: 'none' }); for (const e of d.children) e.style.height = b.row + 'px'; document.body.append(d); const q = d.getBoundingClientRect(), l = d.lastChild.getBoundingClientRect(), out = [b.row, b.rows, q.top >= 0 && q.left >= 0 && q.right <= innerWidth && q.bottom <= innerHeight, l.width > q.width - 20 && l.bottom <= q.bottom, [...d.querySelectorAll('b')].every(e => e.scrollWidth <= e.clientWidth)]; d.remove(); return out; }, [sel, dir])); await page.setViewportSize({ width: 412, height: 844 }); await wait(200); check('neuf plateformes sur 360 × 640 : cinq rangées en pleine taille, la dernière case sur toute la largeur', () => assert.deepEqual(nine, [[52, 5, true, true, true], [52, 5, true, true, true]])); }
 
   // Contraste et place, dans les deux thèmes ; écran couché

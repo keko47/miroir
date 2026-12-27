@@ -1,6 +1,6 @@
 // Test de bout en bout de la 5.6.0 dans Chromium : les deux langues. Lancement : node tests/e2e-560.mjs [dossier des captures]
 //  1. Le réglage : langue du navigateur, choix immédiat et retenu, base et sauvegarde identiques dans les deux langues
-//  2. Fuites en anglais : tous les écrans des huit plateformes, leurs fiches et leurs questions, chaque phrase marquée (tests/fuites.mjs)
+//  2. Fuites en anglais : tous les écrans des neuf plateformes, leurs fiches et leurs questions, chaque phrase marquée (tests/fuites.mjs)
 //  3. Fuites en anglais, le reste : premier lancement, guides, imports, archives refusées, sauvegarde, restauration, code
 //  4. Images à partager en anglais, dans les deux formats
 //  5. Fuites en français : les mêmes écrans, sans une phrase d'anglais
@@ -20,7 +20,8 @@ import * as Sf from './fixtures-snap.mjs';
 import * as Tf from './fixtures-tt.mjs';
 import * as If from './fixtures.mjs';
 import * as Nf from './fixtures-nf.mjs';
-import { eightEN, PRIVATE_EN } from './fixtures-en.mjs';
+import * as Df from './fixtures-dc.mjs';
+import { nineEN, PRIVATE_EN } from './fixtures-en.mjs';
 import { makeZip } from './zip.mjs';
 import { emptied } from './abime.mjs';
 
@@ -75,7 +76,7 @@ const fuite = (all, db, plus = /^$/) => reste([...all.keys()], db + CODES, FAITS
 if (part('2')) {
   const { ctx, page } = await open({ w: 412, init: marques }), all = new Map(); await importFiles(page, nine()); await english(page);
   const k = await fouille(page, B, collect(all, page)), bad = fuite(all, await raw(page), /^(?:France|Italy|Portugal|https:\/\/keko47\.github\.io\/miroir\/site\/|connect-src 'none'|· (?:iPhone\d|samsung ).*|· youtube\.com|· posts|privé)$/ /* « privé » : un mot écrit dans les messages d'essai */); if (bad.length) console.log(bad.join('\n'));
-  check(`anglais : ${k} boutons ouverts sur les huit plateformes et les Réglages, aucun texte affiché hors du dictionnaire`, () => { assert.ok(k > 250, k); assert.deepEqual(bad, []); });
+  check(`anglais : ${k} boutons ouverts sur les neuf plateformes et les Réglages, aucun texte affiché hors du dictionnaire`, () => { assert.ok(k > 250, k); assert.deepEqual(bad, []); });
   await ctx.close();
 }
 
@@ -87,12 +88,13 @@ if (part('3')) {
   await page.click('#btn-settings'); await wait(page, 300); await at('réglages vides');
   const file = (name, buf) => [{ name, buf: typeof buf === 'string' ? Buffer.from(buf) : buf }], zip = (name, ...L) => [{ name, buf: makeZip(L) }];
   const CAS = {
-    'huit archives': nine(), 'Instagram en HTML': [If.igHtmlOnly()], 'Snapchat en HTML': [Sf.snapHtmlOnly()], 'TikTok en TXT': [Tf.tiktokTxtOnly()], 'Facebook en HTML': [Mf.metaHtml()], 'Messenger en HTML': [Mf.messengerHtml()], 'autre Snapchat': [Sf.snapOtherAccount()], 'autre TikTok': [Tf.tiktokExport1('quelquun')], 'autre Facebook': [Mf.otherAccount()], 'Messenger chiffré': [Mf.e2eeZip()],
+    'neuf archives': nine(), 'Instagram en HTML': [If.igHtmlOnly()], 'Snapchat en HTML': [Sf.snapHtmlOnly()], 'TikTok en TXT': [Tf.tiktokTxtOnly()], 'Facebook en HTML': [Mf.metaHtml()], 'Messenger en HTML': [Mf.messengerHtml()], 'autre Snapchat': [Sf.snapOtherAccount()], 'autre TikTok': [Tf.tiktokExport1('quelquun')], 'autre Facebook': [Mf.otherAccount()], 'Messenger chiffré': [Mf.e2eeZip()],
     'bombe annoncée': [X.bombs().annoncee], 'bombe cachée': [X.bombs().menteuse], 'fichiers superposés': [X.bombs().superposee], 'chemins piégés': [X.traversal()], 'clés piégées': [X.protoZip()], 'sans rapport': zip('vacances.zip', ['photo.jpg', 'xx'], ['note.txt', 'bonjour']), 'texte': file('liste.txt', 'bonjour'), 'vide': file('vide.zip', ''), 'coupé': file('instagram-coupe.zip', If.exportA().buf.subarray(0, 4000)),
     'Takeout sans YouTube': zip('takeout.zip', ['Takeout/archive_browser.html', '<html></html>']), 'historique vide': zip('takeout-a.zip', ['Takeout/YouTube and YouTube Music/history/watch-history.json', '']), 'JSON coupé': file('watch-history.json', '{"a":1'), 'JSON faux': file('chat_history.json', 'pas du json'), 'compte neuf': emptied([If.exportA()]),
     'Netflix vide': zip('netflix-report.zip', ['CONTENT_INTERACTION/ViewingActivity.csv', 'Profile Name,Start Time,Duration,Attributes,Title,Supplemental Video Type,Device Type,Bookmark,Latest Bookmark,Country\n']), 'Netflix sans tableaux': zip('netflix-report.zip', ['ACCOUNT/AccountDetails.csv', 'a,b\n1,2\n']), 'liste rapide': [Nf.quick([['Dark : Saison 1 : Secrets', Date.UTC(2026, 3, 2)], ['Le Film', Date.UTC(2026, 3, 3)]])], 'liste sans date': file('NetflixViewingHistory.csv', 'Title,Date\n"X","pas une date"\n'),
     'vieux Facebook': [Mf.metaOld()], 'Facebook plus récent': [Mf.metaLater()], 'copie générique': [Mf.genericOnly()], 'deuxième TikTok': [Tf.tiktokExport2()],
-    'WhatsApp sans discussion': file('_chat.txt', 'bonjour'), 'WhatsApp sans texte': zip('WhatsApp Chat with Lea.zip', ['IMG-20240312-WA0001.jpg', 'xx']), 'WhatsApp, annonces seules': file('WhatsApp Chat with Lea.txt', '12/03/2024, 14:00 - Messages and calls are end-to-end encrypted.\n'), 'WhatsApp, dates impossibles': file('WhatsApp Chat with Lea.txt', '99/99/2024, 14:00 - Lea: a\n99/99/2024, 14:01 - Bob: b\n'), 'WhatsApp, ordre douteux': file('WhatsApp Chat with Lea.txt', '05/03/2024, 14:00 - Lea: a\n05/03/2024, 14:01 - Bob: b\n')
+    'WhatsApp sans discussion': file('_chat.txt', 'bonjour'), 'WhatsApp sans texte': zip('WhatsApp Chat with Lea.zip', ['IMG-20240312-WA0001.jpg', 'xx']), 'WhatsApp, annonces seules': file('WhatsApp Chat with Lea.txt', '12/03/2024, 14:00 - Messages and calls are end-to-end encrypted.\n'), 'WhatsApp, dates impossibles': file('WhatsApp Chat with Lea.txt', '99/99/2024, 14:00 - Lea: a\n99/99/2024, 14:01 - Bob: b\n'), 'WhatsApp, ordre douteux': file('WhatsApp Chat with Lea.txt', '05/03/2024, 14:00 - Lea: a\n05/03/2024, 14:01 - Bob: b\n'),
+    'autre Discord': [Df.archive(Df.world(), { user: { id: Df.THEO.id, username: 'theo_x' } })], 'Discord sans rien de coché': zip('package.zip', ['LISEZMOI.txt', 'Bienvenue'], ['Messages/index.json', '{}']), 'Discord abîmé': zip('package.zip', ['Compte/user.json', '{"id":'], ['Messages/index.json', 'x'], ['Serveurs/index.json', '[1'])
   };
   for (const [nom, L] of Object.entries(CAS)) refus[nom] = await importEN(page, L.map(f => (typeof f === 'string' ? f : save(f))), s => at(nom + s));
   // Sauvegarde, puis restaurations : bonnes, coupée, fausse, piégée, avec mot de passe
@@ -106,7 +108,7 @@ if (part('3')) {
   await settings(page); await page.click('[data-act="pin-on"]'); await page.waitForSelector('.pin'); await at('code'); const type = async c => { await page.keyboard.type(c); await page.keyboard.press('Enter'); await wait(page, 300); await at('code ' + c); }; await type('4207'); await type('4208'); await page.click('[data-act="pin-on"]'); await page.waitForSelector('.pin'); await type('4207'); await type('4207'); await page.waitForSelector('.pin', { state: 'detached' }); await at('code posé'); await page.reload(); await page.waitForSelector('.pin'); for (let i = 0; i < 6; i++) await type('1111');
   const bad = fuite(all, (await page.evaluate(() => '')) + JSON.stringify(refus), /\.(?:zip|txt|json|csv|miroir)\b|^\w+ (?:HTML|TXT)$|quelqu|robin|^https:/); if (bad.length) console.log(bad.join('\n'));
   if (process.env.MIROIR_TXT) writeFileSync(process.env.MIROIR_TXT, JSON.stringify(refus, null, 1));
-  check(`anglais : entrée, huit guides, ${Object.keys(CAS).length} imports (${Object.keys(CAS).length - 7} archives refusées ou abîmées), sauvegarde, 12 restaurations et code ; aucun texte hors du dictionnaire`, () => { assert.ok(all.size > 40, all.size); assert.deepEqual(bad, []); });
+  check(`anglais : entrée, neuf guides, ${Object.keys(CAS).length} imports (${Object.keys(CAS).length - 7} archives refusées ou abîmées), sauvegarde, 12 restaurations et code ; aucun texte hors du dictionnaire`, () => { assert.ok(all.size > 40, all.size); assert.deepEqual(bad, []); });
   await ctx.close();
 }
 
@@ -126,7 +128,7 @@ if (part('4')) {
   let k = 0; for (const p of PLATS) { await plat(page, p); await page.click('#main [data-act="resume-img"]'); await page.waitForSelector('.sheet.on .yearimg'); await both('resume-' + p); k++; await closeSheets(page); }
   await plat(page, 'youtube'); await page.click('#main [data-act="bilan-img"]'); await page.waitForSelector('.sheet.on .yearimg'); await both('bilan'); k++; await closeSheets(page);
   const SHARE = { instagram: '[data-act="anec-share"]' }; let facts = 0;
-  for (const p of PLATS) { await plat(page, p); await go(page, 'anecdotes'); const next = '#main [data-act="anec-next"], #main [data-yanec="next"], #main [data-scanec="next"], #main [data-ttanec="next"], #main [data-fbanec="next"], #main [data-msanec="next"], #main [data-waanec="next"], #main [data-nfanec="next"]', share = next.replaceAll('"next"', '"share"').replace('anec-next', 'anec-share'); if (!await page.$(share)) continue; for (let i = 0; i < 6; i++) { await page.locator(share).first().click(); await page.waitForSelector('.sheet.on .yearimg'); await both(`anecdote-${p}-${i}`); facts++; await closeSheets(page); if (!await page.$(next)) break; await page.locator(next).first().click(); await wait(page, 120); } }
+  for (const p of PLATS) { await plat(page, p); await go(page, 'anecdotes'); const next = '#main [data-act="anec-next"], #main [data-yanec="next"], #main [data-scanec="next"], #main [data-ttanec="next"], #main [data-fbanec="next"], #main [data-msanec="next"], #main [data-waanec="next"], #main [data-nfanec="next"], #main [data-dcanec="next"]', share = next.replaceAll('"next"', '"share"').replace('anec-next', 'anec-share'); if (!await page.$(share)) continue; for (let i = 0; i < 6; i++) { await page.locator(share).first().click(); await page.waitForSelector('.sheet.on .yearimg'); await both(`anecdote-${p}-${i}`); facts++; await closeSheets(page); if (!await page.$(next)) break; await page.locator(next).first().click(); await wait(page, 120); } }
   const leak = [...words].filter(([t]) => FR.test(t) && !db.includes(t.toLowerCase().replace(/^[“"]|[”".,]+$/g, ''))).map(([t, n]) => `${n} : ${t}`); if (bad.length || leak.length) console.log([...new Set(bad)].slice(0, 40).join('\n'), '\n' + leak.join('\n'));
   check(`images en anglais : ${k} résumés et bilans, ${facts} anecdotes, dans les deux formats ; aucun texte coupé, serré ni posé sur un autre`, () => { assert.ok(facts >= 20, facts); assert.deepEqual([...new Set(bad)], []); });
   check('images en anglais : pas un mot de français, description pour lecteur d\'écran comprise', () => assert.deepEqual(leak, []));
@@ -136,7 +138,7 @@ if (part('4')) {
 /* ================= 5. Et l'inverse : aucun anglais dans l'appli en français ================= */
 if (part('5')) {
   const { ctx, page } = await open({ w: 412 }), all = new Map(); await importFiles(page, nine()); await fouille(page, B, collect(all, page)); const db = (await raw(page)).toLowerCase();
-  const values = new Set([...EN].filter(([k, v]) => k !== v && !EN.has(v) && /[a-z]{4}/i.test(v)).map(([, v]) => v.replace(/\s+/g, ' ').trim())), ANG = /\b(?:the|your|you|with|from|of|not|is|are|this|that|these|they|and|for|friends?|followers?|days?|years?|views?|searches|chats?|sent|received|unknown|other|add|purchase)\b/i;
+  const values = new Set([...EN].filter(([k, v]) => k !== v && !EN.has(v) && /[a-z]{4}/i.test(v)).map(([, v]) => v.replace(/\s+/g, ' ').trim())), ANG = /(?<!\p{L})(?:the|your|you|with|from|of|not|is|are|this|that|these|they|and|for|friends?|followers?|days?|years?|views?|searches|chats?|sent|received|unknown|other|add|purchase)(?!\p{L})/iu;
   const bad = [...all].filter(([t]) => values.has(t) || (ANG.test(t) && !db.includes(t.toLowerCase().slice(0, 60)))).map(([t, n]) => `${n} : ${t}`); if (bad.length) console.log(bad.join('\n'));
   check('français : les mêmes écrans, sans une phrase d\'anglais venue de Miroir', () => assert.deepEqual(bad.filter(t => !/connect-src|English|Language|Netflix (?:à|demandait)|match$/.test(t)), [])); await ctx.close();
 }
@@ -163,8 +165,8 @@ if (part('6')) {
 }
 /* ================= 7. Archives exportées en anglais ================= */
 if (part('7')) {
-  const { ctx, page } = await open({ w: 412 }), said = await importEN(page, eightEN().map(save)), db = await raw(page);
-  check('archives d\'un compte en anglais : les huit plateformes importées sans une erreur, aucune étiquette privée en base', () => { assert.doesNotMatch(said, /illisible|abîmé|refus/i, said); for (const v of Object.values(PRIVATE_EN)) assert.ok(!db.includes(v), v); });
+  const { ctx, page } = await open({ w: 412 }), said = await importEN(page, nineEN().map(save)), db = await raw(page);
+  check('archives d\'un compte en anglais : les neuf plateformes importées sans une erreur, aucune étiquette privée en base', () => { assert.doesNotMatch(said, /illisible|abîmé|refus/i, said); for (const v of Object.values(PRIVATE_EN)) assert.ok(!db.includes(v), v); });
   const words = {}, note = {}; for (const [p, act] of [['instagram', 'activite'], ['snapchat', 'anecdotes'], ['snapchat', 'activite'], ['snapchat', 'accueil'], ['snapchat', 'relations'], ['facebook', 'anecdotes']]) { await plat(page, p); await go(page, act); await page.evaluate(() => document.querySelectorAll('#main details').forEach(d => { d.open = true; })); const w = await page.$$eval('#main .words', L => L.map(e => e.innerText).join(' ')), t = await page.$$eval('#main .note-lx', L => L.map(e => e.innerText).join(' ')); words[p] = (words[p] || '') + ' ' + w; note[p] = (note[p] || '') + t; }
   if (process.env.MIROIR_VOIR) console.log(words, note);
   check('en français : centres d\'intérêt de Snapchat et de Facebook traduits, marque laissée telle quelle, note discrète', () => {

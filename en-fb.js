@@ -72,7 +72,6 @@ Object.assign(self.MIROIR_EN, {
     '{0} {1}. Ni les photos, ni les vidéos, ni les lieux ne sont gardés.': '{0} {1}. No photos, videos or places are kept.',
     'Sans texte': 'No text',
     'texte': 'text',
-    'Sites partagés': 'Shared sites',
     'article consulté': 'item viewed',
     'articles consultés': 'items viewed',
     "Le nom de l'article et la date, rien d'autre : ni prix, ni vendeur, ni lieu.": 'The name of the item and the date, nothing else: no price, no seller, no location.',

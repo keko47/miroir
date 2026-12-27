@@ -9,6 +9,7 @@ import { tiktokExport1 } from './fixtures-tt.mjs';
 import * as M from './fixtures-meta.mjs';
 import * as N from './fixtures-nf.mjs';
 import { phone as waPhone, world as waWorld } from './fixtures-wa.mjs';
+import * as DC from './fixtures-dc.mjs';
 
 /* ---------- Facebook et Messenger ---------- */
 const S = M.SECRETS, NOUN = { 'la publication': 'post', 'la photo': 'photo', 'la vidéo': 'video', 'au commentaire': 'comment' };
@@ -47,3 +48,5 @@ export const igEN = () => [exportA('en'), exportB('en')], ytEN = () => ytTakeout
 export const sevenEN = () => [...igEN(), ...ytEN(), snapEN(), ttEN(), metaEN(), N.archive(nfEN(nfWorld()))];
 // Avec WhatsApp (5.7) : les mêmes discussions, telles qu'un téléphone en anglais les exporte
 export const eightEN = () => [...sevenEN(), ...waPhone(waWorld(), 'en')];
+// Avec Discord (5.8) : dossiers et noms de salons en anglais
+export const nineEN = () => [...eightEN(), DC.archive(DC.world(), { lang: 'en' })];

@@ -31,8 +31,6 @@ Object.assign(self.MIROIR_EN, {
     "Une partie de tes discussions est passée au chiffrement de bout en bout : dans cette archive, elles s'arrêtent à ce jour-là.": 'Some of your chats moved to end-to-end encryption: in this archive, they stop on that day.',
     'discussions à deux': 'one-on-one chats',
     '{0} au total': '{0} in total',
-    'manqué': 'missed',
-    'manqués': 'missed',
     'reçue': 'received',
     'reçues': 'received',
     'À deux ou en groupe': 'One-on-one or in a group',

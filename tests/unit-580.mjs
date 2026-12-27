@@ -1,6 +1,7 @@
 // Tests unitaires de la 5.8.0 : module Discord (dossiers français ou anglais, JSON et CSV, dossier décompressé, télémétrie en flux et dédoublonnée, comptes d'une
 // archive à l'autre, statistiques recomptées autrement). Lancé par tests/unit.mjs, ou seul : node tests/unit-580.mjs. Archives : tests/fixtures-dc.mjs.
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { thread, file, E as FE } from './fil.mjs';
 import { makeZip } from './zip.mjs';
 import * as F from './fixtures-dc.mjs';
@@ -37,11 +38,11 @@ export async function run({ ok, E = FE }) {
   ok('texte d\'un message : pièces jointes comptées par genre sans garder leur adresse ; mentions, émojis de serveur et liens lisibles, jamais pris pour des mots', () => {
     eq(['https://cdn.discordapp.com/a/1/photo.PNG?ex=1&is=2 https://x/clip.mp4', '', null, 'https://x/a.ogg https://x/b.gif https://x/c.pdf https://x/d', ['https://x/a.jpg', { url: 'https://x/b.webm' }], 42, {}].map(D.attOf), ['iv', '', '', 'agff', 'iv', '', '']);
     const who = { 5: 'Léa' }, ch = { 9: 'général' }; eq(D.show('<@5> et <@!6>, <#9> <#8> <:pog:7> <a:danse:7> <@&3> </play:4> <b>', who, ch), '@Léa et @quelqu\'un, #général #un salon :pog: :danse: @un rôle /play <b>');
-    eq(['<@5> viens <:pog:7> https://x.org/a-b c\'est-à-dire', '😂 ❤️', 'l’été 2024 !', '<@5>', '', '- - -'].map(D.countWords), [2, 0, 2, 0, 0, 0]);
+    eq(['<@5> viens <:pog:7> https://x.org/a-b c\'est-à-dire', '😂 ❤️', 'l’été 2024 !', '<@5>', '', '- - -', '@everyone venez', 'moi@here.fr'].map(D.countWords), [2, 0, 2, 0, 0, 0, 1, 1]);
   });
 
   /* ---------- Une archive entière ---------- */
-  const ref = await imp(F.archive(W)), G = agg(ref.t), n = W.M.length, words = x => x.replace(/<(?:@[!&]?|#|a?:\w+:)\d+>/g, ' ').replace(/https?:\/\/\S+/g, ' ').split(/\s+/).filter(w => /[\p{L}\p{N}]/u.test(w)).length, sum = f => W.M.reduce((t, m) => t + f(m), 0);
+  const ref = await imp(F.archive(W)), G = agg(ref.t), n = W.M.length, words = x => x.replace(/<(?:@[!&]?|#|a?:\w+:)\d+>/g, ' ').replace(/@everyone/g, ' ').replace(/https?:\/\/\S+/g, ' ').split(/\s+/).filter(w => /[\p{L}\p{N}]/u.test(w)).length, sum = f => W.M.reduce((t, m) => t + f(m), 0);
   ok(`une archive de ${n} messages et ${W.tel.E.length} évènements : tout relu, chaque compte refait ici autrement`, () => {
     eq([ref.e, ref.m.added, ref.m.known, ref.m.undated], ['', n, 0, 0]); eq([G.n, G.w, G.t, G.empty, G.p, G.pn], [n, sum(m => words(m.x)), sum(m => (m.x ? 1 : 0)), sum(m => (!m.x && !m.att.length ? 1 : 0)), sum(m => m.att.length), sum(m => (m.att.length ? 1 : 0))]);
     eq([G.links, G.ment, G.every, G.emoC], [sum(m => (m.x.match(/https?:/g) || []).length), sum(m => (m.x.match(/<@/g) || []).length), sum(m => (/@everyone/.test(m.x) ? 1 : 0)), sum(m => (m.x.match(/<a?:/g) || []).length)]);
@@ -124,6 +125,22 @@ export async function run({ ok, E = FE }) {
   ok('anecdotes : toutes tirées des chiffres, chaque nom à flouter présent dans la phrase ; aucun délai de réponse ni part de discussion', () => { const A = D.anecdotes(R); assert.ok(A.length >= 20, String(A.length)); eq(new Set(A.map(f => f.id)).size, A.length); for (const f of A) { for (const h of f.hide) assert.ok(f.text.includes(h), f.id + ' ' + h); assert.ok(!/undefined|NaN|null|\[object/.test(f.text), f.text); assert.ok(!/répon(?:ds|d) en|délai|en face/i.test(f.text), f.text); } });
   ok('format commun et bilan annuel : tes messages au mois et au jour, les personnes de tes messages privés, le vocal en heures ; aucun nom sur l\'image', () => { eq([D.activity(G).months, D.activity(G).days], [G.months, G.days]); eq(D.people(G).map(p => p.name).sort(), ['Léa Martin', 'Théo']); const C = D.cardRows(G), Y = E.yearCard('discord', 'Discord', C, 2026); eq(Y.rows.map(r => r.k), ['sent', 'voc', 'tel']); eq(Y.rows[1].n, Math.round(T.sec / 3600)); assert.ok(!JSON.stringify(C).match(/Léa|Naufragés/)); });
   ok('sauvegarde : Discord en fait partie, revient à l\'identique et ses statistiques sont recalculées ; l\'aperçu compte messages, serveurs et heures', () => { assert.ok(!rr.error, rr.error); eq([rr.res.fixed, rr.res.dropped], [0, 0]); eq(stores(re), stores(ref.t)); eq(stats(re), full); eq(acc(re), acc(ref.t)); const p = q.plats.find(x => x.id === 'discord'); eq([p.accs, p.vol.map(v => v.n)], [1, [n, 6, dump(ref.t, 'dch').length]]); });
+  /* ---------- Teinte ---------- */
+  // Écart entre deux couleurs, tel que l'œil le voit (CIEDE2000), vérifié sur des couples publiés ; contraste : la formule des règles d'accessibilité
+  const deg = Math.PI / 180, hue = (y, x) => (x || y ? (Math.atan2(y, x) / deg + 360) % 360 : 0), dE = ([L1, a1, b1], [L2, a2, b2]) => {
+    const Cm = (Math.hypot(a1, b1) + Math.hypot(a2, b2)) / 2, Gm = 0.5 * (1 - Math.sqrt(Cm ** 7 / (Cm ** 7 + 25 ** 7))), A1 = a1 * (1 + Gm), A2 = a2 * (1 + Gm), C1 = Math.hypot(A1, b1), C2 = Math.hypot(A2, b2), h1 = hue(b1, A1), h2 = hue(b2, A2); let dh = C1 * C2 ? h2 - h1 : 0; if (dh > 180) dh -= 360; if (dh < -180) dh += 360;
+    const dL = L2 - L1, dC = C2 - C1, dH = 2 * Math.sqrt(C1 * C2) * Math.sin((dh / 2) * deg), Lm = (L1 + L2) / 2, cm = (C1 + C2) / 2; let hm = C1 * C2 ? (h1 + h2) / 2 : h1 + h2; if (C1 * C2 && Math.abs(h1 - h2) > 180) hm += hm < 180 ? 180 : -180;
+    const Tq = 1 - 0.17 * Math.cos((hm - 30) * deg) + 0.24 * Math.cos(2 * hm * deg) + 0.32 * Math.cos((3 * hm + 6) * deg) - 0.2 * Math.cos((4 * hm - 63) * deg), Rt = -2 * Math.sqrt(cm ** 7 / (cm ** 7 + 25 ** 7)) * Math.sin(60 * Math.exp(-(((hm - 275) / 25) ** 2)) * deg), x = dL / (1 + (0.015 * (Lm - 50) ** 2) / Math.sqrt(20 + (Lm - 50) ** 2)), y = dC / (1 + 0.045 * cm), z = dH / (1 + 0.015 * cm * Tq);
+    return Math.sqrt(x * x + y * y + z * z + Rt * y * z);
+  };
+  const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255), lab = h => { const [r, g, b] = rgb(h).map(v => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)), f = t => (t > 216 / 24389 ? Math.cbrt(t) : ((24389 / 27) * t + 16) / 116), X = f((0.4124564 * r + 0.3575761 * g + 0.1804375 * b) / 0.95047), Y = f(0.2126729 * r + 0.7151522 * g + 0.072175 * b), Z = f((0.0193339 * r + 0.119192 * g + 0.9503041 * b) / 1.08883); return [116 * Y - 16, 500 * (X - Y), 200 * (Y - Z)]; };
+  const lum = h => { const [r, g, b] = rgb(h).map(v => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); return 0.2126 * r + 0.7152 * g + 0.0722 * b; }, ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+  const css = readFileSync(new URL('../style.css', import.meta.url), 'utf8'), skin = head => { const i = css.indexOf(head), V = {}; for (const [, k, v] of css.slice(i, css.indexOf('\n}', i)).matchAll(/--([\w-]+): (#[0-9a-f]{3,6});/g)) V[k] = v.length === 4 ? '#' + [...v.slice(1)].map(c => c + c).join('') : v; return V; }, SK = { sombre: skin(':root {'), clair: skin(':root[data-theme="light"] {'), terminal: skin(':root.retro, :root') }, fillC = css.match(/data-plat="discord"\]:not\(\.reg\), \.p-discord\) \{ --pf: (#\w{6}); --po: #fff; \}/)[1];
+  ok('teinte de Discord : 4,5 de contraste sur chaque surface des trois habillages ; 13 d\'écart au moins avec le bleu de Facebook et le violet de Messenger, dans les deux thèmes', () => {
+    for (const [a, b, w] of [[[50, 2.6772, -79.7751], [50, 0, -82.7485], 2.0425], [[50, 2.5, 0], [73, 25, -18], 27.1492], [[2.0776, 0.0795, -1.135], [0.9033, -0.0636, -0.5514], 0.9082], [[22.7233, 20.0904, -46.694], [23.0331, 14.973, -42.5619], 2.0373]]) assert.ok(Math.abs(dE(a, b) - w) < 1e-4, `${dE(a, b)} ${w}`);
+    for (const [k, V] of Object.entries(SK)) { const c = V['p-discord']; assert.ok(c, k); for (const s of ['bg', 's1', 's2', 't-discord']) assert.ok(ratio(c, V[s] || SK.sombre[s]) >= 4.5, `${k} ${s} ${ratio(c, V[s] || SK.sombre[s])}`); }
+    for (const k of ['sombre', 'clair']) { const V = SK[k]; for (const p of ['facebook', 'messenger']) assert.ok(dE(lab(V['p-discord']), lab(V['p-' + p])) >= 13, `${k} ${p} ${dE(lab(V['p-discord']), lab(V['p-' + p]))}`); for (const s of ['s1', 's2', 's3']) assert.ok(ratio(fillC, V[s]) >= 2.9, `barre ${k} ${s} ${ratio(fillC, V[s])}`); } assert.ok(ratio(fillC, '#ffffff') >= 4.5);
+  });
   await ref.t.task('mod', { plat: 'discord', op: 'wipe' }); ok('effacer Discord : plus rien de lui dans la base', () => { eq([...['dcm', 'dcc', 'dcg', 'dch', 'dcacc'].map(s => dump(ref.t, s).length), dump(ref.t, 'kv').filter(r => /^dc/.test(r.k)).length], [0, 0, 0, 0, 0, 0]); });
 }
 if (process.argv[1] && process.argv[1].endsWith('unit-580.mjs')) { let n = 0; await run({ ok: (name, fn) => { fn(); n++; console.log('ok', name); } }); console.log(`\n${n} groupes de tests réussis`); }
