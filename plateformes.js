@@ -1,4 +1,4 @@
-/* Miroir 5.7.1 — registre des plateformes : tout ce que l'appli doit savoir d'une plateforme pour l'afficher, une seule fois (5.7.1).
+/* Miroir 5.8.0 — registre des plateformes : tout ce que l'appli doit savoir d'une plateforme pour l'afficher, une seule fois (5.7.1).
  * Le sélecteur, le changement rapide, les Réglages, les guides, les images à partager et la recherche lisent ce fichier. En ajouter une : une
  * entrée ici, son moteur et son interface (TECHNIQUE.md, « Ajouter une plateforme »). L'ordre de la liste est celui de l'écran.
  *   id, name                      identifiant et nom ; long : nom complet là où la place le permet
@@ -14,7 +14,7 @@
  * Rien ici n'écrit dans la base. $k signale une phrase à traduire, que l'appli passe à $t au moment de l'afficher. */
 self.miroirPlateformes = (function () {
   'use strict';
-  const VERSION = '5.7.1', $k = s => s, META_DYI = 'https://accountscenter.instagram.com/info_and_permissions/dyi/', FB_DYI = 'https://accountscenter.facebook.com/info_and_permissions/dyi/';
+  const VERSION = '5.8.0', $k = s => s, META_DYI = 'https://accountscenter.instagram.com/info_and_permissions/dyi/', FB_DYI = 'https://accountscenter.facebook.com/info_and_permissions/dyi/';
   // Une horloge de 24 heures, tirée de tableaux de 24 heures ou de 168 (sept jours de 24 heures)
   const fold = L => { const H = new Array(24).fill(0); for (const a of L) (a || []).forEach((v, i) => { H[i % 24] += +v || 0; }); return H; };
   const LIST = [
@@ -89,6 +89,15 @@ self.miroirPlateformes = (function () {
       how: $k('Le ZIP donne tout : heures, durées, profils, recherches, notes et Ma liste. NetflixViewingHistory.csv, prêt tout de suite, n\'a qu\'un titre et une date par ligne. Le ZIP peut le compléter plus tard, sans doublon.'),
       stat: 'nfagg|*', text: 'nfcorpus|*', unit: [$k('visionnage'), $k('visionnages')], who: 'toi', kinds: [$k('Séries‖tv'), $k('Films'), $k('Épisodes'), $k('Recherches'), $k('Ma liste')],
       hours: g => fold([g.heat]), hoursWho: 'toi',
+    },
+    {
+      id: 'discord', name: 'Discord', card: 'dc-card', tone: ['#6e7cff', '#1a1c37'], files: ['dc-engine.js', 'dc-app.js', 'en-dc.js'],
+      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.6 4.2 7.6 19.8M16.4 4.2l-2 15.6M4.6 9.2h15.6M3.8 14.8h15.6"/></svg>',
+      file: $k('ZIP « package.zip », ou son dossier'), start: $k('l\'archive « package.zip » reçue par e-mail'),
+      how: $k('Tel que tu l\'as reçu, ou déjà décompressé. Discord n\'y met que tes messages à toi. La télémétrie, souvent des centaines de Mo, est lue ligne par ligne, puis oubliée.'),
+      yearNote: $k(' Discord n\'exporte que les messages envoyés, et sa télémétrie ne remonte pas toujours aussi loin.'),
+      stat: 'dcagg|dc', text: 'dccorpus|dc', unit: [$k('message envoyé'), $k('messages envoyés')], who: 'toi', kinds: [$k('Messages'), $k('Salons'), $k('Serveurs')],
+      hours: g => fold([g.hours]), hoursWho: 'toi',
     },
   ];
   const ORDER = LIST.map(p => p.id), of = id => LIST.find(p => p.id === id) || null, map = f => Object.fromEntries(LIST.map(p => [p.id, f(p)]));

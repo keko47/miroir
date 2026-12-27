@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { EN_FILE, enSource, keysOf, pageKeys, scriptsOf } from './cles.mjs';
 
 // Mots qui s'écrivent de la même façon dans les deux langues
-const IDEM = new Set(['{0} min', '{0} min {1} s', 'structure ›', 'Volume {0}', 'Collection {0}', 'Cycle {0}', ...'Sections message messages like likes Usage Messages Interactions interactions Likes Stories Story photos photo Photos Formats Records date import imports Import Public Protection Structure Flashbang Superstition Obsessions Playlist playlist Playlists playlists Snaps snaps snap action actions session sessions interaction participant participants Marathons marathon marathons Collections Mention Haha Console document documents Documents Contacts'.split(' ')]);
+const IDEM = new Set(['{0} min', '{0} min {1} s', 'structure ›', 'Volume {0}', 'Collection {0}', 'Cycle {0}', ...'Sections message messages like likes Usage Messages Interactions interactions Likes Stories Story photos photo Photos Formats Records date import imports Import Public Protection Structure Flashbang Superstition Obsessions Playlist playlist Playlists playlists Snaps snaps snap action actions session sessions interaction participant participants Marathons marathon marathons Collections Mention Haha Console document documents Documents Contacts image images Images forum Mentions'.split(' ')]);
 const root = new URL('..', import.meta.url), read = f => readFileSync(new URL(f, root), 'utf8'), eq = (a, b, m) => assert.deepEqual(JSON.parse(JSON.stringify(a)), JSON.parse(JSON.stringify(b)), m);
 export async function run({ ok }) {
   const ctx = vm.createContext({ Intl }); vm.runInContext('var self = this;' + read('i18n.js') + '\n' + enSource(read) + '\nthis.make = miroirI18n;', ctx);
@@ -82,6 +82,10 @@ export async function run({ ok }) {
     for (const [k, v] of Object.entries(want)) eq([k, F.sujet(k)], [k, v]);
     const ev = { VIEW_CONTENT: 'Vue de contenu', ADD_TO_CART: 'Ajout au panier', PURCHASE: 'Achat', PAGE_VIEW: 'Page vue', CUSTOM: 'Personnalisé', AddToCart: 'Ajout au panier', 'Page View': 'Page vue', fb_mobile_purchase: 'Achat', LaunchAPP: 'LaunchAPP' }; for (const [k, v] of Object.entries(ev)) if (k !== 'LaunchAPP') eq([k, F.evenement(k)], [k, v]);
   });
+  ok('genres de jeux de Discord : une table à part, chacun une seule fois ; un genre inconnu passe par le lexique, puis reste tel quel ; en anglais, le terme de l\'archive', () => {
+    const G = LXS.match(/GENRES = `([\s\S]*?)`/)[1].replace(/\n/g, '|').split('|').filter(Boolean), k = G.map(x => x.split('=')[0].toLowerCase().replace(/&/g, 'and').replace(/[-\s]+/g, ' ')); eq(G.filter(x => x.split('=').length !== 2 || x.split('=').some(y => !y.trim() || y !== y.trim())), []); eq(k.filter((x, i) => k.indexOf(x) !== i), []); assert.ok(G.length >= 75, String(G.length));
+    const want = { 'Role-playing': 'Jeu de rôle', 'ROLE PLAYING': 'Jeu de rôle', Football: 'Football américain', Soccer: 'Football', 'Card & Board Game': 'Cartes et jeux de société', 'Real-Time Strategy': 'Stratégie en temps réel', 'Music': 'Musique', 'Genre inventé': 'Genre inventé', constructor: 'constructor', __proto__x: '__proto__x' }; for (const [x, v] of Object.entries(want)) eq([x, F.genre(x)], [x, v]); eq([A.genre('Role-playing'), F.sujet('Platform'), F.sujet('Football')], ['Role-playing', 'Platform', 'Football']);
+  });
   ok('repli honnête : marques, personnes, villes, titres et catégories absentes rendus lettre pour lettre ; jamais de mot à mot', () => {
     for (const t of ['LEGO', 'Beyoncé', 'AC/DC', 'Black Mirror', 'New York', 'Home Alone', 'The Walking Dead', 'Game of Thrones', 'Music lovers of Lyon', 'Crêpes', 'Jeux vidéo', '', ' ', 'MY_SHOP_EVENT', '24/7 Fitness Club', 'Sea - Watch']) eq([t, F.sujet(t), F.evenement(t)], [t, t, t]);
     eq(F.sujet('Music > Beyoncé'), 'Musique › Beyoncé'); // le morceau connu est traduit, le nom reste
@@ -98,7 +102,7 @@ export async function run({ ok }) {
     eq(F.fusion([['ADD_TO_CART', 3], ['AddToCart', 2], ['PURCHASE', 4], ['Boutique', 1]]), [['Ajout au panier', 5], ['Achat', 4], ['Boutique', 1]]);
   });
   ok('lexique à l\'affichage seulement : aucun moteur ne l\'appelle, ce qui entre en base reste le texte de l\'archive ; un libellé piégé est échappé', () => {
-    for (const f of ['lecture.js', 'engine.js', 'yt-engine.js', 'snap-engine.js', 'tt-engine.js', 'fb-engine.js', 'ms-engine.js', 'wa-engine.js', 'nf-engine.js']) assert.ok(!/miroirMots|miroirLexique|\bLX\b/.test(read(f)), f);
+    for (const f of ['lecture.js', 'engine.js', 'yt-engine.js', 'snap-engine.js', 'tt-engine.js', 'fb-engine.js', 'ms-engine.js', 'wa-engine.js', 'nf-engine.js', 'dc-engine.js']) assert.ok(!/miroirMots|miroirLexique|\bLX\b/.test(read(f)), f);
     eq(F.puce('<img src=x onerror=alert(1)> & "Cie"'), '<span class="word pub">&lt;img src=x onerror=alert(1)&gt; &amp; &quot;Cie&quot;</span>'); for (const t of ['__proto__', 'constructor', 'toString', null, undefined, 0]) eq([F.sujet(t), F.evenement(t)], [t == null ? '' : String(t), t == null ? '' : String(t)]);
   });
 

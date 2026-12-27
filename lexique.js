@@ -1,4 +1,4 @@
-/* Miroir 5.7.1 — lexique hors ligne : les centres d'intérêt, catégories et codes techniques que les plateformes écrivent en anglais.
+/* Miroir 5.8.0 — lexique hors ligne : les centres d'intérêt, catégories et codes techniques que les plateformes écrivent en anglais.
  * Traduits à l'affichage seulement : la base et les sauvegardes gardent le texte de l'archive, lettre pour lettre.
  * Une phrase entière ou rien : ce qui n'est pas ici (marque, personne, ville, film, catégorie rare) reste tel que la plateforme l'a écrit.
  * Jamais de mot à mot. Un chemin (« Shopping > Apparel ») est traduit morceau par morceau, chaque morceau connu en entier.
@@ -54,6 +54,15 @@ PAGE_VIEW=Page vue=Page view|VIEW_CONTENT=Vue de contenu=Content view|CONTENT_VI
     const m = k.match(/^birthday in ([a-z]+)$/); if (m && MOIS[m[1]]) return 'Anniversaire en ' + MOIS[m[1]];
     return null;
   }
+  /* Genres de jeux, tels que Discord les nomme (5.8). À part : « Platform », « Football » ou « Strategy » n'ont ce sens-là que pour un jeu */
+  const GENRES = `
+Action=Action|Action RPG=Action et rôle|Brawler=Baston|Hack and slash=Hack and slash|Platformer=Plateformes|Platform=Plateformes|Stealth=Infiltration|Survival=Survie|Adventure=Aventure|Action-adventure=Action-aventure|Metroidvania=Metroidvania|Open world=Monde ouvert|Psychological horror=Horreur psychologique|Sandbox=Bac à sable|Survival horror=Survie horrifique|Horror=Horreur|Visual novel=Roman visuel|Driving/racing=Conduite et course|Racing=Course|Vehicular combat=Combat motorisé
+Massively multiplayer=Massivement multijoueur|MMORPG=Jeu de rôle en ligne|Role-playing=Jeu de rôle|Role-playing (RPG)=Jeu de rôle|Dungeon crawler=Exploration de donjons|Roguelike=Roguelike|Shooter=Tir|Light gun=Tir au pistolet|FPS=Tir à la première personne|Dual-joystick shooter=Tir à deux manches|Battle royale=Battle royale|MOBA=Arène de bataille|Fighting=Combat|Simulation=Simulation|Simulator=Simulation|Flight simulator=Simulateur de vol|Train simulator=Simulateur de train|Life simulator=Simulation de vie
+Fishing=Pêche|Sports=Sport|Sport=Sport|Baseball=Baseball|Basketball=Basket|Billiards=Billard|Bowling=Bowling|Boxing=Boxe|Football=Football américain|Golf=Golf|Hockey=Hockey|Skateboarding/skating=Skate et patin|Snowboarding/skiing=Snowboard et ski|Soccer=Football|Track/field=Athlétisme|Surfing/wakeboarding=Surf et wakeboard|Wrestling=Catch
+Strategy=Stratégie|Real-time strategy=Stratégie en temps réel|Real time strategy (RTS)=Stratégie en temps réel|Turn-based strategy=Stratégie au tour par tour|Turn-based strategy (TBS)=Stratégie au tour par tour|Tactical=Tactique|Artillery=Artillerie|Tower defense=Défense de tours|Wargame=Jeu de guerre|Puzzle=Réflexion|Card game=Jeu de cartes|Card & board game=Cartes et jeux de société|Trivia/board game=Quiz et jeux de société|Quiz/trivia=Quiz|Education=Éducatif|Fitness=Remise en forme|Gambling=Jeux d'argent|Music/rhythm=Musique et rythme|Party/mini game=Fête et mini-jeux|Pinball=Flipper|Indie=Indépendant|Arcade=Arcade|Casual=Jeu occasionnel|Point-and-click=Pointer et cliquer`;
+  const plat = t => String(t).toLowerCase().replace(/&/g, 'and').replace(/[-\s]+/g, ' ').trim();
+  let jeux = null; const genres = () => jeux || (jeux = new Map(GENRES.replace(/\n/g, '|').split('|').filter(Boolean).map(x => { const [a, b] = x.split('='); return [plat(a), b]; })));
+  const genre = t => (LG.fr() && genres().get(plat(t))) || sujet(t);
   // Un centre d'intérêt, une catégorie ou un chemin de catégories, dit dans la langue de l'écran
   function sujet(t) {
     t = String(t == null ? '' : t); if (!LG.fr() || !t.trim()) return TECH.test(t.trim()) ? evenement(t) : t;
@@ -86,6 +95,6 @@ PAGE_VIEW=Page vue=Page view|VIEW_CONTENT=Vue de contenu=Content view|CONTENT_VI
     const Q = norm(q).split(/[^\p{L}\p{N}]+/u).filter(Boolean); if (!Q.length) return [];
     return [...new Set(L || [])].filter(t => { const W = norm(t + ' ' + String(t).replace(/([a-z])([A-Z])|_/g, '$1 $2') + ' ' + dire(t)), M = W.split(/[^\p{L}\p{N}]+/u); return Q.every(w => (contient ? W.includes(w) : M.includes(w))); });
   }
-  return { sujet, evenement, fusion, note, trouve, mot, ici, valeur, puce, get taille() { return table().size + codes().size; }, get sujets() { return table().size; }, get codes() { return codes().size; } };
+  return { sujet, genre, evenement, fusion, note, trouve, mot, ici, valeur, puce, get taille() { return table().size + codes().size; }, get sujets() { return table().size; }, get codes() { return codes().size; } };
 }
 if (typeof document !== 'undefined') self.miroirMots = miroirLexique(self.miroirLangue);

@@ -1,5 +1,5 @@
-/* Miroir 5.7.1 — textes anglais du moteur commun et d'Instagram (engine.js, lecture.js). Mode d'emploi : en.js. */
-// VERSION = '5.7.1'
+/* Miroir 5.8.0 — textes anglais du moteur commun et d'Instagram (engine.js, lecture.js). Mode d'emploi : en.js. */
+// VERSION = '5.8.0'
 Object.assign(self.MIROIR_EN, {
   'lecture.js': {
     'fichier trop gros pour être lu (plus de {0})': 'file too big to be read (over {0})',
@@ -328,7 +328,7 @@ Object.assign(self.MIROIR_EN, {
     "C'est le code de Miroir, pas une archive de tes données. Rien n'en a été importé.": "This is Miroir's own code, not an archive of your data. Nothing was imported from it.",
     "Archive {0} reconnue : son analyse arrive avec Miroir {1}. Rien n'a été importé.": '{0} archive recognized: support for it arrives with Miroir {1}. Nothing was imported.',
     'Ce fichier ressemble à un annuaire (pseudo → nom) : importe-le dans Réglages › Annuaire local.': 'This file looks like a directory (username → name): import it in Settings › Local directory.',
-    "Fichier non reconnu : pour Instagram, choisis le ZIP de l'export ; pour YouTube, le ZIP Google Takeout ou watch-history (.json ou .html) ; pour Snapchat, le ZIP « mydata » ou un de ses fichiers JSON ; pour TikTok, le ZIP « TikTok_Data » au format JSON ou user_data_tiktok.json ; pour Facebook et Messenger, le ZIP de Meta au format JSON ; pour Netflix, le ZIP reçu par e-mail ou NetflixViewingHistory.csv ; pour WhatsApp, le .txt ou le .zip d'une discussion exportée.": "File not recognized: for Instagram, pick the export ZIP; for YouTube, the Google Takeout ZIP or watch-history (.json or .html); for Snapchat, the “mydata” ZIP or one of its JSON files; for TikTok, the “TikTok_Data” ZIP in JSON format or user_data_tiktok.json; for Facebook and Messenger, Meta's ZIP in JSON format; for Netflix, the ZIP received by email or NetflixViewingHistory.csv; for WhatsApp, the .txt or .zip of an exported chat.",
+    "Fichier non reconnu : pour Instagram, choisis le ZIP de l'export ; pour YouTube, le ZIP Google Takeout ou watch-history (.json ou .html) ; pour Snapchat, le ZIP « mydata » ou un de ses fichiers JSON ; pour TikTok, le ZIP « TikTok_Data » au format JSON ou user_data_tiktok.json ; pour Facebook et Messenger, le ZIP de Meta au format JSON ; pour Netflix, le ZIP reçu par e-mail ou NetflixViewingHistory.csv ; pour WhatsApp, le .txt ou le .zip d'une discussion exportée ; pour Discord, « package.zip » tel que reçu, ou son dossier décompressé.": "File not recognized: for Instagram, pick the export ZIP; for YouTube, the Google Takeout ZIP or watch-history (.json or .html); for Snapchat, the “mydata” ZIP or one of its JSON files; for TikTok, the “TikTok_Data” ZIP in JSON format or user_data_tiktok.json; for Facebook and Messenger, Meta's ZIP in JSON format; for Netflix, the ZIP received by email or NetflixViewingHistory.csv; for WhatsApp, the .txt or .zip of an exported chat; for Discord, “package.zip” as received, or its unzipped folder.",
     'Archive Google Takeout sans YouTube : dans Takeout, coche « YouTube et YouTube Music ».': 'Google Takeout archive without YouTube: in Takeout, check “YouTube and YouTube Music”.',
     "Archive{0} au format {1} : Miroir a besoin du format JSON. Rien n'en a été importé.": 'This{0} archive is in {1} format: Miroir needs JSON. Nothing was imported from it.',
     'Contrôle de {0}': 'Checking {0}',
@@ -478,5 +478,12 @@ Object.assign(self.MIROIR_EN, {
     "WhatsApp jure qu'ils étaient là.": 'WhatsApp swears they were there.',
     '{0} messages modifiés après envoi.': '{0} {0|message|messages} edited after sending.',
     'Le premier jet manquait de recul.': 'First drafts, as it turns out.',
+    "Dossier non reconnu : choisis celui d'une archive décompressée, avec tout ce qu'il contient, ou le ZIP tel que tu l'as reçu. Rien n'en a été importé.": 'Folder not recognized: pick the folder of an unzipped archive, with everything in it, or the ZIP as you received it. Nothing was imported from it.',
+    '{0} évènements notés pour {1} messages, sur la même période.': '{0} {0|event|events} logged for {1} {1|message|messages} over the same period.',
+    '{0} lignes de greffe par message. Tu écris, Discord aussi.': '{0} {0|entry|entries} in the log per message. You write, and so does Discord.',
+    '{0} serveurs rejoints sans jamais y écrire.': '{0} {0|server|servers} joined without writing a word.',
+    "Tu viens pour l'ambiance.": "You're here for the atmosphere.",
+    '{0} heures en vocal.': '{0} {0|hour|hours} in voice.',
+    "À 35 heures par semaine, c'est {0} semaines de travail. Personne n'a signé de contrat.": "At a French 35-hour week, that's {0} {0|week|weeks} of work. Nobody signed a contract.",
   },
 });

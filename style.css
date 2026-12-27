@@ -1,4 +1,4 @@
-/* Miroir 5.7.1 — des cartes sur un fond : noir absolu pour écran OLED, ou lavande très clair.
+/* Miroir 5.8.0 — des cartes sur un fond : noir absolu pour écran OLED, ou lavande très clair.
    Toute couleur passe par un jeton défini ci-dessous, une fois par thème : aucune règle ne connaît le thème affiché.
    Profondeur : une ombre retire de la lumière, et sur un noir éteint il n'y a rien à retirer. Le thème sombre empile donc des surfaces
    de plus en plus claires ; le thème clair pose des cartes blanches sur un fond teinté, avec une ombre légère.
@@ -34,6 +34,7 @@
   --p-messenger: #c47fe6; --r-messenger: 196, 127, 230; --t-messenger: #2e2238;
   --p-whatsapp: #4bb84f; --r-whatsapp: 75, 184, 79; --t-whatsapp: #1a2c1d;
   --p-netflix: #ff3b47; --r-netflix: 255, 59, 71; --t-netflix: #2e1116;
+  --p-discord: #6e7cff; --r-discord: 110, 124, 255; --t-discord: #1a1c37;
 }
 /* Thème clair (posé par theme.js sur <html>). Textes : 4,5 de contraste au moins ; graphiques : 3 au moins, séries distinctes
    aussi en cas de daltonisme. L'accent est le violet foncé de Miroir : le violet clair du thème sombre serait illisible ici. */
@@ -60,6 +61,7 @@
   --p-messenger: #8d3abd; --r-messenger: 141, 58, 189; --t-messenger: #f3e6fb;
   --p-whatsapp: #1b6e1f; --r-whatsapp: 27, 110, 31; --t-whatsapp: #e2f4e1;
   --p-netflix: #930713; --r-netflix: 147, 7, 19; --t-netflix: #fde3e4;
+  --p-discord: #4552e0; --r-discord: 69, 82, 224; --t-discord: #e6e8fd;
 }
 /* Teinte de la plateforme affichée (attribut data-plat, posé par app.js sur la page et sur chaque ligne du sélecteur) ou de celle
    dont parle un bloc (classes p-…). --pa : texte, icônes et tracés ; --pr : la même en nombres ; --pt : fond teinté ;
@@ -73,6 +75,7 @@
 [data-plat="messenger"], .p-messenger { --pa: var(--p-messenger); --pr: var(--r-messenger); --pt: var(--t-messenger); }
 [data-plat="whatsapp"], .p-whatsapp { --pa: var(--p-whatsapp); --pr: var(--r-whatsapp); --pt: var(--t-whatsapp); }
 [data-plat="netflix"], .p-netflix { --pa: var(--p-netflix); --pr: var(--r-netflix); --pt: var(--t-netflix); }
+[data-plat="discord"], .p-discord { --pa: var(--p-discord); --pr: var(--r-discord); --pt: var(--t-discord); }
 /* Réglages : ils appartiennent à Miroir, pas à une plateforme */
 body.reg, #sas, #guide, .pin, .welcome { --pa: var(--acc2); --pr: var(--rv); --pt: var(--accw); }
 :root, [data-plat], .pl { --pf: var(--pa); --po: var(--pt); --pw: 0px; --k1: rgba(var(--pr), .24); --k2: rgba(var(--pr), .46); --k3: rgba(var(--pr), .72); --k4: var(--pa); }
@@ -81,6 +84,9 @@ body.reg, #sas, #guide, .pin, .welcome { --pa: var(--acc2); --pr: var(--rv); --p
 /* Netflix : son rouge exact remplit les barres, dans les deux thèmes. Écrit en petit il manquerait de contraste (3,6 sur une carte sombre pour 4,5
    demandés) : le texte et les icônes prennent une teinte plus claire, et un carmin foncé en thème clair. */
 :root:not(.retro) :is([data-plat="netflix"]:not(.reg), .p-netflix) { --pf: #e50914; --po: #fff; }
+/* Discord : même règle. Son indigo remplit les barres ; écrit en petit, il est éclairci sur fond noir et foncé sur fond clair. Entre le bleu de Facebook et le violet de
+   Messenger, il garde 13 d'écart au moins avec chacun (ΔE 2000) dans les deux thèmes. */
+:root:not(.retro) :is([data-plat="discord"]:not(.reg), .p-discord) { --pf: #5865f2; --po: #fff; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 * { box-sizing: border-box; min-width: 0; -webkit-tap-highlight-color: transparent; }
 html, body { height: 100%; }
@@ -1031,6 +1037,25 @@ body.flip #main { transform: scaleX(-1); }
 .meta .card[id^="fb-"], .meta .card[id^="ms-"] { scroll-margin-top: 64px; }
 .nf .card[id^="nf-"] { scroll-margin-top: 64px; }
 .nf > .chips + .card { margin-top: 10px; }
+
+/* ---------- Discord (5.8) ---------- */
+.dc .card[id^="dc-"] { scroll-margin-top: 14px; }
+[data-plat="discord"] .rk .t { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; white-space: normal; text-wrap: pretty; overflow-wrap: anywhere; line-height: 1.3; } /* salons, serveurs, jeux : des noms jusqu'à cent lettres, sur trois lignes au plus */
+.trio > :nth-child(3):last-child { grid-column: 1 / -1; } /* des millions d'évènements : deux nombres par ligne, le troisième en dessous */
+@media (min-width: 560px) { .kv.trio { grid-template-columns: repeat(3, minmax(0, 1fr)); } .trio > :nth-child(3):last-child { grid-column: auto; } }
+.dc .gap { margin-top: 14px; }
+.dc .gap + .faint, .dc .chips.small + .faint { margin-top: 10px; }
+.dc-lire .msg .pii { white-space: pre-wrap; } /* un message Discord a souvent plusieurs lignes */
+.sub4 { font-size: 14px; font-weight: 600; color: var(--ink2); margin: 16px 0 0; }
+.sub4 + .words, .sub4 + .hbars, .sub4 + .plist { margin-top: 8px; }
+/* Un mois en calendrier : sept colonnes, le jour au-dessus, sa couleur en dessous. Le chiffre n'est jamais écrit sur la couleur : il reste lisible à tous les degrés */
+.cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.cal .cd { font-size: 12px; color: var(--ink3); text-align: center; padding: 4px 0 2px; }
+.cal > button, .cal > .no { display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: 5px; height: 44px; padding: 6px 6px 7px; border-radius: 10px; font-size: 13px; line-height: 1.2; font-weight: 600; color: var(--ink); background: var(--s2); font-variant-numeric: tabular-nums; }
+.cal > .no { background: none; color: var(--ink3); font-weight: 400; }
+.cal > button:active { opacity: .7; }
+.cal i { display: block; width: 100%; height: 9px; border-radius: 4px; }
+.cal .no i { visibility: hidden; }
 .meta .chips + .search, .meta .chips + #fblist { margin-top: 14px; }
 .meta .hbars + .chart, .meta .chart + .sec, .meta .kv + .hbars { margin-top: 18px; }
 .meta .frow.cmt .t { overflow-wrap: anywhere; }
@@ -1128,10 +1153,12 @@ details.hunt-cat li .btn { height: 44px; margin: -8px -10px -8px 0; padding: 0 1
   --p-messenger: #45ff78; --r-messenger: 69, 255, 120; --t-messenger: #0a2a13;
   --p-whatsapp: #45ff78; --r-whatsapp: 69, 255, 120; --t-whatsapp: #0a2a13;
   --p-netflix: #45ff78; --r-netflix: 69, 255, 120; --t-netflix: #0a2a13;
+  --p-discord: #45ff78; --r-discord: 69, 255, 120; --t-discord: #0a2a13;
 }
 :root.retro body { font-family: ui-monospace, "Roboto Mono", Menlo, Consolas, monospace; letter-spacing: -.03em; }
 :root.retro .av { background: #06280f !important; color: #7dff9b !important; }
 :root.retro #switch.many button { padding: 0 9px; } /* lettres à chasse fixe, plus larges */
 @media (max-width: 400px) { :root.retro #nav .lab { font-size: 11px; padding: 0; letter-spacing: -.07em; } }
+@media (max-width: 400px) { html[lang="en"] .sheet .head h2 { font-size: 17px; } :root.retro .sheet .head h2, html.retro[lang="en"] .sheet .head h2 { font-size: 15.5px; letter-spacing: -.03em; } } /* « Wednesday, September 30, 2026 » tient à côté de la croix */
 .hunt-cat summary .num { white-space: nowrap; }
 :root.retro body::before { content: ""; position: fixed; inset: 0; z-index: 70; pointer-events: none; background: repeating-linear-gradient(rgba(0, 0, 0, .28) 0 1px, transparent 1px 3px); }

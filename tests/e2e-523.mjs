@@ -15,6 +15,7 @@ import { tiktokExport1 } from './fixtures-tt.mjs';
 import { metaXss } from './fixtures-meta.mjs';
 import { nfXss } from './fixtures-nf.mjs';
 import { waXss } from './fixtures-wa.mjs';
+import { discordXss } from './fixtures-dc.mjs';
 import { makeZip } from './zip.mjs';
 import { XSS, igXss, ytXss, snXss, ttXss, isPwned, protoZip, bombs, traversal, backupFile, backupBomb, evilBackup, SECRETS, secretFiles } from './fixtures-523.mjs';
 
@@ -80,7 +81,7 @@ async function restore(page, file, yes = true) {
 const raw = page => page.evaluate(async () => {
   const db = await new Promise((res, rej) => { const r = indexedDB.open('miroir'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }), o = {};
   // Magasins de Facebook et Messenger (5.3) , de Netflix (5.5) et de WhatsApp (5.7) : absents des versions d'avant, ignorés tant qu'ils sont vides
-  for (const s of [...db.objectStoreNames]) if (!/^(?:fba|fbn|fbacc|msm|msc|msacc|nfw|nfs|nfr|nfl|nfacc|wam|wac|waacc)$/.test(s) || await new Promise(res => { const q = db.transaction(s).objectStore(s).count(); q.onsuccess = () => res(q.result); })) o[s] = (await new Promise(res => { const q = db.transaction(s).objectStore(s).getAll(); q.onsuccess = () => res(q.result); })).filter(r => !(s === 'kv' && /^(ui|lastBackup|guideSeen)$/.test(r.k)));
+  for (const s of [...db.objectStoreNames]) if (!/^(?:fba|fbn|fbacc|msm|msc|msacc|nfw|nfs|nfr|nfl|nfacc|wam|wac|waacc|dcm|dcc|dcg|dch|dcacc)$/.test(s) || await new Promise(res => { const q = db.transaction(s).objectStore(s).count(); q.onsuccess = () => res(q.result); })) o[s] = (await new Promise(res => { const q = db.transaction(s).objectStore(s).getAll(); q.onsuccess = () => res(q.result); })).filter(r => !(s === 'kv' && /^(ui|lastBackup|guideSeen)$/.test(r.k)));
   db.close();
   return JSON.stringify(o, (k, v) => (k === 'at' ? 0 : v && v.buffer ? [...v] : v));
 });
@@ -92,7 +93,7 @@ async function crawl(page, max = 60) {
   const closeAll = async () => { await closeSheets(page, 60); await page.evaluate(() => { const m = document.querySelector('.modal .btn:last-child'); if (m) m.click(); }); };
   await page.click('#nav [data-v="accueil"]'); await page.waitForTimeout(150);
   const plats = await page.evaluate(() => { const b = document.querySelector('#btn-plat'); return !b.classList.contains('hidden'); });
-  const list = plats ? ['instagram', 'youtube', 'snapchat', 'tiktok', 'facebook', 'messenger', 'netflix', 'whatsapp'] : [null];
+  const list = plats ? ['instagram', 'youtube', 'snapchat', 'tiktok', 'facebook', 'messenger', 'netflix', 'whatsapp', 'discord'] : [null];
   for (const pf of list) {
     if (pf) { await page.click('#nav [data-v="accueil"]'); await page.click('#btn-plat'); const b = await page.waitForSelector(`.sheet.on [data-plat="${pf}"]`); if (!b || !/Ouvrir|Affichée/.test(await b.innerText())) { await closeAll(); continue; } await b.click(); await page.waitForTimeout(450); visited.push(pf); }
     for (const v of ['accueil', 'relations', 'activite', 'anecdotes', 'reglages']) {
@@ -106,7 +107,7 @@ async function crawl(page, max = 60) {
           // Les onglets d'un écran en dernier : tout ce qu'un onglet montre est essayé avant de passer au suivant
           const all = [...document.querySelectorAll('#main button:not([disabled]), #main .vrow')], tab = b => /tab2?=|data-rcat|data-otd|data-back/.test(b.outerHTML.slice(0, 200)) ? 1 : 0;
           for (const b of all.sort((x, y) => tab(x) - tab(y))) {
-            const a = [...b.attributes].filter(x => /^data-|^class/.test(x.name)).map(x => x.name + '="' + (/^data-(act|atab|akind|aw|ae|rcat|rtag|clock|goto|cat|smode|sctab|scsort|ytab2|ttmtab|ttntab|ttsec|ttgo|fbtab|fbgo|mstab|msgo|msslot|nftab2|nfsort|nfnote|nfwait|nfjump|watab|wagrp|wasort|wafsrc|waslot|wajump|otd|day)$/.test(x.name) ? x.value : '') + '"').join(' ');
+            const a = [...b.attributes].filter(x => /^data-|^class/.test(x.name)).map(x => x.name + '="' + (/^data-(act|atab|akind|aw|ae|rcat|rtag|clock|goto|cat|smode|sctab|scsort|ytab2|ttmtab|ttntab|ttsec|ttgo|fbtab|fbgo|mstab|msgo|msslot|nftab2|nfsort|nfnote|nfwait|nfjump|watab|wagrp|wasort|wafsrc|waslot|wajump|dctab|dcby|dcmes|dcclk|dcfsrc|dcjump|dcmonth|otd|day)$/.test(x.name) ? x.value : '') + '"').join(' ');
             if (S.has(a) || re.test(b.outerHTML.slice(0, 400))) continue;
             if (b.getBoundingClientRect().width === 0) continue;
             b.scrollIntoView({ block: 'center' }); b.click();
@@ -120,7 +121,7 @@ async function crawl(page, max = 60) {
         for (const d of await page.$$('.sheet.on details:not([open]) > summary')) await d.click({ force: true, timeout: 500 }).catch(() => {});
         await look(`${pf} ${v} › ${key}`);
         // Un niveau de plus : la première ligne cliquable de la feuille ouverte
-        const deeper = await page.$('.sheet.on .body button[data-u], .sheet.on .body button[data-ctx], .sheet.on .body [data-oc], .sheet.on .body [data-scconv], .sheet.on .body [data-ttconv], .sheet.on .body [data-yitem], .sheet.on .body [data-act="openconv"], .sheet.on .body [data-skel], .sheet.on .body [data-msconv], .sheet.on .body [data-msp], .sheet.on .body [data-fbp], .sheet.on .body [data-nfent], .sheet.on .body [data-nfday]');
+        const deeper = await page.$('.sheet.on .body button[data-u], .sheet.on .body button[data-ctx], .sheet.on .body [data-oc], .sheet.on .body [data-scconv], .sheet.on .body [data-ttconv], .sheet.on .body [data-yitem], .sheet.on .body [data-act="openconv"], .sheet.on .body [data-skel], .sheet.on .body [data-msconv], .sheet.on .body [data-msp], .sheet.on .body [data-fbp], .sheet.on .body [data-nfent], .sheet.on .body [data-nfday], .sheet.on .body [data-dcread], .sheet.on .body [data-dcchan], .sheet.on .body [data-dcin]');
         if (deeper) { await deeper.click({ force: true, timeout: 800 }).catch(() => {}); await page.waitForTimeout(110); await look(`${pf} ${v} › ${key} › suite`); }
         await closeAll();
         if ((await page.evaluate(() => (document.querySelector('#nav .on') || {}).dataset?.v || 'reglages')) !== v) await goto();
@@ -129,7 +130,7 @@ async function crawl(page, max = 60) {
   }
   return { bad, clicks, visited };
 }
-const evilP = save({ name: 'piege.miroir', buf: evilBackup() }), xssFiles = [igXss(), ytXss(), snXss(), ttXss(), metaXss(XSS), nfXss(XSS), ...waXss(XSS)].map(save);
+const evilP = save({ name: 'piege.miroir', buf: evilBackup() }), xssFiles = [igXss(), ytXss(), snXss(), ttXss(), metaXss(XSS), nfXss(XSS), ...waXss(XSS), discordXss(XSS)].map(save);
 
 /* ---------- 0. L'ancienne version tombe dans le panneau (sinon le test ne prouverait rien) ---------- */
 if (part('0') && V522 && existsSync(join(V522, 'engine.js'))) {
@@ -163,14 +164,14 @@ if (part('b') && V522 && existsSync(join(V522, 'engine.js'))) {
   await ctx.close();
 }
 
-/* ---------- 1. Archives piégées des huit plateformes : tout s'affiche en texte ---------- */
+/* ---------- 1. Archives piégées des neuf plateformes : tout s'affiche en texte ---------- */
 if (part('1')) {
   const { ctx, page, logs } = await open();
   const card = await importFiles(page, xssFiles);
   const pol = await page.evaluate(() => [({}).n, ({}).size, ({}).like, ({}).last, ({}).pollue]);
   const { bad, clicks, visited } = await crawl(page);
   await page.screenshot({ path: join(SHOTS, '130-attaques-en-texte.png') });
-  check(`XSS : les huit archives piégées importées (huit plateformes), ${clicks} boutons et leurs feuilles parcourus, aucun élément créé ni script lancé`, () => { assert.deepEqual(bad, []); assert.deepEqual(visited, ['instagram', 'youtube', 'snapchat', 'tiktok', 'facebook', 'messenger', 'netflix', 'whatsapp']); assert.ok(clicks > 160, String(clicks)); assert.ok(!/illisible|interrompu/.test(card), card); });
+  check(`XSS : les neuf archives piégées importées (neuf plateformes), ${clicks} boutons et leurs feuilles parcourus, aucun élément créé ni script lancé`, () => { assert.deepEqual(bad, []); assert.deepEqual(visited, ['instagram', 'youtube', 'snapchat', 'tiktok', 'facebook', 'messenger', 'netflix', 'whatsapp', 'discord']); assert.ok(clicks > 160, String(clicks)); assert.ok(!/illisible|interrompu/.test(card), card); });
   check('pollution : dossiers « __proto__ » et « constructor », pseudos « __proto__ » et « constructor » importés sans toucher aux objets de la page', () => assert.deepEqual(pol, [null, null, null, null, null].map(() => undefined)));
   // Pseudo « constructor » : une fiche comme les autres ; lien « javascript: » et faux site jamais proposés
   await page.click('#nav [data-v="accueil"]'); await page.click('#btn-plat'); await page.click('.sheet.on [data-plat="instagram"]'); await page.waitForTimeout(450);
@@ -257,7 +258,7 @@ if (part('2')) {
   const ev = await restore(page, evilP), dE = JSON.parse(await raw(page)); await page.reload(); await page.waitForSelector('#switch button');
   const cr = await crawl(page, 40);
   check(`sauvegarde aux valeurs piégées : code de verrouillage écarté, valeurs anormales retirées, ${cr.clicks} boutons parcourus sans aucun élément injecté`, () => {
-    assert.match(ev, /Restauration terminée.*écartée/); assert.ok(!dE.kv.some(r => r.k === 'lock')); assert.deepEqual(dE.tags.map(t => t.tag), ['keep']); assert.deepEqual(cr.bad, []); assert.equal(dE.msg.length, 5); assert.deepEqual(cr.visited, ['instagram', 'netflix']);
+    assert.match(ev, /Restauration terminée.*écartée/); assert.ok(!dE.kv.some(r => r.k === 'lock')); assert.deepEqual(dE.tags.map(t => t.tag), ['keep']); assert.deepEqual(cr.bad, []); assert.equal(dE.msg.length, 5); assert.deepEqual(cr.visited, ['instagram', 'netflix', 'discord']);
   });
   await ctx.close();
 }
@@ -267,13 +268,14 @@ if (part('3')) for (const f of readdirSync(join(HERE, 'sauvegardes')).filter(x =
   const t = await restore(page, join(HERE, 'sauvegardes', f)), d = JSON.parse(await raw(page)), cnt = {};
   // Six faux éléments sans date écrits par un défaut de la 3.0.0, retirés par la mise à jour depuis la 3.0.1
   const faux = r => /3\.0\.0/.test(f) && r.s === 'act' && /^story\|\w+\|0\|#n\d$/.test(r.v.id) && !r.v.ts;
-  for (const r of L) if (r.s !== 'kv' && !faux(r)) cnt[r.s] = (cnt[r.s] || 0) + 1;
+  const found = L.filter(r => r.s === 'secrets').flatMap(r => r.v), hunt = await page.evaluate(() => localStorage.getItem('miroir-secrets') || ''), known = await page.evaluate(() => miroirEggs().LIST.map(x => x.id)); // depuis la 5.7.1, une sauvegarde figée porte aussi des secrets trouvés ; un nom inconnu est ignoré
+  for (const r of L) if (!['kv', 'secrets'].includes(r.s) && !faux(r)) cnt[r.s] = (cnt[r.s] || 0) + 1;
   assert.equal(L.filter(faux).length, /3\.0\.0/.test(f) ? 6 : 0);
   await page.reload(); await page.waitForSelector('#switch button, #main .hero'); await page.waitForTimeout(500);
   const t2 = (await page.textContent('#toast')) || '', home = await page.innerText('#main'), kv = Object.fromEntries(d.kv.map(r => [r.k, r.v]));
   check(`sauvegarde figée de la ${f.match(/\d+\.\d+\.\d+/)[0]} (format ${head.v}) : restaurée en entier, mise au schéma actuel, statistiques prêtes, aucun recalcul au lancement suivant`, () => {
     assert.match(t.replace(/(\d)[\u202f\u00a0](?=\d{3})/g, '$1'), new RegExp(`Restauration terminée : ${head.records} éléments$`)); assert.equal(head.v, 1); assert.equal(kv.schema, 5);
-    for (const [s, n] of Object.entries(cnt)) assert.equal(d[s].length, n, s);
+    for (const [s, n] of Object.entries(cnt)) assert.equal(d[s].length, n, s); for (const s of found) assert.equal(hunt.includes(`"${s}"`), known.includes(s), s);
     assert.ok(kv['agg|test_public'].msg.total > 0 && kv['aggv|test_public'] === 5); assert.ok(!/Calcul|jour/.test(t2), t2); assert.match(home, /abonnés/);
     if (/5\.2\.\d/.test(f)) for (const k of ['ytagg|yt', 'scagg|sc', 'ttagg|tt']) assert.ok(kv[k], k);
   });

@@ -1,7 +1,7 @@
 // Tests Chromium de la 5.7.1. Lancement : node tests/e2e-571.mjs [captures] ; MIROIR_PARTIES=12 pour certaines parties.
 // 1. partage d'Android accompagné d'un texte (« shared.txt ») ou de médias en vrac, par le vrai script hors ligne ; 2. initiales, accords des
 // conversations à relier, marge basse du guide d'export ; 3. registre : lecture et recherche au format commun dans la vraie page, comparées à l'écran ;
-// 4. une neuvième plateforme inventée, ajoutée comme le dit TECHNIQUE.md (tests/fixtures-neuf.mjs), présente partout sans toucher au reste.
+// 4. une dixième plateforme inventée, ajoutée comme le dit TECHNIQUE.md (tests/fixtures-neuf.mjs), présente partout sans toucher au reste.
 // 5. première visite : chaque fichier demandé une seule fois au site, mode avion ensuite, dans les deux langues.
 import assert from 'node:assert/strict';
 import http from 'node:http';
@@ -55,7 +55,7 @@ if (part('2')) {
 }
 /* ---------- 3. Registre : la même chose que l'écran ---------- */
 if (part('3')) {
-  const { ctx, page } = await open({ w: 412 }); await B.importFiles(page, B.eight()); await noToast(page);
+  const { ctx, page } = await open({ w: 412 }); await B.importFiles(page, B.nine()); await noToast(page);
   // Le vrai moteur, la vraie base du navigateur : ce que lira la vue croisée
   const R = await page.evaluate(async () => { const E = engineMain(self.MIROIR_MODULES), d = await E.openDB(), o = {}; for (const id of miroirPlateformes.ORDER) o[id] = await miroirPlateformes.read(E, d, id); d.close(); return o; }), big = {}, res = {};
   const num = t => +sp(t).replace(/\D/g, ''); for (const p of ['youtube', 'snapchat', 'messenger', 'whatsapp']) { await plat(page, p); big[p] = num(await page.textContent('#main .hero .big')); }
@@ -68,24 +68,24 @@ if (part('3')) {
   check('fichier commun absent (lecteurs, Instagram, registre) : la page le dit et se répare, au lieu de rester blanche', () => eq(say, [true, true, true])); await ctx.close();
 }
 
-/* ---------- 4. Une neuvième plateforme ---------- */
+/* ---------- 4. Une dixième plateforme ---------- */
 if (part('4')) {
   const N9 = await bench('e2e-571', appNeuf()), { ctx, page } = await N9.open({ w: 360, h: 640, guide: true, touch: true }), cards = await page.$$eval('#guide [data-guide-plat]', L => L.map(b => [b.dataset.guidePlat, b.querySelector('b').textContent, b.querySelector('.faint').textContent])), hello = sp(await page.innerText('#guide .g-list + .g-q, #guide .g-body > p')); await page.click('[data-guide-skip]');
-  const res = sp(await N9.importFiles(page, [...N9.eight(), save(neuf())])); await noToast(page); const how = await page.$$eval('#import-card .lns .ln', L => L.map(d => d.querySelector('.t, .main').textContent.trim())), line = await page.isVisible('#nv-card'), d = JSON.parse(await N9.raw(page));
-  check('neuvième plateforme : dans le guide, les Réglages et « Quel fichier » ; son archive reconnue parmi les autres, la base agrandie sans toucher au reste', () => {
-    eq(cards.length, 9); eq(cards[8], ['neuvieme', 'Neuvième', 'un ZIP d\'essai']); assert.match(hello, /WhatsApp, Netflix et Neuvième/); assert.match(res, /Neuvième · 90 messages/); assert.ok(line); assert.ok(how.some(t => t.startsWith('Neuvième')), how.join()); eq([d.nvm.length, d.wac.length], [MESSAGES.length, 3]);
+  const res = sp(await N9.importFiles(page, [...N9.nine(), save(neuf())])); await noToast(page); const how = await page.$$eval('#import-card .lns .ln', L => L.map(d => d.querySelector('.t, .main').textContent.trim())), line = await page.isVisible('#nv-card'), d = JSON.parse(await N9.raw(page));
+  check('dixième plateforme : dans le guide, les Réglages et « Quel fichier » ; son archive reconnue parmi les autres, la base agrandie sans toucher au reste', () => {
+    eq(cards.length, 10); eq(cards[9], ['dixieme', 'Dixième', 'un ZIP d\'essai']); assert.match(hello, /Netflix, Discord et Dixième/); assert.match(res, /Dixième · 90 messages/); assert.ok(line); assert.ok(how.some(t => t.startsWith('Dixième')), how.join()); eq([d.nvm.length, d.wac.length], [MESSAGES.length, 3]);
   });
-  await N9.plat(page, 'neuvieme'); const home = await page.evaluate(() => [document.body.dataset.plat, document.querySelector('#main .hero .big').textContent, getComputedStyle(document.querySelector('#main .hero .badge')).color, [...document.querySelectorAll('#nav .lab')].map(e => e.textContent).join()]); await N9.shot(page, 'neuvieme');
+  await N9.plat(page, 'dixieme'); const home = await page.evaluate(() => [document.body.dataset.plat, document.querySelector('#main .hero .big').textContent, getComputedStyle(document.querySelector('#main .hero .badge')).color, [...document.querySelectorAll('#nav .lab')].map(e => e.textContent).join()]); await N9.shot(page, 'dixieme');
   const cdp = await ctx.newCDPSession(page), T = (type, ...pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y], id) => ({ x, y, id })) }), at = await page.locator('#btn-plat').evaluate(e => { const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; });
-  await T('touchStart', at); await page.waitForSelector('.qm-r'); await page.waitForTimeout(250); const grid = await page.$$eval('.qm-r', L => L.map(e => { const r = e.getBoundingClientRect(); return [e.dataset.q, r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight]; })); await N9.shot(page, 'neuvieme-geste'); await T('touchCancel'); await page.waitForTimeout(200);
-  check('neuvième plateforme : son accueil, sa teinte, ses onglets, et neuf cases entières à l\'écran dans le changement rapide (360 × 640)', () => { eq(home, ['neuvieme', '90', 'rgb(127, 224, 192)', 'Accueil,Personnes,Activité,Anecdotes']); eq(grid.map(g => g[0]), [...N9.PLATS, 'neuvieme']); assert.ok(grid.every(g => g[1])); });
+  await T('touchStart', at); await page.waitForSelector('.qm-r'); await page.waitForTimeout(250); const grid = await page.$$eval('.qm-r', L => L.map(e => { const r = e.getBoundingClientRect(); return [e.dataset.q, r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight]; })); await N9.shot(page, 'dixieme-geste'); await T('touchCancel'); await page.waitForTimeout(200);
+  check('dixième plateforme : son accueil, sa teinte, ses onglets, et dix cases entières à l\'écran dans le changement rapide (360 × 640)', () => { eq(home, ['dixieme', '90', 'rgb(127, 224, 192)', 'Accueil,Personnes,Activité,Anecdotes']); eq(grid.map(g => g[0]), [...N9.PLATS, 'dixieme']); assert.ok(grid.every(g => g[1])); });
   await page.click('#main [data-act="resume-img"]'); await page.waitForSelector('.sheet.on .yearimg'); const alt = sp(await page.getAttribute('.sheet.on .yearimg', 'alt')); await N9.closeSheets(page); await page.click('#main [data-act="bilan-img"]'); await page.waitForSelector('.sheet.on .yearimg'); if (await page.$('[data-cyear="2026"]')) { await page.click('[data-cyear="2026"]'); await page.waitForTimeout(600); } const chips = await page.$$eval('.sheet.on [data-cplat]', L => L.map(b => b.textContent)); await N9.closeSheets(page);
   await page.click('#btn-search'); await page.waitForSelector('#nvsq'); await page.fill('#nvsq', 'demain'); await page.waitForSelector('.neuf'); const hits = +(await page.textContent('.neuf')); await N9.closeSheets(page);
-  const R = await page.evaluate(async () => { const E = engineMain(self.MIROIR_MODULES), d = await E.openDB(), r = await miroirPlateformes.read(E, d, 'neuvieme'), f = await miroirPlateformes.find(E, d, 'neuvieme', 'demain'); d.close(); return [r.n, r.clock.n, r.people.length, f.total]; });
-  check('neuvième plateforme : résumé et bilan en image, recherche, et lecture au format commun de la vue croisée', () => { assert.match(alt, /^Mon résumé Neuvième\. 90 messages/); assert.ok(chips.includes('Neuvième'), chips.join()); const k = MESSAGES.filter(m => /demain/i.test(m.x)).length; eq([hits, R], [k, [90, 90, 3, k]]); });
-  await N9.settings(page); await page.click('[data-lang-set="en"]'); await page.waitForFunction(() => document.documentElement.lang === 'en'); await page.waitForTimeout(400); const file = sp(await page.$$eval('#import-card .lns .ln', L => L.map(d => d.textContent).find(t => t.includes('Neuvième')) || '')); await N9.plat(page, 'neuvieme'); const tabs = await page.$$eval('#nav .lab', L => L.map(e => e.textContent).join());
-  check('neuvième plateforme : ses textes anglais, dans son propre fichier, s\'ajoutent à ceux du socle', () => { assert.match(file, /A “neuvieme” ZIP/); assert.ok(!/fichier/.test(file), file); eq(tabs, 'Home,People,Activity,Trivia'); });
-  check('neuvième plateforme : aucune erreur JavaScript', () => eq(N9.errors, [])); await ctx.close(); N9.srv.close();
+  const R = await page.evaluate(async () => { const E = engineMain(self.MIROIR_MODULES), d = await E.openDB(), r = await miroirPlateformes.read(E, d, 'dixieme'), f = await miroirPlateformes.find(E, d, 'dixieme', 'demain'); d.close(); return [r.n, r.clock.n, r.people.length, f.total]; });
+  check('dixième plateforme : résumé et bilan en image, recherche, et lecture au format commun de la vue croisée', () => { assert.match(alt, /^Mon résumé Dixième\. 90 messages/); assert.ok(chips.includes('Dixième'), chips.join()); const k = MESSAGES.filter(m => /demain/i.test(m.x)).length; eq([hits, R], [k, [90, 90, 3, k]]); });
+  await N9.settings(page); await page.click('[data-lang-set="en"]'); await page.waitForFunction(() => document.documentElement.lang === 'en'); await page.waitForTimeout(400); const file = sp(await page.$$eval('#import-card .lns .ln', L => L.map(d => d.textContent).find(t => t.includes('Dixième')) || '')); await N9.plat(page, 'dixieme'); const tabs = await page.$$eval('#nav .lab', L => L.map(e => e.textContent).join());
+  check('dixième plateforme : ses textes anglais, dans son propre fichier, s\'ajoutent à ceux du socle', () => { assert.match(file, /A “dixieme” ZIP/); assert.ok(!/fichier/.test(file), file); eq(tabs, 'Home,People,Activity,Trivia'); });
+  check('dixième plateforme : aucune erreur JavaScript', () => eq(N9.errors, [])); await ctx.close(); N9.srv.close();
 }
 
 /* ---------- 5. Première visite ---------- */

@@ -18,6 +18,7 @@ Miroir lit les archives de données que les réseaux sociaux te remettent sur de
 | Messenger | Proches, groupes, délais de réponse, silences, appels | dans l'archive Facebook |
 | WhatsApp | Plus bavards, mots par message, délais, relances, médias et leur poids, supprimés et modifiés | « Exporter la discussion », `.txt` ou `.zip`, une à la fois |
 | Netflix | Heures par profil, marathons, Ma liste oubliée | archive complète (ZIP) ou liste rapide (CSV) |
+| Discord | Salons et serveurs, vocal et appels, jeux, ce que Discord note sur toi | « Demander mes données », `package.zip` ou son dossier |
 
 L'appli explique pas à pas comment demander chaque archive. Comptes réglés en français ou en anglais.
 
@@ -27,33 +28,30 @@ L'appli explique pas à pas comment demander chaque archive. Comptes réglés en
 - Paiements, connexions, positions, contacts et étiquettes privées (situation, opinions, santé…) ne sont jamais lus ou jamais gardés.
 - Le site de présentation a un compteur de visites anonyme (GoatCounter). L'appli n'en a aucun.
 - D'une discussion WhatsApp, Miroir garde les messages, jamais les médias, leurs noms, les positions partagées, les fiches de contact ni l'adresse complète d'un lien.
+- De la télémétrie de Discord, Miroir garde des comptes heure par heure, jamais les évènements : adresses IP et villes sont comptées, jamais gardées.
 - Le ZIP téléchargé reste sensible. Une fois importé, supprime-le ou range-le en lieu sûr.
 
 ## L'installer
 
 Miroir est une application web : ouvre-la dans Chrome (Android, ordinateur) ou Safari (iPhone), puis « Ajouter à l'écran d'accueil ». Elle marche ensuite sans réseau. Installée sur Android, elle apparaît aussi dans le menu « Partager » de WhatsApp. Les données restent dans le navigateur : pense à la sauvegarde (Réglages › Tes données), chiffrée si tu veux.
 
-## Nouveautés de la 5.7.1 (passe technique)
+## Nouveautés de la 5.8.0 (Discord)
 
-Rien ne change à l'écran, sauf quatre défauts corrigés. Le reste prépare les prochaines plateformes.
+- **Discord, neuvième plateforme** (`dc-engine.js`, `dc-app.js`) : le fichier `package.zip` ou son dossier décompressé, d'un compte en français ou en anglais, messages en JSON (récents) ou en CSV (anciens). Salons privés, groupes et serveurs, serveurs où tu n'as jamais écrit, horloge, vocal et appels, jeux, appareils, anecdotes, recherche, lecteur, fiches de salon, de serveur et de journée.
+- **Tes messages seulement** : Discord n'exporte pas ceux des autres. Miroir le dit à l'écran, et n'affiche ni délai de réponse, ni part de discussion.
+- **Ce que Discord note sur toi** : l'âge et les goûts qu'il te prête pour ses annonceurs, puis son registre. La télémétrie, souvent des centaines de Mo, est lue ligne par ligne. Les mêmes évènements y sont recopiés dans deux ou trois dossiers : chacun est compté une fois, d'après son identifiant.
+- **Dossiers décompressés** : l'import accepte un dossier, choisi ou déposé sur la page, pour les neuf plateformes.
+- **Images à partager** : résumé Discord ; le bilan annuel réunit jusqu'à neuf plateformes.
+- **Sans réimport** : base v10, où seuls s'ajoutent les magasins de Discord ; schéma 5 et format de sauvegarde inchangés.
 
-- **Partage direct d'Android** : le texte que WhatsApp joint à une discussion (« shared.txt ») et les photos, vidéos, vocaux ou documents envoyés en vrac à côté d'elle sont écartés sans message d'erreur.
-- **Initiales** : celles du premier et du dernier mot, accents et autres alphabets compris. « Léa Martin » donne « LM ».
-- **Accords** : « 1 lien probable », et les libellés voisins des conversations à relier.
-- **Guide d'export** : la dernière étape ne touche plus la barre du bas à 360 × 640.
-- **Registre des plateformes** (`plateformes.js`) : nom, icône, teinte, fichier attendu, guide, unité, statistiques et recherche de chaque plateforme sont décrits à un seul endroit, lu par toute l'appli. Il rend aussi les huit au même format (frise, horloge, personnes, recherche), pour les croiser un jour.
-- **Gros fichiers découpés** : les textes anglais ont un fichier par plateforme (`en-yt.js`…), Instagram a le sien (`ig-app.js`), la lecture des ZIP, JSON et CSV aussi (`lecture.js`).
-- **Tests en parallèle** (`node tests/tout.mjs`) : la batterie complète passe d'une heure vingt-cinq à moins de vingt minutes, sans une vérification en moins.
-- **Sans réimport** : base v9, schéma 5 et format de sauvegarde inchangés.
-
-Limites connues : la première visite demande 47 fichiers au lieu de 34, pour 3 % d'octets en plus ; aucun n'est téléchargé deux fois, et l'appli s'ouvre ensuite sans réseau. Le partage direct a été vérifié avec le vrai script hors ligne dans Chromium, pas sur un téléphone ; si les données du navigateur ont été effacées alors que Miroir reste installé, il faut l'ouvrir une fois avant de partager. Les limites de la lecture de WhatsApp sont dans [HISTORIQUE.md](HISTORIQUE.md).
+Limites connues : aucune vraie archive Discord n'a servi aux tests ; elles sont fabriquées d'après l'aide de Discord et des lecteurs publics récents. Un nom d'évènement que Discord changerait serait compté dans le total, pas dans sa rubrique. Une durée en vocal n'apparaît que si Discord l'a écrite, ou si l'arrivée et le départ sont tous deux notés. Entre deux archives, une même heure garde le plus grand des deux comptes. Discord ne garde pas toujours la télémétrie depuis le début du compte : la période couverte est affichée à côté.
 
 ## Pour le code
 
 HTML, CSS et JavaScript purs, sans dépendance ni étape de construction. Pour l'essayer : un serveur de fichiers quelconque à la racine du dépôt.
 
 - [TECHNIQUE.md](TECHNIQUE.md) : fonctionnement, rôle de chaque fichier, mise à jour, ajout d'une plateforme, tests
-- [HISTORIQUE.md](HISTORIQUE.md) : versions précédentes, de la 5.7.0 à la 4.0
+- [HISTORIQUE.md](HISTORIQUE.md) : versions précédentes, de la 5.7.1 à la 4.0
 - [CLAUDE.md](CLAUDE.md) : règles permanentes du projet
 - [site/README.md](site/README.md) : site de présentation et démo
 
@@ -81,6 +79,7 @@ Miroir reads the data archives social networks hand over when you ask, and shows
 | Messenger | Close friends, groups, reply times, silences, calls | inside the Facebook archive |
 | WhatsApp | Biggest talkers, words per message, reply times, who breaks the silence, media and their size, deleted and edited messages | “Export chat”, `.txt` or `.zip`, one at a time |
 | Netflix | Hours per profile, marathons, the forgotten My List | full archive (ZIP) or quick list (CSV) |
+| Discord | Channels and servers, voice and calls, games, what Discord logs about you | “Request your data”, `package.zip` or its folder |
 
 The app walks you through requesting each archive. Works with accounts set to English or French.
 
@@ -90,26 +89,23 @@ The app walks you through requesting each archive. Works with accounts set to En
 - Payments, logins, locations, contacts and private labels (relationship status, opinions, health…) are never read or never kept.
 - The presentation site has an anonymous visit counter (GoatCounter). The app has none.
 - From a WhatsApp chat, Miroir keeps the messages, never the media, their file names, shared locations, contact cards or the full address of a link.
+- From Discord's telemetry, Miroir keeps hourly counts, never the events: IP addresses and cities are counted, never kept.
 - The ZIP you downloaded is sensitive too. Once it's imported, delete it or keep it somewhere safe.
 
 ## Installing it
 
 Miroir is a web app: open it in Chrome (Android, computer) or Safari (iPhone), then “Add to Home Screen”. It then works offline. Once installed on Android, it also shows up in WhatsApp's share menu. Your data stays in the browser, so do make a backup (Settings › Your data), encrypted if you like.
 
-## What's new in 5.7.1 (under the hood)
+## What's new in 5.8.0 (Discord)
 
-Nothing changes on screen, apart from four fixes. The rest paves the way for the next platforms.
+- **Discord, the ninth platform** (`dc-engine.js`, `dc-app.js`): the `package.zip` file or its unzipped folder, from an account set to English or French, with messages in JSON (recent) or CSV (older). Direct messages, groups and servers, servers where you've never written, clock, voice and calls, games, devices, trivia, search, reader, and a page for each channel, server and day.
+- **Your messages only**: Discord doesn't export anyone else's. Miroir says so on screen, and shows no reply times and no share of the conversation.
+- **What Discord logs about you**: the age and tastes it assigns you for its advertisers, then its records. The telemetry, often hundreds of MB, is read line by line. The same events are copied across two or three folders: each one is counted once, by its ID.
+- **Unzipped folders**: you can now import a folder, picked or dropped on the page, for all nine platforms.
+- **Shareable images**: a Discord summary; the yearly recap brings together up to nine platforms.
+- **No reimport**: database v10, which only adds Discord's own stores; schema 5 and backup format unchanged.
 
-- **Direct sharing on Android**: the text WhatsApp attaches to a chat (“shared.txt”), and any loose photos, videos, voice notes or documents sent along with it, are set aside without an error message.
-- **Initials**: taken from the first and last word, accents and other alphabets included. “Léa Martin” gives “LM”.
-- **Plurals**: “1 likely link”, and the labels around it in the list of chats to link.
-- **Export guide**: the last step no longer touches the bottom bar at 360 × 640.
-- **Platform registry** (`plateformes.js`): each platform's name, icon, color, expected file, guide, unit, statistics and search are described in one place that the whole app reads. It also returns all eight in the same format (timeline, clock, people, search), so they can be compared one day.
-- **Large files split up**: the English texts have one file per platform (`en-yt.js`…), Instagram has its own (`ig-app.js`), and so does reading ZIP, JSON and CSV (`lecture.js`).
-- **Tests in parallel** (`node tests/tout.mjs`): the full run drops from an hour and twenty-five minutes to under twenty, without losing a single check.
-- **No reimport**: database v9, schema 5 and backup format unchanged.
-
-Known limits: a first visit requests 47 files instead of 34, for 3% more bytes; none is downloaded twice, and the app then opens offline. Direct sharing was checked with the real offline script in Chromium, not on a phone; if the browser's data was cleared while Miroir stayed installed, open it once before sharing. The limits of reading WhatsApp chats are unchanged since 5.7.0: chats with advanced chat privacy on can't be exported, very long ones are trimmed, and without a day above 12, day and month order is a guess, shown as such.
+Known limits: no real Discord archive was used for testing; the test archives are built from Discord's help pages and recent public readers. If Discord renames an event, it is counted in the total but not under its heading. Time in voice only appears if Discord wrote it down, or if both joining and leaving were logged. When two archives cover the same hour, the higher of the two counts is kept. Discord doesn't always keep telemetry from the start of the account: the period covered is shown next to it. WhatsApp chats with advanced chat privacy on can't be exported, very long ones are trimmed, and without a day above 12, day and month order is a guess, shown as such.
 
 ## For developers
 

@@ -15,6 +15,7 @@ import { snapExports } from './fixtures-snap.mjs';
 import { tiktokExport1 } from './fixtures-tt.mjs';
 import * as N from './fixtures-nf.mjs';
 import { phone as waPhone, world as waWorld } from './fixtures-wa.mjs';
+import { archive as dcArchive, world as dcWorld } from './fixtures-dc.mjs';
 
 const CUR = resolve(new URL('..', import.meta.url).pathname), HERE = resolve(new URL('.', import.meta.url).pathname), SEUL = /e2e-531/.test(process.argv[1] || '');
 const V530 = resolve(process.env.MIROIR_530 || (SEUL ? process.argv[2] : '') || '/absent'), OLD = existsSync(join(V530, 'theme.js')) ? false : existsSync(join(V530, 'fb-app.js'));
@@ -62,8 +63,8 @@ const raw = page => page.evaluate(async () => {
   db.close();
   return JSON.stringify(o, (k, v) => (k === 'at' ? 0 : v && v.buffer ? [...v] : v));
 });
-// La 5.5 passe la base en v8, avec cinq magasins de plus (Netflix) ; la 5.7 en v9, avec trois autres (WhatsApp). Pour comparer à une base d'avant : vides, puis mis à part
-const avant = s => { const o = JSON.parse(s); for (const k of ['nfw', 'nfs', 'nfr', 'nfl', 'nfacc', 'wam', 'wac', 'waacc']) { if (o[k] && o[k].length) return k + ' : pas vide'; delete o[k]; } delete o.version; return JSON.stringify(o); };
+// La 5.5 passe la base en v8, avec cinq magasins de plus (Netflix) ; la 5.7 en v9, avec trois autres (WhatsApp) ; la 5.8 en v10, avec cinq (Discord). Pour comparer à une base d'avant : vides, puis mis à part
+const avant = s => { const o = JSON.parse(s); for (const k of ['nfw', 'nfs', 'nfr', 'nfl', 'nfacc', 'wam', 'wac', 'waacc', 'dcm', 'dcc', 'dcg', 'dch', 'dcacc']) { if (o[k] && o[k].length) return k + ' : pas vide'; delete o[k]; } delete o.version; return JSON.stringify(o); };
 const six = () => [exportA(), exportB(), ...ytTakeout().parts, snapExports().exp1, tiktokExport1(), F.metaUnified()].map(save);
 const setTheme = async (page, v) => { await settings(page); await page.click(`[data-theme-set="${v}"]`); await page.waitForTimeout(80); };
 const seen = page => page.evaluate(() => ({ t: document.documentElement.dataset.theme, bg: getComputedStyle(document.body).backgroundColor, bar: document.querySelector('meta[name="theme-color"]').content, on: [...document.querySelectorAll('[data-theme-set].on')].map(b => b.dataset.themeSet + ':' + b.getAttribute('aria-pressed')).join() }));
@@ -109,13 +110,14 @@ const { ctx, page } = await (async () => { if (OLD) await srv.sert({ root: V530 
     const d0 = await raw(page), vides = []; let k = 0;
     await srv.sert({ root: CUR }); await page.reload(); await page.waitForSelector('#main .hero, #main .card'); await page.waitForTimeout(500); const t0 = await toastOf(page), d1 = await raw(page);
     await tour(page, async e => { k++; const t = await page.innerText('#main'); if (t.length < 60 || /undefined|NaN|\[object/.test(t)) vides.push(e); });
-    check(`base de la 5.3.0 ouverte telle quelle : identique à l'octet près, aucun recalcul ; ${k} écrans affichés, aucun vide ni cassé`, () => { assert.equal(avant(d1), avant(d0)); assert.deepEqual([d0, d1].map(d => JSON.parse(d).version), [7, 9]); assert.ok(!/Calcul|incompl/.test(t0), t0); assert.deepEqual(vides, []); assert.ok(k >= 40, String(k)); });
+    check(`base de la 5.3.0 ouverte telle quelle : identique à l'octet près, aucun recalcul ; ${k} écrans affichés, aucun vide ni cassé`, () => { assert.equal(avant(d1), avant(d0)); assert.deepEqual([d0, d1].map(d => JSON.parse(d).version), [7, 10]); assert.ok(!/Calcul|incompl/.test(t0), t0); assert.deepEqual(vides, []); assert.ok(k >= 40, String(k)); });
   }
 }
 
-// La suite se fait à huit plateformes : la 5.3.0 ne connaissait ni Netflix ni WhatsApp
+// La suite se fait à neuf plateformes : la 5.3.0 ne connaissait ni Netflix, ni WhatsApp, ni Discord
 await importFiles(page, [save(N.archive(N.onlyProfile(N.household({ from: N.U(2025, 1, 1) }), 'Camille')))]); PLATS.push('netflix');
 await importFiles(page, waPhone(waWorld()).map(save)); PLATS.push('whatsapp');
+await importFiles(page, [save(dcArchive(dcWorld()))]); PLATS.push('discord');
 
 /* ---------- 2. Le réglage : sombre par défaut, clair, automatique ---------- */
 {
@@ -147,7 +149,7 @@ await importFiles(page, waPhone(waWorld()).map(save)); PLATS.push('whatsapp');
     .concat([...document.querySelectorAll('svg:not(.qr) :is(path, circle, ellipse, rect, polygon)')].filter(e => { if (e.closest('.hidden, .qrbox') || !e.getClientRects().length || !e.closest('body')) return false; const b = e.getBoundingClientRect(), c = getComputedStyle(e); return b.width * b.height > 60 && c.fill === 'rgb(0, 0, 0)' && +c.fillOpacity > 0.3; }).map(e => `${w} : dessin noir ${e.outerHTML.slice(0, 60)}`)), where);
   const look = async (w, sel) => { k++; low.push(...await lowText(page, w, sel)); dark.push(...await black(w)); };
   await tour(page, async w => { await look(w); await page.screenshot({ path: join(SHOTS, `clair-${w}.png`), animations: 'disabled' }); });
-  check(`thème clair, ${k} écrans des huit plateformes : chaque texte à 4,5 de contraste au moins (3 en grand), aucune surface restée noire`, () => { assert.deepEqual(low, []); assert.deepEqual(dark, []); assert.ok(k >= 50); });
+  check(`thème clair, ${k} écrans des neuf plateformes : chaque texte à 4,5 de contraste au moins (3 en grand), aucune surface restée noire`, () => { assert.deepEqual(low, []); assert.deepEqual(dark, []); assert.ok(k >= 50); });
 
   /* Fiches, questions, alertes, guide, sas, verrou */
   k = 0; const shot = async (n, sel) => { await page.waitForTimeout(450); await look(n, sel); await page.screenshot({ path: join(SHOTS, `clair-fiche-${n}.png`), animations: 'disabled' }); };
@@ -198,10 +200,10 @@ await importFiles(page, waPhone(waWorld()).map(save)); PLATS.push('whatsapp');
   check('par le bouton : même refus ; mélangé à une vraie archive déposée : seule l\'archive est importée ; dépôt impossible pendant une question', () => { assert.match(btn, /Mise en abyme/); assert.match(mix, /@test_public/); assert.match(mix, /Mise en abyme/); assert.equal(busy, false); assert.equal(d2.imports.length, JSON.parse(d0).imports.length + 1); });
   // Une fiche ouverte : le dépôt ne fait rien, et surtout le navigateur ne quitte pas Miroir
   await page.click('#btn-search'); await page.waitForTimeout(400); const u0 = page.url(), no = await drag([zip]); await page.waitForTimeout(500); const still = [page.url(), await page.$('.sheet.on') !== null]; await closeSheets(page);
-  await settings(page); await noToast(page); await drag([join(CUR, 'tests')]); await page.waitForTimeout(400); const dir = await toastOf(page);
+  await settings(page); await noToast(page); await drag([join(CUR, 'tests')]); await toastIs(page, /Rien n'a été importé/); await idle(page); const dir = await page.innerText('#import-card'); await noToast(page); // un dossier se dépose depuis la 5.8.0 : celui-ci n'est pas une archive
   const bk = join(HERE, 'sauvegardes', 'miroir-5.2.3.miroir'); await drag([bk]); await page.waitForSelector('.modal'); const ask = await page.innerText('.modal'); await page.click('.modal [data-i="1"]'); const d3 = JSON.parse(await raw(page));
-  await page.click('[data-act="structure"]'); await page.waitForTimeout(400); await drag([save(exportB())]); await page.waitForSelector('#st-pre'); const st = await page.innerText('#st-pre'); await closeSheets(page);
-  check('dépôt : fiche ouverte, rien ne se passe et Miroir reste là ; dossier expliqué ; .miroir : confirmation avant de remplacer ; rapport de structure', () => { assert.equal(no, false); assert.deepEqual(still, [u0, true]); assert.match(dir, /C'est un dossier/); assert.match(ask, /Ce que contient ce fichier/); assert.equal(JSON.stringify(d3), JSON.stringify(d2)); assert.match(st, /followers/); });
+  await page.click('[data-act="structure"]'); await page.waitForTimeout(400); await noToast(page); await drag([join(CUR, 'tests')]); await page.waitForTimeout(400); const dirS = await toastOf(page); await drag([save(exportB())]); await page.waitForSelector('#st-pre'); const st = await page.innerText('#st-pre'); await closeSheets(page);
+  check('dépôt : fiche ouverte, rien ne se passe et Miroir reste là ; dossier sans archive refusé en clair, sans rien écrire ; expliqué aussi pour le rapport de structure ; .miroir : confirmation avant de remplacer ; rapport de structure', () => { assert.equal(no, false); assert.deepEqual(still, [u0, true]); assert.match(dir, /Dossier non reconnu/); assert.match(dirS, /C'est un dossier/); assert.match(ask, /Ce que contient ce fichier/); assert.equal(JSON.stringify(d3), JSON.stringify(d2)); assert.match(st, /followers/); });
 }
 
 /* ---------- 5. Clins d'œil ---------- */
@@ -247,10 +249,10 @@ await importFiles(page, waPhone(waWorld()).map(save)); PLATS.push('whatsapp');
 
   // Réseau coupé : une fois
   await settings(page); await noToast(page); await ctx.setOffline(true); await toastIs(page, /Réseau coupé\. Différence constatée : aucune\./, 5000); await ctx.setOffline(false); await noToast(page); await ctx.setOffline(true); await page.waitForTimeout(300); const again = await toastOf(page); await ctx.setOffline(false);
-  // Heures et dates : nuit blanche, vendredi 13, 1er avril, sur les huit accueils
+  // Heures et dates : nuit blanche, vendredi 13, 1er avril, sur les neuf accueils
   const homes = {}; for (const [n, t] of [['nuit', new Date(2026, 11, 23, 3, 30)], ['v13', new Date(2026, 10, 13, 12)], ['midi', NOON]]) { await page.clock.setFixedTime(t); homes[n] = []; for (const p of PLATS) { await plat(page, p); homes[n].push((await page.locator('.quip.home').allInnerTexts()).map(t => t.replace(/[\u00a0\u202f]/g, ' '))); } if (n === 'nuit') await page.screenshot({ path: join(SHOTS, '161-toujours-debout.png') }); }
   await page.clock.setFixedTime(new Date(2027, 3, 1, 12)); await go(page, 'relations'); const av = await page.evaluate(() => [document.body.classList.contains('avril'), getComputedStyle(document.querySelector('.brand svg')).transform]); await page.clock.setFixedTime(NOON); await go(page, 'accueil'); const av2 = await page.evaluate(() => document.body.classList.contains('avril'));
-  check('réseau coupé : dit une fois ; nuit blanche et vendredi 13 sur les huit accueils, constats habituels le reste du temps ; 1er avril discret et passager', () => { assert.equal(again, ''); for (const L of homes.nuit) assert.deepEqual(L, ['Toujours debout ?']); for (const L of homes.v13) assert.deepEqual(L, ['Vendredi 13. Évite juste de me casser.']); assert.ok(!/debout|Vendredi/.test(JSON.stringify(homes.midi))); assert.deepEqual(av, [true, 'matrix(-1, 0, 0, 1, 0, 0)']); assert.equal(av2, false); });
+  check('réseau coupé : dit une fois ; nuit blanche et vendredi 13 sur les neuf accueils, constats habituels le reste du temps ; 1er avril discret et passager', () => { assert.equal(again, ''); for (const L of homes.nuit) assert.deepEqual(L, ['Toujours debout ?']); for (const L of homes.v13) assert.deepEqual(L, ['Vendredi 13. Évite juste de me casser.']); assert.ok(!/debout|Vendredi/.test(JSON.stringify(homes.midi))); assert.deepEqual(av, [true, 'matrix(-1, 0, 0, 1, 0, 0)']); assert.equal(av2, false); });
 }
 await ctx.close();
 

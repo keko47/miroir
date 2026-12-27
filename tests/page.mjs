@@ -11,6 +11,7 @@ import { snapExports } from './fixtures-snap.mjs';
 import { tiktokExport1 } from './fixtures-tt.mjs';
 import * as N from './fixtures-nf.mjs';
 import * as WA from './fixtures-wa.mjs';
+import * as DC from './fixtures-dc.mjs';
 import { chromium } from './navigateur.mjs';
 import { serve } from './serveur.mjs';
 
@@ -64,7 +65,7 @@ export async function bench(tag, dir, so) {
     }
     await idle(page); return page.innerText('#import-card');
   }
-  const PLATS = ['instagram', 'youtube', 'snapchat', 'tiktok', 'facebook', 'messenger', 'whatsapp', 'netflix'], VIEWS = ['accueil', 'relations', 'activite', 'anecdotes'];
+  const PLATS = ['instagram', 'youtube', 'snapchat', 'tiktok', 'facebook', 'messenger', 'whatsapp', 'netflix', 'discord'], VIEWS = ['accueil', 'relations', 'activite', 'anecdotes'];
   async function plat(page, id) { await closeSheets(page); await page.click('#nav [data-v="accueil"]'); await page.click('#btn-plat'); await page.waitForSelector(`.sheet.on [data-plat="${id}"]`); await page.waitForTimeout(350); await page.click(`.sheet.on [data-plat="${id}"]`); await page.waitForTimeout(450); if (await page.evaluate(() => document.body.dataset.plat) !== id) throw new Error(id + ' : pas de données, l\'écran n\'a pas changé'); }
   const go = async (page, v) => { await page.click(`#nav [data-v="${v}"]`); await page.waitForTimeout(250); };
   const raw = page => page.evaluate(async () => {
@@ -74,7 +75,7 @@ export async function bench(tag, dir, so) {
     return JSON.stringify(o, (k, v) => (k === 'at' ? 0 : v && v.buffer ? [...v] : v));
   });
   // « Ce jour-là » de YouTube : la fabrique y met une entrée au jour même. Jour fixe, celui de tests/references/, pour ne pas dépendre de la date du test
-  const JOUR = new Date(2026, 11, 24, 12), six = () => [exportA(), exportB(), ...ytTakeout(JOUR).parts, snapExports().exp1, tiktokExport1(), F.metaUnified()].map(save), seven = () => [...six(), save(N.archive(N.household({ from: N.U(2024, 9, 1) })))], eight = () => [...seven(), ...WA.phone().map(save)];
+  const JOUR = new Date(2026, 11, 24, 12), six = () => [exportA(), exportB(), ...ytTakeout(JOUR).parts, snapExports().exp1, tiktokExport1(), F.metaUnified()].map(save), seven = () => [...six(), save(N.archive(N.household({ from: N.U(2024, 9, 1) })))], eight = () => [...seven(), ...WA.phone().map(save)], nine = () => [...eight(), save(DC.archive(DC.world()))];
   const setTheme = async (page, v) => { await settings(page); await page.click(`[data-theme-set="${v}"]`); await page.waitForTimeout(80); };
   const seen = page => page.evaluate(() => ({ t: document.documentElement.dataset.theme, bg: getComputedStyle(document.body).backgroundColor, bar: document.querySelector('meta[name="theme-color"]').content, on: [...document.querySelectorAll('[data-theme-set].on')].map(b => b.dataset.themeSet + ':' + b.getAttribute('aria-pressed')).join() }));
 
@@ -114,5 +115,5 @@ export async function bench(tag, dir, so) {
   const shot = (page, name, o = {}) => page.screenshot({ path: join(SHOTS, `${tag}-${name}.png`), animations: 'disabled', ...o });
   // Dernière vérification d'une suite : rien n'est sorti du site, rien n'a échoué en silence
   const end = async ver => { srv.close(); const { default: assert } = await import('node:assert/strict'); check(`${ver} : aucune requête hors du site, aucune erreur JavaScript`, () => { assert.deepEqual(outside, []); assert.deepEqual(errors.filter(e => !/favicon|Failed to load resource|ERR_INTERNET_DISCONNECTED/.test(e)), []); }); };
-  return { CUR, HERE, SHOTS, SEUL, URL0, work, save, check, errors, outside, NOON, LONG, open, toastIs, noToast, toastOf, idle, closeSheets, settings, importFiles, PLATS, VIEWS, plat, go, raw, six, seven, eight, setTheme, seen, lowText, wide, loose, shot, end, server: srv.server, srv };
+  return { CUR, HERE, SHOTS, SEUL, URL0, work, save, check, errors, outside, NOON, LONG, open, toastIs, noToast, toastOf, idle, closeSheets, settings, importFiles, PLATS, VIEWS, plat, go, raw, six, seven, eight, nine, setTheme, seen, lowText, wide, loose, shot, end, server: srv.server, srv };
 }

@@ -12,7 +12,7 @@
  * par indices avec annuaire local (magasin dir).
  * 5.0 : socle multi-plateformes. Ce fichier garde le cœur commun (base, recherche, sauvegarde ; les lecteurs de ZIP, de JSON
  * et de CSV sont dans lecture.js depuis la 5.7.1) et l'adaptateur Instagram. Les autres plateformes sont des modules
- * branchés (yt-engine.js pour YouTube et YouTube Music ; Snapchat en 5.1 ; TikTok en 5.2 ; Facebook et Messenger en 5.3 ; Netflix en 5.5 ; WhatsApp en 5.7) : chacun déclare ses magasins,
+ * branchés (yt-engine.js pour YouTube et YouTube Music ; Snapchat en 5.1 ; TikTok en 5.2 ; Facebook et Messenger en 5.3 ; Netflix en 5.5 ; WhatsApp en 5.7 ; Discord en 5.8) : chacun déclare ses magasins,
  * sait reconnaître son archive et l'importer. engineMain(modules) reçoit leurs fabriques ; le fil
  * d'arrière-plan est recréé avec les mêmes, pour que la page et le fil lisent la même base.
  */
@@ -30,9 +30,9 @@ function engineMain(platformModules) {
   /* ---------- Base de données locale (IndexedDB) ---------- */
   // Base v4 (5.0) : seuls des magasins s'ajoutent (YouTube), ceux d'Instagram ne bougent pas : rien à réimporter.
   // Base v5 (5.1) : idem pour Snapchat. Base v6 (5.2) : idem pour TikTok. Base v7 (5.3) : idem pour Facebook et Messenger.
-  // Base v8 (5.5) : idem pour Netflix. Base v9 (5.7) : idem pour WhatsApp.
+  // Base v8 (5.5) : idem pour Netflix. Base v9 (5.7) : idem pour WhatsApp. Base v10 (5.8) : idem pour Discord.
   // Le schéma des données reste le 5 : aucune migration, aucun recalcul, rien à réimporter.
-  const DB_NAME = 'miroir', DB_VERSION = 9, SCHEMA = 5, VERSION = '5.7.1';
+  const DB_NAME = 'miroir', DB_VERSION = 10, SCHEMA = 5, VERSION = '5.8.0';
   const STORES = {
     accounts: { keyPath: 'u' },
     imports: { keyPath: 'id', idx: [['acc', 'acc']] },
@@ -134,7 +134,7 @@ function engineMain(platformModules) {
   // Sans eux (fichiers de deux versions mélangés pendant une mise en ligne), le moteur donne seulement son numéro : l'appli se répare (versionMismatch)
   if (!LIRE) return { VERSION };
   const {
-    UTF8_STRICT, lastTs, jsonDeep, entryStream, dict, peekText, readZipIndex, singleEntry, why, guardArchive, deadZip, readEntryText, bare, tooDeep,
+    UTF8_STRICT, lastTs, jsonDeep, entryStream, dict, peekText, readZipIndex, singleEntry, folderEntry, why, guardArchive, deadZip, readEntryText, bare, tooDeep,
     LIMITS, UTF8, hasProtoKey, guardErr, PROTO_MSG, MAX_TS, metered, meter, SINGLE, csvTables, entryText, jsonItems, jsonGroups, parseCSV, csvRows,
     checked, chunk, csvDecoder, unsafePath, readErr
   } = LIRE(LG, recordsOf);
@@ -1253,7 +1253,7 @@ function engineMain(platformModules) {
   const noJson = z => z.plat === 'youtube' || z.plat === 'netflix' || z.plat === 'whatsapp'; // archives utiles même sans un seul fichier JSON
   const htmlHead = h => /^\s*(?:<\?xml[^>]*>\s*)?<(?:!doctype\s+html|html)\b/i.test(String(h || '').replace(/^\uFEFF/, ''));
   function guessPlat(txt) {
-    const t = pathKey(txt), at = [['whatsapp', /whatsapp/], ['instagram', /instagram/], ['messenger', /messenger/], ['facebook', /facebook/], ['snapchat', /snapchat|mydata[~_-]?\d/], ['tiktok', /tiktok/], ['netflix', /netflix/], ['youtube', /youtube|takeout/]].filter(([, re]) => re.test(t));
+    const t = pathKey(txt), at = [['whatsapp', /whatsapp/], ['discord', /discord/], ['instagram', /instagram/], ['messenger', /messenger/], ['facebook', /facebook/], ['snapchat', /snapchat|mydata[~_-]?\d/], ['tiktok', /tiktok/], ['netflix', /netflix/], ['youtube', /youtube|takeout/]].filter(([, re]) => re.test(t));
     return at.length === 1 ? at[0][0] : null;
   }
   function wrongFormat(z, all) {
@@ -1261,7 +1261,7 @@ function engineMain(platformModules) {
     if (z.single) {
       if (z.plat || !(HTML_FILE.test(z.name) || htmlHead(z.head))) return null;
       const plat = guessPlat(z.name) || guessPlat((z.head || '').slice(0, 20000));
-      return plat === 'netflix' || plat === 'whatsapp' ? null : { fmt: 'html', plat }; // ni l'un ni l'autre n'existe en JSON : le message ordinaire dit quoi choisir
+      return plat === 'netflix' || plat === 'whatsapp' || plat === 'discord' ? null : { fmt: 'html', plat }; // aucun choix de format chez ces trois-là : le message ordinaire dit quoi choisir
     }
     if (z.err || noJson(z)) return null;
     const has = (y, re) => y.entries.some(e => re.test(e.name));
@@ -1322,15 +1322,33 @@ function engineMain(platformModules) {
 
   const isZipFile = async f => /\.zip$/i.test(f.name) || (f.size >= 4 && (await peekText(f, 2)) === 'PK');
 
-  async function runImport(files, io) {
+  /* Un dossier décompressé (5.8.0) : ses fichiers arrivent un par un avec leur chemin. Réunis par dossier d'origine, ils forment une archive comme une autre :
+   * mêmes modules, mêmes contrôles. Un ZIP rangé dans le dossier s'importe pour lui-même. paths : le chemin de chaque fichier, dans le même ordre. */
+  function folders(files, paths) {
+    const by = new Map(), out = [];
+    files.forEach((f, i) => {
+      const p = String((paths && paths[i]) || '').replace(/^\/+/, ''), at = p.indexOf('/');
+      if (at <= 0 || /\.zip$/i.test(f.name)) { if (at <= 0 || !/(?:^|\/)(?:__MACOSX\/|\.)/.test(p)) out.push(f); return; }
+      if (unsafePath(p) || /(?:^|\/)(?:__MACOSX\/|\.)/.test(p)) return;
+      const k = p.slice(0, at); let z = by.get(k);
+      if (!z) { by.set(k, (z = { name: k, size: 0, folder: true, entries: [] })); out.push(z); }
+      z.size += f.size; z.entries.push(folderEntry(f, p));
+    });
+    return out;
+  }
+  async function runImport(files, io, paths) {
     const all = [];
+    files = folders(files, paths);
     for (let i = 0; i < files.length; i++) {
       const f = files[i];
       io.progress({ phase: 'scan', text: $t`Lecture du sommaire de ${f.name}`, done: i, total: files.length });
       const z = { file: f, name: f.name, size: f.size, err: null, info: null, plat: null };
       try {
-        if (/\.(?:z\d\d|zip\.\d{3})$/i.test(f.name)) throw new Error($t('Morceau d\'une archive coupée en volumes : réunis-les d\'abord en un seul ZIP avec une appli de décompression, puis importe-le.'));
-        if (await isZipFile(f)) {
+        if (f.folder) {
+          Object.assign(z, { file: null, folder: true, entries: f.entries, prefix: commonPrefix(f.entries) });
+          if (!detectPlatform(z)) await sniff(z);
+        } else if (/\.(?:z\d\d|zip\.\d{3})$/i.test(f.name)) throw new Error($t('Morceau d\'une archive coupée en volumes : réunis-les d\'abord en un seul ZIP avec une appli de décompression, puis importe-le.'));
+        else if (await isZipFile(f)) {
           // Sommaire seul (fin de l'archive) : ni les photos ni les vidéos ne sont lues
           z.entries = await readZipIndex(f);
           z.prefix = commonPrefix(z.entries);
@@ -1348,7 +1366,8 @@ function engineMain(platformModules) {
         else if (p) { z.plat = p.id; z.plats = platsOf(z, p); z.sure = true; }
         else if (z.single) z.err = /^\s*\{/.test(z.head) && /"[A-Za-z0-9._]{1,30}"\s*:\s*"[^"]*"\s*[,}]/.test(z.head.slice(0, 400)) && !/"(header|title|titleUrl)"/.test(z.head)
           ? $t("Ce fichier ressemble à un annuaire (pseudo → nom) : importe-le dans Réglages › Annuaire local.")
-          : $t('Fichier non reconnu : pour Instagram, choisis le ZIP de l\'export ; pour YouTube, le ZIP Google Takeout ou watch-history (.json ou .html) ; pour Snapchat, le ZIP « mydata » ou un de ses fichiers JSON ; pour TikTok, le ZIP « TikTok_Data » au format JSON ou user_data_tiktok.json ; pour Facebook et Messenger, le ZIP de Meta au format JSON ; pour Netflix, le ZIP reçu par e-mail ou NetflixViewingHistory.csv ; pour WhatsApp, le .txt ou le .zip d\'une discussion exportée.');
+          : $t('Fichier non reconnu : pour Instagram, choisis le ZIP de l\'export ; pour YouTube, le ZIP Google Takeout ou watch-history (.json ou .html) ; pour Snapchat, le ZIP « mydata » ou un de ses fichiers JSON ; pour TikTok, le ZIP « TikTok_Data » au format JSON ou user_data_tiktok.json ; pour Facebook et Messenger, le ZIP de Meta au format JSON ; pour Netflix, le ZIP reçu par e-mail ou NetflixViewingHistory.csv ; pour WhatsApp, le .txt ou le .zip d\'une discussion exportée ; pour Discord, « package.zip » tel que reçu, ou son dossier décompressé.');
+        else if (z.folder) z.err = $t('Dossier non reconnu : choisis celui d\'une archive décompressée, avec tout ce qu\'il contient, ou le ZIP tel que tu l\'as reçu. Rien n\'en a été importé.');
         else if (z.entries.some(e => /^takeout\//i.test(e.name))) z.err = $t("Archive Google Takeout sans YouTube : dans Takeout, coche « YouTube et YouTube Music ».");
         else z.plat = 'instagram'; // format inconnu : lu comme Instagram, comme avant la 5.0 (aucune régression)
       } catch (e) { z.err = why(e); z.guard = e.guard; }
@@ -2770,7 +2789,7 @@ function engineMain(platformModules) {
       if (d.type === 'answer') { const r = pending.get(d.id); if (r) { pending.delete(d.id); r(d.value); } return; }
       try {
         let res;
-        if (d.type === 'import') res = await runImport(d.files, io);
+        if (d.type === 'import') res = await runImport(d.files, io, d.paths);
         else if (d.type === 'migrate') res = await migrate(io);
         else if (d.type === 'backup') res = await backup(d.password, io, d.secrets);
         else if (d.type === 'restore') res = await restore(d.file, d.password, io);
@@ -3064,6 +3083,10 @@ function engineMain(platformModules) {
     vocaux: d => (d.n >= 100 ? [$t`${nfq(d.n)} vocaux dans tes discussions.`, $t('Le téléphone sert donc encore à parler.')] : null),
     omis: d => (d.n >= 200 ? [$t`${nfq(d.n)} médias omis à l'export.`, $t("WhatsApp jure qu'ils étaient là.")] : null),
     modifies: d => (d.n >= 30 ? [$t`${nfq(d.n)} messages modifiés après envoi.`, $t('Le premier jet manquait de recul.')] : null),
+    // Discord (5.8) : { n, msgs } évènements notés et messages envoyés sur la même période ; { n, on } serveurs où tu n'as jamais écrit, sur ceux de ta liste ; { sec } en vocal
+    greffier: d => (d.msgs >= 20 && d.n >= 50 * d.msgs ? [$t`${nfq(d.n)} évènements notés pour ${nfq(d.msgs)} messages, sur la même période.`, $t`${nfq(d.n / d.msgs)} lignes de greffe par message. Tu écris, Discord aussi.`] : null),
+    muets: d => (d.n >= 10 && d.n > d.on ? [$t`${nfq(d.n)} serveurs rejoints sans jamais y écrire.`, $t('Tu viens pour l\'ambiance.')] : null),
+    vocal: d => (d.sec >= 360000 ? [$t`${nfq(d.sec / 3600)} heures en vocal.`, $t`À 35 heures par semaine, c'est ${nfq(Math.floor(d.sec / 126000))} semaines de travail. Personne n'a signé de contrat.`] : null),
   };
   function quip(kind, d) {
     const r = d && Object.prototype.hasOwnProperty.call(QUIPS, kind) ? QUIPS[kind](d) : null;

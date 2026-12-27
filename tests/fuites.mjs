@@ -23,7 +23,7 @@ export const releve = (page, sel = 'body') => page.evaluate(sel => {
   return [...out];
 }, sel);
 const DATE = /\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec|January|February|March|April|June|July|August|September|October|November|December|Sun|Mon|Tues|Wednes|Thurs|Fri|Satur)(?:day)?\b/g;
-const NOM = /\b(?:YouTube Music|YouTube|Instagram|Snapchat|TikTok|Facebook|Messenger|WhatsApp|Netflix|Miroir|Meta|Marketplace|Spotlight|Android|iPhone|iPad|iOS|Chrome|Windows|Français|English|Langue|Language|AM|PM|min|km|KB|MB|GB|kB)\b/g;
+const NOM = /\b(?:YouTube Music|YouTube|Instagram|Snapchat|TikTok|Facebook|Messenger|WhatsApp|Netflix|Discord|Miroir|Meta|Marketplace|Spotlight|Android|iPhone|iPad|iOS|Chrome|Windows|Français|English|Langue|Language|AM|PM|min|km|KB|MB|GB|kB)\b/g;
 export const reste = (L, db, faits = new Set()) => {
   const base = db.replace(/\\u([0-9a-f]{4})/gi, (m, h) => String.fromCharCode(parseInt(h, 16))).replace(/\\"/g, '"').replace(/\s+/g, ' ').toLowerCase(), out = [];
   for (const t of L) for (const p of t.split(/ · |, | → |[“”]|\(|\)/)) {
@@ -36,7 +36,7 @@ export const reste = (L, db, faits = new Set()) => {
 const PASSE = '#btn-plat, #btn-settings, #btn-discreet, [data-v], [data-close], .more, [data-theme-set], [data-lang-set], [data-act="import"], [data-act="backup"], [data-act="wipe"], [data-act="restore"], [data-act="upd-check"], [href^="http"], [data-advanced]';
 export async function fouille(page, { plat, go, settings, closeSheets, PLATS, VIEWS }, at) {
   const seen = new Set(), wait = ms => page.waitForTimeout(ms), nSheets = () => page.evaluate(() => document.querySelectorAll('.sheet.on').length);
-  const kinds = sel => page.evaluate(([sel, PASSE]) => { const root = [...document.querySelectorAll(sel)].pop(), out = new Set(); if (!root) return []; for (const b of root.querySelectorAll('button, [role="button"], summary, label')) { if (b.matches(PASSE) || b.disabled || !b.getClientRects().length) continue; const s = Object.keys(b.dataset).filter(k => !/^(w|hh|mx|k|n|sorte)$/.test(k)).sort().map(k => k + (/^act$|tab|sort$|sec$/.test(k) ? '=' + b.dataset[k] : '')).join(); if (s && !out.has(s)) { out.add(s); b.dataset.sorte = s; } } return [...out]; }, [sel, PASSE]);
+  const kinds = sel => page.evaluate(([sel, PASSE]) => { const root = [...document.querySelectorAll(sel)].pop(), out = new Set(); if (!root) return []; for (const b of root.querySelectorAll('button, [role="button"], summary, label')) { if (b.matches(PASSE) || b.disabled || !b.getClientRects().length) continue; const s = Object.keys(b.dataset).filter(k => !/^(w|hh|mx|k|n|sorte)$/.test(k)).sort().map(k => k + (/^act$|tab|sort$|sec$|^dc(?:by|mes|clk|jump)$/.test(k) ? '=' + b.dataset[k] : '')).join(); if (s && !out.has(s)) { out.add(s); b.dataset.sorte = s; } } return [...out]; }, [sel, PASSE]);
   async function dig(nom, sel, depth) {
     for (const s of await kinds(sel)) {
       const id = nom.split('>')[0] + '>' + s; if (seen.has(id)) continue; seen.add(id); const n0 = await nSheets();

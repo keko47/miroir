@@ -1,5 +1,5 @@
-/* Miroir 5.7.1 — textes anglais de Netflix. Mode d'emploi : en.js. */
-// VERSION = '5.7.1'
+/* Miroir 5.8.0 — textes anglais de Netflix. Mode d'emploi : en.js. */
+// VERSION = '5.8.0'
 Object.assign(self.MIROIR_EN, {
   'nf-engine.js': {
     'Saison {0}': 'Season {0}',
@@ -14,10 +14,8 @@ Object.assign(self.MIROIR_EN, {
     'Mini-série': 'Limited series',
     'Dernière saison': 'Final season',
     'Télé et boîtiers': 'TV and set-top boxes',
-    'Navigateur': 'Browser',
     'Android': 'Android',
     'iPhone et iPad': 'iPhone and iPad',
-    'Console': 'Console',
     "plus d'un million de lignes : ce n'est pas une archive Netflix": "over a million lines: this isn't a Netflix archive",
     ' : laissé de côté, aucun nom de profil dans ce tableau': ': left aside, no profile name in this table',
     ' : aucun nom de profil dans ce tableau': ': no profile name in this table',
@@ -374,7 +372,6 @@ Object.assign(self.MIROIR_EN, {
     'Tout en bas de la page : <b>Tout télécharger</b>.': 'At the very bottom of the page: <b>Download all</b>.',
     "Ouvrir l'historique": 'Open viewing activity',
     "Ces pages s'ouvrent dans ton navigateur, sur le site de Netflix. Miroir n'y a pas accès.": "These pages open in your browser, on Netflix's site. Miroir has no access to them.",
-    'Importe le fichier tel quel': 'Import the file as is',
     'Importe ici le <b>ZIP sans le décompresser</b>, ou': 'Import the <b>ZIP here without unzipping it</b>, or',
     'NetflixViewingHistory.csv': 'NetflixViewingHistory.csv',
     ". Si l'archive réunit plusieurs profils, Miroir te demande lesquels garder : des autres, rien n'est enregistré.": '. If the archive holds several profiles, Miroir asks which ones to keep: nothing is saved from the others.',

@@ -1,5 +1,5 @@
-/* Miroir 5.7.1 — textes anglais de TikTok. Mode d'emploi : en.js. */
-// VERSION = '5.7.1'
+/* Miroir 5.8.0 — textes anglais de TikTok. Mode d'emploi : en.js. */
+// VERSION = '5.8.0'
 Object.assign(self.MIROIR_EN, {
   'tt-engine.js': {
     'autocollants et médias': 'stickers and media',
@@ -17,7 +17,6 @@ Object.assign(self.MIROIR_EN, {
     'plus de 100': 'over 100',
     'Statistiques TikTok et texte de recherche…': 'TikTok statistics and search text…',
     'Toi uniquement': 'Only you',
-    'Message privé': 'Private message',
     'Lien copié': 'Copied link',
     "vidéo ouverte, j'aime ou autre activité": 'video opened, like or other activity',
     "vidéos ouvertes, j'aime et autres activités": 'videos opened, likes and other activity',
@@ -75,8 +74,6 @@ Object.assign(self.MIROIR_EN, {
     'Hors TikTok': 'Off TikTok',
     "Ce que tu fais sur TikTok, liste par liste, avec la vraie période de chacune ; et ce que d'autres applis et sites envoient à TikTok.": 'What you do on TikTok, list by list, with the true time span of each; and what other apps and sites send to TikTok.',
     'Historique de visionnage du {0} au {1}': 'Watch history from {0} to {1}',
-    'session': 'session',
-    'sessions': 'sessions',
     'vidéo par session (médiane)': 'video per session (median)',
     'vidéos par session (médiane)': 'videos per session (median)',
     'vidéo différente': 'different video',

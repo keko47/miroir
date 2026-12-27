@@ -1,5 +1,5 @@
-/* Miroir 5.7.1 — textes anglais de Snapchat. Mode d'emploi : en.js. */
-// VERSION = '5.7.1'
+/* Miroir 5.8.0 — textes anglais de Snapchat. Mode d'emploi : en.js. */
+// VERSION = '5.8.0'
 Object.assign(self.MIROIR_EN, {
   'snap-engine.js': {
     'photos et vidéos': 'photos and videos',
@@ -15,7 +15,6 @@ Object.assign(self.MIROIR_EN, {
     'Lien partagé': 'Shared link',
     'Recherche du pseudo': 'Username search',
     'Inconnue': 'Unknown',
-    "ouvertures de l'appli": 'app opens',
     'stories regardées': 'stories watched',
     'snaps regardés en story': 'snaps viewed in stories',
     'éditions Discover vues': 'Discover editions viewed',
@@ -60,8 +59,6 @@ Object.assign(self.MIROIR_EN, {
     'Ton mot fétiche sur Snapchat : « {0} », écrit {1} fois.': 'Your signature word on Snapchat: “{0}”, written {1} times.',
     'Ton émoji fétiche sur Snapchat : {0}, envoyé {1} fois.': 'Your signature emoji on Snapchat: {0}, sent {1} times.',
     'Ton heure de pointe sur Snapchat : le {0} vers {1} h.': 'Your peak time on Snapchat: {0} around {1:h}.',
-    'an': 'year',
-    'ans': 'years',
     'Sur Snapchat depuis le {0} : {1}.': 'On Snapchat since {0}: {1}.',
     "Ton Score Snap d'après ton dernier export : {0}.": 'Your Snap Score as of your last export: {0}.',
   },
@@ -227,7 +224,6 @@ Object.assign(self.MIROIR_EN, {
     'Vidéos envoyées': 'Videos sent',
     'Photos reçues': 'Photos received',
     'Vidéos reçues': 'Videos received',
-    'Tes messages': 'Your messages',
     'enregistrés': 'saved',
     ', dont {0} dans la discussion': ', {0} of them in the chat',
     '{0} du {1} au {2}{3}. Statuts (captures, effacés, appels) comptés à part.': '{0} from {1} to {2}{3}. Statuses (screenshots, deletions, calls) counted separately.',

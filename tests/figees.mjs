@@ -1,5 +1,5 @@
 // Les sauvegardes figées, une par version, restaurées par deux versions de Miroir : la base obtenue doit être la même, à l'octet près.
-// Lancement : node tests/figees.mjs <dossier d'une version de référence>   (5.7.0 : comparée à la 5.6.0)
+// Lancement : node tests/figees.mjs <dossier d'une version de référence>   (5.8.0 : comparée à la 5.7.1)
 import { readFileSync, readdirSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';

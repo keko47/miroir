@@ -1,11 +1,11 @@
-/* Miroir 5.7.1 — textes anglais du socle. Chaque phrase a pour clé sa version française, telle qu'elle est écrite dans le code (voir i18n.js).
+/* Miroir 5.8.0 — textes anglais du socle. Chaque phrase a pour clé sa version française, telle qu'elle est écrite dans le code (voir i18n.js).
  * Rangés par fichier d'origine ; une phrase n'est écrite qu'une fois, dans un seul fichier (5.7.1) :
  *   en.js          les écrans communs, et toute phrase dont plusieurs plateformes se servent ;
  *   en-moteur.js   le moteur commun (engine.js, lecture.js), qui est aussi celui d'Instagram ;
  *   en-secrets.js  la chasse aux secrets et les clins d'œil ;
  *   en-ig.js, en-yt.js…  ce qu'une plateforme est seule à dire.
  * Tous sont chargés avant i18n.js. Les tests comparent ces clés à celles du code, et refusent une phrase rangée au mauvais endroit. */
-// VERSION = '5.7.1'
+// VERSION = '5.8.0'
 self.MIROIR_EN = {
   'index.html': {
     'Miroir : tes données, en face': 'Miroir: your data, staring back',
@@ -24,6 +24,9 @@ self.MIROIR_EN = {
     'Sections': 'Sections',
   },
   'app.js': {
+    'Archive déjà décompressée ?': 'Archive already unzipped?',
+    'Choisir son dossier': 'Choose its folder',
+    "Ce dossier contient trop de fichiers, ou n'est pas lisible. Choisis celui de l'archive, pas celui qui le contient.": 'This folder has too many files, or cannot be read. Pick the archive folder itself, not the one it sits in.',
     'date inconnue': 'unknown date',
     'Tu ne les suis pas': "You don't follow back",
     'Mutuels': 'Mutuals',
@@ -721,6 +724,12 @@ self.MIROIR_EN = {
     'Les noms propres et les libellés rares restent dans la langue de ton archive.': "Proper names and rare labels stay in your archive's language.",
   },
   'plateformes.js': {
+    'Salons': 'Channels',
+    'Serveurs': 'Servers',
+    'ZIP « package.zip », ou son dossier': 'The “package.zip” ZIP, or its folder',
+    "l'archive « package.zip » reçue par e-mail": 'the “package.zip” archive received by email',
+    "Tel que tu l'as reçu, ou déjà décompressé. Discord n'y met que tes messages à toi. La télémétrie, souvent des centaines de Mo, est lue ligne par ligne, puis oubliée.": 'As received, or already unzipped. Discord only includes your own messages. The telemetry, often hundreds of MB, is read line by line, then forgotten.',
+    " Discord n'exporte que les messages envoyés, et sa télémétrie ne remonte pas toujours aussi loin.": ' Discord only exports sent messages, and its telemetry may not go back as far.',
     'Commentaires': 'Comments',
     'Messages': 'Messages',
     'Groupes': 'Groups',
@@ -1122,6 +1131,29 @@ self.MIROIR_EN = {
     'messages ajoutés': 'messages added',
     'Journée record': 'Record day',
     'sans nom': 'unnamed',
+    ', dont {0}': ', including {0}',
+    "ouvertures de l'appli": 'app opens',
+    '{0} messages écrits, {1}, {2}.': '{0} written {0|message|messages}, {1}, {2}.',
+    'message sans date lisible, écarté': 'message with no readable date, left out',
+    'messages sans date lisible, écartés': 'messages with no readable date, left out',
+    'mot écrit': 'word written',
+    'mots écrits': 'words written',
+    'jour de suite, record': 'day in a row, record',
+    'jours de suite, record': 'days in a row, record',
+    'session': 'session',
+    'sessions': 'sessions',
+    'Tes messages': 'Your messages',
+    'Sites partagés': 'Shared sites',
+    'manqué': 'missed',
+    'manqués': 'missed',
+    'Audios': 'Audio files',
+    'surtout dans {0}': 'mostly in {0}',
+    "Comment c'est compté": "How it's counted",
+    'mots par message': 'words per message',
+    '{0} de suite, à partir du {1}': '{0} in a row, starting {1}',
+    'Plus récents': 'Newer',
+    'de {0} à {1}': 'from {0} to {1}',
+    'Importe le fichier tel quel': 'Import the file as is',
   },
   'plusieurs plateformes, engine': {
     'opération inconnue': 'unknown operation',
@@ -1132,5 +1164,15 @@ self.MIROIR_EN = {
     'GIF': 'GIFs',
     'positions partagées': 'shared locations',
     'Discussion {0} sur {1}': 'Chat {0} of {1}',
+    'Écriture en base': 'Writing to storage',
+    'Les autres se partagent le reste.': 'The others share the rest.',
+    '{0} de tes messages sont partis entre minuit et 5 h, soit {1} %.': '{0} of your messages went out between midnight and 5 AM, or {1}%.',
+    'Le {0}, {1} messages en une seule journée.': 'On {0}, {1} messages in a single day.',
+    '{0} jours de suite avec au moins un message, du {1} au {2}.': '{0} days in a row with at least one message, from {1} to {2}.',
+    'an': 'year',
+    'ans': 'years',
+    'Message privé': 'Private message',
+    'Navigateur': 'Browser',
+    'Console': 'Console',
   },
 };

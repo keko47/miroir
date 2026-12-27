@@ -9,11 +9,12 @@
  * 5.4.1 : images à partager en deux formats (cards.js), chasse aux secrets (secrets.js), aperçu avant restauration, archives abîmées dites en clair.
  * 5.5 : Netflix (nf-engine.js, nf-app.js), profils choisis avant l'import.
  * 5.7 : WhatsApp (wa-engine.js, wa-app.js), « Qui es-tu ? » avant l'import, discussions reçues par le partage d'Android (sw.js).
+ * 5.8 : Discord (dc-engine.js, dc-app.js), archives décompressées choisies ou déposées en dossier.
  * 5.7.1 : registre des plateformes (plateformes.js) ; Instagram dans ig-app.js, appelé par IG. Reste ici ce qui sert à toutes : navigation, imports, Réglages,
  * guides, graphiques, anecdotes et leur petit miroir, verrouillage, lancement.) */
 (() => {
   'use strict';
-  const APP_VERSION = '5.7.1';
+  const APP_VERSION = '5.8.0';
   // Modules de plateforme chargés par la page (moteur) : passés au moteur ici et au fil d'arrière-plan à chaque tâche
   const MODS = (typeof self !== 'undefined' && self.MIROIR_MODULES) || [];
   const E = engineMain(MODS);
@@ -932,7 +933,7 @@
       <div class="chips jump">${[['donnees', $t('Tes données')], ['protection', $t('Protection')], ['appli', $t('Appli')], ['outils', $t('Outils')]].map(([k, l]) => `<button class="chip" data-setgo="${k}">${l}</button>`).join('')}</div>`;
     h += grp('donnees', $t('Tes données')) + `<div class="card" id="import-card"><h2>${$t`Importer des archives`}</h2><p class="faint">${$t`Choisis le ZIP reçu, sans l'ouvrir : la plateforme est reconnue toute seule, et seules les nouveautés s'ajoutent.`}</p>
       <div class="drop-zone"><button class="btn pri" data-act="pick"${busy ? ' disabled' : ''}>${ICON.upload}${$t`Choisir les fichiers`}</button>
-      <p>${$t`Plusieurs parties ? Sélectionne-les toutes d'un coup, ou plus tard : elles se complètent.`}</p><p class="pc">${$t`Sur ordinateur, tu peux aussi les déposer n'importe où dans la page.`}</p></div>
+      <p>${$t`Plusieurs parties ? Sélectionne-les toutes d'un coup, ou plus tard : elles se complètent.`}</p>${CAN_FOLDER ? `<p>${$t`Archive déjà décompressée ?`} <button class="lnk" data-act="pick-folder"${busy ? ' disabled' : ''}>${$t`Choisir son dossier`}</button></p>` : ''}<p class="pc">${$t`Sur ordinateur, tu peux aussi les déposer n'importe où dans la page.`}</p></div>
       <div id="progress">${busy ? progressHTML(busy) : ''}</div>${!busy && S.lastImport ? resultsHTML(S.lastImport) : ''}
       <h3 class="sec">${$t`Quel fichier, pour quelle plateforme ?`}</h3><div class="lns">${PL.LIST.map(p => [p.id, PL.title($t, p), $t(p.file), $t(p.how)]).map(([id, l, s, d]) => `<details class="ln pl p-${id}"><summary class="lnh"><span class="pav">${PLAT_ICON[id]}</span><span class="main"><span class="t">${l}</span><span class="s">${s}</span></span></summary><div class="lnb"><p class="faint">${nbspFr(d)}</p><div class="actions"><button class="btn sm" data-how="${id}">${$t`Comment l'obtenir`}</button></div></div></details>`).join('')}</div></div>`;
     h += platCard();
@@ -1382,13 +1383,33 @@
     if (!hasFiles(e)) return;
     e.preventDefault(); dragOff();
     if (!canDrop()) return;
-    const files = [...e.dataTransfer.files];
-    if ([...(e.dataTransfer.items || [])].some(i => { const x = i.webkitGetAsEntry && i.webkitGetAsEntry(); return !!x && x.isDirectory; })) return toast($t("C'est un dossier : dépose plutôt le ZIP reçu, sans l'ouvrir."), 4500);
+    // Un dossier déposé (5.8.0) : ses entrées doivent être prises tout de suite, elles disparaissent après la première attente
+    const files = [...e.dataTransfer.files], IN = [...(e.dataTransfer.items || [])].map(i => i.webkitGetAsEntry && i.webkitGetAsEntry()).filter(Boolean);
+    if (IN.some(x => x.isDirectory)) {
+      if (structSh) return toast($t("C'est un dossier : dépose plutôt le ZIP reçu, sans l'ouvrir."), 4500);
+      const D = await openFolder(IN);
+      if (!D) return toast($t('Ce dossier contient trop de fichiers, ou n\'est pas lisible. Choisis celui de l\'archive, pas celui qui le contient.'), 6000);
+      if (await importReady()) startImport(D.files, D.paths);
+      return;
+    }
     if (!files.length) return;
     if (structSh) return makeStructure(files);
     if (files.length === 1 && /\.miroir$/i.test(files[0].name)) return doRestore(files[0]); // demande confirmation avant de remplacer quoi que ce soit
     if (await importReady()) startImport(files);
   });
+  /* ---------- Dossier décompressé (5.8.0) ----------
+   * Choisi depuis les Réglages ou déposé dans la page : le navigateur en donne les fichiers un par un, avec leur chemin. Le moteur les réunit en une archive. */
+  const CAN_FOLDER = 'webkitdirectory' in document.createElement('input'), MAX_FILES = 60000;
+  async function openFolder(entries) {
+    const files = [], paths = [];
+    const walk = async x => {
+      if (files.length > MAX_FILES) throw new Error('trop');
+      if (x.isFile) { const f = await new Promise((ok, no) => x.file(ok, no)); files.push(f); paths.push(x.fullPath.replace(/^\//, '')); return; }
+      const rd = x.createReader();
+      for (;;) { const L = await new Promise((ok, no) => rd.readEntries(ok, no)); if (!L.length) break; await Promise.all(L.map(walk)); } // par paquets de cent, au plus
+    };
+    try { for (const x of entries) await walk(x); return files.length ? { files, paths } : null; } catch (_) { return null; }
+  }
   /* ---------- Fichiers reçus par le partage d'Android (5.7) ----------
    * WhatsApp › Exporter la discussion › Miroir : le script hors ligne (sw.js) range les fichiers dans une boîte sur le téléphone et relance
    * l'appli, qui les prend ici. La boîte est vidée aussitôt lue ; des fichiers oubliés depuis plus d'un quart d'heure sont jetés sans être lus. */
@@ -1412,10 +1433,11 @@
     if (why === 'plein') toast($t('Pas assez de place pour recevoir ce fichier. Libère de l\'espace, ou exporte la discussion sans ses médias.'), 6000);
     else if (why !== null) toast($t('Rien à importer : Miroir attend un fichier .txt ou .zip.'), 5000);
   }
-  async function startImport(files) {
+  // paths : le chemin de chaque fichier, quand ils viennent d'un dossier
+  async function startImport(files, paths) {
     if (!files.length) return;
     S.lastImport = null;
-    const r = await runTask('import', { files });
+    const r = await runTask('import', { files, paths });
     if (!r) return;
     S.lastImport = r.error ? { results: [], errors: [{ name: $k('Import'), err: r.error, guard: r.guard }] } : r.res;
     if (r.res && r.res.results && r.res.results.length) {
@@ -2105,6 +2127,7 @@
       return;
     }
     if (a === 'pick') { if (await importReady()) pickFile('#file'); return; }
+    if (a === 'pick-folder') { if (await importReady()) pickFile('#folder'); return; }
     if (a === 'sort') { const k = Object.keys(IG.SORTS); S.rel.sort = k[(k.indexOf(S.rel.sort) + 1) % k.length]; $('#rsort').textContent = IG.SORTS[S.rel.sort]; return IG.refreshList(); }
     if (a === 'copy') { if (S.vl) copyText(S.vl.items.map(i => '@' + i.u).join('\n'), $t`Liste de ${pl(S.vl.items.length, 'pseudo', 'pseudos')}`); return; }
     if (a === 'threads') return IG.threadsSheet(act.dataset.acc);
@@ -2243,6 +2266,7 @@
     IG.openSearch();
   });
   $('#file').addEventListener('change', e => { const f = [...e.target.files]; e.target.value = ''; startImport(f); });
+  $('#folder').addEventListener('change', e => { const f = [...e.target.files], p = f.map(x => x.webkitRelativePath || ''); e.target.value = ''; startImport(f, p); });
   $('#structure-file').addEventListener('change', e => { const f = [...e.target.files]; e.target.value = ''; if (f.length) makeStructure(f); });
   $('#restore-file').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f) doRestore(f); });
   $('#dir-file').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f) importDir(f); });

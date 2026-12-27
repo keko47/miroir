@@ -1,4 +1,4 @@
-/* Miroir 5.7.1 — lecteurs communs, sortis d'engine.js en 5.7.1 sans rien changer à ce qu'ils font.
+/* Miroir 5.8.0 — lecteurs communs, sortis d'engine.js en 5.7.1 sans rien changer à ce qu'ils font.
  * Ce qui touche aux octets d'une archive, quelle que soit la plateforme : garde-fous contre les fichiers piégés, erreurs dites en clair,
  * ZIP lu sans le décompresser en entier, JSON et CSV lus en flux. Rien ici ne connaît la base, ni une plateforme.
  * Appelée par engineMain, dans la page comme dans le fil d'arrière-plan : elle voyage en tête de MIROIR_MODULES, sous forme de texte, et ne doit donc
@@ -21,7 +21,7 @@ function miroirLecture(LG, recordsOf) {
   /* À l'import (5.4.1), une date plus loin que demain est impossible : aucune archive ne raconte l'avenir. Elle étirerait les courbes sur
      des dizaines d'années vides. Deux jours de marge pour les fuseaux ; la date de cette version sert de plancher, pour qu'un téléphone à
      l'horloge en retard ne fasse perdre aucune vraie date. En secondes. */
-  const RELEASED = Date.UTC(2026, 11, 26) / 1000, lastTs = () => Math.min(MAX_TS, Math.max(Date.now() / 1000, RELEASED) + 2 * 86400);
+  const RELEASED = Date.UTC(2026, 11, 27) / 1000, lastTs = () => Math.min(MAX_TS, Math.max(Date.now() / 1000, RELEASED) + 2 * 86400);
   const LIMITS = {
     text: 4e8,        // fichier lu d'un bloc
     entry: 2e9,       // fichier lu en flux
@@ -63,7 +63,7 @@ function miroirLecture(LG, recordsOf) {
   // Clé JSON piégée, y compris écrite avec des échappements (« \u005f_proto__ »)
   const jsonKey = w => [...w].map(c => { const h = c.charCodeAt(0).toString(16).padStart(4, '0'); return `(?:${c}|\\\\u${[...h].map(x => (/[a-f]/.test(x) ? `[${x}${x.toUpperCase()}]` : x)).join('')})`; }).join('');
   const PROTO_KEY = new RegExp(`"(?:${jsonKey('__proto__')}|${jsonKey('constructor')}"\\s*:\\s*\\{\\s*"${jsonKey('prototype')})"\\s*:`);
-  const hasProtoKey = text => PROTO_KEY.test(text);
+  const hasProtoKey = text => /proto|\\u00/i.test(text) && PROTO_KEY.test(text); // sans ces lettres, ni échappement, rien à trouver : trois fois plus rapide sur des centaines de Mo (5.8.0)
   const PROTO_MSG = $k("Fichier piégé : une clé « __proto__ » essaie de modifier le fonctionnement interne de l'appli. Rien n'a été écrit.");
   // Imbrication d'un JSON déjà lu, sans récursion (une structure de 100 000 niveaux ferait déborder la pile)
   function tooDeep(v, max) {
@@ -157,6 +157,7 @@ function miroirLecture(LG, recordsOf) {
   }
   const LOCKED = $k('protégé par un mot de passe');
   async function readEntryText(file, e) {
+    if (e.file) return entryText(file, e); // dossier décompressé (5.8.0)
     if (e.enc) throw new Error(LOCKED);
     const h = await bytes(file, e.off, e.off + 30);
     if (u32(h, 0) !== 0x04034b50) throw new Error($t('données compressées abîmées'));
@@ -171,11 +172,17 @@ function miroirLecture(LG, recordsOf) {
   // Fichier choisi seul (JSON ou CSV, sans ZIP autour) : une « entrée » qui couvre tout le fichier
   const SINGLE = -1;
   const singleEntry = f => ({ name: f.name, method: SINGLE, csize: f.size, usize: f.size, off: 0, enc: false });
-  async function entryText(file, e) { return e.method === SINGLE ? file.text() : readEntryText(file, e); }
+  /* Dossier décompressé (5.8.0) : chaque fichier est une entrée, avec son chemin et ses octets à elle (e.file). Les lecteurs n'y voient pas de différence avec un ZIP */
+  const folderEntry = (f, path) => Object.assign(singleEntry(f), { name: path, file: f });
+  async function entryText(file, e) {
+    if (e.method !== SINGLE) return readEntryText(file, e);
+    if (e.file && e.usize > LIMITS.text) throw new Error($t`fichier trop gros pour être lu (plus de ${mo(LIMITS.text)})`);
+    try { return await (e.file || file).text(); } catch (err) { throw readErr(err); }
+  }
   // Flux décompressé d'une entrée, morceau par morceau (jamais tout en mémoire) ; onBytes compte les octets lus dans l'archive
   async function entryStream(file, e, onBytes) {
     let s;
-    if (e.method === SINGLE) s = file.stream();
+    if (e.method === SINGLE) { const f = e.file || file; try { await f.slice(0, 1).arrayBuffer(); } catch (err) { throw readErr(err); } s = f.stream(); } // un fichier devenu inaccessible le dit ici ; en flux, l'erreur n'a plus son nom
     else {
       if (e.enc) throw new Error(LOCKED);
       const h = await bytes(file, e.off, e.off + 30);
@@ -203,7 +210,7 @@ function miroirLecture(LG, recordsOf) {
     let read = 0, out = 0;
     for (const e of list) {
       const json = /\.json$/i.test(e.name) || (e.method === SINGLE && /^[\s\uFEFF]*[[{]/.test(z.head || ''));
-      if (e.method === SINGLE && !json) { if (z.head && z.head.trim()) { R.n++; R.ok++; } else fail(e, $t('fichier vide')); continue; }
+      if (e.method === SINGLE && !json && !e.file) { if (z.head && z.head.trim()) { R.n++; R.ok++; } else fail(e, $t('fichier vide')); continue; }
       let s;
       try { s = await entryStream(z.file, e, nb => { read += nb; if (tick) tick(read, all); }); if (/\.csv$/i.test(e.name)) s = checked(s, e); } catch (err) { fail(e, why(err)); continue; }
       const rd = s.getReader(), dec = new TextDecoder('latin1');
@@ -547,7 +554,7 @@ function miroirLecture(LG, recordsOf) {
     };
   }
   async function csvRows(stream, onBatch, o) {
-    const batch = (o && o.batch) || 2000, reader = stream.getReader(), text = csvDecoder(), NONE = new Uint8Array(0);
+    const batch = (o && o.batch) || 2000, LINES = (o && o.lines) || CSV_LINES, reader = stream.getReader(), text = csvDecoder(), NONE = new Uint8Array(0);
     const R = { first: null, root: false, closed: true, bad: 0, n: 0 };
     let buf = '', head = null, twin = '', sep = 44, rows = [], F = [], stray = false, lines = 0, skip = false, open = false, loose = null, nl = false, wait = 0;
     const flush = async () => { if (rows.length) { const b = rows; rows = []; R.n += b.length; await onBatch(b, head); } };
@@ -562,7 +569,7 @@ function miroirLecture(LG, recordsOf) {
           let from = i + 1, nl = s.indexOf('\n', from);
           for (;;) {
             const q = s.indexOf('"', from), to = q < 0 ? L : q;
-            while (nl >= 0 && nl < to) { if (++lines > CSV_LINES) return -2; nl = s.indexOf('\n', nl + 1); }
+            while (nl >= 0 && nl < to) { if (++lines > LINES) return -2; nl = s.indexOf('\n', nl + 1); }
             if (q < 0 || (q + 1 >= L && !eof)) return -1;
             if (s.charCodeAt(q + 1) === 34) { v += s.slice(from, q + 1); from = q + 2; continue; }
             let j = q + 1; while (s.charCodeAt(j) === 32) j++;
@@ -653,10 +660,10 @@ function miroirLecture(LG, recordsOf) {
   }
 
   return {
-    UTF8_STRICT, lastTs, jsonDeep, entryStream, dict, peekText, readZipIndex, singleEntry, why, guardArchive, deadZip, readEntryText, bare, tooDeep,
+    UTF8_STRICT, lastTs, jsonDeep, entryStream, dict, peekText, readZipIndex, singleEntry, folderEntry, why, guardArchive, deadZip, readEntryText, bare, tooDeep,
     LIMITS, UTF8, hasProtoKey, guardErr, PROTO_MSG, MAX_TS, metered, meter, SINGLE, csvTables, entryText, jsonItems, jsonGroups, parseCSV, csvRows,
     checked, chunk, csvDecoder, unsafePath, readErr
   };
 }
-miroirLecture.VERSION = '5.7.1';
+miroirLecture.VERSION = '5.8.0';
 if (typeof self !== 'undefined') (self.MIROIR_MODULES = self.MIROIR_MODULES || []).unshift(miroirLecture);
