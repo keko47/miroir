@@ -821,7 +821,7 @@ self.MIROIR_EN = {
     'Ce que Discord note sur toi': 'What Discord logs about you',
     'Relevés au passage': 'Noted in passing',
     'Adresses IP et villes : comptées, jamais gardées.': 'IP addresses and cities: counted, never kept.',
-    'Un salon de {0}.': 'A channel in {0}.',
+    'Sur le serveur {0}.': 'On the server {0}.',
     "Seulement tes messages : Discord n'exporte pas ceux des autres.": "Only your messages: Discord doesn't export anyone else's.",
     'À quelle heure': 'At what time',
     'Tes derniers messages': 'Your latest messages',

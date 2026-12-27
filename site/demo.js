@@ -829,7 +829,7 @@ window.miroirDemo = LG => {
   // Discord : fiche d'un salon ; tes messages, rien d'autre
   function dcSheet(k) {
     const c = DC.C[k], last = MSG.filter(m => m[0] === 'discord' && m[5] === k), H = hoursOf(heat(c[3], H_NUIT, 60 + c[3] % 40));
-    sheet(c[1], `<div class="ent-head">${c[0] === 'dm' ? avatar(c[1], true) : `<span class="pav big">${c[0] === 'grp' ? IC.ppl : IC.discord}</span>`}<div><div class="n pii">${esc(c[1])}</div><div class="u">${$t`du ${c[5]} au ${c[6]}`}</div></div></div>${kv([[c[3], $t('messages envoyés')], [dec(c[4] / c[3]), $t('mots par message')]])}${c[2] == null ? '' : faint($t`Un salon de ${P(DC.G[c[2]])}.`)}${faint($t("Seulement tes messages : Discord n'exporte pas ceux des autres."))}
+    sheet(c[1], `<div class="ent-head">${c[0] === 'dm' ? avatar(c[1], true) : `<span class="pav big">${c[0] === 'grp' ? IC.ppl : IC.discord}</span>`}<div><div class="n pii">${esc(c[1])}</div><div class="u">${$t`du ${c[5]} au ${c[6]}`}</div></div></div>${kv([[c[3], $t('messages envoyés')], [dec(c[4] / c[3]), $t('mots par message')]])}${c[2] == null ? '' : faint($t`Sur le serveur ${P(DC.G[c[2]])}.`)}${faint($t("Seulement tes messages : Discord n'exporte pas ceux des autres."))}
       ${sec($t('Mois par mois'))}${chart('dcC' + k, $t('messages'))}${sec($t('À quelle heure'))}${hoursHTML(H, $t('de tes messages'))}${last.length ? sec($t('Tes derniers messages')) + last.map(m => bubble(m)).join('') : ''}`, true);
   }
   function entity(name) {
@@ -907,7 +907,7 @@ window.miroirDemo = LG => {
     facebook: () => `<h4>${$t`Avec qui tu interagis`}</h4><div class="plist">${Object.keys(FB.p).slice(0, 4).map(fbRow).join('')}</div>`,
     messenger: () => `<h4>${$t`Tes proches`}</h4><div class="plist ranks">${msKeys().slice(0, 4).map(msRow).join('')}</div>`,
     whatsapp: () => `<h4>${$t`Les plus bavards`}</h4><div class="plist ranks wr">${waWho(WA.C.raclette).slice(0, 4).join('')}</div>`,
-    discord: () => `<h4>${$t`Ce que Discord note sur toi`}</h4>${kv([[DC.tel.msgs, $t('messages envoyés')], [DC.tel.n, $t('évènements notés')]])}${sec($t('Relevés au passage'))}${hbars(DC.tel.note.slice(0, 5))}`,
+    discord: () => `<h4>${$t`Ce que Discord note sur toi`}</h4>${kv([[DC.tel.msgs, $t('messages envoyés')], [DC.tel.n, $t('évènements notés')]])}${sec($t('Relevés au passage'))}${hbars(DC.tel.note.filter((_, i) => [0, 1, 4, 6].includes(i)))}`,
     netflix: () => `<h4>${$t`Tes heures, mois par mois`}</h4>${chart('nfA', $t('heures'))}${kv([[NX.all.runs, $t('marathons')], [NX.all.run[0][1], $t("épisodes d'affilée, ton record")], [hm(NX.all.long), $t('le plus long')]])}`,
   };
   // Le geste du sélecteur, au moment où l'on vise Snapchat

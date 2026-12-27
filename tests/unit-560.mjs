@@ -82,6 +82,10 @@ export async function run({ ok }) {
     for (const [k, v] of Object.entries(want)) eq([k, F.sujet(k)], [k, v]);
     const ev = { VIEW_CONTENT: 'Vue de contenu', ADD_TO_CART: 'Ajout au panier', PURCHASE: 'Achat', PAGE_VIEW: 'Page vue', CUSTOM: 'Personnalisé', AddToCart: 'Ajout au panier', 'Page View': 'Page vue', fb_mobile_purchase: 'Achat', LaunchAPP: 'LaunchAPP' }; for (const [k, v] of Object.entries(ev)) if (k !== 'LaunchAPP') eq([k, F.evenement(k)], [k, v]);
   });
+  ok('genres de jeux de Discord : une table à part, chacun une seule fois ; un genre inconnu passe par le lexique, puis reste tel quel ; en anglais, le terme de l\'archive', () => {
+    const G = LXS.match(/GENRES = `([\s\S]*?)`/)[1].replace(/\n/g, '|').split('|').filter(Boolean), k = G.map(x => x.split('=')[0].toLowerCase().replace(/&/g, 'and').replace(/[-\s]+/g, ' ')); eq(G.filter(x => x.split('=').length !== 2 || x.split('=').some(y => !y.trim() || y !== y.trim())), []); eq(k.filter((x, i) => k.indexOf(x) !== i), []); assert.ok(G.length >= 75, String(G.length));
+    const want = { 'Role-playing': 'Jeu de rôle', 'ROLE PLAYING': 'Jeu de rôle', Football: 'Football américain', Soccer: 'Football', 'Card & Board Game': 'Cartes et jeux de société', 'Real-Time Strategy': 'Stratégie en temps réel', 'Music': 'Musique', 'Genre inventé': 'Genre inventé', constructor: 'constructor', __proto__x: '__proto__x' }; for (const [x, v] of Object.entries(want)) eq([x, F.genre(x)], [x, v]); eq([A.genre('Role-playing'), F.sujet('Platform'), F.sujet('Football')], ['Role-playing', 'Platform', 'Football']);
+  });
   ok('repli honnête : marques, personnes, villes, titres et catégories absentes rendus lettre pour lettre ; jamais de mot à mot', () => {
     for (const t of ['LEGO', 'Beyoncé', 'AC/DC', 'Black Mirror', 'New York', 'Home Alone', 'The Walking Dead', 'Game of Thrones', 'Music lovers of Lyon', 'Crêpes', 'Jeux vidéo', '', ' ', 'MY_SHOP_EVENT', '24/7 Fitness Club', 'Sea - Watch']) eq([t, F.sujet(t), F.evenement(t)], [t, t, t]);
     eq(F.sujet('Music > Beyoncé'), 'Musique › Beyoncé'); // le morceau connu est traduit, le nom reste
