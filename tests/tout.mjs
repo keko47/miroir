@@ -33,16 +33,17 @@ function extract(v) {
 }
 
 // Nombre de vérifications en dessous duquel une famille entière a perdu quelque chose en route : à relever quand on en ajoute
-const FLOOR = { unitaires: 375, figees: 1, resistance: 140, site: 11, chromium: 398 };
+const FLOOR = { unitaires: 376, figees: 1, resistance: 170, site: 11, chromium: 398 };
 /* ---------- Les tâches ----------
  * [famille, nom, fichier, arguments, variables, durée habituelle en secondes, versions voulues]. Les plus longues partent d'abord */
-const PLATS = ['instagram', 'youtube', 'snapchat', 'tiktok', 'facebook', 'messenger', 'netflix', 'whatsapp'], CHAIN = ['v2', '3.0', '3.0.1', '3.1', '3.2', '4.0', '4.1', '5.0', '5.1.1', '5.1.2', '5.2.0', '5.2.1'], P = k => ({ MIROIR_PARTIES: k });
+const PLATS = ['instagram', 'youtube', 'snapchat', 'tiktok', 'facebook', 'messenger', 'netflix', 'whatsapp', 'discord'], CHAIN = ['v2', '3.0', '3.0.1', '3.1', '3.2', '4.0', '4.1', '5.0', '5.1.1', '5.1.2', '5.2.0', '5.2.1'], P = k => ({ MIROIR_PARTIES: k });
 const T = [], add = (fam, nom, file, args = [], env = {}, s = 10, need = []) => T.push({ fam, nom, file, args, env, s, need, suite: nom.replace(/^(resistance-\w\w|e2e-5\d\d|e2e|unit).*/, '$1') });
 add('unitaires', 'unit', 'unit.mjs', [], { MIROIR_SANS: '550,560,570,571,580,en' }, 12); for (const [k, s] of [['550', 14], ['560', 2], ['570', 9], ['571', 2], ['580', 9], ['en', 8]]) add('unitaires', 'unit-' + k, `unit-${k}.mjs`, [], {}, s);
 add('figees', 'figees', 'figees.mjs', [V(REFERENCE)], {}, 6, [REFERENCE]);
 for (const [l, a] of [['fr', []], ['en', ['--anglais']]]) { add('resistance', `resistance-${l}-archives`, 'resistance.mjs', a, P('1'), 60); for (const p of PLATS) add('resistance', `resistance-${l}-${p}`, 'resistance.mjs', [p, ...a], P('2345'), /insta|you/.test(p) ? 90 : 40); }
 for (const k of 'abcdefghijk') add('resistance', 'resistance-nf-' + k, 'resistance-nf.mjs', [], P(k), 40);
 for (const k of 'abcdefghij') add('resistance', 'resistance-wa-' + k, 'resistance-wa.mjs', [], P(k), 40);
+for (const [k, s] of Object.entries({ a: 9, b: 45, c: 18, d: 6, e: 50, f: 15, g: 3, h: 90, i: 25, j: 55 })) add('resistance', 'resistance-dc-' + k, 'resistance-dc.mjs', [], P(k), s);
 // Durées relevées sur deux processeurs, tout étant lancé de front : elles ne servent qu'à l'ordre de départ
 const LONG = { 5401: 85, 5402: 100, 5403: 125, 5404: 90, 5405: 170, 5411: 120, 5412: 60, 5413: 80, 5414: 140, 5415: 340, 5416: 125, 5417: 180, 5418: 130, 5419: 130, 5501: 40, 5502: 45, 5503: 25, 5504: 55, 5505: 30, 5506: 65, 5601: 170, 5602: 235, 5603: 105, 5604: 130, 5605: 230, 5606: 110, 5607: 250, 5701: 15, 5702: 25, 5703: 50, 5704: 95, 5705: 40, 5711: 15, 5712: 20, 5713: 40, 5714: 40, 5715: 20 };
 add('site', 'site', '../site/tests/site.mjs', [], {}, 100);

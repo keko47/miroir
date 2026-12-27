@@ -22,18 +22,21 @@ const mutate = (v, p, bad) => { const c = structuredClone(v); let x = c; for (co
 // Fichiers en tableau (YouTube) : une case abîmée à la fois
 const cells = t => { const R = t.replace(/\r/g, '').split('\n').map(l => l.split(',')); return R.flatMap((r, i) => (i < 3 ? r.map((_, j) => [i, j]) : [])); };
 const cell = (t, [i, j], bad) => { const R = t.replace(/\r/g, '').split('\n').map(l => l.split(',')); if (bad === DEL) R[i].splice(j, 1); else R[i][j] = typeof bad === 'string' ? '"' + bad.replaceAll('"', '""') + '"' : bad === null ? '' : String(JSON.stringify(bad)).replaceAll(',', ';'); return R.map(r => r.join(',')).join('\n'); };
+// Un évènement par ligne (télémétrie de Discord) : le même champ est abîmé sur toutes les lignes qui le portent
+const LINES = /\/events-[^/]*\.json$/i, lines = t => t.split('\n').filter(Boolean).map(x => JSON.parse(x)), whole = t => JSON.parse(t.replace(/([:[,]\s*)(\d{16,})(?=\s*[,\]}])/g, '$1"$2"')); // un identifiant de 19 chiffres perdrait les derniers
 // Archives dépliées, avec les champs de chaque fichier
 export const parsed = L => L.map(z => ({ name: z.name, list: readZip(z.buf).map(([n, b]) => {
-  let j, P = [], csv = null;
-  if (/\.json$/i.test(n)) { try { j = JSON.parse(b.toString('utf8')); P = paths(j); } catch (_) { /* tel quel */ } } else if (/\.csv$/i.test(n)) { csv = b.toString('utf8'); P = cells(csv); }
+  let j, P = [], csv = null; if (LINES.test(n)) { const L = lines(b.toString('utf8')); return { n, b, L, csv, P: [...new Set(L.flatMap(Object.keys))].map(k => [k]) }; }
+  if (/\.json$/i.test(n)) { try { j = whole(b.toString('utf8')); P = paths(j); } catch (_) { /* tel quel */ } } else if (/\.csv$/i.test(n)) { csv = b.toString('utf8'); P = cells(csv); }
   return { n, b, j, csv, P };
 }) }));
 // Dans chaque fichier à la fois, le champ n° at remplacé par v (all : les fichiers qui ont moins de champs restent sains la plupart du temps)
 export const damage = (F, v, at, all, used = []) => F.map(z => ({ name: z.name, buf: makeZip(z.list.map(f => {
   if (!f.P.length || (f.P.length <= at && at % 7 && all)) return [f.n, f.b];
   const q = f.P[at % f.P.length]; used.push(f.n.split('/').pop() + ':' + q.join('.'));
+  if (f.L) return [f.n, B(f.L.map(e => JSON.stringify(q[0] in e ? mutate(e, q, v) : e)).join('\n') + '\n')];
   return [f.n, f.csv != null ? B(cell(f.csv, q, v)) : B(JSON.stringify(mutate(f.j, q, v)))];
 })) }));
 // Un compte tout neuf : les mêmes fichiers, avec des listes toutes vides
 const empty = v => (Array.isArray(v) ? [] : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, empty(x)])) : v);
-export const emptied = L => L.map(z => ({ name: z.name, buf: makeZip(readZip(z.buf).map(([n, b]) => { if (/\.csv$/i.test(n)) return [n, B(b.toString('utf8').split('\n')[0] + '\n')]; try { return [n, B(JSON.stringify(empty(JSON.parse(b.toString('utf8')))))]; } catch (_) { return [n, b]; } })) }));
+export const emptied = L => L.map(z => ({ name: z.name, buf: makeZip(readZip(z.buf).map(([n, b]) => { if (/\.csv$/i.test(n)) return [n, B(b.toString('utf8').split('\n')[0] + '\n')]; if (LINES.test(n)) return [n, B('')]; try { return [n, B(JSON.stringify(empty(JSON.parse(b.toString('utf8')))))]; } catch (_) { return [n, b]; } })) }));

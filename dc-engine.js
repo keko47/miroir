@@ -136,12 +136,12 @@ function discordEngine(core) {
   const pick = (o, k) => { for (const n of NAMES[k]) if (o[n] !== undefined) return o[n]; return undefined; };
   // Lit un fichier de messages, JSON ou CSV. Tout ce qui est lisible passe par put, même si la suite lève une erreur
   async function readMessages(z, e, csv, put, onBytes) {
-    const bad = { undated: 0, odd: 0 }, s = await core.entryStream(z.file, e, onBytes);
+    const bad = { undated: 0, odd: 0, open: false }, s = await core.entryStream(z.file, e, onBytes);
     const one = (o, get) => { const r = readMessage(o, get); if (r) put(r); else bad.undated++; };
     if (csv) {
       let at = null; const has = h => { const H = h.map(x => x.toLowerCase()); at = { id: H.indexOf('id'), timestamp: H.indexOf('timestamp'), contents: H.findIndex(x => /^contents?$/.test(x)), attachments: H.indexOf('attachments') }; return at.timestamp >= 0 && at.contents >= 0; }, get = (r, k) => r[at[k]];
       let last = null;
-      try { await core.csvRows(core.checked(s, e), rows => { for (const r of rows) one(r, get); }, { head: has, lines: 5000, end: r => { last = r; } }); } finally { if (last) one(last, get); }
+      try { await core.csvRows(core.checked(s, e), rows => { for (const r of rows) one(r, get); }, { head: has, lines: 5000, end: (r, nl) => { last = r; bad.open = !nl; } }); } finally { if (last) one(last, get); }
     } else await core.jsonDeep(s, items => { for (const [, v] of items) if (isObj(v)) one(v, pick); else bad.odd++; }, (p, t) => (!p.length && t === 'a' ? 1 : 0), 1000, big);
     return bad;
   }
@@ -232,11 +232,12 @@ function discordEngine(core) {
   }
   function tally() {
     const H = new Map(), ids = hashSet(), T = { raw: 0, uniq: 0, bad: 0, undated: 0, by: dict(), types: new Map(), apps: dict(), first: 0, last: 0 }, voice = [], joins = [], S = new Map(), cls = dict();
-    let rec = null, hourK = '', isp = '';
+    let rec = null, hourK = '', isp = '', ispK = '';
     const recOf = k => H.get(k) || H.set(k, { a: ACC, h: k, n: 0, k: dict() }).get(k), bump = (r, f, k, v) => up(r[f] || (r[f] = dict()), k, v);
     const classOf = t => { if (t in cls) return cls[t]; const x = TECH.find(([, re]) => re.test(t)); return (cls[t] = x ? x[0] : ''); };
     const hourOf = tm => new Date(tm).toISOString().slice(0, 13);
     const label = v => { const t = plainName(val(v)).slice(0, 120); return t === '__proto__' ? '_proto_' : t; }; // sert de clé : ce nom-là ferait refuser la sauvegarde
+    const plainText = t => { if (!t.includes('\\')) return t; try { return JSON.parse('"' + t + '"'); } catch (_) { return t; } }; // « T\u00e9l\u00e9com » : une lettre accentuée écrite par son numéro
     const privy = v => /^(?:1|3|dm|group_dm)$/i.test(val(v)); // appel privé ou de groupe, et non un salon de serveur
     function decode(k, line, tm, r) {
       let e; try { e = JSON.parse(line); } catch (_) { return false; }
@@ -255,7 +256,7 @@ function discordEngine(core) {
       const at = dict(), next = (p, i) => { let x = at[p]; if (x === undefined || (x >= 0 && x < i)) x = at[p] = s.indexOf(p, i); return x < 0 ? Infinity : x; };
       const Z = [0, 0], value = (i, z) => { // la valeur simple qui suit une clé, sans ses guillemets, même doublés ; faux si elle est vide ou nulle
         let c = s.charCodeAt(i); while (c === 32 || c === 58) c = s.charCodeAt(++i);
-        if (c === 34) { i++; if (s.charCodeAt(i) === 92 && s.charCodeAt(i + 1) === 34) i += 2; Z[0] = i; while (i < z && (c = s.charCodeAt(i)) !== 34 && c !== 92) i++; } else { Z[0] = i; while (i < z && (c = s.charCodeAt(i)) !== 44 && c !== 125 && c > 32) i++; }
+        if (c === 34) { i++; const twice = s.charCodeAt(i) === 92 && s.charCodeAt(i + 1) === 34; if (twice) i += 2; Z[0] = i; while (i < z && (c = s.charCodeAt(i)) !== 34) { if (c === 92) { if (twice && s.charCodeAt(i + 1) === 34) break; i++; } i++; } } else { Z[0] = i; while (i < z && (c = s.charCodeAt(i)) !== 44 && c !== 125 && c > 32) i++; }
         Z[1] = i; return i > Z[0] && !(i - Z[0] === 4 && s.startsWith('null', Z[0])) && !s.startsWith('{', Z[0]) && !s.startsWith('[', Z[0]);
       };
       for (let p = 0; p < b;) {
@@ -265,7 +266,9 @@ function discordEngine(core) {
         if (i >= j) continue;
         F.lines++;
         if (s.charCodeAt(i) !== 123 || s.charCodeAt(j - 1) !== 125) { F.bad++; continue; }
-        let q = next('"event_type"', i);
+        // Deux évènements collés sur une ligne : les champs du second passeraient pour ceux du premier
+        let q = next('}{"', i); if (q < j) { try { JSON.parse(s.slice(i, j)); } catch (_) { F.bad++; continue; } }
+        q = next('"event_type"', i);
         if (q >= j || !value(q + 12, j)) { F.odd++; continue; }
         const type = s.slice(Z[0], Math.min(Z[1], Z[0] + 80));
         q = next('"event_id"', i);
@@ -284,7 +287,7 @@ function discordEngine(core) {
         if (!r) { T.undated++; continue; }
         r.n++;
         const c = k ? '' : classOf(type); if (c) up(r.k, c);
-        for (const [f, key] of FIELDS) { q = next(key, i); if (q >= j || !value(q + key.length, j)) continue; up(r.k, f); if (f === 'isp') { if (!(Z[1] - Z[0] === isp.length && s.startsWith(isp, Z[0]))) isp = s.slice(Z[0], Math.min(Z[1], Z[0] + 80)); bump(r, 'f', isp); } }
+        for (const [f, key] of FIELDS) { q = next(key, i); if (q >= j || !value(q + key.length, j)) continue; up(r.k, f); if (f === 'isp') { if (!(Z[1] - Z[0] === isp.length && s.startsWith(isp, Z[0]))) { isp = s.slice(Z[0], Math.min(Z[1], Z[0] + 600)); ispK = label(plainText(isp)); } if (ispK) bump(r, 'f', ispK); } }
       }
     }
     return {
@@ -342,7 +345,7 @@ function discordEngine(core) {
   async function readAll(zips, io) {
     const seen = new Map(), errors = [], twin = e => { const k = pathKey(e.name).split('/').slice(-3).join('/') + '|' + e.usize, L = seen.get(k), c = e.file ? '' : e.crc; if (L && L.some(x => x === c || x === '' || c === '')) return true; if (L) L.push(c); else seen.set(k, [c]); return false; }; // la même archive choisie deux fois, en ZIP ou en dossier (qui n'a pas de somme de contrôle)
     const Z = zips.map(z => ({ z, F: filesOf(z) })), all = Z.flatMap(x => [...x.F.all]), totalBytes = all.reduce((t, e) => t + (e.csize || 0), 0) || 1;
-    let bytes = 0, done = 0, last = 0;
+    let bytes = 0, done = 0, last = 0, shut = 0; const open = [];
     const post = (text, force) => { const now = Date.now(); if (force || now - last > 120) { last = now; io.progress({ phase: 'mod', label: 'Discord', text, done, total: 0, bytes, totalBytes }); } };
     const on = text => nb => { bytes += nb; post(text); }, fail = (e, x) => errors.push(`${base(e.name)} : ${core.why(x)}`);
     const R = { id: '', user: '', name: '', prof: null, ads: null, chans: new Map(), guilds: null, msgs: new Map(), n: 0, undated: 0, tel: null, hours: [], errors, has: {}, last: 0, ids: new Set() };
@@ -371,7 +374,7 @@ function discordEngine(core) {
         const L = new Map(), e = C.json || C.csv, old = R.msgs.get(C.c);
         if (e && !twin(e)) {
           R.has.msgs = 1;
-          try { const b = await readMessages(z, e, !C.json, m => { L.set(m.i, m); done++; }, on(what)); R.undated += b.undated; if (b.odd) throw Object.assign(new Error($t`lu en partie (${b.odd > 1 ? `${b.odd} ${$t('éléments abîmés ignorés')}` : $t('un élément abîmé ignoré')})`), { part: true }); } catch (x) { if (!C.json && !x.part) L.clear(); /* un tableau aux octets faux rendrait des messages inventés */ fail(e, x); }
+          try { const b = await readMessages(z, e, !C.json, m => { L.set(m.i, m); done++; }, on(what)); if (!C.json) { if (b.open) open.push(e); else shut++; } R.undated += b.undated; if (b.odd) throw Object.assign(new Error($t`lu en partie (${b.odd > 1 ? `${b.odd} ${$t('éléments abîmés ignorés')}` : $t('un élément abîmé ignoré')})`), { part: true }); } catch (x) { if (!C.json && !x.part) L.clear(); /* un tableau aux octets faux rendrait des messages inventés */ fail(e, x); }
         }
         let far = 0; for (const m of L.values()) if (m.tm > far) far = m.tm;
         const r = readChannel(C.c, j, names && Object.hasOwn(names, C.c) ? names[C.c] : ''), was = R.chans.get(C.c);
@@ -380,6 +383,8 @@ function discordEngine(core) {
         if (far > R.last) R.last = far;
       }
     }
+    // Un tableau coupé au milieu de sa dernière case ressemble à un tableau entier. Discord finit les siens par un retour à la ligne : si les autres l'ont, il manque une fin à celui-ci
+    if (shut) for (const e of open) fail(e, new Error($t`lu en partie (${$t('fichier incomplet, la fin manque')})`));
     for (const L of R.msgs.values()) R.n += L.size;
     // 4. La télémétrie, de loin le plus lourd
     const EV = Z.flatMap(({ z, F }) => F.events.map(([k, e]) => ({ z, k, e }))).filter(x => !twin(x.e));
@@ -522,7 +527,7 @@ function discordEngine(core) {
     const S = new Map(X.guilds.map(g => [g.g, { g: g.g, t: g.t || '', on: g.on ? 1 : 0, own: g.own ? 1 : 0, n: 0, w: 0, ch: 0, first: 0, last: 0 }])), P = { dm: [0, 0], grp: [0, 0], srv: [0, 0], autre: [0, 0] };
     G.chans = [];
     for (const [c, l] of by) {
-      const i = C.get(c) || { c, k: 'autre', t: '' }, k = P[i.k] ? i.k : 'autre', q = { c, k, t: i.t || '', ...measureLight(l) };
+      const i = C.get(c) || { c, k: 'autre', t: '' }, k = Object.hasOwn(P, i.k) ? i.k : 'autre', q = { c, k, t: i.t || '', ...measureLight(l) };
       P[k][0]++; P[k][1] += l.length;
       if (k === 'srv') { const g = i.g || names.get(i.s) || (i.s ? 'n:' + i.s : ''); if (i.y) q.y = i.y; if (g) { q.g = g; const o = S.get(g) || S.set(g, { g, t: i.s || '', on: 0, own: 0, n: 0, w: 0, ch: 0, first: 0, last: 0 }).get(g); if (!o.t && i.s) o.t = i.s; o.n += q.n; o.w += q.w; o.ch++; if (!o.first || q.first < o.first) o.first = q.first; if (q.last > o.last) o.last = q.last; } }
       const m = others(i); if (k === 'dm' && m.length === 1) q.id = m[0]; if (k === 'grp' && m.length) q.m = m;
@@ -583,7 +588,7 @@ function discordEngine(core) {
     const agg = (await core.kvGet(db, 'dcagg|' + ACC)) || null;
     if (agg) { for (const k of ['months', 'years', 'days', 'dayTop', 'names']) core.bare(agg[k]); if (agg.tel) for (const k of ['months', 'days', 'vocMonths', 'k']) core.bare(agg.tel[k]); }
     const prof = clean.prof(acc.prof), tel = clean.tel(acc.tel);
-    return { acc: { id: acc.id || '', user: acc.user || '', name: acc.name || '', since: acc.since || 0, imports: list(acc.imports).filter(isObj) }, prof, ads: clean.ads(acc.ads), arch: tel, agg };
+    return { acc: { id: acc.id || '', user: acc.user || '', name: acc.name || '', since: okTime(acc.since), imports: list(acc.imports).filter(isObj) }, prof, ads: clean.ads(acc.ads), arch: tel, agg };
   }
   const loadCorpus = db => core.kvGet(db, 'dccorpus|' + ACC), byTime = (x, y) => x.tm - y.tm || cmpS(x.i, y.i);
   const chanRecords = async (db, c) => (await core.getAll(db, 'dcm', core.prefix(ACC, c))).sort(byTime);

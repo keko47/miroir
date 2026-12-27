@@ -141,7 +141,7 @@ export async function heavy(W, o = {}) {
     ch.writeUInt32LE(0x02014b50, 0); ch.writeUInt16LE(0x800, 8); ch.writeUInt16LE(8, 10); ch.writeUInt32LE(c, 16); ch.writeUInt32LE(cs, 20); ch.writeUInt32LE(us, 24); ch.writeUInt16LE(nb.length, 28); ch.writeUInt32LE(off, 42); parts.push(lh, nb, ...out); cds.push(ch, nb); off += 30 + nb.length + cs; return us;
   };
   for (const [n, v] of light) await write(n, [typeof v === 'string' ? v : JSON.stringify(v)]);
-  for (const [k, mod] of [['analytics', 1], ['reporting', 2], ['tns', 3]]) T.bytes += await write(`Activité/${k}/events-2026-00000-of-00001.json`, (function* () { let b = ''; for (let i = 0; i < N; i += mod) { b += line(i); T.raw++; if (b.length > 4e5) { yield b; b = ''; } } if (b) yield b; })());
+  for (const [k, mod] of [['analytics', 1], ['reporting', 2], ['tns', 3]]) T.bytes += await write(`${DIRS[o.lang || 'fr'].t}/${k}/events-2026-00000-of-00001.json`, (function* () { let b = ''; for (let i = 0; i < N; i += mod) { b += line(i); T.raw++; if (b.length > 4e5) { yield b; b = ''; } } if (b) yield b; })());
   T.uniq = N; for (let i = 0; i < N; i++) { const k = KINDS[i % 16]; T.k[k] = (T.k[k] || 0) + 1; }
   const cd = Buffer.concat(cds), eo = Buffer.alloc(22); eo.writeUInt32LE(0x06054b50, 0); eo.writeUInt16LE(cds.length / 2, 8); eo.writeUInt16LE(cds.length / 2, 10); eo.writeUInt32LE(cd.length, 12); eo.writeUInt32LE(off, 16);
   return { name: o.name || 'package.zip', file: new File([...parts, cd, eo], o.name || 'package.zip'), size: off + cd.length + 22, ...T };
