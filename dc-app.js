@@ -418,7 +418,20 @@ function discordUI(U, T) {
       tiles: [[g.w, $k('mot écrit'), $k('mots écrits')], [sv, $k('serveur'), $k('serveurs')], [t ? t.n : 0, $k('évènement noté'), $k('évènements notés')], [t ? Math.round(t.sec / 3600) : 0, $k('heure en vocal'), $k('heures en vocal')], [k.app || 0, $k('ouverture de l\'appli'), $k('ouvertures de l\'appli')], [g.streak ? g.streak.n : 0, $k('jour de suite, record'), $k('jours de suite, record')]], note: '' };
   }
 
-  return { id: 'discord', label: 'Discord', nav, sens, resume, me: () => (st.r ? [st.r.acc.user, st.r.acc.name].filter(Boolean) : []), load, hasData, summary, switchOpts: () => [], setFilter() {}, view, click, openSearch, settingsHTML, resultHTML, cardRows: () => (hasData() ? T.cardRows(A()) : []) };
+  // Guide d'export, d'après l'aide de Discord : sur ordinateur on choisit ses rubriques, sur téléphone c'est tout ou rien
+  const guide = LG.keep(() => [
+    { mood: 'pensif', h: $t('Demande tes données'), body: () => `<h2>${$t`Sur ordinateur`}</h2><ol class="g-steps"><li>${$t`Dans Discord ou sur <b>discord.com</b> : la <b>roue dentée</b> en bas à gauche, puis <b>Données et confidentialité</b>.`}</li>
+      <li>${$t`Descends jusqu'à la demande de données. Coche <b>Compte</b>, <b>Messages</b>, <b>Serveurs</b>, <b>Activité</b> et <b>Publicités</b>.`}</li><li>${$t`Confirme : le lien partira vers l'adresse e-mail du compte.`}</li></ol>
+      <h2>${$t`Sur téléphone`}</h2><ol class="g-steps"><li>${$t`Ton <b>avatar</b> en bas à droite, la <b>roue dentée</b> en haut à droite, puis <b>Données et confidentialité</b>.`}</li><li>${$t`Demande toutes tes données : là, pas de cases à cocher.`}</li></ol>` },
+    { mood: 'surpris', h: $t('Attends l\'e-mail'), body: () => `<p>${$t`Discord prend <b>jusqu'à 30 jours</b> pour tout réunir, et n'accepte qu'une demande à la fois. Le lien reçu ne vaut ensuite que 30 jours : télécharge le fichier dès qu'il arrive.`}</p>
+      <p class="faint">${$t`L'adresse e-mail du compte doit être vérifiée, et désactiver ou supprimer le compte entre-temps annule la demande.`}</p>` },
+    { mood: 'fier', h: $t('Importe le fichier tel quel'), body: () => `<p>${$t`Importe ici <b>package.zip</b> sans l'ouvrir. Déjà décompressé ? Choisis son dossier, depuis les Réglages.`}</p>
+      <p>${$t`Sa rubrique « Activité » pèse souvent des centaines de Mo : Miroir la lit ligne par ligne, compte chaque évènement une seule fois, et n'en garde aucun. Reste sur la page pendant l'import.`}</p>
+      <p class="faint">${$t`Dedans, seulement ce que tu as envoyé, jamais les réponses. E-mail, téléphone et paiements ne sont pas lus ; adresses IP et villes, pas gardées.`}</p>
+      ${S.installEvt ? `<button class="btn" data-guide-install>${$t`Installer Miroir`}</button>` : ''}` },
+  ]);
+
+  return { id: 'discord', label: 'Discord', nav, sens, resume, me: () => (st.r ? [st.r.acc.user, st.r.acc.name].filter(Boolean) : []), load, hasData, summary, switchOpts: () => [], setFilter() {}, view, click, openSearch, settingsHTML, resultHTML, guide, cardRows: () => (hasData() ? T.cardRows(A()) : []) };
 }
 discordUI.VERSION = '5.7.1';
 if (typeof self !== 'undefined') (self.MIROIR_UI = self.MIROIR_UI || {}).discord = discordUI;

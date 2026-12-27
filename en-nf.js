@@ -372,7 +372,6 @@ Object.assign(self.MIROIR_EN, {
     'Tout en bas de la page : <b>Tout télécharger</b>.': 'At the very bottom of the page: <b>Download all</b>.',
     "Ouvrir l'historique": 'Open viewing activity',
     "Ces pages s'ouvrent dans ton navigateur, sur le site de Netflix. Miroir n'y a pas accès.": "These pages open in your browser, on Netflix's site. Miroir has no access to them.",
-    'Importe le fichier tel quel': 'Import the file as is',
     'Importe ici le <b>ZIP sans le décompresser</b>, ou': 'Import the <b>ZIP here without unzipping it</b>, or',
     'NetflixViewingHistory.csv': 'NetflixViewingHistory.csv',
     ". Si l'archive réunit plusieurs profils, Miroir te demande lesquels garder : des autres, rien n'est enregistré.": '. If the archive holds several profiles, Miroir asks which ones to keep: nothing is saved from the others.',

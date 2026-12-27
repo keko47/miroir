@@ -1153,6 +1153,7 @@ self.MIROIR_EN = {
     '{0} de suite, à partir du {1}': '{0} in a row, starting {1}',
     'Plus récents': 'Newer',
     'de {0} à {1}': 'from {0} to {1}',
+    'Importe le fichier tel quel': 'Import the file as is',
   },
   'plusieurs plateformes, engine': {
     'opération inconnue': 'unknown operation',
