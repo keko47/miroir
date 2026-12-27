@@ -50,6 +50,6 @@ Miroir lit les exports officiels de neuf plateformes (Instagram, YouTube, Snapch
 ## Avant de livrer
 
 1. `node site/maj-demo.mjs` après tout changement de `style.css`, `kit.js`, `geste.js`, `i18n.js` ou d'un `en*.js`.
-2. `node tests/tout.mjs` : toute la batterie en parallèle (unitaires, sauvegardes figées, résistance, site, Chromium), moins de vingt minutes. En cours de route, `node tests/tout.mjs unitaires` ou `--nom=e2e-560`. On n'enlève ni n'allège aucune vérification ; `FLOOR` en garde le compte.
+2. `node tests/tout.mjs` : toute la batterie en parallèle (unitaires, sauvegardes figées, résistance, site, Chromium), vingt-cinq minutes sur deux processeurs avec neuf plateformes. En cours de route, `node tests/tout.mjs unitaires` ou `--nom=e2e-560`. On n'enlève ni n'allège aucune vérification ; `FLOOR` en garde le compte.
 3. Regarder les captures, à 360 px et sur ordinateur, en français et en anglais.
 4. Notes de version sobres : fichiers modifiés, fonctions ajoutées, résultats des tests, limites connues.

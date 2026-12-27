@@ -12,14 +12,24 @@ export function cmp(a, b) {
   return a.length - b.length;
 }
 export const IDBKeyRange = { bound: (lo, hi) => ({ lo, hi }), only: k => ({ lo: k, hi: k }) };
-const copy = v => (v === undefined ? v : structuredClone(v));
+// Une copie entière, comme la norme. Les listes et les objets ordinaires sont recopiés ici même : structuredClone, trois fois plus lent, ne sert que pour le
+// reste (dates, tableaux d'octets, fonctions qu'il refuse)
+const TAG = Object.prototype.toString;
+function copy(v) {
+  if (v === null || (typeof v !== 'object' && typeof v !== 'function' && typeof v !== 'symbol')) return v;
+  if (Array.isArray(v)) { const o = new Array(v.length); for (let i = 0; i < v.length; i++) if (i in v) o[i] = copy(v[i]); return o; }
+  if (TAG.call(v) !== '[object Object]') return structuredClone(v);
+  const o = {}; for (const k of Object.keys(v)) if (k === '__proto__') Object.defineProperty(o, k, { value: copy(v[k]), enumerable: true, writable: true, configurable: true }); else o[k] = copy(v[k]);
+  return o;
+}
 // stores : la table STORES du moteur (keyPath de chaque magasin) ; from : une base dont reprendre le contenu. Une ligne rangée n'est jamais modifiée
 // (chaque lecture et chaque écriture en fait une copie) : deux bases peuvent donc se partager les mêmes, et repartir d'une base remplie ne coûte rien
 export function memDB(stores, from) {
   const T = Object.fromEntries(Object.entries(stores).map(([n, d]) => [n, { kp: d.keyPath, ix: Object.fromEntries(d.idx || []), m: new Map(from ? from.lines(n) : []) }]));
   const keyOf = (s, v) => { const k = Array.isArray(s.kp) ? s.kp.map(p => v[p]) : v[s.kp]; cmp(k, k); return k; };
   const inR = (k, q) => q == null || (q && q.lo !== undefined ? cmp(k, q.lo) >= 0 && cmp(k, q.hi) <= 0 : cmp(k, q) === 0);
-  const rows = (s, q) => [...s.m.values()].filter(r => inR(r.k, q)).sort((x, y) => cmp(x.k, y.k));
+  // Une clé exacte se prend directement ; un intervalle parcourt le magasin
+  const rows = (s, q) => (q != null && q.lo === undefined ? (cmp(q, q), [s.m.get(JSON.stringify(q))].filter(Boolean)) : [...s.m.values()].filter(r => inR(r.k, q)).sort((x, y) => cmp(x.k, y.k)));
   return {
     writes: 0, version: 1, objectStoreNames: Object.assign(Object.keys(T), { contains: n => Object.hasOwn(T, n) }), close() {},
     transaction(names, mode) {

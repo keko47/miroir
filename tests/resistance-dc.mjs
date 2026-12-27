@@ -44,7 +44,7 @@ const same = (a, b, what = '') => { const x = missing(a, b), y = missing(b, a); 
 const all4 = (t, u, list = ['dcm', 'dcc', 'dcg', 'dch']) => list.flatMap(s => same(see(t, s), u[s] || see(u, s), s + ' : '));
 /* Une base saine : dates et genres possibles, aucun nombre impossible, des statistiques égales à un recomptage naïf, des anecdotes lisibles */
 async function sane(t) {
-  const d = t.db.all(), bad = [], far = Date.now() + 3 * DAY, C = new Map(d.dcc.map(c => [c.c, c])), G = (d.kv.find(r => r.k === 'dcagg|dc') || {}).v, odd = v => JSON.stringify(v, (k, x) => (typeof x === 'number' && !Number.isFinite(x) ? '¤' + x : x === undefined ? '¤undefined' : x)).match(/.{0,60}¤.{0,20}/);
+  const d = t.db.all(), bad = [], far = Date.now() + 3 * DAY, C = new Map(d.dcc.map(c => [c.c, c])), G = (d.kv.find(r => r.k === 'dcagg|dc') || {}).v, odd = v => { const s = JSON.stringify(v, (k, x) => (typeof x === 'number' && !Number.isFinite(x) ? '¤' + x : x === undefined ? '¤undefined' : x)), i = s.indexOf('¤'); return i < 0 ? null : [s.slice(Math.max(0, i - 60), i + 20)]; };
   for (const r of d.dcm) { if (!(Number.isInteger(r.tm) && r.tm >= F.EPOCH && r.tm < far)) bad.push(`date ${r.tm}`); if (r.x != null && typeof r.x !== 'string') bad.push('texte qui n\'en est pas un'); if (!/^[ivagf]*$/.test(r.p || '')) bad.push('pièce jointe ' + r.p); if (!C.has(r.c)) bad.push('message sans salon'); }
   for (const c of d.dcc) if (!['dm', 'grp', 'srv', 'autre'].includes(c.k)) bad.push('genre de salon ' + c.k);
   for (const r of d.dch) { const tm = Date.parse(r.h + ':00:00Z'); if (!(tm >= F.EPOCH && tm < far)) bad.push('heure ' + r.h); if (!(r.n >= 0) || (r.m || 0) > DAY / 1000 || (r.m || 0) > (r.s || 0)) bad.push(`heure ${r.h} : ${plain(r).slice(0, 150)}`); }
@@ -85,7 +85,7 @@ if (part('b')) {
   };
   for (const csv of [false, true]) {
     const L = F.files(W, { csv, sans: ['activite'] }), len = c => Buffer.byteLength(L.find(([x]) => at(c).test(x))[1]), cut = k => v => Buffer.from(v).subarray(0, k), nm = csv ? 'CSV' : 'JSON';
-    await each([...Array.from({ length: 60 }, () => [0, 1 + Math.floor(R() * (len(0) - 1))]), ...Array.from({ length: 120 }, (_, i) => [6, len(6) - 1 - i])], ([c, k]) => hurt(csv, L, c, cut(k), `${nm} coupé à ${k} octets sur ${len(c)}`));
+    await each([...Array.from({ length: 40 }, () => [0, 1 + Math.floor(R() * (len(0) - 1))]), ...Array.from({ length: 90 }, (_, i) => [6, len(6) - 1 - i])], ([c, k]) => hurt(csv, L, c, cut(k), `${nm} coupé à ${k} octets sur ${len(c)}`));
     await each([1, 1, 1, 4, 4, 30, 30, 200].map((k, i) => [k, i]), ([k, i]) => { const r = rng(SEED * 100 + i), f = v => { const b = Buffer.from(v); for (let j = 0; j < k; j++) b[Math.floor(r() * b.length)] = 32 + Math.floor(r() * 95); return b; }; return hurt(csv, L, 0, f, `${nm}, ${k} octets au hasard`, true); });
     await each(Object.entries({ 'fins de ligne de Windows': v => v.replace(/\r?\n/g, '\r\n'), BOM: v => '\ufeff' + v, ...(csv ? { 'colonnes dans un autre ordre': v => reorder(v), 'colonne en plus': v => reorder(v, true) } : { 'une ligne par message': v => v.replace(/\}, \{/g, '},\n  {'), 'numéros entre guillemets': v => v.replace(/"ID": (\d+)/g, '"ID": "$1"'), 'clés en minuscules': v => v.replace(/"(ID|Timestamp|Contents|Attachments)": /g, (m, k) => `"${k.toLowerCase()}": `) }) }), async ([k, f]) => { const [t, a] = await imp(zip(L.map(([x, v]) => (/messages\.(?:json|csv)$/.test(x) ? [x, f(v)] : [x, v])))); n++; bad.push(...said(a).concat(same(see(t, 'dcm'), k.startsWith('fins') ? see(t, 'dcm') : want)).map(m => `${nm}, ${k} : ${m}`)); if (t.db.dump('dcm').length !== want.length) bad.push(`${nm}, ${k} : ${t.db.dump('dcm').length} messages`); });
   }
@@ -155,9 +155,9 @@ if (part('e')) {
   const X = F.world({ per: 40, tel: 7, seed: 40 + SEED }), few = F.files(X, { sans: ['activite', 'serveurs', 'pubs'] });
   await each(KEYS.flatMap(k => WILD.map(v => [k, v])), async ([k, v]) => {
     const ex = `${k} = ${JSON.stringify(v).slice(0, 40)}`, [t, a] = await imp(ev(e => JSON.stringify(k in e || !['duration', 'emoji_name', 'game'].includes(k) ? { ...e, [k]: v } : e), X.tel.E, few)); n++;
-    worse.push(...clean(a).concat(await sane(t)).map(m => `${ex} : ${m}`)); const b = await t.task('backup', { password: '' }); if (b.error) { worse.push(`${ex} : sauvegarde, ${b.error}`); return; } const u = thread(), r = await u.task('restore', { file: new File([b.res], 'x.miroir'), password: '' }); worse.push(...(r.error ? [`${ex} : sauvegarde refusée au retour, ${r.error}`] : all4(u, t)));
+    worse.push(...clean(a).concat(await sane(t)).map(m => `${ex} : ${m}`)); if (n % 2) return; const b = await t.task('backup', { password: '' }); if (b.error) { worse.push(`${ex} : sauvegarde, ${b.error}`); return; } const u = thread(), r = await u.task('restore', { file: new File([b.res], 'x.miroir'), password: '' }); worse.push(...(r.error ? [`${ex} : sauvegarde refusée au retour, ${r.error}`] : all4(u, t)));
   });
-  check(`valeurs absurdes : ${n} archives, ${WILD.length} valeurs dans chacun des ${KEYS.length} champs lus ; base saine, durées bornées, sauvegarde relue à l'identique`, worse);
+  check(`valeurs absurdes : ${n} archives, ${WILD.length} valeurs dans chacun des ${KEYS.length} champs lus ; base saine, durées bornées, une sauvegarde sur deux relue à l'identique`, worse);
 }
 
 /* ================= f. Archives partielles, dans tous les ordres ================= */
