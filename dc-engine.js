@@ -1,4 +1,4 @@
-/* Miroir 5.7.1 — module Discord (moteur).
+/* Miroir 5.8.0 — module Discord (moteur).
  * Branché sur le cœur par engineMain([…, discordEngine]) : la page comme le fil d'arrière-plan le reçoivent.
  * Lit l'archive « package.zip » que Discord envoie par e-mail, ou son dossier une fois décompressé.
  *
@@ -14,7 +14,7 @@
  *    reliés, adresses des pièces jointes. L'avatar et les médias ne sont pas ouverts. */
 function discordEngine(core) {
   'use strict';
-  const VERSION = '5.7.1';
+  const VERSION = '5.8.0';
   const ACC = 'dc'; // un seul compte Discord par appareil (le champ « a » garde la porte ouverte à plusieurs)
   const AGG_V = 1; // version des statistiques Discord : plus ancienne → recalcul local au lancement
   const { h53, pathKey, nameExact, dict, LG, $t, $k, pl } = core;

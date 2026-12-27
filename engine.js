@@ -32,7 +32,7 @@ function engineMain(platformModules) {
   // Base v5 (5.1) : idem pour Snapchat. Base v6 (5.2) : idem pour TikTok. Base v7 (5.3) : idem pour Facebook et Messenger.
   // Base v8 (5.5) : idem pour Netflix. Base v9 (5.7) : idem pour WhatsApp. Base v10 (5.8) : idem pour Discord.
   // Le schéma des données reste le 5 : aucune migration, aucun recalcul, rien à réimporter.
-  const DB_NAME = 'miroir', DB_VERSION = 10, SCHEMA = 5, VERSION = '5.7.1';
+  const DB_NAME = 'miroir', DB_VERSION = 10, SCHEMA = 5, VERSION = '5.8.0';
   const STORES = {
     accounts: { keyPath: 'u' },
     imports: { keyPath: 'id', idx: [['acc', 'acc']] },
@@ -3084,7 +3084,7 @@ function engineMain(platformModules) {
     omis: d => (d.n >= 200 ? [$t`${nfq(d.n)} médias omis à l'export.`, $t("WhatsApp jure qu'ils étaient là.")] : null),
     modifies: d => (d.n >= 30 ? [$t`${nfq(d.n)} messages modifiés après envoi.`, $t('Le premier jet manquait de recul.')] : null),
     // Discord (5.8) : { n, msgs } évènements notés et messages envoyés sur la même période ; { n, on } serveurs où tu n'as jamais écrit, sur ceux de ta liste ; { sec } en vocal
-    greffier: d => (d.msgs >= 20 && d.n >= 50 * d.msgs ? [$t`${nfq(d.n)} évènements notés pour ${nfq(d.msgs)} messages écrits.`, $t`${nfq(d.n / d.msgs)} lignes de greffe par message. Tu écris, Discord aussi.`] : null),
+    greffier: d => (d.msgs >= 20 && d.n >= 50 * d.msgs ? [$t`${nfq(d.n)} évènements notés pour ${nfq(d.msgs)} messages, sur la même période.`, $t`${nfq(d.n / d.msgs)} lignes de greffe par message. Tu écris, Discord aussi.`] : null),
     muets: d => (d.n >= 10 && d.n > d.on ? [$t`${nfq(d.n)} serveurs rejoints sans jamais y écrire.`, $t('Tu viens pour l\'ambiance.')] : null),
     vocal: d => (d.sec >= 360000 ? [$t`${nfq(d.sec / 3600)} heures en vocal.`, $t`À 35 heures par semaine, c'est ${nfq(Math.floor(d.sec / 126000))} semaines de travail. Personne n'a signé de contrat.`] : null),
   };

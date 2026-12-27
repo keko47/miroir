@@ -1,4 +1,4 @@
-/* Démo de Miroir — les écrans de l'appli 5.7.1, remplis avec un profil entièrement inventé, en français ou en anglais.
+/* Démo de Miroir — les écrans de l'appli 5.8.0, remplis avec un profil entièrement inventé, en français ou en anglais.
  * Cartes, tuiles, barres et horloge viennent de kit.js, le geste du sélecteur de geste.js, les langues de i18n.js : les mêmes fichiers que
  * l'appli (maj-demo.mjs). Les textes anglais sont dans en.js ; ceux du profil inventé aussi, pour qu'une visite en anglais montre une personne
  * qui écrit, regarde et cherche en anglais. Les nombres sont les mêmes dans les deux langues.
@@ -171,6 +171,20 @@ window.miroirDemo = LG => {
     return { C, all, P, priv: [5, 8], KIND: ['Photos', 'Vidéos', 'Vocaux', 'Autocollants', 'Documents', 'Omis'] };
   })());
 
+  /* Discord : tes messages seulement. Salons : [genre, nom, serveur, messages, mots, premier jour, dernier jour, mois] ; serveurs dont cinq silencieux.
+   * tel : télémétrie des douze derniers mois, évènements uniques et lignes par dossier (le même évènement y est recopié) */
+  const DC = tr((() => {
+    const G = ['Les Naufragés du jeudi', 'Atelier et chats', 'Potager partagé'], C = {
+      gen: ['srv', '#général', 0, 2140, 8874, '3 avr. 2019', '18 déc. 2026', 93], theo: ['dm', 'Théo', null, 1412, 7201, '11 mai 2018', '17 déc. 2026', 104], strat: ['srv', '#stratégie', 0, 987, 6614, '3 avr. 2019', '11 déc. 2026', 93], chats: ['srv', '#photos-de-chats', 1, 744, 1190, '20 janv. 2021', '18 déc. 2026', 72],
+      nora: ['dm', 'Nora', null, 611, 3482, '6 sept. 2020', '14 déc. 2026', 76], jeudi: ['grp', 'Soirée du jeudi', null, 583, 2391, '12 nov. 2020', '17 déc. 2026', 74], atel: ['srv', '#établi', 1, 402, 3377, '20 janv. 2021', '29 nov. 2026', 71], malo: ['dm', 'Malo', null, 288, 1066, '2 févr. 2022', '3 déc. 2026', 59], semis: ['srv', '#semis', 2, 164, 1410, '1 mars 2024', '22 sept. 2026', 31], cadeau: ['grp', 'Cadeau de Jade', null, 71, 402, '4 juil. 2026', '18 juil. 2026', 1] },
+      n0 = sum(Object.values(C).map(c => c[3])), H = heat(n0, H_NUIT, 91), by = { analytics: 214380, reporting: 187214, tns: 96616 }, M = months(n0, 104, 92), days = spread(M[M.length - 1][1], [3, 0, 5, 9, 14, 11, 2, 1, 0, 6, 8, 17, 12, 4, 3, 7, 10, 13]);
+    return { G, C, n: n0, w: sum(Object.values(C).map(c => c[4])), H, hours: hoursOf(H), months: M, mute: ['Promo 2019', 'Annonces officielles', 'Voisins du 3e', 'Club de lecture', 'Serveur de test'], friends: 37, since: '9 févr. 2018', streak: [41, '2 mars 2025'], days, from: '11 mai 2018', to: '18 déc. 2026',
+      pk: [['Émojis de serveur', 1094], ['Images', 611], ['Mentions', 402], ['Liens', 340], ['Sans rien dedans', 287], ['GIF', 233], ['Vidéos', 52], ['Audios', 18]],
+      tel: { n: by.analytics, by, raw: sum(Object.values(by)), size: 412, msgs: sum(M.filter(([k]) => k.startsWith('2026')).map(x => x[1])), from: '1 janv. 2026', to: '18 déc. 2026', app: 3318, active: 301, sec: 412 * 60 + 35, long: 7 * 60 + 12, longAt: '26 sept. 2026', stays: 268, opens: spread(3318, H_JOUR), voc: [['Salons vocaux', 214], ['Appels privés', 54], ['Appels lancés', 31], ['Appels rejoints', 23], ['Appels manqués', 12], ['Messages vocaux', 38]], places: [[0, 338 * 60 + 20], [1, 41 * 60 + 5], ['Théo', 33 * 60 + 10]],
+        note: [['Adresse IP', 214380], ['Ville', 214380], ['Fournisseur d\'accès', 213902], ['Mémoire utilisée', 96210], ['Processeur', 96210], ['Décisions de pub', 1284], ['Température', 930], ['Saccades à l\'écran', 211]], games: [['Donjons & Dettes', 186 * 60 + 40, 74], ['Kart Infini', 41 * 60 + 15, 38], ['Simulateur de raclette', 9 * 60 + 5, 6]], gestes: [['Réactions ajoutées', 1406], ['Messages modifiés', 318], ['Recherches lancées', 141], ['Messages supprimés', 87], ['Commandes de bots', 63]] },
+      ads: { age: [25, 34], lists: 14, gen: ['Jeux de rôle', 'Course', 'Simulation', 'Coopération'] } };
+  })());
+
   /* Netflix : deux profils, et « Tous » qui les additionne. Durées en minutes.
    * Séries : titre, saisons, épisodes différents à deux, puis par profil [épisodes différents, premier jour, dernier jour, minutes de chaque année depuis la première].
    * Films : titre, puis par profil ses séances [jour, minutes]. Marathons : profil, série, épisodes, minutes, jour, de, à */
@@ -267,12 +281,19 @@ window.miroirDemo = LG => {
     ['whatsapp', 'ines', 0, '17 déc. 2026, 12:24', 'Donc 13 h', 'famille'],
     ['whatsapp', 'nora', 0, '18 déc. 2026, 08:31', 'J\'ai rêvé que tu oubliais le fromage', 'nora'],
     ['whatsapp', 'nora', 1, '18 déc. 2026, 08:36', 'Je l\'ai mis dans l\'entrée, devant la porte. Impossible à rater', 'nora'],
+    // Discord : tes messages seulement ; le salon vient en dernier
+    ['discord', '', 1, '18 déc. 2026, 22:14', 'Je lance le vocal dans cinq minutes, finissez vos frites', 'gen'],
+    ['discord', '', 1, '18 déc. 2026, 21:58', 'Qui a encore vendu l\'épée légendaire pour acheter un chapeau ?', 'gen'],
+    ['discord', '', 1, '17 déc. 2026, 23:41', 'Je te rends la clé du serveur demain, promis', 'theo'],
+    ['discord', '', 1, '11 déc. 2026, 21:03', 'Plan simple : on entre, on court, on ne touche à rien', 'strat'],
+    ['discord', '', 1, '18 déc. 2026, 09:12', 'Le chat a encore dormi sur le clavier. Il code mieux que moi', 'chats'],
+    ['discord', '', 1, '14 déc. 2026, 20:26', 'Tu viens au vocal ou tu fais semblant de travailler ?', 'nora'],
     ['whatsapp', 'karim', 0, '12 déc. 2026, 10:15', 'La réunion de mardi est décalée, je t\'envoie les clés du dossier demain', 'karim'],
   ]);
   const TITLES = { youtube: [...YT.tracks.map(t => [t[0], $t`${t[1]}, ${n(t[2])} écoutes`]), ...YT.artists.map(a => [a[0], $t`artiste, ${n(a[1])} écoutes`]), ...YT.chans.map(c => [c[0], $t`chaîne, ${n(c[1])} vidéos`]), ...YT.search.map(s => [s[0], $t`recherche tapée ${n(s[1])} fois`]),
     ...tr([['Crêpes fines sans grumeaux', 'Cuisine de poche, vue 6 fois'], ['Traverser la France en train de nuit', 'Histoires de rails, vue 3 fois'], ['Trois jours de randonnée sous la pluie', 'Planète Rando, vue 4 fois']])],
     netflix: [...NX.all.series.map(e => [e.t, `${$t('série')}, ${pl(e.eps, 'épisode', 'épisodes')}, ${hm(e.min)}`]), ...NX.all.films.map(e => [e.t, `${$t('film')}, ${e.times > 1 ? $t`vu ${e.times} fois` : $t`le ${e.seen[0][0]}`}`]), ...NX.all.top.map(([w, k]) => [w, $t`recherche, ${k} fois`]), ...NX.all.wait.filter(r => !r[2]).map(r => [r[0], $t`Ma liste, jamais lancé, ajouté le ${r[1]}`])] };
-  const SUGG = tr({ instagram: ['pizza', 'train', 'vacances', 'photos'], youtube: ['crêpes', 'train', 'velours nord', 'pluie'], snapchat: ['pizza', 'chat', 'vacances'], tiktok: ['crêpes', 'chat', 'randonnée'], facebook: ['photo', 'gâteau', 'train'], messenger: ['noël', 'train', 'pizza'], whatsapp: ['fromage', 'train', 'midi'], netflix: ['kerzavel', 'crêpes', 'noël', 'potager'] });
+  const SUGG = tr({ instagram: ['pizza', 'train', 'vacances', 'photos'], youtube: ['crêpes', 'train', 'velours nord', 'pluie'], snapchat: ['pizza', 'chat', 'vacances'], tiktok: ['crêpes', 'chat', 'randonnée'], facebook: ['photo', 'gâteau', 'train'], messenger: ['noël', 'train', 'pizza'], whatsapp: ['fromage', 'train', 'midi'], discord: ['vocal', 'chat', 'serveur'], netflix: ['kerzavel', 'crêpes', 'noël', 'potager'] });
 
   const nightShare = h => Math.round((100 * sum(h.slice(0, 5))) / sum(h));
   const FACTS = {
@@ -302,6 +323,14 @@ window.miroirDemo = LG => {
       ['content', $t`${n(WA.all.med[2])} messages vocaux. Miroir ne les a pas écoutés : il sait seulement les compter.`, []],
       ['rieur', $t`${n(sum(WA.all.ed))} messages modifiés après envoi. L'esprit de l'escalier, version clavier.`, []],
       ['content', $t`Après huit heures de silence, c'est toi qui reprends la parole ${n(WA.all.init[0])} fois sur ${n(sum(WA.all.init))}.`, []],
+    ],
+    discord: [
+      ['surpris', $t`Pour ${pl(DC.tel.msgs, 'message envoyé', 'messages envoyés')}, Discord a noté ${n(DC.tel.n)} évènements sur la même période : ${n(Math.round(DC.tel.n / DC.tel.msgs))} par message. Le greffier ne prend pas de pause.`, []],
+      ['pensif', $t`Tu es membre de ${n(DC.G.length + DC.mute.length)} serveurs, et tu n'as jamais écrit dans ${n(DC.mute.length)} d'entre eux. Une présence discrète.`, []],
+      ['fier', $t`Ta plus longue présence en vocal a duré ${hm(DC.tel.long)}, commencée le ${DC.tel.longAt}. Personne n'a voulu raccrocher le premier.`, []],
+      ['rieur', $t`Discord a noté ${n(930)} fois la température de ton appareil. Un thermomètre aurait suffi.`, []],
+      ['content', $t`${DC.C.gen[1]} reçoit ${Math.round((100 * DC.C.gen[3]) / DC.n)} % de tes messages Discord. ${$t('Les autres salons font de la figuration.')}`, [DC.C.gen[1]]],
+      ['nuit', $t`${n(sum(DC.hours.slice(0, 5)))} de tes messages sont partis entre minuit et 5 h, soit ${nightShare(DC.hours)} %. Le raid finissait « dans dix minutes ».`, []],
     ],
     netflix: [
       ['fier', $t`${n(Math.round(NX.all.min / 60))} heures de visionnage depuis le ${NX.all.from}, soit ${inDays(NX.all.min)} sans interruption. À 35 heures par semaine, c'est ${n(Math.floor(NX.all.min / 2100))} semaines de travail. Congés non compris.`, []],
@@ -335,6 +364,8 @@ window.miroirDemo = LG => {
     facebook: svg('<circle cx="12" cy="12" r="8.5"/><path d="M12.2 20.4v-9.2c0-1.9 1-2.9 3-2.9M9.5 13h5"/>'),
     messenger: svg('<path d="M12 3.5c5 0 8.7 3.5 8.7 8s-3.7 8-8.7 8c-.9 0-1.8-.1-2.6-.4L6 20.8v-3.3c-1.7-1.5-2.7-3.6-2.7-6 0-4.5 3.7-8 8.7-8z"/><path d="m7.8 13.2 2.7-2.8 3 2 2.7-2.7"/>'),
     whatsapp: svg('<path d="M6.5 4.2h11a3.2 3.2 0 0 1 3.2 3.2v5.7a3.2 3.2 0 0 1-3.2 3.2h-6L6.6 20v-3.7h-.1a3.2 3.2 0 0 1-3.2-3.2V7.4a3.2 3.2 0 0 1 3.2-3.2z"/><path d="m7.3 10.6 2.1 2.1 4-4.6M12.6 12.7l4-4.6"/>'),
+    discord: svg('<path d="M9.6 4.2 7.6 19.8M16.4 4.2l-2 15.6M4.6 9.2h15.6M3.8 14.8h15.6"/>'),
+    srv: svg('<rect x="4" y="4.5" width="16" height="6.2" rx="1.6"/><rect x="4" y="13.3" width="16" height="6.2" rx="1.6"/><path d="M7.5 7.6h.01M7.5 16.4h.01"/>'),
     one: svg('<circle cx="12" cy="8" r="3.8"/><path d="M4.8 20c.7-4 3.7-6 7.2-6s6.5 2 7.2 6"/>'),
     clock: svg('<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>'),
     ads: svg('<path d="M4 10v4h3l8 4V6L7 10z"/><path d="M18.5 9.5a4 4 0 0 1 0 5M8 14.5 9.5 20"/>'),
@@ -379,10 +410,10 @@ window.miroirDemo = LG => {
     return `<div class="heat">${c}<span></span>${[0, 6, 12, 18].map(h => `<b class="hh hh${h}">${LG.fr() ? h + ' h' : LG.hr(h)}</b>`).join('')}</div><div class="heat-legend"><span>${$t`moins`}</span><i class="q1"></i><i class="q2"></i><i class="q3"></i><i class="q4"></i><span>${$t`plus`}</span></div><p class="faint heat-cap" aria-live="polite">${$t`Pic : le ${LG.low(DAYS[Math.floor(bi / 24)])} vers ${bi % 24} h (${n(max)} ${unit}). Appuie sur une case pour le détail.`}</p>`;
   }
   const chart = (k, unit) => `<div class="chart" data-chart="${k}" data-unit="${unit}"></div>`;
-  const CHARTS = { igF: ['line', IG.curve], igM: ['bars', IG.months], igI: ['bars', IG.interM], ttL: ['bars', TT.likesM], fbR: ['bars', FB.months], msM: ['bars', MS.months], nfA: ['bars', NX.all.chart] };
+  const CHARTS = { igF: ['line', IG.curve], igM: ['bars', IG.months], igI: ['bars', IG.interM], ttL: ['bars', TT.likesM], fbR: ['bars', FB.months], msM: ['bars', MS.months], nfA: ['bars', NX.all.chart], dcM: ['bars', DC.months] };
   function drawChart(box) {
     const spec = CHARTS[box.dataset.chart] || [], unit = box.dataset.unit;
-    const [kind, pts] = box.dataset.chart === 'scM' ? ['bars', scMonths()] : box.dataset.chart === 'waM' ? ['bars', wx().months] : box.dataset.chart.startsWith('waC') ? ['bars', WA.C[box.dataset.chart.slice(3)].months] : box.dataset.chart === 'nfM' ? ['bars', nx().chart] : spec;
+    const [kind, pts] = box.dataset.chart === 'scM' ? ['bars', scMonths()] : box.dataset.chart === 'waM' ? ['bars', wx().months] : box.dataset.chart.startsWith('dcC') ? ['bars', months(DC.C[box.dataset.chart.slice(3)][3], Math.max(1, DC.C[box.dataset.chart.slice(3)][7]), 95 + box.dataset.chart.length)] : box.dataset.chart.startsWith('waC') ? ['bars', WA.C[box.dataset.chart.slice(3)].months] : box.dataset.chart === 'nfM' ? ['bars', nx().chart] : spec;
     if (!kind) return;
     const W = box.clientWidth || 320, H = kind === 'line' ? 190 : 178, pr = 46, pt = 20, pb = 24;
     const vmax = Math.max(...pts.map(p => p[1])), step = Math.pow(10, Math.floor(Math.log10(vmax))) / (vmax / Math.pow(10, Math.floor(Math.log10(vmax))) < 3 ? 2 : 1), top = Math.ceil(vmax / step) * step;
@@ -417,8 +448,8 @@ window.miroirDemo = LG => {
   function fill(root) { K.fill(root); $$('[data-chart]', root).forEach(drawChart); }
 
   /* ---------- État ---------- */
-  const st = { plat: 'instagram', v: 'accueil', f: { youtube: 'all', snapchat: 'all', whatsapp: 'all', netflix: 'all' }, t: { rel: 'notBack', act: 'msg', rank: 'artists', ami: 'top', net: 'notBack', mp: 'people', msp: 'people', wat: 'all', wao: 'n', nfr: 'series', nfl: '0' }, an: {}, q: '' };
-  const PLAT = { instagram: 'Instagram', youtube: 'YouTube', snapchat: 'Snapchat', tiktok: 'TikTok', facebook: 'Facebook', messenger: 'Messenger', whatsapp: 'WhatsApp', netflix: 'Netflix' };
+  const st = { plat: 'instagram', v: 'accueil', f: { youtube: 'all', snapchat: 'all', whatsapp: 'all', netflix: 'all' }, t: { rel: 'notBack', act: 'msg', rank: 'artists', ami: 'top', net: 'notBack', mp: 'people', msp: 'people', wat: 'all', wao: 'n', dct: 'all', nfr: 'series', nfl: '0' }, an: {}, q: '' };
+  const PLAT = { instagram: 'Instagram', youtube: 'YouTube', snapchat: 'Snapchat', tiktok: 'TikTok', facebook: 'Facebook', messenger: 'Messenger', whatsapp: 'WhatsApp', netflix: 'Netflix', discord: 'Discord' };
   const NAV = {
     instagram: [['accueil', $t('Accueil'), IC.home], ['relations', $t('Relations'), IC.ppl], ['activite', $t('Activité'), IC.act], ['anecdotes', $t('Anecdotes'), IC.fun]],
     youtube: [['accueil', $t('Accueil'), IC.home], ['rangs', $t('Classements'), IC.note], ['activite', $t('Activité'), IC.act], ['anecdotes', $t('Anecdotes'), IC.fun]],
@@ -428,6 +459,7 @@ window.miroirDemo = LG => {
     messenger: [['accueil', $t('Accueil'), IC.home], ['proches', $t('Proches'), IC.ppl], ['rythmes', $t('Rythmes'), IC.clock], ['echanges', $t('Échanges'), IC.msg]],
     whatsapp: [['accueil', $t('Accueil'), IC.home], ['discussions', $t('Discussions'), IC.msg], ['rythmes', $t('Rythmes'), IC.clock], ['anecdotes', $t('Anecdotes'), IC.fun]],
     netflix: [['accueil', $t('Accueil'), IC.home], ['rangs', $t('Classements'), IC.film], ['activite', $t('Activité'), IC.act], ['anecdotes', $t('Anecdotes'), IC.fun]],
+    discord: [['accueil', $t('Accueil'), IC.home], ['salons', $t('Salons'), IC.discord], ['activite', $t('Activité'), IC.act], ['anecdotes', $t('Anecdotes'), IC.fun]],
   };
   // Dernière valeur, vraie si le libellé est un nom à flouter
   const FILTERS = { youtube: [['all', $t('Les deux')], ['video', $t('Vidéo')], ['music', $t('Musique')]], snapchat: [['all', $t('Tout')], ['snaps', $t('Snaps')], ['msgs', $t('Messages')]], whatsapp: [['all', $t('Toutes')], ...Object.entries(WA.C).map(([k, c]) => [k, c.t, 1])], netflix: [['all', $t('Tous')], ['c', NX.c.who, 1], ['l', NX.l.who, 1]] };
@@ -458,6 +490,12 @@ window.miroirDemo = LG => {
   const waWho = (c, o = 'n') => { const val = { n: x => x[0], mots: x => x[1] / x[0], delai: x => -x[2], init: x => x[3] }[o], end = { n: x => pc(x[0], c.n), mots: x => dec(x[1] / x[0]), delai: x => mins(x[2]), init: x => n(x[3]) }[o], L = Object.entries(c.who).sort((a, b) => val(b[1]) - val(a[1])), top = Math.max(...L.map(([, x]) => Math.abs(val(x))));
     return L.map(([k, x], i) => waLine(k === 'me' ? 'toast:' + $t('La fiche de Camille n\'est pas dans la démo') : 'p:' + k, i, waFace(k), waName(k), o === 'n' ? two(pl(x[0], 'message', 'messages'), $t`${dec(x[1] / x[0])} mots par message`) : pl(x[0], 'message', 'messages'), end(x), (100 * Math.abs(val(x))) / top)); };
   const waMarks = L => `<div class="plist">${L.map(([t, s]) => `<div class="frow"><div class="main"><div class="t">${t}</div><div class="faint">${s}</div></div></div>`).join('')}</div>`;
+  /* Discord : salons, serveurs, calendrier du dernier mois */
+  const dcList = k => Object.entries(DC.C).filter(([, c]) => !k || c[0] === k).sort((x, y) => y[1][3] - x[1][3]), dcIn = c => (c[2] == null ? (c[0] === 'dm' ? $t('Message privé') : $t('Groupe')) : P(DC.G[c[2]])), dcFace = c => (c[0] === 'dm' ? avatar(c[1]) : `<span class="pav">${c[0] === 'grp' ? IC.ppl : IC.discord}</span>`);
+  const dcRow = ([k, c], i, L) => waLine('dc:' + k, i, dcFace(c), P(c[1]), two(dcIn(c), pl(c[3], 'message', 'messages')), pc(c[3], sum(L.map(x => x[1][3]))), (100 * c[3]) / L[0][1][3]);
+  const dcSrv = () => DC.G.map((t, i) => { const L = Object.values(DC.C).filter(c => c[2] === i); return [t, sum(L.map(c => c[3])), L.length]; }).sort((a, b) => b[1] - a[1]);
+  const dcCal = () => { const max = Math.max(...DC.days), H = LG.date({ weekday: 'long', day: 'numeric', month: 'long' }); return `<div class="cal">${DAYS.map(d => `<span class="cd">${d[0]}</span>`).join('')}<span></span>${Array.from({ length: 31 }, (_, i) => { const v = DC.days[i] || 0, q = v ? Math.min(4, 1 + Math.floor((3.999 * v) / max)) : 0, d = K.cap(H.format(new Date(2026, 11, i + 1))); return v ? `<button data-d="toast:${esc(`${d}, ${pl(v, 'message', 'messages')}`)}" aria-label="${esc(d)}, ${pl(v, 'message', 'messages')}">${i + 1}<i class="q${q}"></i></button>` : `<span class="no">${i + 1}<i class="q0"></i></span>`; }).join('')}</div>`; };
+  const dcNote = () => faint($t("Tout vient de ton archive : son avis sur toi d'un côté, son registre de l'autre.")) + sec($t('Pour ses annonceurs')) + kv([[$t`${DC.ads.age[0]} à ${DC.ads.age[1]} ans`, $t("l'âge qu'il te donne")], [DC.ads.lists, $t("listes d'annonceurs où tu figures")]]) + `<div class="words">${DC.ads.gen.map(x => `<span class="word pub">${esc(x)}</span>`).join('')}</div>` + sec($t('Son registre')) + kv([[DC.tel.n, $t('évènements')], [DC.tel.raw, $t('lignes écrites')], [Math.round(DC.tel.n / DC.tel.msgs), $t('évènements par message')]], 'two trio') + hbars(Object.entries(DC.tel.by)) + faint($t`Les dossiers se recopient : ${n(DC.tel.raw - DC.tel.n)} lignes en double, reconnues à leur identifiant et comptées une seule fois.`);
   const nx = () => NX[st.f.netflix], nxWho = p => (st.f.netflix === 'all' ? ` · ${P(NX[p].who)}` : '');
   const nxSpan = (a, b) => (a.slice(-4) === b.slice(-4) ? a.slice(-4) : $t`${a.slice(-4)} à ${b.slice(-4)}`);
   const nxRow = (kind, e, i, max) => `<button class="prow rk" data-d="nf:${kind}:${e.i}"><span class="rkn num">${i + 1}</span><div class="main"><div class="t">${P(e.t)}</div><div class="s">${kind === 's' ? `${pl(e.eps, 'épisode', 'épisodes')} · ${nxSpan(e.first, e.last)}` : e.times > 1 ? $t`vu ${e.times} fois · ${nxSpan(e.seen[e.seen.length - 1][0], e.seen[0][0])}` : $t`le ${e.seen[0][0]}`}</div><div class="bar-track"><i data-w="${(100 * e.min) / max}"></i></div></div><span class="end num">${hm(e.min)}</span></button>`;
@@ -616,6 +654,23 @@ window.miroirDemo = LG => {
           ${card('', $t('Qui relance'), faint($t`Le premier message après au moins huit heures sans un mot : ${n(tot)} relances, dont ${n(g.init[0])} de toi.`) + `<div class="plist">${all ? waChats().map(([, c]) => `<div class="frow"><div class="main"><div class="t">${P(c.t)}</div>${split(...c.init)}</div><div class="end num">${n(c.init[0])} / ${n(c.init[1])}</div></div>`).join('') : Object.entries(g.who).sort((a, b) => b[1][3] - a[1][3]).map(([k, x]) => `<div class="frow"><div class="main"><div class="t">${waName(k)}</div><div class="faint">${$t`${pc(x[3], tot)} des relances`}</div></div><div class="end num">${n(x[3])}</div></div>`).join('')}</div>`)}`;
       },
     },
+    discord: {
+      accueil: () => `${hero({ plat: 'discord', badge: 'Discord', who: `<span class="pii">${$t`@camille.demo`}</span>`, n: DC.n, sub: $t('messages envoyés'), per: $t`du ${DC.from} au ${DC.to}`, note: $t("Tes messages seulement : Discord n'exporte pas ceux des autres."), months: byMonth(DC.months), quips: [$t`${n(DC.tel.n)} évènements notés pour ${n(DC.tel.msgs)} messages, sur la même période.`, $t`${n(Math.round(DC.tel.n / DC.tel.msgs))} lignes de greffe par message. Tu écris, Discord aussi.`] })}
+        ${tiles([tile($t('Serveurs'), DC.G.length + DC.mute.length, $t`dont ${n(DC.mute.length)} silencieux`, 'go:salons:dct:srv', { w: 1 }), tile($t('Amis'), DC.friends, $t('dans ta liste'), 'go:salons:dct:dm'), tile($t('En vocal'), hm(DC.tel.sec), $t`au plus long : ${hm(DC.tel.long)}`, 'go:activite', { vt: 0 }), tile($t('Appels lancés'), DC.tel.voc[2][1], $t`${n(DC.tel.voc[4][1])} manqués`, 'go:activite'), tile($t('Ouvertures'), DC.tel.app, $t`${dec(DC.tel.app / DC.tel.active)} par jour d'activité`, 'go:activite'), tile($t('Compte créé'), DC.since, $t`${n(8)} ans d'ancienneté`, 'toast:' + $t('La date est écrite dans le numéro du compte')), tile($t('Plus longue série'), unitOf(DC.streak[0], $t('jours')), $t`depuis le ${DC.streak[1]}`, 'go:activite', { vt: 0 })])}
+        ${card('', $t`${n(Math.round(DC.tel.n / DC.tel.msgs))} évènements par message`, faint($t`Du ${DC.tel.from} au ${DC.tel.to}, ce que tu as écrit et ce que Discord a noté pendant ce temps.`) + hbars([[$t('Tes messages'), DC.tel.msgs], [$t('Évènements notés'), DC.tel.n]]) + faint($t`${mo(DC.tel.size)} de télémétrie dans ton archive, lus ligne par ligne. Il n'en reste ici que des comptes.`))}
+        ${card('', $t('Tes salons'), faint($t('Là où partent tes messages, tout confondu. Appuie sur une ligne pour sa fiche.')) + `<div class="plist ranks wr">${dcList().slice(0, 5).map((x, i, L) => dcRow(x, i, dcList())).join('')}</div>`)}
+        ${card('', $t('Ce que tu envoies'), kv([[DC.w, $t('mots écrits')], [dec(DC.w / DC.n), $t('mots par message')]]) + hbars(DC.pk) + faint($t("Des pièces jointes, l'archive ne donne que l'adresse : Miroir en garde le genre et le nombre, rien d'autre.")))}`,
+      salons: () => {
+        const t = st.t.dct, S = dcSrv(), D = { all: [$t('Tous'), dcList(), $t('Salons privés, groupes et serveurs, du plus rempli au plus calme. Seuls tes messages comptent.')], dm: [$t('Privées‖salons'), dcList('dm'), $t("Tes messages privés, un par personne. Ses réponses ne sont pas dans l'archive.")], grp: [$t('Groupes'), dcList('grp'), $t('Tes groupes privés.')], srv: [$t('Serveurs'), [...DC.G, ...DC.mute], $t('Tes serveurs : ceux où tu écris, et ceux où tu te tais.')] };
+        return `<h1 class="ttl">${$t`Salons`}</h1><p class="lede">${D[t][2]}</p>${chips('dct', Object.entries(D).map(([k, x]) => [k, x[0], x[1].length]), t)}${t === 'srv' ? `<div class="plist ranks lbox wr">${S.map(([g, v, c], i) => waLine('toast:' + $t("Cette fiche n'est pas dans la démo"), i, `<span class="pav">${IC.srv}</span>`, P(g), two(pl(v, 'message', 'messages'), pl(c, 'salon', 'salons')), pc(v, sum(S.map(x => x[1]))), (100 * v) / S[0][1])).join('')}</div>${card('', `${$t('Serveurs silencieux')} <span class="faint">${n(DC.mute.length)}</span>`, faint($t("Dans ta liste, sans un seul message de toi dans l'archive. Lire compte aussi, mais ça ne se voit pas.")) + `<div class="plist">${DC.mute.map(m => `<div class="frow"><div class="main"><div class="t">${P(m)}</div></div></div>`).join('')}</div>`)}` : `<div class="plist ranks lbox wr">${D[t][1].map(dcRow).join('')}</div>`}`;
+      },
+      activite: () => `<h1 class="ttl">${$t`Activité`}</h1><p class="lede">${$t`Quand tu écris, quand tu parles, à quoi tu joues, et ce que Discord en retient.`}</p>${card('', $t('Mois par mois'), chart('dcM', $t('messages')) + sec($t('Jour par jour')) + faint($t`Décembre 2026 : ${n(sum(DC.days))} messages. Touche un jour pour son compte.`) + dcCal())}
+        ${card('', $t('Horloge'), hoursHTML(DC.hours, $t('de tes messages')) + sec($t('Jour × heure')) + heatHTML(DC.H, $t('messages')))}
+        ${card('', $t('Vocal et appels'), kv([[hm(DC.tel.sec), $t('en vocal')], [DC.tel.stays, $t('passages')]], 'two') + hbars(DC.tel.voc) + sec($t('Où tu parles')) + `<div class="plist">${DC.tel.places.map(([g, m]) => `<div class="frow"><div class="main"><div class="t">${P(typeof g === 'number' ? DC.G[g] : g)}</div><div class="faint">${typeof g === 'number' ? $t('serveur') : $t('appel privé')}</div></div><div class="end num">${hm(m)}</div></div>`).join('')}</div>`)}
+        ${card('', $t('Jeux'), faint($t('Ce que Discord a vu tourner sur ton appareil, que tu en aies parlé ou non.')) + `<div class="plist">${DC.tel.games.map(([g, m, k]) => `<div class="frow"><div class="main"><div class="t">${P(g)}</div><div class="faint">${pl(k, 'lancement', 'lancements')}</div></div><div class="end num">${hm(m)}</div></div>`).join('')}</div>`)}
+        ${card('', $t('Tes gestes'), faint($t("Tout ce qui n'est pas un message, et que Discord note quand même.")) + hbars(DC.tel.gestes))}
+        ${card('', $t('Ce que Discord note sur toi'), dcNote() + sec($t('Relevés au passage')) + hbars(DC.tel.note) + faint($t('Adresses IP et villes : comptées, jamais gardées.')))}`,
+    },
     netflix: {
       accueil: () => {
         const g = nx(), all = g === NX.all, s = g.series[0], f = g.films.reduce((a, b) => (b.times > a.times ? b : a)), m = g.run[0], per = NX.Y.map((y, i) => [y, g.S[i] + g.F[i], g.top1[i]]).filter(x => x[1]).reverse(), max = Math.max(...per.map(x => x[1]));
@@ -675,7 +730,7 @@ window.miroirDemo = LG => {
   function pillFace(id) { const p = $('.plat-pill', root); p.className = `plat-pill pl p-${id}`; p.innerHTML = `<span class="pi">${IC[id]}</span><span>${PLAT[id]}</span>${IC.chev}`; }
   /* Changer de plateforme d'un geste, comme dans l'appli : depuis la pastille vers le bas, depuis l'onglet Accueil vers le haut.
    * On arrive sur l'onglet de même sens (les gens, l'activité, les anecdotes), sinon sur l'accueil */
-  const SENS = { instagram: ['relations', 'activite', 'anecdotes'], youtube: ['rangs', 'activite', 'anecdotes'], snapchat: ['amis', 'activite', 'anecdotes'], tiktok: ['reseau', 'activite'], facebook: ['amis', 'activite'], messenger: ['proches', 'rythmes'], whatsapp: ['discussions', 'rythmes', 'anecdotes'], netflix: ['rangs', 'activite', 'anecdotes'] };
+  const SENS = { instagram: ['relations', 'activite', 'anecdotes'], youtube: ['rangs', 'activite', 'anecdotes'], snapchat: ['amis', 'activite', 'anecdotes'], tiktok: ['reseau', 'activite'], facebook: ['amis', 'activite'], messenger: ['proches', 'rythmes'], whatsapp: ['discussions', 'rythmes', 'anecdotes'], netflix: ['rangs', 'activite', 'anecdotes'], discord: ['salons', 'activite', 'anecdotes'] };
   const sameTab = to => { const i = SENS[st.plat].indexOf(st.v); return (i >= 0 && SENS[to][i]) || 'accueil'; };
   function gesture() {
     const pill = $('.plat-pill', root);
@@ -771,6 +826,12 @@ window.miroirDemo = LG => {
       ${sec(c.g ? $t('Les plus bavards') : $t('Qui écrit le plus'))}<div class="plist ranks wr">${waWho(c).join('')}</div>${sec($t('Mois par mois'))}${chart('waC' + k, $t('messages'))}
       ${sec($t('Repères'))}${waMarks([[$t('Journée record'), $t`${pl(c.best[1], 'message', 'messages')}, ${LG.low(c.best[0])}`], [$t('Plus longue pause'), $t`${c.hush[0]} sans un mot, à partir du ${c.hush[1]}`]])}${sec($t('Derniers messages'))}${last.map(m => bubble(m)).join('')}`, true);
   }
+  // Discord : fiche d'un salon ; tes messages, rien d'autre
+  function dcSheet(k) {
+    const c = DC.C[k], last = MSG.filter(m => m[0] === 'discord' && m[5] === k), H = hoursOf(heat(c[3], H_NUIT, 60 + c[3] % 40));
+    sheet(c[1], `<div class="ent-head">${c[0] === 'dm' ? avatar(c[1], true) : `<span class="pav big">${c[0] === 'grp' ? IC.ppl : IC.discord}</span>`}<div><div class="n pii">${esc(c[1])}</div><div class="u">${$t`du ${c[5]} au ${c[6]}`}</div></div></div>${kv([[c[3], $t('messages envoyés')], [dec(c[4] / c[3]), $t('mots par message')]])}${c[2] == null ? '' : faint($t`Un salon de ${P(DC.G[c[2]])}.`)}${faint($t("Seulement tes messages : Discord n'exporte pas ceux des autres."))}
+      ${sec($t('Mois par mois'))}${chart('dcC' + k, $t('messages'))}${sec($t('À quelle heure'))}${hoursHTML(H, $t('de tes messages'))}${last.length ? sec($t('Tes derniers messages')) + last.map(m => bubble(m)).join('') : ''}`, true);
+  }
   function entity(name) {
     const a = YT.artists.find(x => x[0] === name), c = YT.chans.find(x => x[0] === name), r = a || c;
     if (!r) return;
@@ -799,9 +860,9 @@ window.miroirDemo = LG => {
       let h = '', k = 0;
       if (TITLES[st.plat]) { const L = TITLES[st.plat].filter(t => hit(t[0])); k = L.length; h = L.map(t => `<div class="frow"><div class="main"><div class="t pii">${hl(t[0])}</div><div class="faint">${esc(t[1])}</div></div></div>`).join(''); }
       else {
-        const L = MSG.filter(m => m[0] === st.plat && hit(m[4])), who = Object.keys(NAMES).filter(x => hit(NAMES[x]) && ({ instagram: IG.p, snapchat: SC.p, tiktok: TT.p, facebook: FB.p, messenger: MS.p, whatsapp: WA.P }[st.plat])[x]);
+        const L = MSG.filter(m => m[0] === st.plat && hit(m[4])), who = Object.keys(NAMES).filter(x => hit(NAMES[x]) && ({ instagram: IG.p, snapchat: SC.p, tiktok: TT.p, facebook: FB.p, messenger: MS.p, whatsapp: WA.P, discord: {} }[st.plat])[x]);
         k = L.length + who.length;
-        h = who.map(x => `<button class="prow" data-d="p:${x}">${avatar(NAMES[x])}<div class="main"><div class="t">${P(NAMES[x])}</div>${/facebook|messenger|whatsapp/.test(st.plat) ? '' : `<div class="s">@${at(x)}</div>`}</div></button>`).join('') + L.map(m => `<button class="hit" data-d="${m[5] ? 'wc:' + m[5] : 'p:' + m[1]}">${m[5] ? `<span class="faint">${$t`dans ${P(WA.C[m[5]].t)}`}</span>` : m[2] ? `<span class="faint">${$t`à ${P(NAMES[m[1]])}`}</span>` : ''}${bubble(m, hl)}</button>`).join('');
+        h = who.map(x => `<button class="prow" data-d="p:${x}">${avatar(NAMES[x])}<div class="main"><div class="t">${P(NAMES[x])}</div>${/facebook|messenger|whatsapp/.test(st.plat) ? '' : `<div class="s">@${at(x)}</div>`}</div></button>`).join('') + L.map(m => `<button class="hit" data-d="${m[5] ? (st.plat === 'discord' ? 'dc:' : 'wc:') + m[5] : 'p:' + m[1]}">${m[5] ? `<span class="faint">${$t`dans ${P(st.plat === 'discord' ? DC.C[m[5]][1] : WA.C[m[5]].t)}`}</span>` : m[2] ? `<span class="faint">${$t`à ${P(NAMES[m[1]])}`}</span>` : ''}${bubble(m, hl)}</button>`).join('');
       }
       out.innerHTML = `<p class="faint search-count">${pl(k, 'résultat', 'résultats')} ${{ youtube: $t('dans les titres de la démo'), netflix: $t('dans les titres de la démo'), facebook: $t('dans les commentaires de la démo') }[st.plat] || $t('dans les messages de la démo')}</p>` + (h || `<p class="empty">${$t`Aucun résultat. La démo ne contient que quelques exemples.`}</p>`);
       fill(out);
@@ -825,9 +886,10 @@ window.miroirDemo = LG => {
     else if (a === 'ent') entity(x);
     else if (a === 'nf') nxSheet(x, +y);
     else if (a === 'wc') waSheet(x);
+    else if (a === 'dc') dcSheet(x);
     else if (a === 'acc') { const [, , c, d] = b.dataset.d.split(':'), L = { notBack: $t('Tu le suis, il ne te suit pas'), fans: $t('Il te suit, tu ne le suis pas'), nouveaux: $t("Nouvel abonné depuis l'instantané précédent"), partis: $t('Ne te suit plus') }[c]; sheet('@' + x, `<div class="ent-head">${avatar(x, true)}<div><div class="n pii">@${esc(x)}</div></div></div><div class="frow"><div class="main"><div class="t">${L}</div><div class="faint">${d ? $t`depuis le ${esc(d)}` : $t('parti entre le 3 juin 2026 et le 12 déc. 2026')}</div></div></div>${faint($t('Aucun message échangé avec ce compte.'))}`, true); }
     else if (a === 'cell') { $$('.sel', b.parentElement).forEach(c => c.classList.remove('sel')); b.classList.add('sel'); $('.heat-cap', b.closest('.card')).textContent = $t`Le ${LG.low(DAYS[+x])} de ${y} h à ${(+y + 1) % 24} h : ${n(+z)} ${b.dataset.d.split(':')[4]}.`; }
-    else if (a === 'plats') sheet($t('Plateformes'), `<p class="faint">${$t`<b>Plus rapide</b> : reste appuyé sur ce sélecteur ou sur l'onglet Accueil, glisse jusqu'à une plateforme, relâche.`}</p><div class="plist">${Object.keys(PLAT).map(k => `<button class="prow plat-row${st.plat === k ? ' on' : ''}" data-plat="${k}" data-d="plat:${k}"><span class="pav">${IC[k]}</span><div class="main"><div class="t">${k === 'youtube' ? $t('YouTube & YouTube Music') : PLAT[k]}</div><div class="s">${{ instagram: $t`${n(IG.F)} abonnés, ${n(IG.mine + IG.recv)} messages`, youtube: $t`${n(YT.nV + YT.nM)} visionnages et écoutes`, snapchat: $t`${n(SC.friends)} amis, ${n(SC.sS + SC.sR + SC.mS + SC.mR)} snaps et messages`, tiktok: $t`${n(TT.nW)} vidéos ouvertes`, facebook: $t`${n(FB.react)} réactions, ${n(FB.friends)} amis`, messenger: $t`${n(MS.n)} messages`, whatsapp: $t`${n(WA.all.n)} messages, ${n(Object.keys(WA.C).length)} discussions`, netflix: $t`2 profils, ${n(NX.all.n)} visionnages` }[k]}</div></div><span class="end">${st.plat === k ? `<span class="badge acc">${$t`Affichée`}</span>` : $t('Ouvrir ›')}</span></button>`).join('')}</div>`);
+    else if (a === 'plats') sheet($t('Plateformes'), `<p class="faint">${$t`<b>Plus rapide</b> : reste appuyé sur ce sélecteur ou sur l'onglet Accueil, glisse jusqu'à une plateforme, relâche.`}</p><div class="plist">${Object.keys(PLAT).map(k => `<button class="prow plat-row${st.plat === k ? ' on' : ''}" data-plat="${k}" data-d="plat:${k}"><span class="pav">${IC[k]}</span><div class="main"><div class="t">${k === 'youtube' ? $t('YouTube & YouTube Music') : PLAT[k]}</div><div class="s">${{ instagram: $t`${n(IG.F)} abonnés, ${n(IG.mine + IG.recv)} messages`, youtube: $t`${n(YT.nV + YT.nM)} visionnages et écoutes`, snapchat: $t`${n(SC.friends)} amis, ${n(SC.sS + SC.sR + SC.mS + SC.mR)} snaps et messages`, tiktok: $t`${n(TT.nW)} vidéos ouvertes`, facebook: $t`${n(FB.react)} réactions, ${n(FB.friends)} amis`, messenger: $t`${n(MS.n)} messages`, whatsapp: $t`${n(WA.all.n)} messages, ${n(Object.keys(WA.C).length)} discussions`, discord: $t`${n(DC.n)} messages, ${n(DC.G.length + DC.mute.length)} serveurs`, netflix: $t`2 profils, ${n(NX.all.n)} visionnages` }[k]}</div></div><span class="end">${st.plat === k ? `<span class="badge acc">${$t`Affichée`}</span>` : $t('Ouvrir ›')}</span></button>`).join('')}</div>`);
     else if (a === 'plat') { const v = sameTab(x), same = x === st.plat; back(); if (!same) setPlat(x, v); }
     else if (a === 'disc') { const on = root.classList.toggle('discreet'); b.setAttribute('aria-pressed', on); toast(on ? $t('Mode discret : noms et messages floutés') : $t('Mode discret désactivé')); }
     else if (a === 'search') search(x);
@@ -845,6 +907,7 @@ window.miroirDemo = LG => {
     facebook: () => `<h4>${$t`Avec qui tu interagis`}</h4><div class="plist">${Object.keys(FB.p).slice(0, 4).map(fbRow).join('')}</div>`,
     messenger: () => `<h4>${$t`Tes proches`}</h4><div class="plist ranks">${msKeys().slice(0, 4).map(msRow).join('')}</div>`,
     whatsapp: () => `<h4>${$t`Les plus bavards`}</h4><div class="plist ranks wr">${waWho(WA.C.raclette).slice(0, 4).join('')}</div>`,
+    discord: () => `<h4>${$t`Ce que Discord note sur toi`}</h4>${kv([[DC.tel.msgs, $t('messages envoyés')], [DC.tel.n, $t('évènements notés')]])}${sec($t('Relevés au passage'))}${hbars(DC.tel.note.slice(0, 5))}`,
     netflix: () => `<h4>${$t`Tes heures, mois par mois`}</h4>${chart('nfA', $t('heures'))}${kv([[NX.all.runs, $t('marathons')], [NX.all.run[0][1], $t("épisodes d'affilée, ton record")], [hm(NX.all.long), $t('le plus long')]])}`,
   };
   // Le geste du sélecteur, au moment où l'on vise Snapchat
@@ -855,6 +918,6 @@ window.miroirDemo = LG => {
     get at() { return [st.plat, st.v]; }, // où en est la visite, pour la reprendre dans l'autre langue
     setFull(v) { full = v; },
     extract(el, k) { if (PLAT[k]) el.dataset.plat = k; el.innerHTML = EXTRACTS[k](); fill(el); },
-    data: { IG, YT, SC, TT, FB, MS, WA, NX, nOff, fbOff },
+    data: { IG, YT, SC, TT, FB, MS, WA, NX, DC, nOff, fbOff },
   };
 };

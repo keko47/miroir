@@ -1,5 +1,5 @@
-/* Miroir 5.7.1 — textes anglais du moteur commun et d'Instagram (engine.js, lecture.js). Mode d'emploi : en.js. */
-// VERSION = '5.7.1'
+/* Miroir 5.8.0 — textes anglais du moteur commun et d'Instagram (engine.js, lecture.js). Mode d'emploi : en.js. */
+// VERSION = '5.8.0'
 Object.assign(self.MIROIR_EN, {
   'lecture.js': {
     'fichier trop gros pour être lu (plus de {0})': 'file too big to be read (over {0})',
@@ -479,7 +479,7 @@ Object.assign(self.MIROIR_EN, {
     '{0} messages modifiés après envoi.': '{0} {0|message|messages} edited after sending.',
     'Le premier jet manquait de recul.': 'First drafts, as it turns out.',
     "Dossier non reconnu : choisis celui d'une archive décompressée, avec tout ce qu'il contient, ou le ZIP tel que tu l'as reçu. Rien n'en a été importé.": 'Folder not recognized: pick the folder of an unzipped archive, with everything in it, or the ZIP as you received it. Nothing was imported from it.',
-    '{0} évènements notés pour {1} messages écrits.': '{0} {0|event|events} logged for {1} {1|message|messages} written.',
+    '{0} évènements notés pour {1} messages, sur la même période.': '{0} {0|event|events} logged for {1} {1|message|messages} over the same period.',
     '{0} lignes de greffe par message. Tu écris, Discord aussi.': '{0} {0|entry|entries} in the log per message. You write, and so does Discord.',
     '{0} serveurs rejoints sans jamais y écrire.': '{0} {0|server|servers} joined without writing a word.',
     "Tu viens pour l'ambiance.": "You're here for the atmosphere.",

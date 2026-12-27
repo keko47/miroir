@@ -1,6 +1,21 @@
 # Miroir : versions précédentes
 
-Ce que chaque version a changé, de la 5.7.0 à la 4.0. La dernière version est décrite dans [README.md](README.md), le fonctionnement dans [TECHNIQUE.md](TECHNIQUE.md).
+Ce que chaque version a changé, de la 5.7.1 à la 4.0. La dernière version est décrite dans [README.md](README.md), le fonctionnement dans [TECHNIQUE.md](TECHNIQUE.md).
+
+## Nouveautés de la 5.7.1 (passe technique)
+
+Rien ne change à l'écran, sauf quatre défauts corrigés. Le reste prépare les prochaines plateformes.
+
+- **Partage direct d'Android** : le texte que WhatsApp joint à une discussion (« shared.txt ») et les photos, vidéos, vocaux ou documents envoyés en vrac à côté d'elle sont écartés sans message d'erreur.
+- **Initiales** : celles du premier et du dernier mot, accents et autres alphabets compris. « Léa Martin » donne « LM ».
+- **Accords** : « 1 lien probable », et les libellés voisins des conversations à relier.
+- **Guide d'export** : la dernière étape ne touche plus la barre du bas à 360 × 640.
+- **Registre des plateformes** (`plateformes.js`) : nom, icône, teinte, fichier attendu, guide, unité, statistiques et recherche de chaque plateforme sont décrits à un seul endroit, lu par toute l'appli. Il rend aussi les huit au même format (frise, horloge, personnes, recherche), pour les croiser un jour.
+- **Gros fichiers découpés** : les textes anglais ont un fichier par plateforme (`en-yt.js`…), Instagram a le sien (`ig-app.js`), la lecture des ZIP, JSON et CSV aussi (`lecture.js`).
+- **Tests en parallèle** (`node tests/tout.mjs`) : la batterie complète passe d'une heure vingt-cinq à moins de vingt minutes, sans une vérification en moins.
+- **Sans réimport** : base v9, schéma 5 et format de sauvegarde inchangés.
+
+Limites connues : la première visite demande 47 fichiers au lieu de 34, pour 3 % d'octets en plus ; aucun n'est téléchargé deux fois, et l'appli s'ouvre ensuite sans réseau. Le partage direct a été vérifié avec le vrai script hors ligne dans Chromium, pas sur un téléphone ; si les données du navigateur ont été effacées alors que Miroir reste installé, il faut l'ouvrir une fois avant de partager. Les limites de la lecture de WhatsApp sont décrites plus bas, avec la 5.7.0.
 
 ## Nouveautés de la 5.7.0 (WhatsApp)
 

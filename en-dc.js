@@ -1,5 +1,5 @@
-/* Miroir 5.7.1 — textes anglais de Discord. Mode d'emploi : en.js. */
-// VERSION = '5.7.1'
+/* Miroir 5.8.0 — textes anglais de Discord. Mode d'emploi : en.js. */
+// VERSION = '5.8.0'
 Object.assign(self.MIROIR_EN, {
   'dc-engine.js': {
     "Cette archive vient d'un autre compte que le Discord déjà importé. Pour changer de compte, efface d'abord Discord dans les Réglages. Rien n'en a été importé.": 'This archive belongs to a different account than the Discord already imported. To switch accounts, erase Discord in Settings first. Nothing was imported from it.',

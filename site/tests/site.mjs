@@ -86,7 +86,7 @@ for (const lang of ['fr', 'en']) for (const [w, h] of [[320, 568], [360, 740], [
   });
   assert.ok(r.sw <= 0, `défilement horizontal à ${w} px, ${lang} : ${r.sw}`);
   for (const k of ['hero', 'out', 'small', 'cut', 'low']) assert.deepEqual(r[k], [], `${k} à ${w} px, ${lang}`);
-  assert.equal(r.teints, 8);
+  assert.equal(r.teints, 9);
   r.ext.forEach(([c, over, k]) => { assert.ok(c > 1); assert.ok(over <= 0, `extrait trop large à ${w} px : ${k}, ${over}`); });
   clean(s); await s.ctx.close();
 }
@@ -185,7 +185,7 @@ for (const lang of ['fr', 'en']) {
     assert.deepEqual(r.filtre, [], where + ' : filtre du haut');
     await fuite();
   };
-  const PLATS = ['instagram', 'youtube', 'snapchat', 'tiktok', 'facebook', 'messenger', 'whatsapp', 'netflix'];
+  const PLATS = ['instagram', 'youtube', 'snapchat', 'tiktok', 'facebook', 'messenger', 'whatsapp', 'netflix', 'discord'];
   for (const p of PLATS) {
     await s.page.evaluate(x => window.MiroirDemo.setPlat(x), p);
     for (let v = 0; v < 4; v++) {
@@ -199,7 +199,7 @@ for (const lang of ['fr', 'en']) {
       }
       if (F) await s.page.click('#phone .d-switch button:nth-child(1)');
       // Toutes les fiches de l'écran s'ouvrent, sans rien casser, et se ferment
-      const L = await s.page.evaluate(() => [...new Set([...document.querySelectorAll('#phone .d-main [data-d^="p:"], #phone .d-main [data-d^="ent:"], #phone .d-main [data-d^="acc:"], #phone .d-main [data-d^="nf:"], #phone .d-main [data-d^="wc:"], #phone .d-main [data-d^="search:"]')].map(b => b.dataset.d))]);
+      const L = await s.page.evaluate(() => [...new Set([...document.querySelectorAll('#phone .d-main [data-d^="p:"], #phone .d-main [data-d^="ent:"], #phone .d-main [data-d^="acc:"], #phone .d-main [data-d^="nf:"], #phone .d-main [data-d^="wc:"], #phone .d-main [data-d^="dc:"], #phone .d-main [data-d^="search:"]')].map(b => b.dataset.d))]);
       for (const d of L) {
         const r = await s.page.evaluate(x => { [...document.querySelectorAll('#phone .d-main [data-d]')].find(b => b.dataset.d === x).click(); const b = document.querySelector('#phone .sheet.on .body'); const o = { t: b.innerText, over: b.scrollWidth - b.clientWidth, open: window.MiroirDemo.open }; document.querySelector('#phone .sheet.on [data-d=close]').click(); return { ...o, after: window.MiroirDemo.open }; }, d);
         sheets++; if (en && FR.test(r.t)) leak.add(r.t.split('\n').filter(t => FR.test(t)).join(' / '));
@@ -235,6 +235,9 @@ for (const lang of ['fr', 'en']) {
     return bad;
   });
   assert.deepEqual(x, [], 'démo Netflix');
+  // Discord : les salons, l'horloge, les mois et le calendrier retombent sur le même total ; la télémétrie, sur ses dossiers et ses lieux
+  const d = await s.page.evaluate(() => { const X = window.MiroirDemo.data.DC, S = a => a.reduce((p, q) => p + q, 0), L = Object.values(X.C), T = X.tel; return { salons: S(L.map(c => c[3])) === X.n, mots: S(L.map(c => c[4])) === X.w, horloge: S(X.H) === X.n && S(X.hours) === X.n, mois: S(X.months.map(m => m[1])) === X.n, jours: S(X.days) === X.months[X.months.length - 1][1], annee: T.msgs === S(X.months.filter(m => m[0].startsWith('2026')).map(m => m[1])), dossiers: T.raw === S(Object.values(T.by)) && T.n === Math.max(...Object.values(T.by)), lieux: S(T.places.map(x => x[1])) === T.sec, ouvertures: S(T.opens) === T.app, releves: T.note.every(x => x[1] <= T.n) }; });
+  assert.deepEqual(Object.entries(d).filter(x => !x[1]), [], 'démo Discord');
   chiffres[lang] = await s.page.evaluate(() => JSON.stringify(window.MiroirDemo.data).match(/(?<=[[,:])-?\d+(?:\.\d+)?(?=[\],}])/g).join());
   // Recherche sans accents, surlignée ; mode discret ; case de l'horloge ; info-bulle
   await s.page.evaluate(() => window.MiroirDemo.setPlat('instagram'));
@@ -260,11 +263,13 @@ for (const lang of ['fr', 'en']) {
   // Chaque mot proposé trouve quelque chose
   for (const p of PLATS) { await s.page.keyboard.press('Escape'); await s.page.evaluate(x => window.MiroirDemo.setPlat(x), p); await s.page.click('#phone [data-d="search:"]'); for (const b of await s.page.$$('#phone .sheet.on [data-w0]')) { await b.click(); assert.ok(await s.page.locator('#phone mark').count(), `${lang} ${p} : ${await b.textContent()}`); await fuite(); } }
   assert.deepEqual([...leak], [], 'français dans la démo en anglais');
-  await s.page.keyboard.press('Escape');
+  await s.page.keyboard.press('Escape'); await s.page.evaluate(() => window.MiroirDemo.setPlat('netflix'));
   await s.page.click('#phone .d-disc');
   await s.page.waitForTimeout(300);
   assert.deepEqual(await s.page.evaluate(() => [...document.querySelectorAll('#phone .d-switch button')].map(b => [b.textContent, [b, ...b.querySelectorAll('*')].some(e => getComputedStyle(e).filter.includes('blur'))])), [[en ? 'All' : 'Tous', false], ['Camille', true], ['Lou', true]]);
   assert.ok(await s.page.evaluate(() => { const L = [...document.querySelectorAll('#phone .d-main .pii')]; return L.length > 10 && L.every(e => getComputedStyle(e).filter.includes('blur')); }), 'titres et profils floutés');
+  // Discord : salons, serveurs, jeux et personnes floutés, sur chaque écran
+  for (const v of ['accueil', 'salons', 'activite']) { await s.page.evaluate(v => window.MiroirDemo.setPlat('discord', v), v); assert.ok(await s.page.evaluate(() => { const L = [...document.querySelectorAll('#phone .d-main .pii, #phone .d-main .av')]; return L.length > 5 && L.every(e => getComputedStyle(e).filter.includes('blur')); }), 'Discord flouté : ' + v); }
   await s.page.click('#phone .d-disc');
   // La démo n'ouvre aucune base et ne garde rien
   assert.deepEqual(await s.page.evaluate(async () => [(await indexedDB.databases()).length, localStorage.length, document.cookie]), [0, 0, '']);
@@ -309,7 +314,7 @@ for (const lang of ['fr', 'en']) {
   [held, over, done] = await drag('.d-nav button:first-child', 'youtube');
   assert.ok(held.in); assert.deepEqual([done.plat, done.v], ['youtube', 'accueil']);
   await s.page.click('#phone .d-nav button:nth-child(2)');
-  [held, over, done] = await drag('.plat-pill', 'netflix'); // huit cases, toutes dans le téléphone, et l'onglet de même sens
+  [held, over, done] = await drag('.plat-pill', 'netflix'); // neuf cases, toutes dans le téléphone, et l'onglet de même sens
   assert.ok(held.in); assert.deepEqual([over.aim, over.pill], ['netflix', 'Netflix']); assert.deepEqual([done.plat, done.v, done.open, done.sheets], ['netflix', 'rangs', false, 0]);
   [held, over, done] = await drag('.d-nav button:first-child', 'youtube'); assert.deepEqual([done.plat, done.v], ['youtube', 'accueil']);
   [held, over, done] = await drag('.plat-pill', null); assert.deepEqual([held.open, done.open, done.sheets, done.plat], [true, false, 0, 'youtube']);

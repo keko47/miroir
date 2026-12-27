@@ -1,5 +1,5 @@
-/* Miroir 5.7.1 — textes anglais de YouTube. Mode d'emploi : en.js. */
-// VERSION = '5.7.1'
+/* Miroir 5.8.0 — textes anglais de YouTube. Mode d'emploi : en.js. */
+// VERSION = '5.8.0'
 Object.assign(self.MIROIR_EN, {
   'yt-engine.js': {
     'À regarder plus tard': 'Watch later',

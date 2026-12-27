@@ -1,4 +1,4 @@
-/* Miroir 5.7.1 — des cartes sur un fond : noir absolu pour écran OLED, ou lavande très clair.
+/* Miroir 5.8.0 — des cartes sur un fond : noir absolu pour écran OLED, ou lavande très clair.
    Toute couleur passe par un jeton défini ci-dessous, une fois par thème : aucune règle ne connaît le thème affiché.
    Profondeur : une ombre retire de la lumière, et sur un noir éteint il n'y a rien à retirer. Le thème sombre empile donc des surfaces
    de plus en plus claires ; le thème clair pose des cartes blanches sur un fond teinté, avec une ombre légère.
@@ -1040,9 +1040,9 @@ body.flip #main { transform: scaleX(-1); }
 
 /* ---------- Discord (5.8) ---------- */
 .dc .card[id^="dc-"] { scroll-margin-top: 14px; }
+.trio > :nth-child(3):last-child { grid-column: 1 / -1; } /* des millions d'évènements : deux nombres par ligne, le troisième en dessous */
 .dc .gap { margin-top: 14px; }
 .dc .gap + .faint, .dc .chips.small + .faint { margin-top: 10px; }
-.dc .kv.two > :nth-child(3):last-child { grid-column: 1 / -1; }
 .dc-lire .msg .pii { white-space: pre-wrap; } /* un message Discord a souvent plusieurs lignes */
 .sub4 { font-size: 14px; font-weight: 600; color: var(--ink2); margin: 16px 0 0; }
 .sub4 + .words, .sub4 + .hbars, .sub4 + .plist { margin-top: 8px; }

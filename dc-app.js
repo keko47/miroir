@@ -1,4 +1,4 @@
-/* Miroir 5.7.1 — module Discord (interface).
+/* Miroir 5.8.0 — module Discord (interface).
  * Créé au lancement par app.js avec la boîte à outils commune (U) et les fonctions du moteur Discord (T).
  * 4 onglets : Accueil, Salons (privés, groupes, serveurs), Activité (rythme, vocal, jeux, appareils, « Ce que Discord note sur toi »), Anecdotes.
  * Règle d'honnêteté : Discord n'exporte que ce que tu as envoyé. Aucune réponse reçue, donc ni délai, ni part de discussion ; l'accueil et les fiches le disent.
@@ -91,7 +91,7 @@ function discordUI(U, T) {
   function contentCard(g) {
     const L = contents(g);
     if (!g.n) return '';
-    return `<div class="card" id="dc-contenu"><h2>${$t`Ce que tu envoies`}</h2><div class="kv">${kvn(g.w, 'mot écrit', 'mots écrits')}<div><b>${avg(g)}</b><span>${$t`mots par message`}</span></div>${kvn(g.p, 'pièce jointe', 'pièces jointes')}</div>${L.length ? `<div class="gap">${hbars(contents(g))}</div>` : ''}
+    return `<div class="card" id="dc-contenu"><h2>${$t`Ce que tu envoies`}</h2><div class="kv two trio">${kvn(g.w, 'mot écrit', 'mots écrits')}<div><b>${avg(g)}</b><span>${$t`mots par message`}</span></div>${kvn(g.p, 'pièce jointe', 'pièces jointes')}</div>${L.length ? `<div class="gap">${hbars(contents(g))}</div>` : ''}
       <p class="faint">${$t`Des pièces jointes, l'archive ne donne que l'adresse : Miroir en garde le genre et le nombre, rien d'autre.`}${g.empty ? ` ${$t`Sans rien dedans : autocollants, appels, épingles. Discord ne dit pas lequel.`}` : ''}</p>${g.hosts.length ? `<h3 class="sec">${$t`Sites partagés`}</h3>${hbars(g.hosts.slice(0, 8).map(([h, v]) => [h, v, '', true]))}` : ''}</div>`;
   }
   function coverHTML(g) {
@@ -155,7 +155,7 @@ function discordUI(U, T) {
     const sh = sheet(KINDS[c.k] || KINDS.autre), G = T.measure(await T.chanRecords(S.db, id)), g = c.g && guildOf(c.g), days = Object.keys(G.days).length;
     sh.el.classList.add('tt-fiche');
     sh.body.innerHTML = `<div class="ent-head">${face(c, true)}<div><div class="n${chanName(c) ? ' pii' : ''}">${esc(chanText(c))}</div><div class="u">${range(G.first, G.last)}</div></div></div>
-      <div class="kv">${kvn(G.n, 'message envoyé', 'messages envoyés')}<div><b>${avg(G)}</b><span>${$t`mots par message`}</span></div>${kvn(days, 'jour où tu as écrit', 'jours où tu as écrit')}</div>
+      <div class="kv two trio">${kvn(G.n, 'message envoyé', 'messages envoyés')}<div><b>${avg(G)}</b><span>${$t`mots par message`}</span></div>${kvn(days, 'jour où tu as écrit', 'jours où tu as écrit')}</div>
       ${g ? `<p class="faint">${$t`Un salon de ${guildHTML(g)}${c.y && TYPES[c.y] ? $t` (${TYPES[c.y]})` : ''}.`}</p>` : c.k === 'grp' && c.m ? `<p class="faint">${$t`${pl(c.m.length, 'autre membre', 'autres membres')} : ${c.m.map(m => (A().names[m] ? P(A().names[m]) : '')).filter(Boolean).join(', ') || $t('aucun de tes amis connus')}.`}</p>` : ''}${OWN()}
       ${rhythmHTML('dc-cm')}${restHTML(G, id)}<div class="actions"><button class="btn sm pri" data-dcread="${esc(id)}">${$t`Relire tes messages`}</button>${g ? `<button class="btn sm" data-dcguild="${esc(g.g)}">${$t`Fiche du serveur`}</button>` : ''}</div>`;
     fill(sh.body);
@@ -168,7 +168,7 @@ function discordUI(U, T) {
     const state = !a.srv.listed ? '' : g.on ? (g.n ? '' : $t('Tu en es membre, et l\'archive n\'y trouve aucun message de toi.')) : $t('Il n\'est plus dans ta liste : tu l\'as quitté, ou il a fermé.');
     sh.el.classList.add('tt-fiche');
     sh.body.innerHTML = `<div class="ent-head">${guildFace(true)}<div><div class="n${g.t ? ' pii' : ''}">${esc(guildText(g))}</div><div class="u">${G.n ? range(G.first, G.last) : $t('serveur silencieux')}</div></div></div>
-      ${G.n || voc ? `<div class="kv">${kvn(G.n, 'message envoyé', 'messages envoyés')}${kvn(C.length, 'salon où tu as écrit', 'salons où tu as écrit')}${voc ? `<div><b>${T.spent(voc[1])}</b><span>${$t`en vocal`}</span></div>` : `<div><b>${avg(G)}</b><span>${$t`mots par message`}</span></div>`}</div>` : ''}
+      ${G.n || voc ? `<div class="kv two trio">${kvn(G.n, 'message envoyé', 'messages envoyés')}${kvn(C.length, 'salon où tu as écrit', 'salons où tu as écrit')}${voc ? `<div><b>${T.spent(voc[1])}</b><span>${$t`en vocal`}</span></div>` : `<div><b>${avg(G)}</b><span>${$t`mots par message`}</span></div>`}</div>` : ''}
       ${g.own ? `<p class="faint">${$t`Ce serveur est à toi.`}</p>` : ''}${state ? `<p class="faint">${state}</p>` : ''}${G.n ? OWN() : ''}
       ${C.length ? `<h3 class="sec">${$t`Ses salons`}</h3><div class="plist ranks wr">${moreList(C.map((c, i) => rkRow(`data-dcchan="${esc(c.c)}"`, i + 1, face(c), chanHTML(c), msgs(c.n), pc(c.n, G.n), (100 * c.n) / max)), 6)}</div>${rhythmHTML('dc-gm')}${restHTML(G, '')}` : ''}`;
     fill(sh.body);
@@ -255,7 +255,7 @@ function discordUI(U, T) {
     const k = (t && t.k) || {}, C = [[$t('Salons vocaux'), k.vj], [$t('Appels privés'), k.vd], [$t('Appels lancés'), k.call], [$t('Appels rejoints'), k.jc], [$t('Appels manqués'), k.miss], [$t('Messages vocaux'), k.vm]];
     if (!t || (!t.sec && !kept(C).length)) return '';
     const W = t.places.map(([p, s]) => { const id = p.slice(1), c = p[0] === 'c' ? chanOf(id) : null, g = p[0] === 'g' ? guildOf(id) : null, nm = g ? g.t : c ? chanName(c) : p[0] === 'c' ? A().names[id] || '' : ''; return [nm, s, p]; }), known = W.filter(x => x[0]), other = W.filter(x => !x[0]).reduce((a, x) => a + x[1], 0), max = Math.max(1, ...known.map(x => x[1]));
-    return `<div class="card" id="dc-vocal"><h2>${$t`Vocal et appels`}</h2>${t.sec ? `<div class="kv two"><div><b>${T.spent(t.sec)}</b><span>${$t`en vocal`}</span></div>${kvn(k.vs || 0, 'passage', 'passages')}<div><b>${T.spent(t.long)}</b><span>${$t`le plus long, le ${fdm(t.longAt)}`}</span></div></div>` : ''}
+    return `<div class="card" id="dc-vocal"><h2>${$t`Vocal et appels`}</h2>${t.sec ? `<div class="kv two trio"><div><b>${T.spent(t.sec)}</b><span>${$t`en vocal`}</span></div>${kvn(k.vs || 0, 'passage', 'passages')}<div><b>${T.spent(t.long)}</b><span>${$t`le plus long, le ${fdm(t.longAt)}`}</span></div></div>` : ''}
       ${kept(C).length ? `<div class="gap">${hbars(kept(C))}</div>` : ''}${known.length ? `<h3 class="sec">${$t`Où tu parles`}</h3><div class="plist ranks wr">${moreList(known.map(([nm, s, p], i) => rkRow(p[0] === 'g' ? `data-dcguild="${esc(p.slice(1))}"` : `data-dcchan="${esc(p.slice(1))}"`, i + 1, p[0] === 'g' ? guildFace() : avatar(nm), P(nm), p[0] === 'g' ? $t('serveur') : $t('appel privé'), T.spent(s), (100 * s) / max)), 5)}</div>` : ''}${other ? `<p class="faint">${$t`${T.spent(other)} dans des lieux que l'archive ne nomme pas.`}</p>` : ''}
       ${t.sec ? why($t('Comment c\'est compté'), $t('Discord écrit la durée de chaque passage au moment du départ, micro coupé compris. Un passage noté deux fois ne compte qu\'une fois ; au-delà de 24 heures, il est écarté : c\'est l\'appli qui a oublié de raccrocher.')) : ''}</div>`;
   }
@@ -300,7 +300,7 @@ function discordUI(U, T) {
     if (con.length) h += `<h3 class="sec">${$t`Comptes reliés`}</h3>${tags(con.map(x => LINKED[x] || cap(x)))}<p class="faint">${$t`Le service seulement. Leurs noms, Miroir ne les garde pas.`}</p>`;
     if (a) {
       const by = Object.entries(a.by).sort((x, y) => y[1][0] - x[1][0]), extra = a.raw - a.uniq;
-      h += `<h3 class="sec">${$t`Son registre`}</h3><div class="kv">${kvn(a.uniq, 'évènement', 'évènements')}${kvn(a.raw, 'ligne écrite', 'lignes écrites')}${t && t.msgs ? `<div><b>${n(Math.round(t.n / t.msgs))}</b><span>${$t`évènements par message`}</span></div>` : `<div><b>${size(a.size)}</b><span>${$t`de texte`}</span></div>`}</div>
+      h += `<h3 class="sec">${$t`Son registre`}</h3><div class="kv two trio">${kvn(a.uniq, 'évènement', 'évènements')}${kvn(a.raw, 'ligne écrite', 'lignes écrites')}${t && t.msgs ? `<div><b>${n(Math.round(t.n / t.msgs))}</b><span>${$t`évènements par message`}</span></div>` : `<div><b>${size(a.size)}</b><span>${$t`de texte`}</span></div>`}</div>
         ${by.length ? `<div class="gap">${hbars(by.map(([f, v]) => [f, v[0]]))}</div>` : ''}<p class="faint">${extra > 0 ? $t`Les dossiers se recopient : ${n(extra)} lignes en double, reconnues à leur identifiant et comptées une seule fois.` : $t('Aucune ligne en double entre les dossiers.')}</p>
         ${a.top.length ? `<h4 class="sub4">${$t`Le plus souvent noté`}</h4><div class="plist">${moreList(a.top.map(([e, v]) => `<div class="frow"><div class="main"><div class="t">${esc(EV[e] || e)}</div>${EV[e] ? `<div class="faint">${esc(e)}</div>` : ''}</div><div class="end num">${n(v)}</div></div>`), 6)}</div><p class="faint">${$t`${pl(a.kinds, 'genre d\'évènement', 'genres d\'évènements')} en tout. Sans traduction connue, le nom de code reste tel quel.`}</p>` : ''}`;
     }
@@ -433,5 +433,5 @@ function discordUI(U, T) {
 
   return { id: 'discord', label: 'Discord', nav, sens, resume, me: () => (st.r ? [st.r.acc.user, st.r.acc.name].filter(Boolean) : []), load, hasData, summary, switchOpts: () => [], setFilter() {}, view, click, openSearch, settingsHTML, resultHTML, guide, cardRows: () => (hasData() ? T.cardRows(A()) : []) };
 }
-discordUI.VERSION = '5.7.1';
+discordUI.VERSION = '5.8.0';
 if (typeof self !== 'undefined') (self.MIROIR_UI = self.MIROIR_UI || {}).discord = discordUI;
