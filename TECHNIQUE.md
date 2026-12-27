@@ -141,7 +141,7 @@ Deux modules de la même `family` se partagent une archive quand leurs deux `det
 
 ## Tests (sur ordinateur, Node 22)
 
-**`node tests/tout.mjs`** lance tout en parallèle depuis la 5.7.1 : unitaires, sauvegardes figées, résistance en français et en anglais, site, suites Chromium. 125 tâches, vingt-cinq minutes sur deux processeurs avec neuf plateformes (5.8.0). Ils sont occupés du début à la fin : c'est le calcul qui limite, plus l'attente. Il règle l'heure de Paris et la langue, tire lui-même les anciennes versions de l'historique de Git (dépôt complet : `git fetch --unshallow`), et partage un seul serveur local entre toutes les suites.
+**`node tests/tout.mjs`** lance tout en parallèle depuis la 5.7.1 : unitaires, sauvegardes figées, résistance en français et en anglais, site, suites Chromium. 125 tâches, vingt-cinq minutes sur deux processeurs avec neuf plateformes (5.8.0). Ils sont occupés du début à la fin : c'est le calcul qui limite, et non l'attente. Il règle l'heure de Paris et la langue, tire lui-même les anciennes versions de l'historique de Git (dépôt complet : `git fetch --unshallow`), et partage un seul serveur local entre toutes les suites.
 
 - `node tests/tout.mjs unitaires resistance` : certaines familles (`unitaires`, `figees`, `resistance`, `site`, `chromium`) ; `--nom=e2e-560` ou `--nom=e2e-580,unit` : certaines tâches ; `--liste` : les tâches, sans rien lancer.
 - `--travailleurs=2`, `--ecrans=6` : calculs et navigateurs menés de front. `--captures=<dossier>`, `--journal=<dossier>` : images, sortie et durée de chaque tâche.
