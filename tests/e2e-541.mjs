@@ -106,7 +106,7 @@ if (part('1')) await chasse({ titre: 'les 42 secrets', files: six(), q: ['messen
 // La même chasse, tout entière sur les écrans de Netflix ; les six autres ne servent qu'au changement rapide
 if (part('6')) await chasse({ titre: 'les 42 secrets, tous trouvés sur Netflix', files: [...six(), save(archive(onlyProfile(household({ from: T0(2024, 9, 1) }), 'Camille')))], q: ['netflix', '#nfsq'], moi: 'camille', nuit: 'netflix', jour: 'netflix', otd: '[data-nfotd="-1"]' });
 // Et tout entière sur WhatsApp (5.7), dans la grille à huit
-if (part('8')) await chasse({ titre: 'les 42 secrets, tous trouvés sur WhatsApp', files: B.eight(), q: ['whatsapp', '#wasq'], moi: 'robin essai', nuit: 'whatsapp', jour: 'whatsapp', otd: '[data-waotd="-1"]' });
+if (part('8')) await chasse({ titre: 'les 42 secrets, tous trouvés sur WhatsApp', files: B.nine(), q: ['whatsapp', '#wasq'], moi: 'robin essai', nuit: 'whatsapp', jour: 'whatsapp', otd: '[data-waotd="-1"]' });
 /* ================= 2. Le bandeau et la carte des Réglages ================= */
 if (part('2')) {
   const { ctx, page } = await open({ w: 412 }), low = [], out = [], IDS = await page.evaluate(() => miroirEggs().LIST.map(x => x.id));
@@ -173,7 +173,7 @@ async function atelier() {
     for (let i = 0; i < T.length; i++) for (let j = i + 1; j < T.length; j++) { const a = T[i], b = T[j]; if (a.t !== b.t && a.l < b.r - 1 && b.l < a.r - 1 && a.u < b.b - 1 && b.u < a.b - 1) out.push(`« ${a.t} » sur « ${b.t} »`); }
     return { out, texts: T.map(t => t.t), boxes: B.length }; });
   const { ctx, page } = await open({ w: 412, init: spy }), bad = [], all = new Set(), sizes = {}, corner = [];
-  await importFiles(page, B.eight());
+  await importFiles(page, B.nine());
   const img = async name => { const k = await page.evaluate(async () => { const i = [...document.querySelectorAll('.yearimg')].pop(); await i.decode(); const c = document.createElement('canvas'); c.width = i.naturalWidth; c.height = i.naturalHeight; const x = c.getContext('2d'); x.drawImage(i, 0, 0); const at = (a, b) => [...x.getImageData(a, b, 1, 1).data].slice(0, 3).join(); return [i.naturalWidth, i.naturalHeight, at(2, 2), at(c.width - 3, c.height - 3), at(540, 12), i.alt]; }); sizes[name] = k.slice(0, 2); corner.push(...k.slice(2, 5)); return k[5]; };
   const both = async (name, sel) => { const alt = []; for (const f of ['carre', 'story']) { await page.evaluate(() => { window.__txt = []; window.__box = []; }); await page.click(`.sheet.on [data-cfmt="${f}"]`); await page.waitForSelector(`.sheet.on .yearimg.${f}`); await wait(page, 120); alt.push(await img(`${name}-${f}`)); const r = await faults(page); bad.push(...r.out.map(x => `${name} ${f} : ${x}`)); r.texts.forEach(t => all.add(t)); if (sel) await page.locator('.sheet.on .yearimg').screenshot({ path: join(B.SHOTS, `541-image-${name}-${f}.png`) }); } return alt; };
   return { ctx, page, bad, all, sizes, corner, both, faults };

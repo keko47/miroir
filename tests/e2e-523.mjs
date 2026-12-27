@@ -80,7 +80,7 @@ async function restore(page, file, yes = true) {
 const raw = page => page.evaluate(async () => {
   const db = await new Promise((res, rej) => { const r = indexedDB.open('miroir'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }), o = {};
   // Magasins de Facebook et Messenger (5.3) , de Netflix (5.5) et de WhatsApp (5.7) : absents des versions d'avant, ignorés tant qu'ils sont vides
-  for (const s of [...db.objectStoreNames]) if (!/^(?:fba|fbn|fbacc|msm|msc|msacc|nfw|nfs|nfr|nfl|nfacc|wam|wac|waacc)$/.test(s) || await new Promise(res => { const q = db.transaction(s).objectStore(s).count(); q.onsuccess = () => res(q.result); })) o[s] = (await new Promise(res => { const q = db.transaction(s).objectStore(s).getAll(); q.onsuccess = () => res(q.result); })).filter(r => !(s === 'kv' && /^(ui|lastBackup|guideSeen)$/.test(r.k)));
+  for (const s of [...db.objectStoreNames]) if (!/^(?:fba|fbn|fbacc|msm|msc|msacc|nfw|nfs|nfr|nfl|nfacc|wam|wac|waacc|dcm|dcc|dcg|dch|dcacc)$/.test(s) || await new Promise(res => { const q = db.transaction(s).objectStore(s).count(); q.onsuccess = () => res(q.result); })) o[s] = (await new Promise(res => { const q = db.transaction(s).objectStore(s).getAll(); q.onsuccess = () => res(q.result); })).filter(r => !(s === 'kv' && /^(ui|lastBackup|guideSeen)$/.test(r.k)));
   db.close();
   return JSON.stringify(o, (k, v) => (k === 'at' ? 0 : v && v.buffer ? [...v] : v));
 });
@@ -267,13 +267,14 @@ if (part('3')) for (const f of readdirSync(join(HERE, 'sauvegardes')).filter(x =
   const t = await restore(page, join(HERE, 'sauvegardes', f)), d = JSON.parse(await raw(page)), cnt = {};
   // Six faux éléments sans date écrits par un défaut de la 3.0.0, retirés par la mise à jour depuis la 3.0.1
   const faux = r => /3\.0\.0/.test(f) && r.s === 'act' && /^story\|\w+\|0\|#n\d$/.test(r.v.id) && !r.v.ts;
-  for (const r of L) if (r.s !== 'kv' && !faux(r)) cnt[r.s] = (cnt[r.s] || 0) + 1;
+  const found = L.filter(r => r.s === 'secrets').flatMap(r => r.v), hunt = await page.evaluate(() => localStorage.getItem('miroir-secrets') || ''), known = await page.evaluate(() => miroirEggs().LIST.map(x => x.id)); // depuis la 5.7.1, une sauvegarde figée porte aussi des secrets trouvés ; un nom inconnu est ignoré
+  for (const r of L) if (!['kv', 'secrets'].includes(r.s) && !faux(r)) cnt[r.s] = (cnt[r.s] || 0) + 1;
   assert.equal(L.filter(faux).length, /3\.0\.0/.test(f) ? 6 : 0);
   await page.reload(); await page.waitForSelector('#switch button, #main .hero'); await page.waitForTimeout(500);
   const t2 = (await page.textContent('#toast')) || '', home = await page.innerText('#main'), kv = Object.fromEntries(d.kv.map(r => [r.k, r.v]));
   check(`sauvegarde figée de la ${f.match(/\d+\.\d+\.\d+/)[0]} (format ${head.v}) : restaurée en entier, mise au schéma actuel, statistiques prêtes, aucun recalcul au lancement suivant`, () => {
     assert.match(t.replace(/(\d)[\u202f\u00a0](?=\d{3})/g, '$1'), new RegExp(`Restauration terminée : ${head.records} éléments$`)); assert.equal(head.v, 1); assert.equal(kv.schema, 5);
-    for (const [s, n] of Object.entries(cnt)) assert.equal(d[s].length, n, s);
+    for (const [s, n] of Object.entries(cnt)) assert.equal(d[s].length, n, s); for (const s of found) assert.equal(hunt.includes(`"${s}"`), known.includes(s), s);
     assert.ok(kv['agg|test_public'].msg.total > 0 && kv['aggv|test_public'] === 5); assert.ok(!/Calcul|jour/.test(t2), t2); assert.match(home, /abonnés/);
     if (/5\.2\.\d/.test(f)) for (const k of ['ytagg|yt', 'scagg|sc', 'ttagg|tt']) assert.ok(kv[k], k);
   });

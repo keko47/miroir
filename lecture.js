@@ -182,7 +182,7 @@ function miroirLecture(LG, recordsOf) {
   // Flux décompressé d'une entrée, morceau par morceau (jamais tout en mémoire) ; onBytes compte les octets lus dans l'archive
   async function entryStream(file, e, onBytes) {
     let s;
-    if (e.method === SINGLE) s = (e.file || file).stream();
+    if (e.method === SINGLE) { const f = e.file || file; try { await f.slice(0, 1).arrayBuffer(); } catch (err) { throw readErr(err); } s = f.stream(); } // un fichier devenu inaccessible le dit ici ; en flux, l'erreur n'a plus son nom
     else {
       if (e.enc) throw new Error(LOCKED);
       const h = await bytes(file, e.off, e.off + 30);

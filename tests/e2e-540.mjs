@@ -12,11 +12,11 @@ import assert from 'node:assert/strict';
 import { bench } from './page.mjs';
 
 const REF = process.env.MIROIR_REF ? resolve(process.env.MIROIR_REF) : '', B = await bench('540', REF);
-const { HERE, SHOTS, check, open, toastIs, noToast, closeSheets, settings, importFiles, PLATS, VIEWS, plat, go, six, seven, eight, setTheme, lowText, wide } = B;
-const REF_FILE = join(HERE, 'references', 'ecrans-5.3.1.json'), SIX = PLATS.filter(p => !/^(?:netflix|whatsapp)$/.test(p)); // la 5.3.1 ne connaissait ni Netflix ni WhatsApp
+const { HERE, SHOTS, check, open, toastIs, noToast, closeSheets, settings, importFiles, PLATS, VIEWS, plat, go, six, seven, nine, setTheme, lowText, wide } = B;
+const REF_FILE = join(HERE, 'references', 'ecrans-5.3.1.json'), SIX = PLATS.filter(p => !/^(?:netflix|whatsapp|discord)$/.test(p)); // la 5.3.1 ne connaissait ni Netflix, ni WhatsApp, ni Discord
 const part = k => REF ? k === '1' : !process.env.MIROIR_PARTIES || process.env.MIROIR_PARTIES.includes(k);
 
-// Tous les écrans et sous-onglets des huit plateformes ; at reçoit un nom pour chacun
+// Tous les écrans et sous-onglets des neuf plateformes ; at reçoit un nom pour chacun
 async function tour(page, at) {
   for (const p of PLATS) {
     await plat(page, p); await noToast(page);
@@ -96,7 +96,7 @@ if (part('1')) {
 
 /* ---------- 2 et 3. Lisibilité, dans les deux thèmes ---------- */
 for (const th of ['dark', 'light']) if (part(th === 'dark' ? '2' : '3')) {
-  const { ctx, page } = await open({ w: 412 }); await importFiles(page, eight()); await setTheme(page, th); const low = [], out = []; let k = 0;
+  const { ctx, page } = await open({ w: 412 }); await importFiles(page, nine()); await setTheme(page, th); const low = [], out = []; let k = 0;
   const at = async (w, sel) => { k++; await page.evaluate(() => document.querySelectorAll('#main details, .sheet.on details').forEach(d => { d.open = true; })); low.push(...await lowText(page, w, sel === '#main' ? 'body' : '.sheet.on')); out.push(...await wide(page, w)); await page.evaluate(() => document.querySelectorAll('#main details, .sheet.on details').forEach(d => { d.open = false; })); await page.screenshot({ path: join(SHOTS, `540-${th === 'dark' ? 'sombre' : 'clair'}-${w}.png`), animations: 'disabled' }); };
   await tour(page, w => at(w, '#main')); await sheetsTour(page, at, [...FICHES, ...FICHES_NF]); await settings(page); await at('reglages', '#main');
   if (low.length || out.length) console.log(low.length, low.slice(0, 40).join('\n'), out.join('\n'));
@@ -104,7 +104,7 @@ for (const th of ['dark', 'light']) if (part(th === 'dark' ? '2' : '3')) {
   await ctx.close();
 }
 if (part('3')) {
-  const { ctx, page } = await open({ w: 412 }); await importFiles(page, eight());
+  const { ctx, page } = await open({ w: 412 }); await importFiles(page, nine());
   // Classements : les trois premiers se détachent, et un filtre ne change pas le rang de quelqu'un
   const got = []; for (const [p, v, inp, q, row] of [['youtube', 'relations', '#yrq', 'lomepal', '#yranks .prow'], ['snapchat', 'relations', '#scq', 'lucas', '#sclist .prow'], ['tiktok', 'activite', '#ttq', 'bob', '#ttlist .prow'], ['messenger', 'relations', '#msq', 'zo', '#mslist .prow'], ['netflix', 'relations', '#nfrq', 'dark', '#nfranks .prow']]) {
     await plat(page, p); await go(page, v); await page.locator('#main [role="tab"]').first().click(); await page.waitForTimeout(200); const read = () => page.$$eval(row, L => L.slice(0, 4).map(e => [e.querySelector('.rkn').textContent, (e.className.match(/\br\d\b/) || ['-'])[0]])); const all = await read(); await page.fill(inp, q); await page.waitForTimeout(350); got.push([p, all, await read()]); await page.fill(inp, ''); }
@@ -126,7 +126,7 @@ if (part('4')) {
   // Une seule plateforme : aucun geste, l'onglet Accueil marche comme avant
   await importFiles(page, seven().slice(0, 1)); await page.click(HOME); await noToast(page);
   { const p = await mid(HOME); await T('touchStart', p); await wait(480); const s = await st(); await T('touchEnd'); check('geste : rien avec une seule plateforme', () => assert.equal(s.qm, 0)); }
-  await importFiles(page, eight()); await page.click(HOME); await noToast(page); await plat(page, 'instagram'); await noToast(page);
+  await importFiles(page, nine()); await page.click(HOME); await noToast(page); await plat(page, 'instagram'); await noToast(page);
 
   // Appui prolongé sur la pastille, vers le bas
   let p = await mid(PILL); await page.evaluate(() => { window.__vib.length = 0; }); await T('touchStart', p); await wait(200); const early = await st(); await wait(300); const held = await st();
@@ -200,7 +200,7 @@ if (part('4')) {
 
 /* ---------- 5. Détails tenus d'un écran à l'autre ---------- */
 if (part('5')) {
-  const { ctx, page } = await open({ w: 412 }); await importFiles(page, eight()); await noToast(page);
+  const { ctx, page } = await open({ w: 412 }); await importFiles(page, nine()); await noToast(page);
   const R = {}, grand = [], jours = [], menus = [], onglets = [];
   for (const w of [360, 412, 1280]) {
     await page.setViewportSize({ width: w, height: w === 1280 ? 800 : 780 }); const bars = [];

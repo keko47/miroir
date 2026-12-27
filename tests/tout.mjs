@@ -1,7 +1,7 @@
 // Toute la batterie d'un coup, en parallèle (depuis la 5.7.1) : unitaires, sauvegardes figées, résistance en français et en anglais, site, Chromium.
 //   node tests/tout.mjs                              tout
 //   node tests/tout.mjs unitaires resistance         seulement ces familles (unitaires, figees, resistance, site, chromium)
-//   node tests/tout.mjs --nom=e2e-560                seulement les tâches dont le nom contient ce texte
+//   node tests/tout.mjs --nom=e2e-560,site           seulement les tâches dont le nom contient un de ces textes
 //   --travailleurs=2 : calculs menés de front (par défaut, un par processeur) ; --ecrans=6 : navigateurs ouverts de front (par défaut, trois
 //   par processeur : une suite Chromium passe les trois quarts de son temps à attendre une animation) ; --captures=<dossier> ;
 //   --journal=<dossier> : la sortie de chaque tâche, et resultats.json (durées, vérifications) ; --liste : les tâches, sans rien lancer
@@ -51,7 +51,7 @@ for (const [k, s] of [['0', 15], ['b', 15], ['1', 170], ['2', 85], ['3', 110], [
 add('chromium', 'e2e-530', 'e2e-530.mjs', [V('5.2.3'), SHOTS], {}, 140, ['5.2.3']); add('chromium', 'e2e-531', 'e2e-531.mjs', [V('5.3.0'), SHOTS], {}, 300, ['5.3.0']);
 for (const [f, ks] of [['540', '12345'], ['541', '12345678'], ['550', '123456'], ['560', '1234567'], ['570', '12345'], ['571', '12345']]) for (const k of ks) add('chromium', `e2e-${f}-${k}`, `e2e-${f}.mjs`, [SHOTS], f === '541' && k === '2' ? { ...P(k), MIROIR_ANCIENNES: CHAIN.map(V).join(':') } : P(k), LONG[f + k] || 90, f === '541' && k === '2' ? CHAIN : []);
 
-const todo = T.filter(t => (!FAM.length || FAM.includes(t.fam)) && t.nom.includes(NOM)).sort((a, b) => b.s - a.s);
+const todo = T.filter(t => (!FAM.length || FAM.includes(t.fam)) && NOM.split(',').some(x => t.nom.includes(x))).sort((a, b) => b.s - a.s);
 if (process.argv.includes('--liste')) { for (const t of todo) console.log(t.fam.padEnd(11), t.nom.padEnd(26), t.s + ' s'); process.exit(0); }
 if (!todo.length) { console.error('Aucune tâche de ce nom'); process.exit(2); }
 mkdirSync(LOG, { recursive: true }); mkdirSync(SHOTS, { recursive: true }); for (const v of new Set(todo.flatMap(t => t.need))) extract(v);

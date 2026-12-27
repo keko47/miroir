@@ -195,7 +195,6 @@ Object.assign(self.MIROIR_EN, {
     'sur {0}': 'on {0}',
     'retrouvée dans ton historique': 'found in your history',
     'retrouvées dans ton historique': 'found in your history',
-    ', dont {0}': ', including {0}',
     '{0}. Les autres apparaissent par leur identifiant YouTube.': '{0}. The others show up by their YouTube ID.',
     'ajoutée le {0}': 'added {0}',
     'chaîne jamais regardée': 'channel never watched',

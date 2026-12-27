@@ -24,7 +24,7 @@ import { eightEN, PRIVATE_EN } from './fixtures-en.mjs';
 import { makeZip } from './zip.mjs';
 import { emptied } from './abime.mjs';
 
-const B = await bench('560'), { CUR, check, open, eight, save, importFiles, settings, plat, go, closeSheets, raw, shot, lowText, wide, PLATS, VIEWS } = B;
+const B = await bench('560'), { CUR, check, open, nine, save, importFiles, settings, plat, go, closeSheets, raw, shot, lowText, wide, PLATS, VIEWS } = B;
 const part = k => !process.env.MIROIR_PARTIES || process.env.MIROIR_PARTIES.includes(k), wait = (page, ms) => page.waitForTimeout(ms), sp = t => t.replace(/[\u00a0\u202f]/g, ' ');
 const ctxEN = vm.createContext({}); vm.runInContext('var self = this;' + enSource(f => readFileSync(join(CUR, f), 'utf8')), ctxEN);
 const EN = new Map(Object.values(ctxEN.MIROIR_EN).flatMap(o => Object.entries(o)));
@@ -41,7 +41,7 @@ if (part('1')) {
     const fr = ['fr', 'Miroir : tes données, en face', 'Accueil Relations Activité Anecdotes', 'Réglages', null], en = ['en', EN.get('Miroir : tes données, en face'), 'Home People Activity Trivia', 'Settings', null];
     assert.deepEqual(first, { français: fr, québécois: fr, anglais: en, allemand: en });
   });
-  const { ctx, page } = await open({ w: 412 }), files = eight(); await importFiles(page, files); const db0 = await base(page);
+  const { ctx, page } = await open({ w: 412 }), files = nine(); await importFiles(page, files); const db0 = await base(page);
   await settings(page); const opts = await page.$$eval('[data-lang-set]', L => L.map(b => [b.dataset.langSet, b.textContent, b.getAttribute('aria-pressed')])); const t0 = Date.now(); await page.click('[data-lang-set="en"]'); await page.waitForFunction(() => document.documentElement.lang === 'en' && /Settings/.test(document.querySelector('#main h1').textContent)); const ms = Date.now() - t0;
   const now = await page.evaluate(() => [document.title, document.querySelector('#nav').textContent.replace(/\s+/g, ' ').trim(), localStorage.getItem('miroir-langue'), document.querySelector('[data-lang-set].on').dataset.langSet]), db1 = await base(page);
   check('Réglages : trois choix ; appuyer sur English change tout de suite l\'écran, l\'onglet du navigateur et la barre du bas', () => { assert.deepEqual(opts.map(o => o[0]), ['auto', 'fr', 'en']); assert.deepEqual(opts.map(o => o[2]), ['true', 'false', 'false']); assert.match(opts[0][1], /^Automatique/); assert.deepEqual(now, [EN.get('Miroir : tes données, en face'), 'Home People Activity Trivia', 'en', 'en']); assert.ok(ms < 3000, ms + ' ms'); });
@@ -73,7 +73,7 @@ const CODES = readFileSync(join(CUR, 'lexique.js'), 'utf8').match(/CODES = `([\s
 const FAITS = new Set(readdirSync(CUR).filter(f => /engine\.js$/.test(f)).flatMap(f => [...readFileSync(join(CUR, f), 'utf8').matchAll(/\$k\('((?:[^'\\]|\\.)+)'\)/g)].map(m => m[1].replace(/\\'/g, "'"))).filter(k => EN.has(k) && EN.get(k).toLowerCase() !== k.toLowerCase()).map(k => k.toLowerCase()));
 const fuite = (all, db, plus = /^$/) => reste([...all.keys()], db + CODES, FAITS).filter(t => !plus.test(t)).map(t => `${all.get(t)} : ${t}`);
 if (part('2')) {
-  const { ctx, page } = await open({ w: 412, init: marques }), all = new Map(); await importFiles(page, eight()); await english(page);
+  const { ctx, page } = await open({ w: 412, init: marques }), all = new Map(); await importFiles(page, nine()); await english(page);
   const k = await fouille(page, B, collect(all, page)), bad = fuite(all, await raw(page), /^(?:France|Italy|Portugal|https:\/\/keko47\.github\.io\/miroir\/site\/|connect-src 'none'|· (?:iPhone\d|samsung ).*|· youtube\.com|· posts|privé)$/ /* « privé » : un mot écrit dans les messages d'essai */); if (bad.length) console.log(bad.join('\n'));
   check(`anglais : ${k} boutons ouverts sur les huit plateformes et les Réglages, aucun texte affiché hors du dictionnaire`, () => { assert.ok(k > 250, k); assert.deepEqual(bad, []); });
   await ctx.close();
@@ -87,7 +87,7 @@ if (part('3')) {
   await page.click('#btn-settings'); await wait(page, 300); await at('réglages vides');
   const file = (name, buf) => [{ name, buf: typeof buf === 'string' ? Buffer.from(buf) : buf }], zip = (name, ...L) => [{ name, buf: makeZip(L) }];
   const CAS = {
-    'huit archives': eight(), 'Instagram en HTML': [If.igHtmlOnly()], 'Snapchat en HTML': [Sf.snapHtmlOnly()], 'TikTok en TXT': [Tf.tiktokTxtOnly()], 'Facebook en HTML': [Mf.metaHtml()], 'Messenger en HTML': [Mf.messengerHtml()], 'autre Snapchat': [Sf.snapOtherAccount()], 'autre TikTok': [Tf.tiktokExport1('quelquun')], 'autre Facebook': [Mf.otherAccount()], 'Messenger chiffré': [Mf.e2eeZip()],
+    'huit archives': nine(), 'Instagram en HTML': [If.igHtmlOnly()], 'Snapchat en HTML': [Sf.snapHtmlOnly()], 'TikTok en TXT': [Tf.tiktokTxtOnly()], 'Facebook en HTML': [Mf.metaHtml()], 'Messenger en HTML': [Mf.messengerHtml()], 'autre Snapchat': [Sf.snapOtherAccount()], 'autre TikTok': [Tf.tiktokExport1('quelquun')], 'autre Facebook': [Mf.otherAccount()], 'Messenger chiffré': [Mf.e2eeZip()],
     'bombe annoncée': [X.bombs().annoncee], 'bombe cachée': [X.bombs().menteuse], 'fichiers superposés': [X.bombs().superposee], 'chemins piégés': [X.traversal()], 'clés piégées': [X.protoZip()], 'sans rapport': zip('vacances.zip', ['photo.jpg', 'xx'], ['note.txt', 'bonjour']), 'texte': file('liste.txt', 'bonjour'), 'vide': file('vide.zip', ''), 'coupé': file('instagram-coupe.zip', If.exportA().buf.subarray(0, 4000)),
     'Takeout sans YouTube': zip('takeout.zip', ['Takeout/archive_browser.html', '<html></html>']), 'historique vide': zip('takeout-a.zip', ['Takeout/YouTube and YouTube Music/history/watch-history.json', '']), 'JSON coupé': file('watch-history.json', '{"a":1'), 'JSON faux': file('chat_history.json', 'pas du json'), 'compte neuf': emptied([If.exportA()]),
     'Netflix vide': zip('netflix-report.zip', ['CONTENT_INTERACTION/ViewingActivity.csv', 'Profile Name,Start Time,Duration,Attributes,Title,Supplemental Video Type,Device Type,Bookmark,Latest Bookmark,Country\n']), 'Netflix sans tableaux': zip('netflix-report.zip', ['ACCOUNT/AccountDetails.csv', 'a,b\n1,2\n']), 'liste rapide': [Nf.quick([['Dark : Saison 1 : Secrets', Date.UTC(2026, 3, 2)], ['Le Film', Date.UTC(2026, 3, 3)]])], 'liste sans date': file('NetflixViewingHistory.csv', 'Title,Date\n"X","pas une date"\n'),
@@ -115,7 +115,7 @@ if (part('4')) {
   const spy = () => { const P = CanvasRenderingContext2D.prototype, ft = P.fillText, rr = P.roundRect; window.__txt = []; window.__box = [];
     P.fillText = function (t, x, y) { if (this.canvas.width === 1080) { const m = this.getTransform(), w = this.measureText(t).width * m.a, X = m.a * x + m.e, Y = m.d * y + m.f, fs = parseFloat(this.font.match(/([\d.]+)px/)[1]) * m.a, a = this.textAlign, l = a === 'right' ? X - w : a === 'center' ? X - w / 2 : X; window.__txt.push({ t, l, r: l + w, b: Y + fs * 0.06, u: Y - fs * 0.74, fs: Math.round(fs) }); } return ft.apply(this, arguments); };
     P.roundRect = function (x, y, w, h) { if (this.canvas.width === 1080 && w > 200 && h > 100 && this.getTransform().a === 1) window.__box.push([x, y, x + w, y + h]); return rr.apply(this, arguments); }; };
-  const { ctx, page } = await open({ w: 412, init: spy }), bad = [], words = new Map(); await importFiles(page, eight()); await english(page); const db = (await raw(page)).toLowerCase();
+  const { ctx, page } = await open({ w: 412, init: spy }), bad = [], words = new Map(); await importFiles(page, nine()); await english(page); const db = (await raw(page)).toLowerCase();
   const both = async nom => { for (const f of ['carre', 'story']) {
     await page.evaluate(() => { window.__txt = []; window.__box = []; }); await page.click(`.sheet.on [data-cfmt="${f}"]`); await page.waitForSelector(`.sheet.on .yearimg.${f}`); await wait(page, 120);
     const r = await page.evaluate(() => { const T = window.__txt, B = window.__box, W = 1080, H = [...document.querySelectorAll('.yearimg')].pop().naturalHeight, out = [];
@@ -135,7 +135,7 @@ if (part('4')) {
 
 /* ================= 5. Et l'inverse : aucun anglais dans l'appli en français ================= */
 if (part('5')) {
-  const { ctx, page } = await open({ w: 412 }), all = new Map(); await importFiles(page, eight()); await fouille(page, B, collect(all, page)); const db = (await raw(page)).toLowerCase();
+  const { ctx, page } = await open({ w: 412 }), all = new Map(); await importFiles(page, nine()); await fouille(page, B, collect(all, page)); const db = (await raw(page)).toLowerCase();
   const values = new Set([...EN].filter(([k, v]) => k !== v && !EN.has(v) && /[a-z]{4}/i.test(v)).map(([, v]) => v.replace(/\s+/g, ' ').trim())), ANG = /\b(?:the|your|you|with|from|of|not|is|are|this|that|these|they|and|for|friends?|followers?|days?|years?|views?|searches|chats?|sent|received|unknown|other|add|purchase)\b/i;
   const bad = [...all].filter(([t]) => values.has(t) || (ANG.test(t) && !db.includes(t.toLowerCase().slice(0, 60)))).map(([t, n]) => `${n} : ${t}`); if (bad.length) console.log(bad.join('\n'));
   check('français : les mêmes écrans, sans une phrase d\'anglais venue de Miroir', () => assert.deepEqual(bad.filter(t => !/connect-src|English|Language|Netflix (?:à|demandait)|match$/.test(t)), [])); await ctx.close();
@@ -153,7 +153,7 @@ const coupe = (page, nom) => page.evaluate(nom => {
 }, nom);
 if (part('6')) {
   for (const th of ['dark', 'light', 'retro']) {
-    const { ctx, page } = await open({ w: 360, h: 740 }), low = [], out = []; let k = 0; await importFiles(page, eight()); await english(page); if (th === 'retro') await page.evaluate(() => localStorage.setItem('miroir-theme', 'retro')); else await B.setTheme(page, th); await page.reload(); await page.waitForSelector('#main .hero'); if (th === 'retro') await page.evaluate(() => document.documentElement.classList.contains('retro') || document.documentElement.classList.add('retro'));
+    const { ctx, page } = await open({ w: 360, h: 740 }), low = [], out = []; let k = 0; await importFiles(page, nine()); await english(page); if (th === 'retro') await page.evaluate(() => localStorage.setItem('miroir-theme', 'retro')); else await B.setTheme(page, th); await page.reload(); await page.waitForSelector('#main .hero'); if (th === 'retro') await page.evaluate(() => document.documentElement.classList.contains('retro') || document.documentElement.classList.add('retro'));
     const at = async nom => { k++; await page.evaluate(() => document.querySelectorAll('#main details').forEach(d => { d.open = true; })); low.push(...await lowText(page, nom)); out.push(...await wide(page, nom), ...await coupe(page, nom)); await page.evaluate(() => document.querySelectorAll('#main details').forEach(d => { d.open = false; })); };
     for (const p of PLATS) { await plat(page, p); for (const v of VIEWS) { await go(page, v); await at(`${p}-${v}`); if (process.argv[2] && th !== 'retro') await shot(page, `${th}-${p}-${v}`); } } await plat(page, 'netflix'); await go(page, 'activite'); await page.locator('#main [data-nfday]').first().click(); await page.waitForSelector('.sheet.on .drow'); out.push(...await coupe(page, 'netflix-journee')); await closeSheets(page); await settings(page); await at('reglages'); await shot(page, `${th}-reglages`);
     const pills = await page.$$eval('#settings .chips.jump .chip, .chips.jump .chip', L => L.map(b => { const r = b.getBoundingClientRect(); return [b.textContent, r.left >= 0 && r.right <= innerWidth, b.scrollWidth <= b.clientWidth + 1]; })); if (low.length || out.length) console.log([...new Set(low)].slice(0, 30).join('\n'), out.join('\n'));

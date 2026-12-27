@@ -34,6 +34,7 @@
   --p-messenger: #c47fe6; --r-messenger: 196, 127, 230; --t-messenger: #2e2238;
   --p-whatsapp: #4bb84f; --r-whatsapp: 75, 184, 79; --t-whatsapp: #1a2c1d;
   --p-netflix: #ff3b47; --r-netflix: 255, 59, 71; --t-netflix: #2e1116;
+  --p-discord: #6e7cff; --r-discord: 110, 124, 255; --t-discord: #1a1c37;
 }
 /* Thème clair (posé par theme.js sur <html>). Textes : 4,5 de contraste au moins ; graphiques : 3 au moins, séries distinctes
    aussi en cas de daltonisme. L'accent est le violet foncé de Miroir : le violet clair du thème sombre serait illisible ici. */
@@ -60,6 +61,7 @@
   --p-messenger: #8d3abd; --r-messenger: 141, 58, 189; --t-messenger: #f3e6fb;
   --p-whatsapp: #1b6e1f; --r-whatsapp: 27, 110, 31; --t-whatsapp: #e2f4e1;
   --p-netflix: #930713; --r-netflix: 147, 7, 19; --t-netflix: #fde3e4;
+  --p-discord: #4552e0; --r-discord: 69, 82, 224; --t-discord: #e6e8fd;
 }
 /* Teinte de la plateforme affichée (attribut data-plat, posé par app.js sur la page et sur chaque ligne du sélecteur) ou de celle
    dont parle un bloc (classes p-…). --pa : texte, icônes et tracés ; --pr : la même en nombres ; --pt : fond teinté ;
@@ -73,6 +75,7 @@
 [data-plat="messenger"], .p-messenger { --pa: var(--p-messenger); --pr: var(--r-messenger); --pt: var(--t-messenger); }
 [data-plat="whatsapp"], .p-whatsapp { --pa: var(--p-whatsapp); --pr: var(--r-whatsapp); --pt: var(--t-whatsapp); }
 [data-plat="netflix"], .p-netflix { --pa: var(--p-netflix); --pr: var(--r-netflix); --pt: var(--t-netflix); }
+[data-plat="discord"], .p-discord { --pa: var(--p-discord); --pr: var(--r-discord); --pt: var(--t-discord); }
 /* Réglages : ils appartiennent à Miroir, pas à une plateforme */
 body.reg, #sas, #guide, .pin, .welcome { --pa: var(--acc2); --pr: var(--rv); --pt: var(--accw); }
 :root, [data-plat], .pl { --pf: var(--pa); --po: var(--pt); --pw: 0px; --k1: rgba(var(--pr), .24); --k2: rgba(var(--pr), .46); --k3: rgba(var(--pr), .72); --k4: var(--pa); }
@@ -81,6 +84,9 @@ body.reg, #sas, #guide, .pin, .welcome { --pa: var(--acc2); --pr: var(--rv); --p
 /* Netflix : son rouge exact remplit les barres, dans les deux thèmes. Écrit en petit il manquerait de contraste (3,6 sur une carte sombre pour 4,5
    demandés) : le texte et les icônes prennent une teinte plus claire, et un carmin foncé en thème clair. */
 :root:not(.retro) :is([data-plat="netflix"]:not(.reg), .p-netflix) { --pf: #e50914; --po: #fff; }
+/* Discord : même règle. Son indigo remplit les barres ; écrit en petit, il est éclairci sur fond noir et foncé sur fond clair. Entre le bleu de Facebook et le violet de
+   Messenger, il garde 13 d'écart au moins avec chacun (ΔE 2000) dans les deux thèmes. */
+:root:not(.retro) :is([data-plat="discord"]:not(.reg), .p-discord) { --pf: #5865f2; --po: #fff; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 * { box-sizing: border-box; min-width: 0; -webkit-tap-highlight-color: transparent; }
 html, body { height: 100%; }
@@ -1128,6 +1134,7 @@ details.hunt-cat li .btn { height: 44px; margin: -8px -10px -8px 0; padding: 0 1
   --p-messenger: #45ff78; --r-messenger: 69, 255, 120; --t-messenger: #0a2a13;
   --p-whatsapp: #45ff78; --r-whatsapp: 69, 255, 120; --t-whatsapp: #0a2a13;
   --p-netflix: #45ff78; --r-netflix: 69, 255, 120; --t-netflix: #0a2a13;
+  --p-discord: #45ff78; --r-discord: 69, 255, 120; --t-discord: #0a2a13;
 }
 :root.retro body { font-family: ui-monospace, "Roboto Mono", Menlo, Consolas, monospace; letter-spacing: -.03em; }
 :root.retro .av { background: #06280f !important; color: #7dff9b !important; }

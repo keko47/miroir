@@ -30,9 +30,9 @@ function engineMain(platformModules) {
   /* ---------- Base de données locale (IndexedDB) ---------- */
   // Base v4 (5.0) : seuls des magasins s'ajoutent (YouTube), ceux d'Instagram ne bougent pas : rien à réimporter.
   // Base v5 (5.1) : idem pour Snapchat. Base v6 (5.2) : idem pour TikTok. Base v7 (5.3) : idem pour Facebook et Messenger.
-  // Base v8 (5.5) : idem pour Netflix. Base v9 (5.7) : idem pour WhatsApp.
+  // Base v8 (5.5) : idem pour Netflix. Base v9 (5.7) : idem pour WhatsApp. Base v10 (5.8) : idem pour Discord.
   // Le schéma des données reste le 5 : aucune migration, aucun recalcul, rien à réimporter.
-  const DB_NAME = 'miroir', DB_VERSION = 9, SCHEMA = 5, VERSION = '5.7.1';
+  const DB_NAME = 'miroir', DB_VERSION = 10, SCHEMA = 5, VERSION = '5.7.1';
   const STORES = {
     accounts: { keyPath: 'u' },
     imports: { keyPath: 'id', idx: [['acc', 'acc']] },

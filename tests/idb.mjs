@@ -45,7 +45,7 @@ export function memDB(stores, from) {
   };
 }
 // « indexedDB » de la page, réduit à l'ouverture : la base garde son contenu d'une ouverture à l'autre
-export function memIDB(stores, version = 9, from) {
+export function memIDB(stores, version = 10, from) {
   const db = memDB(stores, from); db.version = version;
   return { db, open: () => { const r = {}; queueMicrotask(() => { r.result = db; if (r.onsuccess) r.onsuccess({ target: r }); }); return r; } };
 }

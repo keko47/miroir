@@ -15,7 +15,6 @@ Object.assign(self.MIROIR_EN, {
     'Lien partagé': 'Shared link',
     'Recherche du pseudo': 'Username search',
     'Inconnue': 'Unknown',
-    "ouvertures de l'appli": 'app opens',
     'stories regardées': 'stories watched',
     'snaps regardés en story': 'snaps viewed in stories',
     'éditions Discover vues': 'Discover editions viewed',

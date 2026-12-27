@@ -90,6 +90,15 @@ self.miroirPlateformes = (function () {
       stat: 'nfagg|*', text: 'nfcorpus|*', unit: [$k('visionnage'), $k('visionnages')], who: 'toi', kinds: [$k('Séries‖tv'), $k('Films'), $k('Épisodes'), $k('Recherches'), $k('Ma liste')],
       hours: g => fold([g.heat]), hoursWho: 'toi',
     },
+    {
+      id: 'discord', name: 'Discord', card: 'dc-card', tone: ['#6e7cff', '#1a1c37'], files: ['dc-engine.js', 'dc-app.js', 'en-dc.js'],
+      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.6 4.2 7.6 19.8M16.4 4.2l-2 15.6M4.6 9.2h15.6M3.8 14.8h15.6"/></svg>',
+      file: $k('ZIP « package.zip », ou son dossier'), start: $k('l\'archive « package.zip » reçue par e-mail'),
+      how: $k('Tel que tu l\'as reçu, ou déjà décompressé. Discord n\'y met que tes messages à toi. La télémétrie, souvent des centaines de Mo, est lue ligne par ligne, puis oubliée.'),
+      yearNote: $k(' Discord n\'exporte que les messages envoyés, et sa télémétrie ne remonte pas toujours aussi loin.'),
+      stat: 'dcagg|dc', text: 'dccorpus|dc', unit: [$k('message envoyé'), $k('messages envoyés')], who: 'toi', kinds: [$k('Messages'), $k('Salons'), $k('Serveurs')],
+      hours: g => fold([g.hours]), hoursWho: 'toi',
+    },
   ];
   const ORDER = LIST.map(p => p.id), of = id => LIST.find(p => p.id === id) || null, map = f => Object.fromEntries(LIST.map(p => [p.id, f(p)]));
   const title = ($t, p) => (p.long ? $t(p.long) : p.name);

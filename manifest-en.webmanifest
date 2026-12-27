@@ -1,7 +1,7 @@
 {
   "name": "Miroir — your Instagram, YouTube, Snapchat and TikTok data",
   "short_name": "Miroir",
-  "description": "Reads your Instagram, YouTube and YouTube Music, Snapchat, TikTok, Facebook, Messenger, WhatsApp and Netflix exports, privately, on your device.",
+  "description": "Reads your Instagram, YouTube and YouTube Music, Snapchat, TikTok, Facebook, Messenger, WhatsApp, Netflix and Discord exports, privately, on your device.",
   "lang": "en",
   "start_url": "./",
   "scope": "./",

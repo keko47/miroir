@@ -12,6 +12,7 @@ import { snapExports } from './fixtures-snap.mjs';
 import { tiktokExport1 } from './fixtures-tt.mjs';
 import { metaUnified } from './fixtures-meta.mjs';
 import * as N from './fixtures-nf.mjs';
+import * as DC from './fixtures-dc.mjs';
 
 const plain = v => JSON.parse(JSON.stringify(v)), eq = (a, b, m) => assert.deepEqual(plain(a), plain(b), m), src = f => readFileSync(new URL('../' + f, import.meta.url), 'utf8');
 export async function run({ ok }) {
@@ -63,14 +64,14 @@ export async function run({ ok }) {
 
   /* ---------- Registre des plateformes ---------- */
   const reg = vm.createContext({}); vm.runInContext('var self = this;' + src('plateformes.js'), reg); const PL = reg.miroirPlateformes, IDS = PL.LIST.map(p => p.id), html = src('index.html'), css = src('style.css');
-  ok('registre : huit plateformes, dans l\'ordre de l\'écran, les mêmes que le moteur ; chacune décrite en entier, sans rien en double', () => {
-    eq(IDS, ['instagram', 'youtube', 'snapchat', 'tiktok', 'facebook', 'messenger', 'whatsapp', 'netflix']); eq([...IDS].sort(), FE.platforms().map(p => p.id).filter(p => p !== 'discord').sort()); /* Discord : son moteur seulement, son entrée au registre vient avec son interface */ eq(PL.ORDER, IDS); eq(new Set(PL.LIST.map(p => p.card)).size, 8);
+  ok('registre : neuf plateformes, dans l\'ordre de l\'écran, les mêmes que le moteur ; chacune décrite en entier, sans rien en double', () => {
+    eq(IDS, ['instagram', 'youtube', 'snapchat', 'tiktok', 'facebook', 'messenger', 'whatsapp', 'netflix', 'discord']); eq([...IDS].sort(), FE.platforms().map(p => p.id).sort()); eq(PL.ORDER, IDS); eq(new Set(PL.LIST.map(p => p.card)).size, 9);
     for (const p of PL.LIST) {
       for (const k of ['name', 'icon', 'file', 'how', 'start', 'stat', 'text']) assert.ok(typeof p[k] === 'string' && p[k], p.id + ' ' + k); assert.ok(p.unit.length === 2 && p.kinds.length && ['toi', 'tous'].includes(p.who) && ['toi', 'tous'].includes(p.hoursWho) && typeof p.hours === 'function', p.id);
       assert.match(p.icon, /^<svg viewBox="0 0 24 24"[^<]*>(?:<(?:rect|circle|path)[^<>]*\/>)+<\/svg>$/, p.id); assert.ok(p.files.length && p.files.every(f => html.includes(`<script src="${f}"></script>`) && SW.includes(`'./${f}'`)), p.id); assert.ok(p.native || html.indexOf(p.files[0]) < html.indexOf(p.files[1]), p.id); assert.ok(EN_FILE.test(p.files[p.files.length - 1]) && html.indexOf(p.files[p.files.length - 1]) < html.indexOf('i18n.js'), p.id);
       if (p.format) assert.ok(p.format.steps.length >= 3 && (!p.format.url || (p.format.link && /^https:\/\//.test(p.format.url))), p.id);
     }
-    eq(PL.FORMATS, ['instagram', 'tiktok', 'snapchat', 'facebook', 'messenger', 'youtube']); const id = x => x; eq([PL.of('discord'), PL.names(id, ' et '), PL.names(id, ' ou ', { but: 'instagram', long: true })], [null, 'Instagram, YouTube, Snapchat, TikTok, Facebook, Messenger, WhatsApp et Netflix', 'YouTube et YouTube Music, Snapchat, TikTok, Facebook, Messenger, WhatsApp ou Netflix']);
+    eq(PL.FORMATS, ['instagram', 'tiktok', 'snapchat', 'facebook', 'messenger', 'youtube']); const id = x => x; eq([PL.of('mastodon'), PL.names(id, ' et '), PL.names(id, ' ou ', { but: 'instagram', long: true })], [null, 'Instagram, YouTube, Snapchat, TikTok, Facebook, Messenger, WhatsApp, Netflix et Discord', 'YouTube et YouTube Music, Snapchat, TikTok, Facebook, Messenger, WhatsApp, Netflix ou Discord']);
   });
   ok('registre : teintes du thème sombre, lisibles sur leur fond et sur le noir (4,5 au moins) ; chaque habillage a les siennes', () => {
     const lum = h => { const [r, g, b] = [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255).map(v => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); return 0.2126 * r + 0.7152 * g + 0.0722 * b; }, ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
@@ -78,15 +79,15 @@ export async function run({ ok }) {
   });
   ok('registre : plus aucune liste de plateformes dans l\'appli, le geste, les images et les pièces communes', () => {
     for (const f of ['app.js', 'ig-app.js', 'geste.js', 'cards.js', 'kit.js', 'secrets.js', 'eggs.js']) src(f).split('\n').forEach((l, i) => { const k = IDS.filter(x => new RegExp(`['"\`]${x}['"\`]|\\b${x}: ?['"\`{[]`).test(l)); assert.ok(k.length < 2, `${f}:${i + 1} ${k.join()}`); });
-    for (const f of ['yt', 'snap', 'tt', 'fb', 'ms', 'wa', 'nf']) { const r = src(f + '-app.js').match(/\n  return \{ id: '[\s\S]*?\n\}/)[0]; for (const k of PL.UI) assert.ok(new RegExp(`[{ ]${k}\\b`).test(r), `${f}-app.js : ${k}`); }
+    for (const f of ['yt', 'snap', 'tt', 'fb', 'ms', 'wa', 'nf', 'dc']) { const r = src(f + '-app.js').match(/\n  return \{ id: '[\s\S]*?\n\}/)[0]; for (const k of PL.UI) assert.ok(new RegExp(`[{ ]${k}\\b`).test(r), `${f}-app.js : ${k}`); }
   });
   // Lecture au format commun, face à un second comptage fait ici sur les lignes de la base
-  const all = thread(), ri = await all.import([exportA(), exportB(), ...ytTakeout().parts, snapExports().exp1, tiktokExport1(), metaUnified(), N.archive(N.household({ from: N.U(2025, 9, 1), scale: 0.4 })), ...F.phone(F.world({ days: 90 }))]), none = thread(); await none.import([tiktokExport1()]);
+  const all = thread(), ri = await all.import([exportA(), exportB(), ...ytTakeout().parts, snapExports().exp1, tiktokExport1(), metaUnified(), N.archive(N.household({ from: N.U(2025, 9, 1), scale: 0.4 })), ...F.phone(F.world({ days: 90 })), DC.archive(DC.world())]), none = thread(); await none.import([tiktokExport1()]);
   const EN2 = Object.assign(Object.create(FE), { getAll: async (d, s) => d.dump(s), kvGet: async (d, k) => (d.dump('kv').find(r => r.k === k) || {}).v }), R = {}; for (const id of IDS) R[id] = await PL.read(EN2, all.db, id); const lone = {}; for (const id of IDS) lone[id] = await PL.read(EN2, none.db, id);
   const day = tm => { const d = new Date(tm); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }, tally = L => { const o = { n: L.length, days: {}, months: {}, years: {}, hours: new Array(24).fill(0) }; for (const tm of L) { const k = day(tm); for (const [T, x] of [[o.days, k], [o.months, k.slice(0, 7)], [o.years, k.slice(0, 4)]]) T[x] = (T[x] || 0) + 1; o.hours[new Date(tm).getHours()]++; } return o; }, sorted = o => Object.entries(o).sort();
   ok('lecture au format commun : frise au mois, au jour et à l\'année, horloge de 24 heures ; mêmes nombres que les lignes de la base, recomptées à part', () => {
     assert.ok(!ri.error, ri.error); const sum = o => Object.values(o).reduce((a, b) => a + b, 0), D = s => all.db.dump(s);
-    const want = { youtube: tally(D('ytw').filter(r => !r.ad).map(r => r.tm)), whatsapp: tally(D('wam').filter(r => !['systeme', 'appel'].includes(r.k)).map(r => r.tm)), tiktok: tally([...D('tta').filter(r => !['V', 'O'].includes(r.k)).map(r => r.tm), ...D('ttm').filter(r => /^robin/i.test(r.f || '')).map(r => r.tm)]), snapchat: tally([...D('scs'), ...D('scm').filter(r => !['X', 'E', 'Z', 'C'].includes(r.t))].map(r => r.tm)) };
+    const want = { youtube: tally(D('ytw').filter(r => !r.ad).map(r => r.tm)), discord: tally(D('dcm').map(r => r.tm)), whatsapp: tally(D('wam').filter(r => !['systeme', 'appel'].includes(r.k)).map(r => r.tm)), tiktok: tally([...D('tta').filter(r => !['V', 'O'].includes(r.k)).map(r => r.tm), ...D('ttm').filter(r => /^robin/i.test(r.f || '')).map(r => r.tm)]), snapchat: tally([...D('scs'), ...D('scm').filter(r => !['X', 'E', 'Z', 'C'].includes(r.t))].map(r => r.tm)) };
     for (const id of Object.keys(want)) { const w = want[id], r = R[id]; eq([id, r.n, r.clock.n], [id, w.n, w.n]); eq(sorted(r.days), sorted(w.days), id); eq(sorted(r.months), sorted(w.months), id); eq(sorted(r.years), sorted(w.years), id); eq(r.clock.hours, w.hours, id); }
     for (const [id, r] of Object.entries(R)) { eq([id, r.id, r.clock.hours.length, sum(r.months), sum(r.years)], [id, id, 24, r.n, r.n]); assert.ok(r.n > 0 && r.clock.n > 0 && r.from <= r.to && r.from, id); if (r.days) eq([id, sum(r.days)], [id, r.n]); if (r.who === r.clock.who) eq([id, r.clock.n], [id, r.n]); else assert.ok(r.clock.n < r.n, id); }
     eq(Object.keys(R).filter(id => !R[id].days), ['instagram']); eq(Object.keys(R).filter(id => !R[id].people.length), ['youtube', 'netflix']); eq(Object.keys(lone).filter(id => lone[id]), ['tiktok']);
